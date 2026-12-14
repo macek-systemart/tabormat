@@ -6,9 +6,10 @@
 SQLServer tabormat-e2e
 # Password of the local PostgreSQL of development (appsettings.Development.json, the database the AppHost starts).
 SQLServer postgres
-# JWT signing key of the e2e stack in the list of public keys of JwtSettingsValidator, which refuses it outside E2E;
-# the detector reports its first 32 characters.
+# JWT signing keys of the e2e stack (the main instance and the demo) in the list of public keys of JwtSettingsValidator,
+# which refuses them outside E2E; the detector reports their first 32 characters.
 Pepipost e2e-only-jwt-secret-key-not-used
+Pepipost e2e-demo-only-jwt-secret-key-not
 # Inputs of tests that URLs with a user name and password are refused or never let out.
 URI https://user:secret@claude.ai
 URI https://user:pass@spolek.example.cz

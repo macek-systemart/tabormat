@@ -24,6 +24,8 @@ public sealed class JwtSettingsValidator : IValidateOptions<JwtSettings>
         ["development-only-jwt-signing-key-never-use-outside-local-development-0123456789"] = Environments.Development,
         // Klíč lokálního e2e stacku z deploy/e2e/compose.yml (ASPNETCORE_ENVIRONMENT=E2E).
         ["e2e-only-jwt-secret-key-not-used-anywhere-else-0123456789"] = "E2E",
+        // Klíč dema lokálního e2e stacku z deploy/e2e/compose.yml (služba tabormat-demo, ASPNETCORE_ENVIRONMENT=E2E).
+        ["e2e-demo-only-jwt-secret-key-not-used-anywhere-else-0123456789"] = "E2E",
     };
 
     private readonly string _environmentName;

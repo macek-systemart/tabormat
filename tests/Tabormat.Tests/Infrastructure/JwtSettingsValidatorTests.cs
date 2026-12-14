@@ -95,20 +95,26 @@ public class JwtSettingsValidatorTests
 
     // Review security#11: commitnutý klíč e2e stacku (deploy/e2e/compose.yml) prošel v každém prostředí kromě
     // Development, takže kopie e2e compose pro instanci dostupnou ze sítě by měla veřejně známý podpisový klíč.
+    // Regrese: kontrola četla jen první klíč souboru a klíč služby tabormat-demo v seznamu chyběl.
     [Test]
-    public void E2eComposeJwtKey_IsAcceptedOnlyInE2eEnvironment()
+    public void E2eComposeJwtKeys_AreAcceptedOnlyInE2eEnvironment()
     {
         var compose = File.ReadAllText(RepositoryFiles.Find("deploy/e2e/compose.yml"));
-        var match = Regex.Match(compose, @"JwtSettings__SecretKey:\s*""?(?<key>[^""\s]+)""?");
-        Assert.That(match.Success, Is.True, "deploy/e2e/compose.yml nastavuje JwtSettings__SecretKey");
-        var key = match.Groups["key"].Value;
+        var keys = Regex.Matches(compose, @"JwtSettings__SecretKey:\s*""?(?<key>[^""\s]+)""?").Select(m => m.Groups["key"].Value).ToList();
+        Assert.That(keys, Has.Count.GreaterThanOrEqualTo(2), "deploy/e2e/compose.yml nastavuje JwtSettings__SecretKey hlavní instance i dema");
 
         Assert.Multiple(() =>
         {
-            Assert.That(Validate("E2E", key).Succeeded, Is.True, "E2E");
-            foreach (var environment in new[] { "Production", "Staging", "Development", "IntegrationTests" })
+            for (var i = 0; i < keys.Count; i++)
             {
-                Assert.That(Validate(environment, key).Succeeded, Is.False, environment);
+                var key = keys[i];
+                var position = $"{i + 1}. klíč v compose.yml";
+                Assert.That(JwtSettingsValidator.PublicKeys.TryGetValue(key, out var allowed) ? allowed : null, Is.EqualTo("E2E"), position);
+                Assert.That(Validate("E2E", key).Succeeded, Is.True, $"{position}: E2E");
+                foreach (var environment in new[] { "Production", "Staging", "Development", "IntegrationTests" })
+                {
+                    Assert.That(Validate(environment, key).Succeeded, Is.False, $"{position}: {environment}");
+                }
             }
         });
     }
