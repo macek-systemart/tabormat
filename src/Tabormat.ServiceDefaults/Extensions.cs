@@ -78,7 +78,7 @@ public static class Extensions
 
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        // Anonymous: the FallbackPolicy (authenticated user) would otherwise 401 the probes of nginx, deploy and Docker.
+        // Anonymous: the FallbackPolicy (authenticated user) would otherwise 401 the probes of hostings, deploy and Docker.
         var healthChecks = app.MapGroup("").AllowAnonymous();
 
         healthChecks.MapHealthChecks("/health");

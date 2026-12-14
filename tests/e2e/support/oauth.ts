@@ -17,7 +17,7 @@ export const MCP_RESOURCE = `${E2E.apiUrl}/mcp`;
 /**
  * Loopback adresa, na kterou se aplikace vrací, jako u Claude Code (`http://localhost:{port}/{cesta}`, RFC 8252). Je na originu e2e
  * frontendu: pravidlo loopbacku (`OAuthRedirectUriPolicy`) přijme `localhost` s libovolným portem a cestou, `captureLoopbackReturn` návrat
- * zachytí dřív, než by cestu dostal nginx, a hlídač cizích požadavků (`support/problems.ts`) tak nemusí nic povolovat.
+ * zachytí dřív, než by cestu dostala aplikace, a hlídač cizích požadavků (`support/problems.ts`) tak nemusí nic povolovat.
  */
 export const LOOPBACK_ORIGIN = new URL(E2E.baseUrl).origin;
 export const LOOPBACK_REDIRECT = `${LOOPBACK_ORIGIN}/e2e-oauth-callback`;
@@ -96,7 +96,7 @@ export interface LoopbackReturn {
 }
 
 /**
- * Zachytí návrat prohlížeče na loopback aplikace (Playwright `page.route`): požadavek nedojde k nginxu, dostane prázdnou odpověď 200
+ * Zachytí návrat prohlížeče na loopback aplikace (Playwright `page.route`): požadavek nedojde k aplikaci, dostane prázdnou odpověď 200
  * a test si přečte jeho adresu a hlavičku Referer. Volá se před krokem, který návrat spustí. Slib se vyřeší až po odpovědi a po načtení
  * stránky loopbacku: test pak smí hned navigovat jinam (`page.goto` jinak přerušila ještě rozběhlou navigaci na loopback, D-148).
  */

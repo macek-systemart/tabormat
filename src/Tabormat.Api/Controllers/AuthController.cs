@@ -129,7 +129,7 @@ public class AuthController : ControllerBase
             return BadRequest(ModelState);
         }
 
-        // Ochrana přihlášení počítá pokusy pro dvojici (e-mail, síť klienta), viz LoginLockout. IP je za nginx z X-Forwarded-For.
+        // Ochrana přihlášení počítá pokusy pro dvojici (e-mail, síť klienta), viz LoginLockout. IP je za reverzní proxy z X-Forwarded-For.
         var clientNetwork = ClientNetwork.PartitionKey(HttpContext.Connection.RemoteIpAddress);
         var (response, error, statusCode) = await _authService.LoginAsync(request, clientNetwork, cancellationToken);
 

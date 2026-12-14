@@ -8,7 +8,7 @@ namespace Tabormat.Api.Middleware;
 /// (<see cref="Hosting.FrontendContentSecurityPolicy"/>). Responses to authenticated requests carry <c>Cache-Control: no-store</c>
 /// (personal data of children and invoices must not stay in a shared or browser cache); an endpoint that wants its own
 /// caching simply overwrites the header. HSTS only outside Development and E2E (plain http there) and only for https
-/// requests (behind nginx the scheme comes from X-Forwarded-Proto, see UseForwardedHeaders).
+/// requests (behind the reverse proxy the scheme comes from X-Forwarded-Proto, see UseForwardedHeaders).
 /// </summary>
 public class SecurityHeadersMiddleware
 {

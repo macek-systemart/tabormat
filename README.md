@@ -47,7 +47,7 @@ hostingu, takže data dětí a rodičů zůstávají u ní.
   O aplikaci s verzí a licencí. Server dvakrát denně zjistí, jestli vyšla nová verze (bez telemetrie, jde vypnout),
   a pořadateli ukáže upozornění s návodem k aktualizaci podle platformy; rozpoznání Railway a Render na těchto
   platformách zatím ověřené není.
-- **Demo režim:** ukázková instance se smyšlenými daty, která se každou noc založí znovu; e-maily neodcházejí, ale
+- **Demo režim:** ukázková instance se smyšlenými daty, která jde příkazem image `demo-reset` kdykoli založit znovu (veřejné demo to dělá každou noc); e-maily neodcházejí, ale
   zachytí se na stránce „Odeslaná pošta (ukázka)“, a účty ani nastavení pošty nejdou měnit.
 - **Provoz:** jeden image pro `linux/amd64` i `linux/arm64` a PostgreSQL 17, průvodce prvním spuštěním `/setup`,
   klíče vygenerované při prvním startu, světlý i tmavý vzhled.

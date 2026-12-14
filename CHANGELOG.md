@@ -46,3 +46,7 @@ tábory, soustředění a další akce.
 - Zobrazení verze a upozornění na novou verzi (jde vypnout, bez telemetrie).
 - Patička „Tabormat {verze} · MIT · Podpořit projekt“ s vypínatelným odkazem na podporu.
 - Demo režim pro ukázkové instance.
+
+## [1.0.0-rc.1] - 2026-12-14
+
+Kandidát na vydání 1.0.0 (ověření postupu vydání); obsahuje totéž co sekce 1.0.0.

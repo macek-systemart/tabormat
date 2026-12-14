@@ -7,8 +7,8 @@ using Tabormat.Application.Services;
 
 namespace Tabormat.Tests.Application;
 
-// Přílohy hromadného e-mailu (gdpr-email#11): nejvýš 10 souborů a 8 MB celkem, aby požadavek prošel reverzní proxy
-// s limitem těla 10 MB (např. nginx s client_max_body_size 10m). Limity a převod byly v CampsController (A10).
+// Přílohy hromadného e-mailu: nejvýš 10 souborů a 8 MB celkem, aby požadavek prošel reverzní proxy
+// s limitem těla 10 MB (např. nginx s client_max_body_size 10m). Limity a převod byly dřív v CampsController.
 [TestFixture]
 public class BulkEmailAttachmentsTests
 {

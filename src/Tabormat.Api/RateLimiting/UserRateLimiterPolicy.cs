@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Tabormat.Api.RateLimiting;
 
-/// <summary>The limits of the mailbox of an organizer that cost the platform something per request (E3a review, D-098).</summary>
+/// <summary>The limits of the mailbox of an organizer whose requests are expensive: reading raw messages and sending through the organization's SMTP server (D-098).</summary>
 public static class InboxRateLimits
 {
     /// <summary>A download of an attachment or of the source of a message reads the raw message and holds the decoded part in memory.</summary>
