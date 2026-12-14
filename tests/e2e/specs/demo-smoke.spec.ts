@@ -31,7 +31,7 @@ test('/health odpovídá Healthy a verze je celé git SHA nasazeného commitu', 
   expect(version.status(), 'endpoint verze (SystemController)').toBe(200);
   expect(version.headers()['content-type']).toContain('application/json');
   const body = (await version.json()) as { gitSha?: unknown };
-  // Image dema se staví s GIT_SHA nasazeného commitu (40 hex znaků); bez něj by endpoint vrátil `gitSha` „unknown“.
+  // Demo běží z vydaného image, který release.yml staví s GIT_SHA označeného commitu (40 hex znaků); bez něj by endpoint vrátil `gitSha` „unknown“.
   expect(body.gitSha, 'verze je celé git SHA nasazeného commitu').toMatch(/^[0-9a-f]{40}$/);
 });
 
