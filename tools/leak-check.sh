@@ -11,7 +11,7 @@
 # word, dash or dot and word next to it (account/repository-internal, x-account)
 # keeps it a finding, a .git suffix does not; it never equals a rule or holds the
 # author name.
-# --git rejects untracked/ignored files except .leak-denylist; --export scans
+# --git scans tracked and untracked, not ignored files (a working checkout with build outputs passes); --export scans
 # every regular file in a non-Git directory. Symlinks and special files fail.
 # --history additionally scans every reachable commit's tree and commit message.
 # Exceptions for exact made-up values come from DIRECTORY (also for --history): .gitleaks.toml (all default rules
@@ -132,14 +132,12 @@ if mode == '--git':
         fail('partial-or-invalid-git-config')
     if history and git(root, 'rev-parse', '--is-shallow-repository').strip() != b'false':
         fail('shallow-history')
-    status = git(root, 'status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=all')
-    entries = status.split(b'\0')
-    for entry in entries:
-        if entry[:2] in (b'??', b'!!') and entry[3:] != b'.leak-denylist':
-            fail('untracked-or-ignored')
-    tracked = git(root, 'ls-files', '-z').split(b'\0')
-    if b'.leak-denylist' in tracked:
+    if b'.leak-denylist' in git(root, 'ls-files', '-z').split(b'\0'):
         fail('tracked-denylist')
+    # Everything that can be committed: tracked files and untracked files git does not ignore. Ignored files (build outputs,
+    # node_modules, .leak-denylist) never reach a commit, so a working checkout passes without cleaning them.
+    tracked = [p for p in git(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard').split(b'\0')
+               if p and p != b'.leak-denylist']
 else:
     if run(['git', '-C', str(root), 'rev-parse', '--show-toplevel']).returncode == 0:
         fail('export-inside-git')

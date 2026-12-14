@@ -17,4 +17,11 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 2
 fi
 
+# Brána proti úniku nad stromem i historií (zprávy commitů), dřív než cokoli odejde; denylist je gitignored .leak-denylist.
+if [[ ! -f .leak-denylist ]]; then
+  printf '%s\n' 'Refusing to push without .leak-denylist (the leak check needs it).' >&2
+  exit 2
+fi
+bash tools/leak-check.sh --git . --history
+
 git push origin main

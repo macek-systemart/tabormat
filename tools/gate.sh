@@ -244,6 +244,15 @@ secrets() {
   echo "žádné secrety"
 }
 
+# Brána proti úniku (gitleaks, trufflehog, denylist) nad vším, co jde commitnout. Denylist má jen správce projektu (gitignored
+# .leak-denylist); bez něj se krok viditelně přeskočí a kontrolu udělá CI se secretem LEAK_DENYLIST.
+leak_check() {
+  if [ ! -f .leak-denylist ]; then
+    echo "leak-check přeskočen: chybí .leak-denylist (má ho jen správce projektu, CI kontroluje vždy)"; return 0
+  fi
+  bash tools/leak-check.sh --git .
+}
+
 # Těžké běhy berou zámek CPU (D-148): build a testy sdílený (smějí běžet spolu), Playwright výhradní (tools/e2e-stack.sh test), takže cizí
 # build nebo testy neběží vedle Playwrightu jiného agenta. Zámek drží jen krátký obal každého příkazu; větve brány se mezi sebou neblokují.
 limit_s() { awk -v m="$1" -v f="${TABORMAT_TIMEOUT_FACTOR:-1}" 'BEGIN { printf "%d", m * f * 60 }'; }
@@ -419,6 +428,7 @@ fi
 
 phase "tools + npm" prepare
 phase "secrety v trackovaných souborech" secrets
+phase "brána proti úniku (leak-check)" leak_check
 phase "$BUILD_LABEL" build
 
 if [ "$mode" = "step" ]; then

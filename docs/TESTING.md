@@ -30,7 +30,8 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 (Playwright 15 min na 405 testů, integrační 2 634 testů za 8:40 souběžně s ním). Server se 4 jádry (Docker Engine, 2026-12-12): `step` 3:06,
 `full` 25 min (unit 2:56 ‖ integrační 2 658 testů ve 4 shardech 5:25, pak Playwright 14:30 na 344 testů se 2 workery).
 
-- **`step`:** secrety v trackovaných souborech → build testovacích projektů (`tools/gate-step.slnf`, 0 varování) → unit ‖ bUnit.
+- **`step`:** secrety v trackovaných souborech → brána proti úniku (`tools/leak-check.sh --git .` nad vším, co jde commitnout; bez gitignored
+  `.leak-denylist` se viditelně přeskočí a kontroluje ji CI) → build testovacích projektů (`tools/gate-step.slnf`, 0 varování) → unit ‖ bUnit.
 - **`changed [--base <ref>] [--it "<filtr NUnit>"] [--e2e "<argumenty playwright test>"]`:** build celého řešení, unit ‖ bUnit celé, k tomu
   integrační třídy, e2e specy, strážci a drifty vybrané `tools/changed-tests.mjs` z diffu vůči poslední zelené značce `changed`/`full`
   (jinak `origin/main`), včetně necommitnutých souborů. Výběr páruje jména změněných souborů s třídami a specy a vypíše proč.
