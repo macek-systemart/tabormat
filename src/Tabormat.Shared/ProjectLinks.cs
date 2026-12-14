@@ -23,10 +23,10 @@ public static class ProjectLinks
     public const string LatestJson = Website + "/latest.json";
 
     /// <summary>The documentation of the backups and the restore.</summary>
-    public const string DocsBackups = Website + "/docs/zalohy";
+    public const string DocsBackups = Website + "/dokumentace/zalohy/";
 
     /// <summary>The documentation of the updates.</summary>
-    public const string DocsUpdates = Website + "/docs/aktualizace";
+    public const string DocsUpdates = Website + "/dokumentace/aktualizace/";
 
     /// <summary>The notes of the release <paramref name="version"/> (a SemVer without <c>v</c>, e.g. <c>1.2.3</c>).</summary>
     public static string ReleaseNotes(string version) => $"{Source}/releases/tag/v{Uri.EscapeDataString(version)}";
