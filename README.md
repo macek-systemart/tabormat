@@ -36,18 +36,21 @@ hostingu, takže data dětí a rodičů zůstávají u ní.
   starých dat.
 - **AI asistent (MCP):** pořadatel i rodič si můžou připojit svou AI aplikaci (např. Claude nebo ChatGPT) přes
   OAuth 2.1. AI čte a se svolením zapisuje; rodná čísla, zdravotní údaje a dokumenty dětí nikdy nedostane a změny,
-  které nesmí udělat sama, nechá jako návrh ke schválení člověkem.
+  které nesmí udělat sama, nechá jako návrh ke schválení člověkem. Pořadatel AI asistenta vypne pro celou instanci
+  nebo jen jednotlivé nástroje.
+- **Značka organizace:** název, zkratka, logo a hlavní barva organizace v záhlaví a menu, v titulcích stránek, v názvu
+  aplikace na ploše telefonu a v e-mailech rodičům; z barvy se odvodí odstíny pro světlý i tmavý vzhled. Ikona
+  v prohlížeči a na ploše telefonu zůstává ikonou Tabormatu.
+- **Zálohy:** pořadatel stáhne celou instanci (databáze, soubory, klíče) jako ZIP po zadání hesla; před každou
+  aktualizací databáze se databáze sama zálohuje. Obnova příkazem image nebo skriptem `restore.sh`.
+- **Verze a aktualizace:** patička „Tabormat {verze} · MIT · Podpořit projekt“ (odkaz na podporu jde vypnout) a stránka
+  O aplikaci s verzí a licencí. Server dvakrát denně zjistí, jestli vyšla nová verze (bez telemetrie, jde vypnout),
+  a pořadateli ukáže upozornění s návodem k aktualizaci podle platformy; rozpoznání Railway a Render na těchto
+  platformách zatím ověřené není.
+- **Demo režim:** ukázková instance se smyšlenými daty, která se každou noc založí znovu; e-maily neodcházejí, ale
+  zachytí se na stránce „Odeslaná pošta (ukázka)“, a účty ani nastavení pošty nejdou měnit.
 - **Provoz:** jeden image pro `linux/amd64` i `linux/arm64` a PostgreSQL 17, průvodce prvním spuštěním `/setup`,
   klíče vygenerované při prvním startu, světlý i tmavý vzhled.
-
-Připravujeme pro vydání 1.0:
-
-- značka organizace v aplikaci (název, logo a barva),
-- vypínač AI asistenta pro celou instanci i pro jednotlivé nástroje,
-- demo režim pro ukázkové instance,
-- zálohy v aplikaci (stažení databáze a souborů, automatická záloha před aktualizací databáze),
-- zobrazení verze a upozornění na novou verzi (jde vypnout, žádná telemetrie),
-- patička „Tabormat {verze} · MIT · Podpořit projekt“, odkaz na podporu jde vypnout.
 
 Co přijde po 1.0, popisuje [plán vývoje](docs/ROADMAP.md). Podrobný stav funkcí je v [docs/FEATURES.md](docs/FEATURES.md).
 

@@ -1,7 +1,7 @@
 # DECISIONS — platná pravidla
 
 Jen pravidla, která dnes platí, bez historie a zdůvodnění; nové nebo změněné rozhodnutí je nová či upravená odrážka ve stejném commitu jako kód.
-Starší odkazy `D-nnn` v kódu a komentářích vedou na rozhodnutí, která jsou už jen v git historii: `git log -S "D-nnn" -- docs/DECISIONS.md`.
+Identifikátory `D-nnn` a `B-nnn` v kódu a testech pocházejí z vývoje před zveřejněním; kde je nenese žádná odrážka tohoto dokumentu ani položka `docs/BACKLOG.md`, je záznamem komentář u odkazu.
 Změna technologie stacku (framework, databáze, broker, nosná knihovna) vyžaduje souhlas správce projektu.
 Pravidla práce jsou v `CLAUDE.md`, testovací proces a brány v `docs/TESTING.md`.
 
@@ -322,7 +322,7 @@ Pravidla práce jsou v `CLAUDE.md`, testovací proces a brány v `docs/TESTING.m
 - Celá sada testů (`gate.sh full`) běží jen před vydáním; během vývoje `step` a `changed` (výběr podle diffu, fail-closed).
 
 ## Nasazení a provoz
-- Agenti smí měnit jakékoli soubory včetně `.env`; nevratně destruktivní příkazy (force push, reset --hard, `rm -rf`, mazání volumes a DB) blokuje `.claude/settings.json`.
+- Agenti nespouštějí nevratně destruktivní příkazy (force push, `reset --hard`, `rm -rf`, mazání volumes a DB) bez výslovného pokynu.
 - API běží v jedné instanci: rozpočty, limity a zábor `previewToken` jsou v paměti procesu.
 - Tabormat je jeden image z kořenového `Dockerfile` (`linux/amd64` a `linux/arm64`): API servíruje i frontend na jednom originu, hlavičky a CSP posílá jen aplikace a reverzní proxy na hostu jen proxuje a nepřidává je.
 - Stránku `index.html` API neservíruje na `/api`, `/health`, `/alive`, `/mcp`, `/oauth`, `/.well-known`, `/openapi` a `/scalar` (neznámá cesta pod nimi je 404) a je větví pipeline, ne catch-all endpointem, aby router nelogoval hodnoty cest API; nová předpona API patří do `FrontendHosting.ApiPathPrefixes`.

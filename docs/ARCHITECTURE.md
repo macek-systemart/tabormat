@@ -5,8 +5,8 @@ automaty: `docs/FEATURES.md`; závazná pravidla: `docs/DECISIONS.md`; konfigura
 (vlastní server), `docs/HOSTING.md` (Railway, Render, limity hostingů a pošty); testy: `docs/TESTING.md`.
 
 ## 1. Přehled a kontext
-Repozitář vyvíjí samostatně hostovanou aplikaci jedné organizace (stack níže). Samostatnou distribuci zatím nemá; její budoucí zdrojový
-strom a privátní provozní dokumentace budou v oddělených repozitářích.
+Repozitář vyvíjí samostatně hostovanou aplikaci jedné organizace (stack níže). Distribuuje se jako image
+`ghcr.io/macek-systemart/tabormat` s krabicí `deploy/compose` (§9).
 
 ```
  prohlížeč (Blazor WASM, cs-CZ, JWT v localStorage)          AI aplikace (Claude, ChatGPT, …) ── OAuth 2.1 + /mcp

@@ -5,7 +5,7 @@ Pravidlo: změna funkce = úprava jejího řádku v §2 ve stejném commitu.
 Technika: `ARCHITECTURE.md` · testy a brány: `TESTING.md` · konfigurace a image: `ARCHITECTURE.md` §9 · nasazení: `../deploy/compose/README.md`, `HOSTING.md` · pravidla: `DECISIONS.md` · otevřené věci: `BACKLOG.md`. Při rozporu platí kód a `DECISIONS.md`; tento dokument se opraví.
 
 ## 1. Co je Tabormat
-Stav k 2026-12-11. Instance má jednu organizaci. SaaS část (předplatné, Stripe, slevové kódy, doklady platformy, DPA a zásady platformy, administrace platformy, adresy na doméně platformy a příjem pošty na portu 25, štítek „Beta – zdarma“) je z kódu smazaná. První samostatně hostovaná verze zatím není k dispozici.
+Stav k 2026-12-14, vydání 1.0.0. Instance má jednu organizaci.
 
 Samostatně hostovaná aplikace jedné organizace, která pořádá dětské tábory a další akce (`EventType`: `Camp`, `Training`, `Other`; v UI Tábor, Soustředění, Jiná). Pořadatel vypíše akci, rodiče podají online přihlášku (dítě, zákonní zástupci, vlastní pole, souhlasy, dokumenty), pořadatel přihlášky schvaluje, fakturuje rodičům a komunikuje s nimi e-mailem (vlastní SMTP, pošta stažená z vlastní schránky, AI asistent přes MCP).
 
@@ -15,7 +15,7 @@ Samostatně hostovaná aplikace jedné organizace, která pořádá dětské tá
 - **Pořadatel** za aplikaci nic neplatí: předplatné, slevové kódy, Stripe ani poplatek za přihlášku v kódu nejsou.
 - **Rodič pořadateli** cenu akce (`Camp.Price`) převodem podle faktury, kterou aplikace vystaví jménem pořadatele (dodavatel = `OrganizerBillingInfo`, SPD QR). Peníze rodičů aplikací nejdou; platbu eviduje pořadatel ručně.
 
-**Prostředí:** vydaná verze zatím není; veřejné demo `https://demo.tabormat.cz` (smyšlená data, každou noc znovu) běží z vývojové verze a zpřístupní se přepnutím DNS (provoz a stav nasazení instancí projektu vede jeho správce mimo tento repozitář). Web `https://tabormat.cz` je stránka „Připravujeme“.
+**Prostředí:** vydaná verze 1.0.0 je image `ghcr.io/macek-systemart/tabormat` (instalace: `../deploy/compose/README.md`, `HOSTING.md`); dokumentace a web projektu jsou na `https://tabormat.cz` (GitHub Pages, zdroj `web/`); veřejné demo `https://demo.tabormat.cz` má smyšlená data, která se každou noc založí znovu.
 
 ## 2. Přehled funkcí
 Stav: ✅ hotovo · 🧩 částečně · ⚠️ problém · ⏸ na této instanci vypnuto.
@@ -118,7 +118,7 @@ Stav: ✅ hotovo · 🧩 částečně · ⚠️ problém · ⏸ na této instanc
 | Platforma | Demo: zachycená pošta | ✅ | S `Demo__Enabled` neodejde žádný e-mail: outbox ho předá `DemoEmailSender`, který uloží kopii (příjemce, předmět, HTML, text, jen názvy příloh) do `DemoEmails` a neotevře spojení; nic nečeká na nastavení pošty a historie e-mailů ukáže „Ukázka – neodesláno“. Stránka „Odeslaná pošta (ukázka)“ `/ukazka/posta` (v menu každé role jen v demu): pořadatel vidí všechny e-maily, rodič a admin jen ty na adresu svého účtu, detail v rámu bez skriptů a odkazů. Mimo demo stránka řekne, že je jen v ukázce, a `api/demo/emails` vrací 404. |
 | Platforma | Texty podle typu akce | ✅ | Menu, přehledy a věty říkají tábor, soustředění nebo akce podle typů akcí v kontextu. |
 | Platforma | Demo data a noční reset | ✅ | Instance s `Demo__Enabled` nad prázdnou databází sama založí smyšlená data: organizaci „Táborníci z Vysočiny, z.s.“, účty pořadatele a šesti rodičů `@tabormat.test` se zveřejněným heslem, šest akcí s termíny podle dneška (i plnou výpravu s čekací listinou a proběhlou akci), 14 přihlášek ve všech stavech, faktury vystavené, odeslané, částečně i plně zaplacené a po splatnosti, dokumenty ke kontrole, žádost o opravu, rychlé odpovědi a dvě zprávy ve schránce. Zásady OÚ, texty souhlasů a podmínky akcí jsou zjevně smyšlený zástupný text („Ukázkový text … není právní vzor“), žádné právní znění. Nad databází s jiným účtem demo nenastartuje a instance bez dema nenastartuje nad databází dema (ukázkové účty se zveřejněným heslem). Příkaz image `demo-reset` (noční, při zastavené aplikaci) vše smaže a založí znovu; `secrets.json` a zálohy nechá. |
-| Web | Web projektu `tabormat.cz` (`web/`, Astro Starlight) | 🧩 | Úvod s demem, instalace (vlastní server, Railway, Render, limity hostingů a pošty), dokumentace (první spuštění, pošta, zálohy, aktualizace, AI asistent, vlastní značka, zásady pro pořadatele, časté otázky), stránka pro AI agenty (`llms.txt`, skill `skills/tabormat-install`), Podpořit s QR platbou, Kde hostovat, Služby, Změny ve verzích z `CHANGELOG.md` a vzor `latest.json`. Podpora a partnerské odkazy z `web/src/data/support.json`. Screenshoty dema zatím nahrazuje neutrální kresba. Na GitHub Pages zatím nenasazený. |
+| Web | Web projektu `tabormat.cz` (`web/`, Astro Starlight) | 🧩 | Úvod s demem, instalace (vlastní server, Railway, Render, limity hostingů a pošty), dokumentace (první spuštění, pošta, zálohy, aktualizace, AI asistent, vlastní značka, zásady pro pořadatele, časté otázky), stránka pro AI agenty (`llms.txt`, skill `skills/tabormat-install`), Podpořit s QR platbou, Kde hostovat, Služby, Změny ve verzích z `CHANGELOG.md` a vzor `latest.json`. Podpora a partnerské odkazy z `web/src/data/support.json`. Screenshoty dema zatím nahrazuje neutrální kresba. Nasazený na GitHub Pages (`pages.yml`: ručně a po stabilním vydání). |
 
 ## 3. Role
 | Role | Vznik | Co smí |
