@@ -184,6 +184,9 @@ public class DemoDataTests
 
         Assert.Multiple(() =>
         {
+            // Known valid vectors keep the helpers honest: the IČO of a public office and a made-up account whose weighted sum is 11.
+            Assert.That(IsValidIco("00006947"), Is.True, "a valid IČO passes the helper");
+            Assert.That(IsValidAccount("0000000019"), Is.True, "a valid account passes the helper");
             Assert.That(DemoData.Ico, Does.Match(@"^\d{8}$"));
             Assert.That(Enumerable.Range(0, 10).Count(d => IsValidIco(prefix + d)), Is.EqualTo(1), "the check of the IČO accepts one last digit");
             Assert.That(IsValidIco(DemoData.Ico), Is.False, "IČO");

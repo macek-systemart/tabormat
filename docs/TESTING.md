@@ -140,7 +140,7 @@ a integrační testy (`CampFlow.ConsentTexts`).
   (`docs/ARCHITECTURE.md` §3.5). Lokálně: `Demo__Enabled=true` a `Instance__AllowMultipleOrganizers=false` nad prázdnou databází.
 - **Testy:** `DemoSeederTests` (přesné počty stavů, data akcí ve dvou dnech kolem hranice 4. července, přihlášení všech účtů přihlašovací
   stránky, druhý start nic nepřidá, právní texty jen zástupné), `DemoResetTests` (kódy 0–3, co reset smaže a co nechá) a unit `DemoDataTests` (termíny a věkové hranice
-  pro každý den tří let, platná rodná čísla). Brána `changed` pouští `DemoSeederTests` při každé změně Application, Domain a Infrastructure (mimo migrace).
+  pro každý den tří let, platná rodná čísla; IČO a účet organizace záměrně neprojdou kontrolním součtem a telefony začínají +420 0). Brána `changed` pouští `DemoSeederTests` při každé změně Application, Domain a Infrastructure (mimo migrace).
 
 ## 4. UX review (`ux-review`)
 Při změně UI projde agent `.claude/agents/ux-review.md` dotčené obrazovky na 1440, 1366 a 390 px, světle i tmavě, opraví funkční UX
