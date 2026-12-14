@@ -59,7 +59,7 @@ public class LoginTests
         Assert.That(cut.Find("a[data-setup-link]").GetAttribute("href"), Is.EqualTo("/setup"));
     }
 
-    // Nobody has an account on a new instance yet, so the way to the setup comes before the form, not after the links under it (UX review of phase 3).
+    // Nobody has an account on a new instance yet, so the way to the setup comes before the form, not after the links under it (UX review).
     [Test]
     public void WhileTheSetupIsOpen_TheNoticeStandsAboveTheForm()
     {
@@ -772,7 +772,7 @@ public class LoginTests
     }
 
     // ============================================================
-    // THE PUBLIC DEMO (phase 6)
+    // THE PUBLIC DEMO
     // ============================================================
 
     private static DemoInfoResponse Demo() => new()

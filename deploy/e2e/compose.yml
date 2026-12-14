@@ -118,7 +118,7 @@ services:
       timeout: 5s
       retries: 60
 
-  # Veřejné demo (fáze 6, projekt `demo` v tests/e2e/playwright.config.ts): tentýž image jako `tabormat` (žádný druhý build ani tag; compose ho
+  # Veřejné demo (projekt `demo` v tests/e2e/playwright.config.ts): tentýž image jako `tabormat` (žádný druhý build ani tag; compose ho
   # postaví u služby `tabormat` dřív, než kontejnery založí), jen s Demo__Enabled. Nad prázdnou databází tabormat_demo (vytvoří ji migrace) se
   # při startu naseeduje ukázkovými daty (DemoStartup), healthcheck tedy čeká i na seed. Jedna organizace, žádný SMTP ani schránka: pošta
   # končí v tabulce ukázky (/ukazka/posta), ne v Mailpitu. Přestavba stacku založí databázi znovu (viz postgres), demo se pak naseeduje znovu.

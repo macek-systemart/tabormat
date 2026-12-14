@@ -4,7 +4,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Frontend.Tests.TestDoubles;
 
 /// <summary>
-/// The settings of the AI assistant of the instance (phase 6): <c>GET api/mcp/settings</c> answers <see cref="Settings"/>, the two PUTs record their request and answer the settings
+/// The settings of the AI assistant of the instance: <c>GET api/mcp/settings</c> answers <see cref="Settings"/>, the two PUTs record their request and answer the settings
 /// with the change made (a switch left out stays, like on the server), or throw <see cref="SaveException"/> and leave them as they were.
 /// </summary>
 public sealed class FakeMcpSettingsApiClient : FakeTabormatApiClientBase

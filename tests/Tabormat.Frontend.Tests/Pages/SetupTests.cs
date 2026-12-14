@@ -486,7 +486,7 @@ public class SetupTests
     }
 
     // The button of a call is disabled while it runs (or leaves with its form), so the browser drops the focus to the page; every answer of the
-    // mail step puts it on the heading of the step instead (UX review of phase 3), like a change of the step does.
+    // mail step puts it on the heading of the step instead (UX review), like a change of the step does.
     [Test]
     public void EveryAnswerOfTheMailStep_PutsTheFocusOnTheHeadingOfTheStep()
     {

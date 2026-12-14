@@ -9,7 +9,7 @@ using Tabormat.Shared.DTOs;
 
 namespace Tabormat.Frontend.Tests.Pages.Demo;
 
-// „Odeslaná pošta (ukázka)“ (phase 6): the e-mails the public demo kept instead of sending them, a list and the e-mail in a frame that allows nothing; outside a demo
+// „Odeslaná pošta (ukázka)“: the e-mails the public demo kept instead of sending them, a list and the e-mail in a frame that allows nothing; outside a demo
 // only a sentence and no call of the API.
 [TestFixture]
 public class DemoMailTests

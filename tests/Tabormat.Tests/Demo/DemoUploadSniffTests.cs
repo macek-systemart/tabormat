@@ -2,7 +2,7 @@ using Tabormat.Api.Demo;
 
 namespace Tabormat.Tests.Demo;
 
-// What the public demo accepts as an uploaded file (phase 6): a PDF, a JPG or a PNG of at most 2 MB whose first bytes are the signature of the type its
+// What the public demo accepts as an uploaded file: a PDF, a JPG or a PNG of at most 2 MB whose first bytes are the signature of the type its
 // extension names, whatever an endpoint accepts elsewhere.
 [TestFixture]
 public class DemoUploadSniffTests

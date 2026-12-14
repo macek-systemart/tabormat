@@ -111,7 +111,7 @@ public class ParentErasureCardTests
         });
     }
 
-    // A screen reader reaching the box hears what it erases and what stays, not only its label (UX review of phase 11).
+    // A screen reader reaching the box hears what it erases and what stays, not only its label (UX review).
     [Test]
     public void TheBoxOfTheApplicationData_IsDescribedByWhatItErases()
     {
@@ -219,7 +219,7 @@ public class ParentErasureCardTests
     }
 
     // ============================================================
-    // THE PUBLIC DEMO (phase 6): the API refuses it, the page says so first
+    // THE PUBLIC DEMO: the API refuses it, the page says so first
     // ============================================================
 
     [Test]

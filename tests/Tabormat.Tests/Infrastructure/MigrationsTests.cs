@@ -6,7 +6,7 @@ using Tabormat.Infrastructure.Data;
 
 namespace Tabormat.Tests.Infrastructure;
 
-// Schéma začíná jedinou migrací Initial (sloučený řetězec, fáze 5); že projde nad prázdným PostgreSQL a drží pravidla, která
+// Schéma začíná jedinou migrací Initial (sloučený starší řetězec); že projde nad prázdným PostgreSQL a drží pravidla, která
 // model nevyjádří, ověřují integrační InitialMigrationTests. Tady bez databáze: migrace smí v Up mazat nebo přejmenovávat tabulky
 // a sloupce jen tehdy, když je níže zapsaná s rozhodnutím, které to povolilo (DECISIONS: zálohou DB, od 1.0 jen v hlavní verzi).
 [TestFixture]

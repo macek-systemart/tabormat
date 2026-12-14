@@ -191,7 +191,7 @@ public class DependencyInjectionTests
         });
     }
 
-    // Phase 6: the public demo sends nothing; its sender keeps a copy and its routes never reach a server, the instance's or an organizer's.
+    // The public demo sends nothing; its sender keeps a copy and its routes never reach a server, the instance's or an organizer's.
     [Test]
     public void OnThePublicDemo_TheSenderAndTheRoutes_AreTheOnesThatKeepTheMail()
     {
@@ -352,7 +352,7 @@ public class DependencyInjectionTests
         Assert.That((polling.Enabled, polling.MaxMessageSizeMB), Is.EqualTo((true, 25)));
     }
 
-    // The public demo connects to no server a visitor names (phase 6), so it never downloads a mailbox: the hosted service is not there at all, while an
+    // The public demo connects to no server a visitor names, so it never downloads a mailbox: the hosted service is not there at all, while an
     // ordinary instance runs it by default.
     [TestCase(null, true)]
     [TestCase("true", false)]

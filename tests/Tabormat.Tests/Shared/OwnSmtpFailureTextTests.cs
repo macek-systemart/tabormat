@@ -24,7 +24,7 @@ public class OwnSmtpFailureTextTests
         .Select(f => (string)f.GetRawConstantValue()!);
 
     // An instance has no operator to write to: without the key to the stored passwords the advice says what the administrator of the installation sets, for the
-    // own SMTP server and for the mailbox alike (phase 6).
+    // own SMTP server and for the mailbox alike.
     [Test]
     public void WithoutTheKeyToTheStoredPasswords_TheAdviceSaysWhatTheAdministratorSets()
     {

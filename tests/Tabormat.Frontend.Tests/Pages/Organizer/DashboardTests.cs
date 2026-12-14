@@ -469,7 +469,7 @@ public class DashboardTests
     }
 
     [Test]
-    // The instance is the organizer's own: the welcome names no product (phase 6, the words of the box).
+    // The instance is the organizer's own: the welcome names no product (the words of the box).
     public void WelcomeText_NamesNoProduct()
     {
         var cut = Render();

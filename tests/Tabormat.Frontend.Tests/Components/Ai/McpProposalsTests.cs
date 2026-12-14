@@ -51,7 +51,7 @@ public class McpProposalsTests
         return cut;
     }
 
-    /// <summary>A proposal the automatic use of proposals (phase 6) used: applied, marked so, decided at the given time.</summary>
+    /// <summary>A proposal the automatic use of proposals used: applied, marked so, decided at the given time.</summary>
     private static McpProposalResponse AutoApplied(string title = "Informace pro rodiče", bool automatically = true)
     {
         var proposal = FakeProposalsApiClient.Proposal(title: title);
@@ -61,7 +61,7 @@ public class McpProposalsTests
         return proposal;
     }
 
-    // Phase 6: what the automatic use made without a click is listed on the page of the AI assistant with its label and a link, and no action.
+    // What the automatic use made without a click is listed on the page of the AI assistant with its label and a link, and no action.
     [Test]
     public void AProposalUsedAutomatically_IsListedWithItsLabel_AndNoAction()
     {

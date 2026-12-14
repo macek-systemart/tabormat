@@ -249,7 +249,7 @@ public class OrganizerMailSettingsServiceTests
         });
     }
 
-    // Phase 6: the public demo sends nothing and keeps every e-mail for its page of the sent mail, so its mail is set up and nothing waits, without any server.
+    // The public demo sends nothing and keeps every e-mail for its page of the sent mail, so its mail is set up and nothing waits, without any server.
     [Test]
     public async Task Get_OnThePublicDemo_TheMailIsSetUp_WithoutAnyServer_AndNothingIsCounted()
     {

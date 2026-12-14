@@ -66,8 +66,8 @@ public class McpProposal
     public DateTime? DecidedAt { get; set; }
 
     /// <summary>
-    /// The proposal was applied when it was made, with no click, because the owner of the instance turned on the automatic use of proposals and it had no warning (phase 6,
-    /// exception 6). False for one a person used, discarded or that waits.
+    /// The proposal was applied when it was made, with no click, because the owner of the instance turned on the automatic use of proposals and it had no warning.
+    /// False for one a person used, discarded or that waits.
     /// </summary>
     public bool AppliedAutomatically { get; set; }
 

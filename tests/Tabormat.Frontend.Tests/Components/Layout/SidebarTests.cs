@@ -185,7 +185,7 @@ public class SidebarTests
         Assert.That(link.QuerySelector("span:last-child")!.TextContent, Is.EqualTo("AI asistent"));
     }
 
-    // Phase 6: with the AI assistant off on the instance a parent has nothing to do on its page; the organizer keeps the item to turn it on again.
+    // With the AI assistant off on the instance a parent has nothing to do on its page; the organizer keeps the item to turn it on again.
     [Test]
     public void AParent_DoesNotSeeTheAiAssistant_WhileItIsOff()
     {
@@ -204,7 +204,7 @@ public class SidebarTests
         Assert.That(cut.FindAll("nav a").Select(l => l.GetAttribute("href")), Does.Contain("/ai-asistent"));
     }
 
-    // Phase 6: on the public demo every menu ends with the mail the demo kept instead of sending it; anywhere else the item is not there.
+    // On the public demo every menu ends with the mail the demo kept instead of sending it; anywhere else the item is not there.
     [TestCase(SidebarRole.Organizer)]
     [TestCase(SidebarRole.Parent)]
     [TestCase(SidebarRole.Admin)]

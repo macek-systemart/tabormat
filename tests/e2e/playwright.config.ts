@@ -47,7 +47,7 @@ const localProjects: Project[] = [
   },
   {
     // B-234: specy, které mění typy akcí celé platformy (katalog), běží až po ostatních projektech,
-    // aby slovo „tábory / akce“ v jiných specech nezávodilo s jejich dočasnou akcí. Totéž nastavení AI asistenta instance (fáze 6):
+    // aby slovo „tábory / akce“ v jiných specech nezávodilo s jejich dočasnou akcí. Totéž nastavení AI asistenta instance:
     // vypnutý AI asistent nebo nástroj by shodil specy, které MCP volají.
     name: 'platform-wide',
     testMatch: PLATFORM_WIDE,
@@ -55,15 +55,15 @@ const localProjects: Project[] = [
     use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: 'light' },
   },
   {
-    // Veřejné demo (fáze 6): jiná instance a databáze, takže nezávodí s ostatními projekty a na žádném nezávisí.
+    // Veřejné demo: jiná instance a databáze, takže nezávodí s ostatními projekty a na žádném nezávisí.
     name: 'demo',
     testMatch: DEMO,
     use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: 'light', baseURL: E2E.demoUrl },
   },
 ];
 
-// Dokud DNS dema čeká: E2E_DEMO_RESOLVE=<IPv4> pošle Chromium pro hostitele dema na tuto adresu (jen prohlížeč, proto smoke čte odpovědi
-// přes page.goto) a E2E_DEMO_INSECURE=1 přijme dočasný self-signed certifikát.
+// Smoke proti instanci, jejíž DNS nebo certifikát ještě nejsou připravené: E2E_DEMO_RESOLVE=<IPv4> pošle Chromium pro hostitele dema na tuto
+// adresu (jen prohlížeč, proto smoke čte odpovědi přes page.goto) a E2E_DEMO_INSECURE=1 přijme self-signed certifikát.
 const demoResolve = process.env.E2E_DEMO_RESOLVE;
 if (demoResolve !== undefined && !/^\d{1,3}(\.\d{1,3}){3}$/.test(demoResolve)) throw new Error('E2E_DEMO_RESOLVE musí být IPv4 adresa.');
 const demoResolveArgs = demoResolve ? [`--host-resolver-rules=MAP ${new URL(E2E.baseUrl).hostname} ${demoResolve}`] : [];

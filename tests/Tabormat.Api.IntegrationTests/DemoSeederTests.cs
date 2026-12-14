@@ -97,7 +97,7 @@ public class DemoSeederTests
             await db.OrganizerReplySnippets.IgnoreQueryFilters().CountAsync());
     }
 
-    /// <summary>The states the demo is made to show (phase 6, C5).</summary>
+    /// <summary>The states the demo is made to show.</summary>
     internal static readonly Counts Expected = new(
         Users: 7, Organizers: 1, Camps: 6, Applications: 14,
         ApplicationStates: "Approved 6, Cancelled 1, Draft 1, New 2, PendingCompletion 1, Rejected 1, Waitlisted 2",

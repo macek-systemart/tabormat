@@ -10,7 +10,7 @@ using Tabormat.Shared.DTOs;
 namespace Tabormat.Api.IntegrationTests.Mcp;
 
 /// <summary>
-/// The main switch of the AI assistant (the page "AI asistent → Nástroje", phase 6): turned off by the owner, every way in for an AI application answers 404 with a Czech sentence before
+/// The main switch of the AI assistant (the page "AI asistent → Nástroje"): turned off by the owner, every way in for an AI application answers 404 with a Czech sentence before
 /// anything is looked up (the MCP server, the OAuth sign-in of AI clients and its metadata, the consent, the signed links), while what the user does with his connections in the application
 /// still works; turned on again, the same connections work. The operator's <c>Mcp:Enabled=false</c> turns it off whatever the owner chose. The switch is the instance's, so the class has a
 /// database of its own.

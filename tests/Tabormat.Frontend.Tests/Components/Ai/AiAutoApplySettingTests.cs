@@ -11,7 +11,7 @@ using Tabormat.Shared.DTOs;
 namespace Tabormat.Frontend.Tests.Components.Ai;
 
 /// <summary>
-/// "Návrhy AI použít automaticky" (exception 6 of phase 6): turning it on opens the warning with the password of the account first, "Zrušit" sends nothing and "Zapnout" (only with a
+/// "Návrhy AI použít automaticky": turning it on opens the warning with the password of the account first, "Zrušit" sends nothing and "Zapnout" (only with a
 /// password typed) sends the confirmation and the password the server asks for; turning it off asks nothing; a refused save leaves the switch where the server has it.
 /// </summary>
 [TestFixture]

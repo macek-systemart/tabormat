@@ -7,7 +7,7 @@ using Tabormat.Tests.TestDoubles;
 namespace Tabormat.Tests.Infrastructure;
 
 /// <summary>
-/// „Odeslaná pošta (ukázka)“ (phase 6): who reads which e-mail the public demo kept. The organizer of the demo every e-mail, any other account (a parent, an
+/// „Odeslaná pošta (ukázka)“: who reads which e-mail the public demo kept. The organizer of the demo every e-mail, any other account (a parent, an
 /// administrator) only the e-mails to its own address; an e-mail it may not read is a 404 like one that does not exist, and outside a demo every call is a 404.
 /// </summary>
 [TestFixture]

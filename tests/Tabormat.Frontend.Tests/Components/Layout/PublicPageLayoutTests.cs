@@ -409,7 +409,7 @@ public class PublicPageLayoutTests
         Assert.That(_fakeAuthState.SubscriberCount, Is.EqualTo(0));
     }
 
-    // Phase 6: the public pages carry the strip of the public demo above their header; an ordinary instance has none.
+    // The public pages carry the strip of the public demo above their header; an ordinary instance has none.
     [TestCase(true)]
     [TestCase(false)]
     public void ThePage_CarriesTheDemoStrip_OnlyOnTheDemo(bool demo)

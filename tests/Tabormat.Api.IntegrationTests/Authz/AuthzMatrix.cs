@@ -107,7 +107,7 @@ internal static partial class AuthzMatrix
             Note = "the throwaway grant is organizer A's; everybody else gets 404, pinned by the attack rows of NestedIdRows",
         },
 
-        // ---- The AI assistant of the instance (phase 6): MCP on or off, the automatic use of proposals, the switches of the tools ------------------
+        // ---- The AI assistant of the instance: MCP on or off, the automatic use of proposals, the switches of the tools ----------------------------
         // The settings are the instance's: both organizers of the test instance own them, the admin is refused by the service. The PUT rows send the
         // defaults and switch no tool, so the shared database keeps what it had (the changes themselves are McpAvailabilityTests, McpToolSwitchTests, McpAutoApplyTests).
         OrgInstance("GET api/mcp/settings"),
@@ -408,7 +408,7 @@ internal static partial class AuthzMatrix
             Note = "rewritten with the defaults (no own series, no event code): nothing the other rows depend on changes (D-054)",
         },
 
-        // ---- Update of the instance (phase 6) -----------------------------------------------------------------
+        // ---- Update of the instance ---------------------------------------------------------------------------
         // No tenant: the one organizer of an instance is its owner. The admin reads the state (versions, the hosting); only the owner starts the hook, and the
         // hosts of the matrix have none, so the allowed start is the 409 of a missing hook before the limit of one start in 10 minutes and before any request.
         Org("GET api/system/update") with
@@ -574,7 +574,7 @@ internal static partial class AuthzMatrix
             Note = "discards the draft an AI assistant left for a throwaway e-mail of A (D-120); nothing else changes",
         },
 
-        // ---- Backups of the instance (phase 6): its owner only, the admin gets 403 even on the read ------------------
+        // ---- Backups of the instance: its owner only, the admin gets 403 even on the read ----------------------------
         // A backup is of the whole instance, not of a tenant: the one organizer of a real instance is its owner (more organizers exist only on the test
         // switch Instance:AllowMultipleOrganizers), so both organizers pass. The download itself is anonymous by design (above).
         Org("GET api/backups") with { Allowed = [OrganizerA, OrganizerB], Note = "the overview of the backups of the instance; the admin never (D-050)" },
@@ -598,7 +598,7 @@ internal static partial class AuthzMatrix
         },
         Any("POST api/auth/revoke", Everyone, Json(new { })) with { Note = "acts on a token the caller sends; the empty body is rejected with 400" },
 
-        // ---- Public demo (phase 6): the mail the demo kept instead of sending it ----------------------------------------------
+        // ---- Public demo: the mail the demo kept instead of sending it --------------------------------------------------------
         Any("GET api/demo/emails", Everyone) with
         {
             NotFoundIsBusinessAnswer = true,

@@ -364,7 +364,7 @@
 
     private bool IsBusy => _isSavingSending || _isTesting;
 
-    // The public demo changes no mail setting (the API refuses it, phase 6): every card stays, disabled; the signature and the quick replies stay open.
+    // The public demo changes no mail setting (the API refuses it): every card stays, disabled; the signature and the quick replies stay open.
     private bool _isDemo;
 
     private bool SendingDisabled => IsBusy || _isDemo;

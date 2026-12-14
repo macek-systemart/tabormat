@@ -15,7 +15,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Api.IntegrationTests.Mcp;
 
 /// <summary>
-/// "Návrhy AI použít automaticky" (exception 6 of phase 6), end to end: the owner turns it on only after the warning, and then a proposal without warnings is used at once as the organizer would
+/// "Návrhy AI použít automaticky", end to end: the owner turns it on only after the warning, and then a proposal without warnings is used at once as the organizer would
 /// use it (the change is made, the proposal is applied and marked so, nobody is e-mailed, the audit says it), while a proposal with a warning of the guard of the texts, one that empties a value,
 /// and every proposal of money, invoices or a draft of a message waits as before, and the result says why. The choice is the instance's, so the class has a database of its own.
 /// </summary>
@@ -322,7 +322,7 @@ public class McpAutoApplyTests
         });
     }
 
-    // Exception 6 lifts the rule of the texts only, not the one of the numbers and dates (D-121): a proposal of the event that sets money, a number, a date
+    // The automatic use of proposals lifts the rule of the texts only, not the one of the numbers and dates (D-121): a proposal of the event that sets money, a number, a date
     // or a switch (the birth number asked for) waits with manual_field, also next to a text, while a proposal of the texts of the same event is used at once.
     [Test]
     public async Task On_MoneyANumberADateOrASwitchOfTheEvent_Waits_WhileItsTextsAreUsedAtOnce()

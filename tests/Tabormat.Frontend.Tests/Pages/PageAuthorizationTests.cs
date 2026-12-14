@@ -24,7 +24,7 @@ public class PageAuthorizationTests
 
     private static readonly Dictionary<Type, string> ExpectedAccess = new()
     {
-        // The backups of the instance (phase 6): only its owner; the admin never downloads the data of the organizer.
+        // The backups of the instance: only its owner; the admin never downloads the data of the organizer.
         [typeof(OrganizerPages.Backups)] = "Organizer",
         [typeof(OrganizerPages.ApplicationDetail)] = "Admin,Organizer",
         [typeof(OrganizerPages.ApplicationList)] = "Admin,Organizer",
@@ -54,9 +54,9 @@ public class PageAuthorizationTests
         // The consent page of the AI connection (D-108): any signed-in user connects an application to their own account.
         [typeof(AiPages.ConnectAi)] = AnySignedInUser,
         [typeof(AiPages.AiAssistant)] = AnySignedInUser,
-        // The settings of the AI assistant of the instance (phase 6): its owner only; the API refuses the admin too.
+        // The settings of the AI assistant of the instance: its owner only; the API refuses the admin too.
         [typeof(AiPages.AiTools)] = "Organizer",
-        // The mail the public demo kept (phase 6): every signed-in account, the API gives each only what it may read and outside a demo nothing.
+        // The mail the public demo kept: every signed-in account, the API gives each only what it may read and outside a demo nothing.
         [typeof(DemoPages.DemoMail)] = AnySignedInUser,
 
         // The wizard and the public camp detail are reached from a shared link before the parent signs in.

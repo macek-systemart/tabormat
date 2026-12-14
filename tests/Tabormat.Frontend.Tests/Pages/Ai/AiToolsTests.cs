@@ -10,7 +10,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Frontend.Tests.Pages.Ai;
 
 /// <summary>
-/// The page "AI asistent → Nástroje" (phase 6): the main switch, the automatic use of proposals and the tools by group with what they do and for whom. A switch saves at once with one
+/// The page "AI asistent → Nástroje": the main switch, the automatic use of proposals and the tools by group with what they do and for whom. A switch saves at once with one
 /// tool, a refused save leaves it where the server has it, the buttons switch the tools that write off and everything on, and a server that does not offer MCP disables the switches
 /// and says why. A save makes the layout ask again what the instance offers.
 /// </summary>
@@ -134,7 +134,7 @@ public class AiToolsTests
         });
     }
 
-    // The main switch names the setting, not a state: switched off, its label must not say the assistant is on (UX review of phase 6).
+    // The main switch names the setting, not a state: switched off, its label must not say the assistant is on (UX review).
     [Test]
     public void TheMainSwitch_NamesTheSetting_NotItsState()
     {

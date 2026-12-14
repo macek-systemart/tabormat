@@ -346,7 +346,7 @@ public class AppShellTests
         Assert.That(cut.FindAll("button[aria-label='Přepnout na tmavý režim']"), Has.Count.EqualTo(1));
     }
 
-    // Phase 6: the signed-in pages carry the strip of the public demo above their header; an ordinary instance has none.
+    // The signed-in pages carry the strip of the public demo above their header; an ordinary instance has none.
     [TestCase(true)]
     [TestCase(false)]
     public void TheShell_CarriesTheDemoStrip_OnlyOnTheDemo(bool demo)
@@ -797,7 +797,7 @@ public class AppShellTests
         Assert.That(MenuItemText(cut, href), Is.EqualTo(expected));
     }
 
-    // Phase 6: the layout tells the menu whether the instance offers the AI assistant; a parent loses the item while it is off.
+    // The layout tells the menu whether the instance offers the AI assistant; a parent loses the item while it is off.
     [TestCase(true, true)]
     [TestCase(false, false)]
     public void Menu_OfAParent_HasTheAiAssistant_OnlyWhileTheInstanceOffersIt(bool available, bool listed)
@@ -810,7 +810,7 @@ public class AppShellTests
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("nav a[href='/ai-asistent']"), listed ? Has.Count.EqualTo(1) : Is.Empty));
     }
 
-    // Phase 6: the layout tells the menu whether the instance is the public demo; only there the menu links the mail the demo kept.
+    // The layout tells the menu whether the instance is the public demo; only there the menu links the mail the demo kept.
     [TestCase("Organizer", true)]
     [TestCase("Parent", true)]
     [TestCase("Organizer", false)]

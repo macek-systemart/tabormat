@@ -74,7 +74,7 @@ public static class McpAuditReasons
     /// <summary>A proposal saved for the user to use or throw away (D-123): the change itself is made only by a click of a person in the app.</summary>
     public const string Proposal = "proposal";
 
-    /// <summary>A proposal applied at once, with no click: the owner turned the automatic use of proposals on and the proposal had no warning (exception 6 of phase 6).</summary>
+    /// <summary>A proposal applied at once, with no click: the owner turned the automatic use of proposals on and the proposal had no warning.</summary>
     public const string AutoApplied = "auto_applied";
 
     /// <summary>The reasons of a call that was refused (outcome Rejected): each has a sentence on the tab of the AI assistant.</summary>

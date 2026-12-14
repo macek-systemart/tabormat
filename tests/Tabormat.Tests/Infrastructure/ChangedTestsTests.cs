@@ -397,8 +397,8 @@ public class ChangedTestsTests
             Assert.That(selection.RunOf("desktop-light"), Is.EqualTo(new[] { "--project=desktop-light", "specs/flows/organizer.spec.ts" }));
             Assert.That(selection.RunOf("mobile-dark"), Is.EqualTo(new[] { "--project=mobile-dark", "specs/spa/screens.spec.ts" }));
             Assert.That(selection.RunOf("platform-wide"), Is.EqualTo(new[] { "--project=platform-wide", "--no-deps", "specs/flows/ai-settings.spec.ts", "specs/flows/one-day-event.spec.ts" }),
-                "the project depends on all the others, which must not run; the settings of the AI assistant are the instance's too (phase 6)");
-            Assert.That(selection.RunOf("demo"), Is.EqualTo(new[] { "--project=demo", "specs/demo/demo.spec.ts" }), "desktop-light leaves the public demo out (phase 6)");
+                "the project depends on all the others, which must not run; the settings of the AI assistant are the instance's too");
+            Assert.That(selection.RunOf("demo"), Is.EqualTo(new[] { "--project=demo", "specs/demo/demo.spec.ts" }), "desktop-light leaves the public demo out");
         });
     }
 

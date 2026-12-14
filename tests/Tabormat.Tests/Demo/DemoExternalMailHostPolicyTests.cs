@@ -4,7 +4,7 @@ using Tabormat.Infrastructure.Demo;
 
 namespace Tabormat.Tests.Demo;
 
-// The guard of the mail servers on the public demo (phase 6): no host passes, a public one neither, for every protocol, and the services word the refusal
+// The guard of the mail servers on the public demo: no host passes, a public one neither, for every protocol, and the services word the refusal
 // in Czech from its own reason.
 [TestFixture]
 public class DemoExternalMailHostPolicyTests

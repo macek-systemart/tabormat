@@ -12,7 +12,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Api.IntegrationTests.Mcp;
 
 /// <summary>
-/// The switches of single tools (the page "AI asistent → Nástroje", phase 6): a tool the owner turned off is left out of the list of the tools and its call is refused with a sentence that says
+/// The switches of single tools (the page "AI asistent → Nástroje"): a tool the owner turned off is left out of the list of the tools and its call is refused with a sentence that says
 /// where to turn it on (a result of the tool, never a refusal of the access, even for a tool that writes called with a grant that only reads), and the refusal is in the audit; turned on
 /// again it works at once. Only an organizer of the instance switches tools, and only tools the server has. The switches are the instance's, so the class has a database of its own.
 /// </summary>

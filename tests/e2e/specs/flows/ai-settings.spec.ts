@@ -8,7 +8,7 @@ import { callMcpTool, connectViaApi, disconnectApps } from '../../support/oauth'
 import { waitForAppReady } from '../../support/ready';
 import { toast } from '../../support/ui';
 
-// Nastavení AI asistenta instance (fáze 6, `/ai-asistent/nastroje`): pořadatel vypne jeden nástroj (volání AI aplikace se odmítne větou, kde ho zapnout,
+// Nastavení AI asistenta instance (`/ai-asistent/nastroje`): pořadatel vypne jeden nástroj (volání AI aplikace se odmítne větou, kde ho zapnout,
 // a po obnovení stránky je vypnutý dál), vypne celý AI asistent (metadata OAuth a MCP odpoví 404, stránka AI asistenta to řekne místo návodu, rodič
 // položku v menu nevidí; připojení zůstanou a po zapnutí fungují bez nového připojení) a zapne automatické použití návrhů (karta i varování
 // vyjmenují, co se automaticky nepoužije; „Zrušit“ nic nezmění, Enter v poli hesla nic nepotvrdí, špatné heslo a zamčené ověření řekne varování

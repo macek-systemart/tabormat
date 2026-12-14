@@ -139,7 +139,7 @@ public class ColorClassGuardTests
         Assert.That(offenders, Is.Empty, "use focus:ring-primary focus:border-primary-strong (as TextInput does)");
     }
 
-    // Phase 6: the brand colour is the organization's. The avatar (from-primary to-emerald-400, text-[#0d1b12]), the confirmation button (hover:bg-green-600)
+    // The brand colour is the organization's. The avatar (from-primary to-emerald-400, text-[#0d1b12]), the confirmation button (hover:bg-green-600)
     // and the next button of the wizard (shadow-green-400/20) mixed the green into any brand; index.html drew its spinner in #13ec5b.
     [Test]
     public void TheBrandColour_ComesFromTheTokens_NeverFromAGreenOfThePalette()

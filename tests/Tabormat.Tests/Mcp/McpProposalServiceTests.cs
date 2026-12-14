@@ -179,7 +179,7 @@ public class McpProposalServiceTests
     }
 
     /// <summary>
-    /// Money, invoices and the draft of a message are always decided by a person (A8 of the plan of phase 6), and so are a new event (it always carries a price and dates), the issue date of a
+    /// Money, invoices and the draft of a message are always decided by a person, and so are a new event (it always carries a price and dates), the issue date of a
     /// document (it decides the validity, and the AI never sees the file), the profile of the organization (its web and contact e-mail are what the guard of the texts allows, its name the
     /// name of the instance) and what the application asks parents: its questions with their options and its required documents (the AI could turn an ordinary question into one about
     /// health and read the answers, or ask for a medical report).
@@ -202,7 +202,7 @@ public class McpProposalServiceTests
     }
 
     /// <summary>
-    /// Exception 6 lifts the rule of the texts only (D-121 keeps numbers and dates with a person): of the kinds that may be used automatically, these fields and no other are set without a
+    /// The automatic use of proposals lifts the rule of the texts only (D-121 keeps numbers and dates with a person): of the kinds that may be used automatically, these fields and no other are set without a
     /// person. A field added to a kind is not among them until it is marked as text, and marking one changes this list. The texts of the questions and the required documents of the
     /// application are not among them since their kinds wait for a person (the test above).
     /// </summary>

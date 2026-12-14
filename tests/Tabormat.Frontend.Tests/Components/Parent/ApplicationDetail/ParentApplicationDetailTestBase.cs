@@ -205,7 +205,7 @@ public abstract class ParentApplicationDetailTestBase
             .SetArgDisplayNames("service error with reason");
         yield return new TestCaseData(new ApiException("Error", 500, "", null!, null!), "Nahrání dokumentu se nezdařilo.")
             .SetArgDisplayNames("ApiException without body");
-        // A status the contract does not declare keeps the raw body: the 413 of the public demo for a file over its limit says why (phase 6).
+        // A status the contract does not declare keeps the raw body: the 413 of the public demo for a file over its limit says why.
         yield return new TestCaseData(
                 new ApiException("The HTTP status code of the response was not expected (413).", 413,
                     "{\"error\":\"V ukázce lze nahrát jen PDF, JPG nebo PNG do 2 MB.\"}", null!, null!),

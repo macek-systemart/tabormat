@@ -115,7 +115,7 @@ Pravidla práce jsou v `CLAUDE.md`, testovací proces a brány v `docs/TESTING.m
 - Smazání akce či přihlášky smaže i řádek dopravy a osoby k vyzvednutí (cizí klíč možnosti dopravy je `NoAction`, aby smazání akce neselhalo na dvou cestách kaskády).
 
 ## Data, peníze a doklady
-- Schéma začíná jedinou migrací `Initial` (řetězec SaaS sloučený ve fázi 5); databáze ze starého řetězce se na ni nepovyšuje, jen zakládá znovu.
+- Schéma začíná jedinou migrací `Initial` (starší řetězec migrací je do ní sloučený); databáze ze starého řetězce se na ni nepovyšuje, jen zakládá znovu.
 - Aplikované migrace se nemění; od 1.0 jen dopředné. Rušící (drop, rename, mazání seedu) jen v hlavní verzi (před 1.0 kdykoli), se zálohou DB před nasazením, zmínkou v commitu a převodem přežívajících dat přes `migrationBuilder.Sql` s testem nad PostgreSQL a eviduje je `MigrationsTests`.
 - Hlavička šablon e-mailů je název organizace (`{{organizerName}}`), v seedu nikdy natvrdo „Tabormat“; e-mailům bez pořadatele ho doplní renderer ze značky instance (`IBrandingService`: název jediné organizace, s žádnou nebo víc organizacemi „Tabormat“). Účtové e-maily, které dostane i rodič (reset hesla, ověření e-mailu, existující účet, připojení AI), mají `{{organizerName}}` i v předmětu („{organizace} – …“), v `<title>` a v podpisu textové části; upozornění jen pořadateli zůstávají „Tabormat – …“.
 - Plátcovství DPH pořadatele (`IsVatPayer`) řídí DUZP i rozpis DPH a plátce bez DIČ dostane 422 při generování faktury a 400 při uložení údajů.

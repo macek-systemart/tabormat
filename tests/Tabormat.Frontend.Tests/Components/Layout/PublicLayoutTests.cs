@@ -151,7 +151,7 @@ public class PublicLayoutTests
         Assert.That(cardIndex, Is.EqualTo(logoIndex + 1));
     }
 
-    // Phase 6: the frame of the sign-in pages carries the strip of the public demo above the logo; an ordinary instance has none.
+    // The frame of the sign-in pages carries the strip of the public demo above the logo; an ordinary instance has none.
     [TestCase(true)]
     [TestCase(false)]
     public void TheFrame_CarriesTheDemoStrip_OnlyOnTheDemo(bool demo)

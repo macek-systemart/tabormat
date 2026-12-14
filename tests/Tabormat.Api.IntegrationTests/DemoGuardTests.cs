@@ -19,7 +19,7 @@ using Tabormat.Shared.DTOs;
 
 namespace Tabormat.Api.IntegrationTests;
 
-// The guards of the public demo (phase 6) on the real pipeline: what a demo refuses ([DemoBlocked]), the sweep that keeps every endpoint that would reach a
+// The guards of the public demo on the real pipeline: what a demo refuses ([DemoBlocked]), the sweep that keeps every endpoint that would reach a
 // server a visitor names refused, the mail servers, the uploads, the X-Robots-Tag and the sign-in of the published accounts. The demo has a database of its
 // own. Its callers cannot be made there (a demo registers nobody), so an ordinary host on the same database signs them up first; their addresses are in the
 // demo domain (Sessions.UniqueEmail), as a demo requires.
@@ -98,7 +98,7 @@ public partial class DemoGuardTests
 
     // ---------- the endpoints a demo refuses ----------
 
-    // C2 of the plan: each endpoint with a caller that passes its policy (the refusal comes after the authorization), so the status alone would not tell
+    // Each endpoint with a caller that passes its policy (the refusal comes after the authorization), so the status alone would not tell
     // a demo refusal from a refusal of the role; the Czech sentence does.
     [Test]
     public async Task EveryEndpointADemoRefuses_AnswersItsCzechSentence()
@@ -172,7 +172,7 @@ public partial class DemoGuardTests
         "POST api/setup/smtp-test",
     ];
 
-    // Phase 6, rule of the demo: it sends no request from the server to an address a visitor typed (SMTP, mailbox, deploy hook, webhooks) and hands out no
+    // Rule of the demo: it sends no request from the server to an address a visitor typed (SMTP, mailbox, deploy hook, webhooks) and hands out no
     // backup. Every endpoint of such a path carries [DemoBlocked], whatever its method (a download of a backup may be a GET), unless it is a named read.
     [Test]
     public void EveryEndpointThatCouldReachAServerAVisitorNames_IsRefusedOnTheDemo()

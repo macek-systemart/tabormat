@@ -903,7 +903,7 @@ public class MailSettingsTests
         });
     }
 
-    // ---------------------------------------------------------------- the public demo (phase 6)
+    // ---------------------------------------------------------------- the public demo
 
     // The API refuses every change of the mail settings on a demo: the page shows them, disables every card that saves them and says where the e-mails
     // of the demo are. The signature and the quick replies are cards of their own and stay open.

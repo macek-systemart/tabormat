@@ -12,7 +12,7 @@ namespace Tabormat.Api.Mcp.Proposals;
 /// request (<c>HtmlModeField</c>: a template is either a page or a plain text) is HTML only when that field is true once the proposal is laid over the present state: the card shows, and the guard
 /// judges, the text as the recipient reads it in that mode, not as a page that a sanitizer has cut (C1 of the independent review of W7). <b>ValueLabels</b> say how a fixed choice is shown to the user
 /// (<c>Training</c> is "Soustředění" in the form), so the card reads like the form does. A field that <b>is text</b> (or HTML) is a free text people read (a name, a description, a page, the options
-/// of a question): the only kind of value the automatic use of proposals sets without a person (exception 6 of phase 6 lifts the rule of the texts, D-120). Money, numbers, dates, switches and
+/// of a question): the only kind of value the automatic use of proposals sets without a person (that setting lifts the rule of the texts, D-120; docs/DECISIONS.md, „Návrhy AI použít automaticky“). Money, numbers, dates, switches and
 /// fixed choices are not text and keep the click of a person (D-121), so a new field is not set automatically until it is marked.
 /// </summary>
 public sealed record McpProposalField(string Name, string Label, bool IsHtml = false, bool IsSelector = false, bool IsCount = false, bool HasVariables = false, string? HtmlModeField = null,
@@ -68,7 +68,7 @@ public interface IMcpProposalKind
     string? ApplyRefusal => null;
 
     /// <summary>
-    /// Whether a proposal of this kind may be used at once when the owner of the instance turned on the automatic use of proposals (exception 6 of phase 6): never for money, invoices, the
+    /// Whether a proposal of this kind may be used at once when the owner of the instance turned on the automatic use of proposals: never for money, invoices, the
     /// drafts of messages, a new event, the date of a document, the profile of the organization or what the application asks parents (its questions and required documents; a person
     /// decides those), so a kind that the click of the list does not make is not made automatically either. Of a kind that may, only its text fields are set automatically (<see cref="McpProposalField.IsAutoApplicable"/>).
     /// </summary>

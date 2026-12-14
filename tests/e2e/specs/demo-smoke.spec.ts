@@ -6,7 +6,7 @@ import { waitForAppReady } from '../support/ready';
 // Spouští se jen s E2E_TARGET=demo (playwright.config.ts pak pustí jen tento spec, lokálně ho vynechá):
 //   cd tests/e2e && E2E_TARGET=demo npx playwright test specs/demo-smoke.spec.ts
 //   cd tests/e2e && npm run test:demo        # totéž, cíl nastaví samo (i v cmd.exe)
-// Dokud DNS dema čeká: E2E_DEMO_RESOLVE=<IPv4 serveru> a E2E_DEMO_INSECURE=1 (dočasný self-signed certifikát), viz playwright.config.ts.
+// Instance bez připraveného DNS nebo certifikátu: E2E_DEMO_RESOLVE=<IPv4> a E2E_DEMO_INSECURE=1 (self-signed certifikát), viz playwright.config.ts.
 // Adresu mění jen prohlížeči, proto se odpovědi čtou přes page.goto, ne přes fixture `request` (ten si adresu hledá sám v Node).
 // Nic nezakládá ani nemění, ani se nepřihlašuje (přihlášení ukládá relaci a počítadlo pokusů): jen GET a vyplnění formuláře bez
 // odeslání. Proto používá čistý `test` z @playwright/test, ne support/fixtures.ts (worker fixture `world` seeduje účty a tábory).

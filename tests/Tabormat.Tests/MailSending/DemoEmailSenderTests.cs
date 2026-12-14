@@ -10,7 +10,7 @@ using Tabormat.Infrastructure.Services;
 namespace Tabormat.Tests.MailSending;
 
 /// <summary>
-/// The mail of the public demo (phase 6): the sender keeps a copy instead of sending, the routes lead nowhere but to it, and what the sender answered becomes
+/// The mail of the public demo: the sender keeps a copy instead of sending, the routes lead nowhere but to it, and what the sender answered becomes
 /// the delivery state „Ukázka – neodesláno“.
 /// </summary>
 [TestFixture]

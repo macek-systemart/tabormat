@@ -5,7 +5,7 @@
 @inject ITabormatApiClient ApiClient
 @inject IBrowserStorage Storage
 
-@* A new version of Tabormat on the Overview (WP-2): what the last check of the server found (GET api/system/update, the organizer and the admin read it), with
+@* A new version of Tabormat on the Overview: what the last check of the server found (GET api/system/update, the organizer and the admin read it), with
    the way to the guide of the update. Closed, it stays closed for that version in this browser (localStorage tm-update-dismissed); a newer version shows it
    again. A hint, never a reason for the Overview to fail: without the state it is not shown. *@
 @if (_status is { UpdateAvailable: true, LatestVersion: { } latest } && latest != _dismissedVersion)

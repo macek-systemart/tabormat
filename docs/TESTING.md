@@ -125,8 +125,8 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
   specu jen `test.setTimeout(scaled(…))` (`tests/e2e/support/timeouts.ts`), `test.slow()` jen u testu nad 30 s.
 - **Smoke veřejného dema:** `cd tests/e2e && E2E_TARGET=demo npx playwright test specs/demo-smoke.spec.ts` (projekt `demo-smoke`, mimo bránu, přes
   `tools/cpu-lock.sh shared`): `/health`, verze, `X-Robots-Tag`, pruh, meta robots, ukázkové účty a „Vyplnit“, `/ukazka/posta`. Jen čte a nepřihlašuje
-  se (přihlášení ukládá relaci). Dokud DNS dema čeká, `E2E_DEMO_RESOLVE=<IPv4 serveru>` pošle prohlížeč na server a `E2E_DEMO_INSECURE=1` přijme
-  dočasný certifikát; odpovědi proto čte přes `page.goto`, ne přes `request`.
+  se (přihlášení ukládá relaci). U instance, jejíž DNS nebo certifikát ještě nejsou připravené, `E2E_DEMO_RESOLVE=<IPv4>` pošle prohlížeč
+  pro hostitele na danou adresu a `E2E_DEMO_INSECURE=1` přijme self-signed certifikát; odpovědi proto čte přes `page.goto`, ne přes `request`.
 
 ### 3.1 Demo data (seed)
 Smyšlená data veřejného dema dělá `DemoSeeder` (`src/Tabormat.Infrastructure/Demo/`, data v `DemoData.cs`): jedna organizace „Táborníci

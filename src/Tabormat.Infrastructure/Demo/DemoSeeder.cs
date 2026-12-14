@@ -19,7 +19,7 @@ namespace Tabormat.Infrastructure.Demo;
 public sealed record DemoSeedSummary(int Users, int Events, int Applications, int Invoices, int InboxMessages);
 
 /// <summary>
-/// The demo data of an empty database (<see cref="DemoData"/>, phase 6). The accounts and the organization are written directly (a demo registers nobody),
+/// The demo data of an empty database (<see cref="DemoData"/>). The accounts and the organization are written directly (a demo registers nobody),
 /// everything else goes through the services of the application as the organizer and the parents would do it in the app, each step in a scope of its own
 /// as one request; a service that refuses a step stops the seed with the name of the step. What no service makes in the past (the event that is over, the
 /// moments the applications were sent) is moved back at the end. The e-mails the services queue stay in the outbox for the dispatcher.

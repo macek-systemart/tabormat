@@ -7,7 +7,7 @@ namespace Tabormat.Api.Mcp;
 
 /// <summary>
 /// The page "AI asistent → Nástroje": the owner of the instance turns the MCP server off and on for every connected AI application (the parents' too), turns the automatic
-/// use of proposals on (a warning first, exception 6 of phase 6) and switches single tools. Only an account with the profile of an organizer may (the administrator passes
+/// use of proposals on (a warning first) and switches single tools. Only an account with the profile of an organizer may (the administrator passes
 /// the policy and is refused here). An AI client never reaches it: it is REST with the JWT of the application. Turning the automatic use on takes the confirmed warning and the
 /// password of the account (checked like a sign-in, through the counters of <see cref="LoginLockout"/>), so a stolen token or a script in the page cannot turn on what lifts the step
 /// of a person; turning it on and off goes to the audit of the instance, a wrong password too, and turning it on e-mails the sign-in address of who did it. A save writes only the switches

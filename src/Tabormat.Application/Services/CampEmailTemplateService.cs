@@ -23,7 +23,7 @@ public class CampEmailTemplateService : ICampEmailTemplateService
         "mcp_connection_created",
         // An account e-mail that an AI application proposed a change and it waits for the user (D-123).
         "mcp_proposal_created",
-        // An account e-mail that the automatic use of AI proposals was turned on (exception 6 of phase 6).
+        // An account e-mail that the automatic use of AI proposals was turned on.
         "ai_auto_apply_enabled"
     };
 

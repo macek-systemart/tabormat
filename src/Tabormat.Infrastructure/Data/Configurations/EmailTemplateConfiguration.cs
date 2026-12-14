@@ -651,7 +651,7 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 CreatedAt = now,
                 UpdatedAt = now
             },
-            // 24. ai_auto_apply_enabled: the automatic use of AI proposals was turned on (exception 6 of phase 6). An account e-mail to the sign-in address of who turned it on:
+            // 24. ai_auto_apply_enabled: the automatic use of AI proposals was turned on. An account e-mail to the sign-in address of who turned it on:
             // from then on a text an AI writes reaches parents without a person reading it, so a password that leaked does not turn it on unnoticed. Says when and where to
             // turn it off; only the organizer gets it, so it says what the software did.
             new EmailTemplate

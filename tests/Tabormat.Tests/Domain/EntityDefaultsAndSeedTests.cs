@@ -67,7 +67,7 @@ public class EntityDefaultsAndSeedTests
             "application_waitlisted", "waitlist_offer",
             // An AI application proposed a change and it waits for the user (D-123).
             "mcp_proposal_created",
-            // The automatic use of AI proposals was turned on (exception 6 of phase 6).
+            // The automatic use of AI proposals was turned on.
             "ai_auto_apply_enabled"
         }));
         Assert.That(seed.Select(row => row["IsSystem"]), Is.All.EqualTo(true));

@@ -6,7 +6,7 @@ using Tabormat.Application.Services;
 
 namespace Tabormat.Api.IntegrationTests;
 
-// An instance with one organization speaks for it (phase 6, WP-5): the subject, the title and the header of the account e-mail a parent gets, the name of the MCP resource
+// An instance with one organization speaks for it: the subject, the title and the header of the account e-mail a parent gets, the name of the MCP resource
 // an AI application shows, the title of the error page of its sign-in and the warning of a client that calls itself after the organization. The shared database of the other
 // tests has several organizations, so the neutral brand ("Tabormat") is all they see; this class has a database of its own with one.
 [TestFixture]

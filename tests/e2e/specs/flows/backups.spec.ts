@@ -8,7 +8,7 @@ import { expectNoHorizontalOverflow, seriousA11yViolations } from '../../support
 import { waitForAppReady } from '../../support/ready';
 import { scaled } from '../../support/timeouts';
 
-// Zálohy instance (fáze 6): vlastník stáhne celou instanci jako ZIP. Stránka varuje, stažení chce heslo a zaškrtnutí „Rozumím“, odkaz
+// Zálohy instance: vlastník stáhne celou instanci jako ZIP. Stránka varuje, stažení chce heslo a zaškrtnutí „Rozumím“, odkaz
 // je jednorázový a soubor stahuje prohlížeč sám (skutečný pg_dump 17 z image proti postgres:17 stacku). Záloha je jedna naráz, proto
 // jeden test s vlastním pořadatelem (`e2e-`), který stahuje.
 

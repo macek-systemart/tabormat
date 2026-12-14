@@ -10,7 +10,7 @@ using Tabormat.Shared.DTOs;
 namespace Tabormat.Frontend.Tests.Components.Layout;
 
 /// <summary>
-/// The strip of the public demo (phase 6) on every layout: it says the data are not kept and asks search engines to keep away; an ordinary instance
+/// The strip of the public demo on every layout: it says the data are not kept and asks search engines to keep away; an ordinary instance
 /// renders nothing. The meta tag is asserted where the browser gets it, in the HeadOutlet.
 /// </summary>
 [TestFixture]

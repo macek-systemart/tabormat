@@ -53,9 +53,9 @@ export const ROUTES: RouteSpec[] = [
   // Záložka AI asistent (D-108, D-119): v menu rodiče i pořadatele; návod, připojené aplikace, ukázkové pokyny podle role
   // (flows/ai-assistant zkouší obě role).
   { template: '/ai-asistent', role: 'organizer', title: 'AI asistent', anyRole: true },
-  // Nastavení AI asistenta instance (fáze 6): hlavní vypínač, automatické použití návrhů a nástroje; jen pořadatel (flows/ai-settings).
+  // Nastavení AI asistenta instance: hlavní vypínač, automatické použití návrhů a nástroje; jen pořadatel (flows/ai-settings).
   { template: '/ai-asistent/nastroje', role: 'organizer', title: 'AI asistent – nástroje a nastavení' },
-  // Odeslaná pošta veřejné ukázky (fáze 6): mimo demo (e2e stack, produkce) jen hláška bez volání API; seznam, detail
+  // Odeslaná pošta veřejné ukázky: mimo demo (e2e stack, produkce) jen hláška bez volání API; seznam, detail
   // a kdo co vidí zkouší bUnit a integrační DemoMailTests.
   { template: '/ukazka/posta', role: 'organizer', title: 'Odeslaná pošta (ukázka; mimo demo hláška)', anyRole: true },
   { template: '/organizer/dashboard', role: 'organizer', title: 'Přehled pořadatele' },
@@ -76,7 +76,7 @@ export const ROUTES: RouteSpec[] = [
   { template: '/organizer/inbox', role: 'organizer', title: 'Pošta' },
   { template: '/organizer/inbox/{EmailId:guid}', role: 'organizer', title: 'Detail zprávy' },
   { template: '/organizer/mail-settings', role: 'organizer', title: 'Nastavení pošty' },
-  // Zálohy instance (fáze 6): stažení celé instance vlastníkem; celý tok projde flows/backups.
+  // Zálohy instance: stažení celé instance vlastníkem; celý tok projde flows/backups.
   { template: '/organizer/backups', role: 'organizer', title: 'Zálohy' },
   { template: '/organizer/privacy-policy', role: 'organizer', title: 'Zásady pořadatele' },
 

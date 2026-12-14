@@ -4,7 +4,7 @@
 @inject INotificationService NotificationService
 @inject IJSRuntime JS
 
-@* "Návrhy AI použít automaticky" (exception 6 of phase 6): off by default; turning it on asks first, with the password of the account, because a text an AI wrote then reaches
+@* "Návrhy AI použít automaticky": off by default; turning it on asks first, with the password of the account, because a text an AI wrote then reaches
    parents and the public without a person reading it. Only texts are used so: prices, numbers, dates, switches, the terms parents agree to, money, invoices, a new event, the profile, the date of a document, drafts of e-mails and
    proposals with a warning or that empty a value always wait. Turning it off asks nothing. The switch saves at once; a refused save leaves it where it was.
    A wrong password or the lock of the password check is said in the warning, at its field (which is emptied and takes the focus); Enter in the field confirms nothing,

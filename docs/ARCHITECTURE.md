@@ -327,7 +327,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 - `TabormatDbContext` (`Infrastructure/Data`, `ConnectionStrings:tabormatdb`): `SaveChanges*` převede každý `DateTime` na `Kind=Utc`
   a odvolá MCP granty uživatele se změněným heslem nebo rolí. Entita `Application` koliduje s namespace → alias
   `using CampApplication = Tabormat.Domain.Entities.Application;`.
-- Migrace v `Infrastructure/Migrations`: historie začíná jednou `Initial` (řetězec SaaS sloučený ve fázi 5). Schéma, které model
+- Migrace v `Infrastructure/Migrations`: historie začíná jednou `Initial` (starší řetězec migrací je do ní sloučený). Schéma, které model
   nevyjádří, je v `Initial.Sql.cs`: unikátní index `IX_Users_EmailNormalized` nad `lower(btrim("Email"))`. Databázi ze starého
   řetězce aplikace nepovýší: `Migrate()` nad ní skončí chybou na existujících tabulkách (42P07) a nic nezmění; lokální volume
   AppHostu `tabormat-postgres-data` ze starého řetězce se proto smaže (`docker rm -f tabormat-postgres`, `docker volume rm

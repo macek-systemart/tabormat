@@ -856,7 +856,7 @@ public class ResetPasswordTests
     }
 
     // ============================================================
-    // THE PUBLIC DEMO (phase 6): the API refuses it, the page says so first
+    // THE PUBLIC DEMO: the API refuses it, the page says so first
     // ============================================================
 
     // No link of a demo comes by e-mail: the page gives the reason, checks no link and offers no form.

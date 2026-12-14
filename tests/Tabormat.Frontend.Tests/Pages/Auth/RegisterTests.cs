@@ -49,7 +49,7 @@ public class RegisterTests
     }
 
     // Before the first-run setup the server refuses every registration (400): the visitor learns it and finds the way to the setup before filling in
-    // the form, as on the login (UX review of phase 11). The form stays usable: the server decides, and a test instance registers with the setup open.
+    // the form, as on the login (UX review). The form stays usable: the server decides, and a test instance registers with the setup open.
     [Test]
     public void WhileTheSetupIsOpen_TheNoticeWithTheLinkToTheSetupStandsAboveTheForm()
     {
@@ -827,7 +827,7 @@ public class RegisterTests
     }
 
     // ============================================================
-    // THE PUBLIC DEMO (phase 6): the API refuses it, the page says so first
+    // THE PUBLIC DEMO: the API refuses it, the page says so first
     // ============================================================
 
     [Test]

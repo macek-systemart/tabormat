@@ -190,7 +190,7 @@ public class AiAssistantTests
         });
     }
 
-    // Phase 6: the owner of the instance sets the AI assistant on a page of its own.
+    // The owner of the instance sets the AI assistant on a page of its own.
     [TestCase(UserRole.Organizer, true)]
     [TestCase(UserRole.Parent, false)]
     public void TheLinkToTheSettings_IsForTheOrganizer(UserRole role, bool shown)
@@ -202,7 +202,7 @@ public class AiAssistantTests
         Assert.That(cut.FindAll("[data-ai-tools-link]").Select(a => a.GetAttribute("href")), shown ? Is.EqualTo(new[] { "/ai-asistent/nastroje" }) : Is.Empty);
     }
 
-    // Phase 6: with the AI assistant off a guide to a connection that would get nothing is replaced by a notice; the connections, the proposals and the audit stay.
+    // With the AI assistant off a guide to a connection that would get nothing is replaced by a notice; the connections, the proposals and the audit stay.
     [TestCase(UserRole.Organizer, true)]
     [TestCase(UserRole.Parent, false)]
     public void TurnedOff_TheNoticeReplacesTheGuide_AndTheConnectionsStay(UserRole role, bool linksToTheSettings)
@@ -222,7 +222,7 @@ public class AiAssistantTests
         });
     }
 
-    // Phase 6, UX review of the demo: the public demo keeps the AI assistant off for good, so the notice says so and sends nobody to a switch that cannot
+    // UX review of the demo: the public demo keeps the AI assistant off for good, so the notice says so and sends nobody to a switch that cannot
     // turn it on (the page of the settings shows it off with the same reason).
     [TestCase(UserRole.Organizer)]
     [TestCase(UserRole.Parent)]

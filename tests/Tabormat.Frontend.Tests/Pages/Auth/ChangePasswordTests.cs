@@ -722,7 +722,7 @@ public class ChangePasswordTests
     }
 
     // ============================================================
-    // THE PUBLIC DEMO (phase 6): the API refuses it, the page says so first
+    // THE PUBLIC DEMO: the API refuses it, the page says so first
     // ============================================================
 
     [Test]

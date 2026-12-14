@@ -118,14 +118,14 @@
     public int? InboxUnreadCount { get; set; }
 
     /// <summary>
-    /// Whether the instance offers the AI assistant now (phase 6). A parent has nothing to do on its page while it is off, so the item goes; the organizer keeps it to turn it
+    /// Whether the instance offers the AI assistant now. A parent has nothing to do on its page while it is off, so the item goes; the organizer keeps it to turn it
     /// on again. Unknown counts as on, so an ordinary instance does not lose the item for a moment.
     /// </summary>
     [Parameter]
     public bool McpAvailable { get; set; } = true;
 
     /// <summary>
-    /// The instance is the public demo (phase 6): every menu ends with the mail the demo kept instead of sending it, so a visitor sees what the e-mails say.
+    /// The instance is the public demo: every menu ends with the mail the demo kept instead of sending it, so a visitor sees what the e-mails say.
     /// AppShell reads it once; unknown counts as no demo.
     /// </summary>
     [Parameter]
@@ -207,7 +207,7 @@
             new("AI asistent", "smart_toy", "/ai-asistent"),
             new("Profil", "person", "/organizer/profile"),
             new("Ochrana údajů", "privacy_tip", "/organizer/privacy-policy"),
-            // The backups of the instance (phase 6): its owner downloads the whole instance; the admin never.
+            // The backups of the instance: its owner downloads the whole instance; the admin never.
             new("Zálohy", "backup", "/organizer/backups"),
         };
     }

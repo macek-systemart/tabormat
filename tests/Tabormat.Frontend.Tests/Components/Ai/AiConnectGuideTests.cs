@@ -47,7 +47,7 @@ public class AiConnectGuideTests
     }
 
     // The connector bears the name the instance goes by (the short name of the organization, its name), the steps return the user to that application, and the
-    // name is encoded into the link: an organization may have an & or a space in its name (phase 6).
+    // name is encoded into the link: an organization may have an & or a space in its name.
     [Test]
     public void OnAnInstanceOfAnOrganization_TheConnectorAndTheStepsBearItsName_EncodedInTheLink()
     {

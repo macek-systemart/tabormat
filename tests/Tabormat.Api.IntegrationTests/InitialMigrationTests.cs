@@ -13,7 +13,7 @@ using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.IntegrationTests;
 
-// The history of the schema starts with one migration, Initial (the chain of the SaaS squashed in phase 5). It builds the whole schema with the seed of the model
+// The history of the schema starts with one migration, Initial (an earlier chain of migrations squashed into one). It builds the whole schema with the seed of the model
 // on an empty PostgreSQL, and the rules of the schema that the database keeps, not the code, are held here: the one the model cannot express (an account e-mail in
 // any spelling, SQL of Initial) and the ones that guard against two requests at once (one open offer per application, invoice numbers per organizer, one row of
 // mail settings per organizer).

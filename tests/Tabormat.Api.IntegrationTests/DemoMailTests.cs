@@ -14,7 +14,7 @@ using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.IntegrationTests;
 
-// The mail of the public demo (phase 6) on the real pipeline: the outbox hands every e-mail to the sender of the demo, which keeps a copy and opens no
+// The mail of the public demo on the real pipeline: the outbox hands every e-mail to the sender of the demo, which keeps a copy and opens no
 // connection, nothing waits for the mail to be set up, and „Odeslaná pošta (ukázka)“ shows each caller what it may read. The demo has a database of its own;
 // its callers cannot be made there (a demo registers nobody), so an ordinary host on the same database signs them up and the parents send their applications
 // first. The demo host has the real outbox (the hosts of the tests record the queue instead) and an SMTP client that fails the test if anything asks for it.

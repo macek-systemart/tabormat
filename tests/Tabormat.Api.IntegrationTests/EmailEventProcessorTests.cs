@@ -115,7 +115,7 @@ public class EmailEventProcessorTests
         Assert.That(settings.UpdatedAt, Is.EqualTo(Verified));
     }
 
-    // Phase 6: the public demo kept the e-mail instead of sending it. The history says so; the banner of the own SMTP neither rises nor clears, the e-mail
+    // The public demo kept the e-mail instead of sending it. The history says so; the banner of the own SMTP neither rises nor clears, the e-mail
     // went through no server of the organizer.
     [Test]
     public async Task AnEmailTheDemoKept_SetsTheDemoStatus_AndLeavesTheBannerOfTheOwnServerAlone()

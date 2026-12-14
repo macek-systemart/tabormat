@@ -33,7 +33,7 @@ public class RoleRouteGuardTests
     /// <summary>Pages outside an area with roles of their own.</summary>
     private static readonly Dictionary<string, string[]> PageRoles = new()
     {
-        // The settings of the AI assistant of the instance (phase 6): its owner, the organizer; the API refuses the admin.
+        // The settings of the AI assistant of the instance: its owner, the organizer; the API refuses the admin.
         ["Ai.AiTools"] = ["Organizer"],
     };
 
@@ -46,7 +46,7 @@ public class RoleRouteGuardTests
     /// <summary>Pages of an area that leave the admin out on purpose, with the roles they declare instead.</summary>
     private static readonly Dictionary<string, string[]> WithoutTheAdmin = new()
     {
-        // The backups of the instance (phase 6): only its owner downloads its data; the API refuses the admin first (D-050).
+        // The backups of the instance: only its owner downloads its data; the API refuses the admin first (D-050).
         ["Organizer.Backups"] = ["Organizer"],
     };
 

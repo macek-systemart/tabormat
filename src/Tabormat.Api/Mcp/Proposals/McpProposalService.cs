@@ -15,7 +15,7 @@ using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Mcp.Proposals;
 
-/// <summary>What became of a saved proposal: used at once (the automatic use of proposals, exception 6 of phase 6) or waiting, and then why it was not used at once.</summary>
+/// <summary>What became of a saved proposal: used at once (the automatic use of proposals) or waiting, and then why it was not used at once.</summary>
 public sealed record ProposeOutcome(McpProposal Proposal, bool Applied, string? Link, IReadOnlyList<string> PendingReasons);
 
 /// <summary>
@@ -27,7 +27,7 @@ public sealed record ProposeOutcome(McpProposal Proposal, bool Applied, string? 
 /// The one exception is the choice of the owner of the instance "Návrhy AI použít automaticky" (off by default): then a proposal is used at once, as the user would use it, when its kind may be
 /// (<see cref="IMcpProposalKind.AutoApplicable"/>: never money, invoices, the draft of a message, a new event, the date of a document, the profile of the organization or the questions and
 /// required documents of the application), it sets only texts
-/// (<see cref="McpProposalField.IsAutoApplicable"/>: exception 6 lifts the rule of the texts, numbers and dates stay with D-121), it empties nothing, the guard of the texts warns of nothing and
+/// (<see cref="McpProposalField.IsAutoApplicable"/>: the automatic use lifts the rule of the texts, numbers and dates stay with D-121), it empties nothing, the guard of the texts warns of nothing and
 /// the target did not change.
 /// Any of these failing, the proposal waits as it would without the choice, and the result says why.
 /// </para>
@@ -167,7 +167,7 @@ public sealed partial class McpProposalService(
     /// <summary>
     /// Why the proposal just saved may not be used at once, or nothing when it may: a kind a person always decides, a field that is no text (money, a number, a date, a switch, a fixed choice),
     /// a value it empties (a <c>clear</c>), a warning of the guard of the texts (any, as the user would see it in the app, with the strings inside lists too) and a target that changed since. The rule
-    /// is "any warning", not a list of chosen ones (risk 2 of the plan of phase 6).
+    /// is "any warning", not a list of chosen ones.
     /// </summary>
     private async Task<IReadOnlyList<string>> AutoApplyBlockersAsync(IMcpProposalKind kind, McpProposal proposal, JsonObject delta, Caller caller, CancellationToken cancellationToken)
     {

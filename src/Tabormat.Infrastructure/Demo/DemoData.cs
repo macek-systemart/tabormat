@@ -113,7 +113,7 @@ internal sealed record DemoApplication(string Key, DemoEventKey Event, string Ch
 }
 
 /// <summary>
-/// The fictional data of the public demo (phase 6, taken from the former e2e seed): one organization, six families, nine children and fourteen applications
+/// The fictional data of the public demo (taken from the former e2e seed): one organization, six families, nine children and fourteen applications
 /// in every state the organizer sees. Everything is made up (the organization, the people, the IČO, the bank account, the birth numbers); the addresses
 /// of the accounts are in <see cref="DemoAccounts.Domain"/>. The dates are relative to today (<see cref="DemoCalendar"/>).
 /// </summary>

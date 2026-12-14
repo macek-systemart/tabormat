@@ -10,7 +10,7 @@ import { waitForAppReady } from '../../support/ready';
 import { allowSandboxFrameNotice } from '../../support/sandboxFrame';
 import { toast } from '../../support/ui';
 
-// Veřejné demo (fáze 6, Demo__Enabled): projekt `demo` proti druhé instanci stacku (služba tabormat-demo, E2E.demoUrl) s daty DemoSeederu.
+// Veřejné demo (Demo__Enabled): projekt `demo` proti druhé instanci stacku (služba tabormat-demo, E2E.demoUrl) s daty DemoSeederu.
 // Účty, hesla a texty jsou ty, které demo zveřejňuje (DemoAccounts, DemoData, DemoTexts, DemoUploadSniff). Registrace je v demu zavřená a stack
 // se mezi běhy se stejným otiskem nemaže, proto testy mění jen to, co po sobě vrátí: přihláška, kterou schvalují, je pokaždé nová (dítě
 // s unikátním jménem) a na konci se zruší; seedovaná data jen čtou. Testy jdou po sobě v jednom workeru (sdílená instance), selhání jednoho

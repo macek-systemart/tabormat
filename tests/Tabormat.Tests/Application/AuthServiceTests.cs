@@ -1093,7 +1093,7 @@ public class AuthServiceTests
         _loginThrottleRepositoryMock.Verify(x => x.RecordSuccessAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Phase 6 (the public demo): every visitor signs in to the same published accounts, so the counters of an attempt carry its network and the cap of
+    // The public demo: every visitor signs in to the same published accounts, so the counters of an attempt carry its network and the cap of
     // the account across all networks never binds; the reservation and the refund of a success use the same key.
     [Test]
     public async Task LoginAsync_OnTheDemo_KeysTheCountersByTheEmailAndTheNetwork()
