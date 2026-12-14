@@ -16,8 +16,8 @@ name: Release
 # značku, rozhoduje tedy hlavně vydání). Běh, který selhal v půlce, se opakuje tlačítkem „Re-run failed jobs“
 # (úspěšný krok 1 se znovu nespouští), ne novým spuštěním.
 #
-# Spouštění: dokud je repozitář soukromý, jen ručně (workflow_dispatch s už nahraným tagem), protože soukromé repozitáře platí
-# minuty runnerů. Po zveřejnění repozitáře odkomentujte blok „push tagů“ níže; tag se pak vezme z pushe a nic dalšího se měnit nemusí.
+# Spouštění: push tagu vX.Y.Z nebo vX.Y.Z-rc.N (tag se vezme z pushe; spouštěč čte release.yml z označeného commitu), nebo ručně
+# (workflow_dispatch s už nahraným tagem), třeba když vydání selhalo uprostřed.
 on:
   workflow_dispatch:
     inputs:
@@ -25,10 +25,8 @@ on:
         description: "Tag vydání, který už je v repozitáři (vX.Y.Z nebo vX.Y.Z-rc.N)"
         required: true
         type: string
-  # --- push tagů (odkomentovat po zveřejnění repozitáře) ---
-  # push:
-  #   tags: ["v*"]
-  # --- konec bloku ---
+  push:
+    tags: ["v*"]
 
 # Jedno vydání najednou a rozběhnuté se nepřerušuje (napůl označený image nebo vydání bez souborů je horší než čekání).
 concurrency:

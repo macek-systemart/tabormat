@@ -7,15 +7,12 @@ name: Pages
 # podle vydání, které GitHub vede jako nejnovější (releases/latest: nikdy předběžné ani koncept). Do prvního stabilního vydání se
 # zveřejní vzor z web/public/latest.json s verzí 0.0.0, která je nižší než každé vydání, takže aplikace podle něj nic nehlásí.
 #
-# Spouštění: ručně (workflow_dispatch) a z release.yml po stabilním vydání (na main). Po zveřejnění repozitáře odkomentujte blok
-# „push do main“ níže, aby se web obnovil i po změně web/; nic dalšího se měnit nemusí.
+# Spouštění: ručně (workflow_dispatch), z release.yml po stabilním vydání (na main) a pushem do main, který mění web/.
 on:
   workflow_dispatch:
-  # --- push do main (odkomentovat po zveřejnění repozitáře) ---
-  # push:
-  #   branches: [main]
-  #   paths: ["web/**", ".github/workflows/pages.yml"]
-  # --- konec bloku ---
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
 
 # Nasazení Pages se nepřerušuje (rozběhnuté doběhne, další počká).
 concurrency:

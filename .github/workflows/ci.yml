@@ -4,15 +4,12 @@ name: CI
 # integrační testy v shardech, kontrola driftu EF a OpenAPI, e2e smoke proti stacku z kořenového Dockerfile a kontrola úniku
 # (tools/leak-check.sh).
 #
-# Spouštění: dokud je repozitář soukromý, jen ručně (workflow_dispatch), protože soukromé repozitáře platí minuty runnerů.
-# Po zveřejnění repozitáře odkomentujte blok „push a pull_request“ níže; nic dalšího se měnit nemusí.
+# Spouštění: push do main, pull request a ručně (workflow_dispatch).
 on:
   workflow_dispatch:
-  # --- push a pull_request (odkomentovat po zveřejnění repozitáře) ---
-  # push:
-  #   branches: [main]
-  # pull_request:
-  # --- konec bloku ---
+  push:
+    branches: [main]
+  pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
