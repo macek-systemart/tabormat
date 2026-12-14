@@ -1,11 +1,13 @@
 @inject ITabormatApiClient ApiClient
 @inject INotificationService NotificationService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 @* The wording a parent confirms by ticking a box (api/organizers/{id}/consent-texts): two texts in the step „Souhlasy“ of the application wizard, the third
    on the card of the transport when a minor child leaves alone. Tabormat ships no wording, so the card starts empty and the registration does not open until
    all three are saved (the readiness box links to #consent-texts). Loads its own data and saves it by itself (D-063); the page asks before leaving while the
    card holds unsaved changes (DirtyChanged). *@
-<section id="consent-texts" class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5 scroll-mt-24" aria-labelledby="@_headingId" data-consent-texts-card>
+<section @ref="_section" id="consent-texts" class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5 scroll-mt-24" aria-labelledby="@_headingId" data-consent-texts-card>
     <div class="space-y-2">
         <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Texty souhlasů v přihlášce</h2>
         <p class="text-sm text-text-secondary">
@@ -130,6 +132,22 @@
     private static string Normalize(string? text) => (text ?? string.Empty).Replace("\r\n", "\n").Trim();
 
     private string? ErrorOf(Field field) => _errors.TryGetValue(field, out var error) ? error : null;
+
+    private ElementReference _section;
+    private bool _revealed;
+
+    // The readiness box links here (#consent-texts), but the card stands only after the page and the card have loaded: the browser found nothing to scroll to,
+    // so the card brings itself to the top of the view once, after its first load.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_revealed || _isLoading || new Uri(Navigation.Uri).Fragment != "#consent-texts")
+        {
+            return;
+        }
+
+        _revealed = true;
+        await JS.InvokeVoidAsync("Tabormat.revealStart", _section);
+    }
 
     protected override async Task OnParametersSetAsync()
     {

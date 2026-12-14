@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Tabormat.Frontend.ApiClient;
@@ -48,6 +49,20 @@ public class ConsentTextsCardTests
 
     private static AngleSharp.Dom.IElement Field(IRenderedComponent<ConsentTextsCard> cut, string label) =>
         cut.FindAll("label").Single(l => l.TextContent.Trim().StartsWith(label)).ParentElement!.QuerySelector("textarea")!;
+
+    // The link of the readiness box (#consent-texts) lands on the card once it has loaded, and only once; without the anchor nothing scrolls.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheLinkWithTheAnchor_BringsTheLoadedCardIntoView_Once(bool withAnchor)
+    {
+        var reveal = _ctx.JSInterop.SetupVoid("Tabormat.revealStart", _ => true);
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo(withAnchor ? "/organizer/privacy-policy#consent-texts" : "/organizer/privacy-policy");
+
+        var cut = Render();
+        cut.Render();
+
+        Assert.That(reveal.Invocations, Has.Count.EqualTo(withAnchor ? 1 : 0));
+    }
 
     [Test]
     public void ANewOrganizer_GetsEmptyFields_NoWordingOfTabormat()

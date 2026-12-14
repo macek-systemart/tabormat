@@ -324,6 +324,21 @@
         }
     }
 
+    // The organizer changed the text of the consent meanwhile (409): show the present wording and untick the box, so the parent reads it before agreeing;
+    // the other choices on the screen stay as the parent left them.
+    private async Task ReloadConsentWordingAsync()
+    {
+        try
+        {
+            _logistics = await ApiClient.GetApplicationLogisticsAsync(ApplicationId);
+            _consent = _logistics.SelfDepartureConsent;
+        }
+        catch (Exception)
+        {
+            // The refusal is already shown; the card keeps the previous wording until the page is loaded again.
+        }
+    }
+
     private void Apply(ApplicationLogisticsResponse logistics)
     {
         _logistics = logistics;
@@ -427,6 +442,11 @@
         catch (Exception ex)
         {
             _error = ApiServerError.Describe(ex, "Dopravu a předání se nepodařilo uložit.").Message;
+            if (ex is ApiException { StatusCode: 409 })
+            {
+                await ReloadConsentWordingAsync();
+            }
+
             return false;
         }
         finally

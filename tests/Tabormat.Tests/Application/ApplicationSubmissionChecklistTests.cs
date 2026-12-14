@@ -169,6 +169,30 @@ public class ApplicationSubmissionChecklistTests
         Assert.That((await GapsAsync()).Select(g => g.Code), Is.EqualTo(new[] { "consents" }));
     }
 
+    // Without the organizer's texts the gap says it is the organizer's step: the parent cannot give a consent to a text that does not exist.
+    [TestCase(true, Description = "no privacy policy")]
+    [TestCase(false, Description = "no consent texts")]
+    public async Task WithoutTheOrganizersTexts_TheConsentGapNamesTheOrganizer(bool noPolicy)
+    {
+        GiveACompleteApplication();
+        if (noPolicy)
+        {
+            _policies.Setup(r => r.GetByOrganizerIdAsync(_camp.OrganizerId, It.IsAny<CancellationToken>())).ReturnsAsync((OrganizerPrivacyPolicy?)null);
+        }
+        else
+        {
+            _texts.Setup(r => r.GetByOrganizerIdAsync(_camp.OrganizerId, It.IsAny<CancellationToken>())).ReturnsAsync((OrganizerConsentTexts?)null);
+        }
+
+        var gap = (await GapsAsync()).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(gap.Code, Is.EqualTo("consents"));
+            Assert.That(gap.Summary, Does.StartWith(noPolicy ? ConsentsService.OrganizerPolicyMissingError : ConsentsService.ConsentTextsMissingError));
+            Assert.That(gap.Summary, Does.Contain("Doplní je pořadatel"));
+        });
+    }
+
     [Test]
     public async Task ARequiredQuestionWithoutAnAnswer_IsNamedByItsLabel_AndAnOptionalOneIsNot()
     {

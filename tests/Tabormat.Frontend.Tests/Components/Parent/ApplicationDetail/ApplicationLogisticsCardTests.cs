@@ -285,6 +285,40 @@ public class ApplicationLogisticsCardTests
         Assert.That(_apiClient.Updates.Single().Body.SelfDepartureConsentVersion, Is.EqualTo(TextVersion - 1), "the stored consent is not silently moved to a new text");
     }
 
+    // The organizer saved a new text while the parent had the card open: the 409 brings the present wording, the box is unticked and the rest stays.
+    [Test]
+    public async Task AConflictOnTheConsent_ShowsTheNewWording_UnticksTheBox_AndKeepsTheOtherChoices()
+    {
+        _apiClient.Logistics = Logistics();
+        _apiClient.UpdateException = ApiErrorResponses.ServiceError(409, "Text souhlasu se mezitím změnil. Přečtěte si ho znovu a potvrďte ho.");
+        var cut = Render();
+        FieldOf(cut, "Poznámka pro pořadatele").Input("Vyzvedne babička");
+        cut.Find("[data-logistics-consent] input[type='checkbox']").Change(true);
+        _apiClient.Logistics = Logistics();
+        _apiClient.Logistics.SelfDepartureText = "Nové znění od pořadatele (bUnit).";
+        _apiClient.Logistics.SelfDepartureCurrentVersion = TextVersion + 1;
+
+        var saved = await cut.InvokeAsync(() => cut.Instance.SaveAsync());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Is.False);
+            Assert.That(cut.Find("[data-logistics-error]").TextContent, Does.Contain("Text souhlasu se mezitím změnil."));
+            Assert.That(cut.Find("[data-logistics-consent-text]").TextContent, Is.EqualTo("Nové znění od pořadatele (bUnit)."));
+            Assert.That(cut.Find("[data-logistics-consent] input[type='checkbox']").HasAttribute("checked"), Is.False, "the parent agrees again after reading");
+        });
+
+        _apiClient.UpdateException = null;
+        cut.Find("[data-logistics-consent] input[type='checkbox']").Change(true);
+        cut.Find("[data-save-logistics]").Click();
+        cut.WaitForAssertion(() => Assert.That(_apiClient.Updates, Has.Count.EqualTo(2)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.Updates[1].Body.SelfDepartureConsentVersion, Is.EqualTo(TextVersion + 1));
+            Assert.That(_apiClient.Updates[1].Body.Note, Is.EqualTo("Vyzvedne babička"), "the note written before the conflict stays");
+        });
+    }
+
     [Test]
     public async Task ARefusedSave_ShowsTheReasonInTheCard_AndTheWizardIsToldItFailed()
     {
