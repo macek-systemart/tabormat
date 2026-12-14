@@ -1,0 +1,145 @@
+name: CI
+
+# Pojistka k lokální bráně (tools/gate.sh, docs/TESTING.md): build bez varování, unit a bUnit testy, soubory podpory projektu,
+# integrační testy v shardech, kontrola driftu EF a OpenAPI, e2e smoke proti stacku z kořenového Dockerfile a kontrola úniku
+# (tools/leak-check.sh).
+#
+# Spouštění: dokud je repozitář soukromý, jen ručně (workflow_dispatch), protože soukromé repozitáře platí minuty runnerů.
+# Po zveřejnění repozitáře odkomentujte blok „push a pull_request“ níže; nic dalšího se měnit nemusí.
+on:
+  workflow_dispatch:
+  # --- push a pull_request (odkomentovat po zveřejnění repozitáře) ---
+  # push:
+  #   branches: [main]
+  # pull_request:
+  # --- konec bloku ---
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  # Stejný krok jako lokální `gate.sh step`: tajné údaje v trackovaných souborech, build testovacích projektů (varování = chyba),
+  # unit testy backendu a bUnit testy frontendu souběžně.
+  unit:
+    name: Build, unit a bUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: gate.sh step
+        run: bash tools/gate.sh step
+      - name: Test skriptu vydání
+        run: bash tools/test-release-info.sh
+      # FUNDING.yml a bloky README odpovídají web/src/data/support.json; testy konfigurace podpory (jen Node, bez npm ci).
+      - name: Podpora projektu
+        run: |
+          node tools/gen-support.mjs --check
+          node --test tools/test-gen-support.mjs
+
+  # Celé řešení (včetně AppHostu) bez varování, licence balíčků, drift EF modelu a OpenAPI kontraktu, integrační testy v shardech.
+  # Každý shard má vlastní PostgreSQL v Testcontaineru (Docker runneru); shardů je tolik, kolik má runner CPU (nejvýš 6).
+  integration:
+    name: Build, drift a integrační testy
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Nástroje a npm
+        run: |
+          dotnet tool restore
+          npm ci --no-audit --no-fund --prefix src/Tabormat.Frontend
+      - name: Build celého řešení (varování = chyba)
+        run: dotnet build Tabormat.slnx -c Release -nologo
+      - name: THIRD-PARTY-NOTICES.md odpovídá balíčkům
+        run: node tools/gen-third-party-notices.mjs --check
+      - name: EF model bez čekajících změn
+        run: dotnet ef migrations has-pending-model-changes -p src/Tabormat.Infrastructure -s src/Tabormat.Api -c TabormatDbContext --no-build --configuration Release
+      - name: OpenAPI kontrakt a NSwag klient bez driftu
+        run: |
+          bash tools/gen-api-client.sh --client
+          git diff --exit-code -- src/Tabormat.Api/contract src/Tabormat.Frontend/ApiClient/TabormatApiClient.Generated.cs
+      - name: Integrační testy v shardech
+        run: node tools/it-shards.mjs run
+
+  # E2E smoke: stack z deploy/e2e/compose.yml (image z kořenového Dockerfile, PostgreSQL, Mailpit, GreenMail) a Playwright v kontejneru,
+  # jen první nastavení instance, přihlášení a cesta rodiče. Celou sadu pouští lokální `gate.sh full`.
+  e2e-smoke:
+    name: E2E smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Stack (build image a start)
+        run: bash tools/e2e-stack.sh up
+      - name: Playwright
+        run: bash tools/e2e-stack.sh test specs/flows/setup.spec.ts specs/flows/auth.spec.ts specs/flows/parent.spec.ts --project=desktop-light
+      - name: Log aplikace po selhání
+        if: failure()
+        run: bash tools/e2e-stack.sh logs
+      - name: Úklid stacku
+        if: always()
+        run: bash tools/e2e-stack.sh down
+
+  # Kontrola úniku (gitleaks, trufflehog a seznam zakázaných řetězců) nad stromem i celou historií. Seznam je tajný údaj LEAK_DENYLIST
+  # (předloha je mimo tento repozitář); bez něj tools/leak-check.sh selže. Výjimka: pull request z forku tajné údaje nedostane, proto
+  # u něj gitleaks a trufflehog běží bez seznamu (--no-denylist) s varováním a seznam se zkontroluje po sloučení (push do main).
+  # Výpis nikdy neobsahuje nalezený text.
+  leak-check:
+    name: Kontrola úniku
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      TRUFFLEHOG_VERSION: 3.100.1
+      TRUFFLEHOG_SHA256: b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Skenery (gitleaks, trufflehog) s ověřeným otiskem
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/leak-bin"
+          mkdir -p "$bin" "$RUNNER_TEMP/leak-dl"
+          cd "$RUNNER_TEMP/leak-dl"
+          curl -fsSLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo trufflehog.tar.gz "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz"
+          printf '%s  gitleaks.tar.gz\n%s  trufflehog.tar.gz\n' "$GITLEAKS_SHA256" "$TRUFFLEHOG_SHA256" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz -C "$bin" gitleaks
+          tar -xzf trufflehog.tar.gz -C "$bin" trufflehog
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: leak-check (strom a historie)
+        env:
+          LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}
+          FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ -z "$LEAK_DENYLIST" ] && [ "$FORK_PR" = "true" ]; then
+            echo "::warning::Pull request z forku nemá tajný údaj LEAK_DENYLIST: gitleaks a trufflehog běží, seznam zakázaných řetězců se zkontroluje až po sloučení do main."
+            exec bash tools/leak-check.sh --git . --history --no-denylist
+          fi
+          bash tools/leak-check.sh --git . --history

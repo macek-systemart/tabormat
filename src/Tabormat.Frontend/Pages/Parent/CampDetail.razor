@@ -1,0 +1,428 @@
+@page "/parent/camps/{CampId:guid}"
+@* D-058: a signed-in parent sees the detail in the AppShell with the parent navigation, anyone else in the public layout. *@
+@layout CampPageLayout
+
+@using System.Globalization
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Fluxor
+@using Tabormat.Frontend.Store.Catalog
+
+@inject ITabormatApiClient ApiClient
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ApiUrlProvider ApiUrl
+@inject IState<CatalogState> CatalogState
+
+<AppPageTitle Text="@(_camp?.Name ?? $"Detail {EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive)}")" />
+
+<div class="space-y-6">
+    @if (CatalogUrl is { } catalogUrl)
+    {
+        @* The public layout has no header trail: the page's own one, on a phone just "← Katalog táborů" (B-121). *@
+        <PageTrail Items="@([
+            new PageTrailItem($"Katalog {EventTypeLabelService.GetPluralName(CatalogState.Value.CatalogEventType, CzechCase.Genitive)}", catalogUrl, CatalogLinkHook),
+            new PageTrailItem(_camp?.Name ?? $"Detail {EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive)}")
+        ])" />
+    }
+
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+    }
+    else if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="ReloadAsync" />
+    }
+    else if (_camp is not null)
+    {
+        var hasPhoto = !string.IsNullOrWhiteSpace(_camp.PhotoUrl);
+        @* Everything a parent weighs before applying sits in one place: name, the facts, then the one action. Without
+           a photo there is no grey placeholder taking a third of the hero. *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+            <div class="grid grid-cols-1 @(hasPhoto ? "lg:grid-cols-3" : "")">
+                @if (hasPhoto)
+                {
+                    <div class="h-56 lg:h-full bg-bg-input overflow-hidden">
+                        <img src="@ApiUrl.ToAbsoluteUrl(_camp.PhotoUrl)"
+                             alt="@_camp.Name"
+                             class="w-full h-full object-cover"
+                             loading="lazy" />
+                    </div>
+                }
+
+                <div class="@(hasPhoto ? "lg:col-span-2 " : "")p-6 md:p-8 space-y-6">
+                    <div class="space-y-1">
+                        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary break-words">
+                            @_camp.Name
+                        </h1>
+                        @* Who runs it, as on the catalog card (B-020); the contact is in its own card below. *@
+                        @if (!string.IsNullOrWhiteSpace(_camp.OrganizerName))
+                        {
+                            <p class="text-sm text-text-muted break-words" data-camp-organizer>@_camp.OrganizerName</p>
+                        }
+                    </div>
+
+                    <dl class="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4" data-camp-facts>
+                        <div>
+                            <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>
+                                Termín
+                            </dt>
+                            <dd class="mt-1 text-sm font-semibold text-text-primary">@CzechFormat.Term(_camp.StartDate, _camp.EndDate)</dd>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_camp.Location))
+                        {
+                            <div>
+                                <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>
+                                    Místo
+                                </dt>
+                                <dd class="mt-1 text-sm font-semibold text-text-primary break-words">@_camp.Location</dd>
+                            </div>
+                        }
+                        <div>
+                            <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">cake</span>
+                                Věkový rozsah
+                            </dt>
+                            <dd class="mt-1 text-sm font-semibold text-text-primary">@CzechPlural.AgeRangeOr(_camp.MinAge, _camp.MaxAge, "Bez omezení")</dd>
+                        </div>
+                        @if (_camp.TotalApplications.HasValue)
+                        {
+                            @* The camp's owner and the admin see how many places are taken. *@
+                            <div>
+                                <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">group</span>
+                                    Kapacita
+                                </dt>
+                                <dd class="mt-1 text-sm font-semibold text-text-primary">@_camp.TotalApplications.Value / @_camp.Capacity obsazeno</dd>
+                            </div>
+                        }
+                        else if (_camp.FreePlaces is { } freePlaces)
+                        {
+                            @* With ShowCapacity, the free places as the catalog card shows them (B-020). *@
+                            <div data-free-places>
+                                <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">group</span>
+                                    Volná místa
+                                </dt>
+                                <dd class="mt-1 text-sm font-semibold @CampCard.FreePlacesColorClass(freePlaces)">@freePlaces / @_camp.Capacity</dd>
+                            </div>
+                        }
+                        @if (RegistrationDeadline is { } deadline)
+                        {
+                            <div data-registration-deadline>
+                                <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">event</span>
+                                    Přihlášky do
+                                </dt>
+                                <dd class="mt-1 text-sm font-semibold text-text-primary">@deadline</dd>
+                            </div>
+                        }
+                        <div>
+                            <dt class="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">payments</span>
+                                Cena
+                            </dt>
+                            <dd class="mt-0.5 text-lg font-bold text-text-primary">@Money.FormatPrice(_camp.Price, _camp.Currency)</dd>
+                        </div>
+                    </dl>
+
+                    @if (_userRole == "Parent" && _existingApplications.Count > 0)
+                    {
+                        @* B-020: the parent already applied to this camp — say for whom and how it stands, so a second
+                           application is a choice (another child), not an accident. *@
+                        <div class="rounded-lg border border-border bg-bg-input p-4 space-y-1 text-sm" data-existing-applications>
+                            @foreach (var application in _existingApplications)
+                            {
+                                <a href="@($"/parent/applications/{application.ApplicationId}")"
+                                   class="flex items-center gap-2 min-h-11 font-semibold text-link hover:underline"
+                                   data-existing-application="@application.ApplicationId">
+                                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">assignment_turned_in</span>
+                                    @ExistingApplicationText(application)
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    @if (WebsiteUrl is { } website)
+                    {
+                        <a href="@website" target="_blank" rel="noopener noreferrer"
+                           class="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline" data-camp-website>
+                            Web @(EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive))
+                            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                        </a>
+                    }
+
+                    <div class="flex flex-wrap items-center gap-3 border-t border-border pt-6" data-cta-section>
+                        @if (_userRole == "Organizer")
+                        {
+                            <div class="inline-flex items-center gap-2 rounded-lg border border-border bg-bg-input px-4 py-3 text-sm text-text-secondary" data-organizer-notice>
+                                <span class="material-symbols-outlined text-[20px] text-text-muted" aria-hidden="true">visibility</span>
+                                Toto je náhled stránky pro rodiče
+                            </div>
+                        }
+                        else if (_userRole != "Admin")
+                        {
+                            @if (_camp.IsRegistrationOpen && WaitlistRules.RefusesApplicationsWhenFull(_camp.IsFull, _camp.AllowWaitlist))
+                            {
+                                @* The same word the catalog shows; the server would refuse the application (D-046). Nothing to
+                                   press, so no disabled button: one calm statement. *@
+                                <Badge Text="Obsazeno" Variant="Badge.BadgeVariant.Warning" />
+                                <p class="text-sm text-text-secondary" data-camp-unavailable>Všechna místa jsou obsazená, přihlášku teď nelze podat.</p>
+                            }
+                            else if (_camp.IsRegistrationOpen)
+                            {
+                                <a href="@($"/parent/camps/{CampId}/apply")"
+                                   class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-lg bg-primary text-on-primary font-bold text-sm hover:brightness-95 transition-all shadow-sm"
+                                   data-apply-link data-camp-waitlist="@(_camp.IsFull ? "true" : null)">
+                                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">@(_camp.IsFull ? "hourglass_top" : "how_to_reg")</span>
+                                    @* B-023: the wizard continues the parent's unsent draft of the camp. *@
+                                    @(_hasOpenDraft ? "Pokračovat v přihlášce" : _camp.IsFull ? "Obsazeno — přihlásit jako náhradník" : "Přihlásit dítě")
+                                </a>
+                                @if (_camp.IsFull)
+                                {
+                                    @* D-128, D-133: the application goes on as a waiting one (the places are held, or the free ones are for the substitutes who were first), so the parent knows before sending it what will happen. *@
+                                    <p class="text-sm text-text-secondary" data-camp-waitlist-note>Všechna místa jsou obsazená, nebo na volná čekají dřívější náhradníci. Přihláška se zařadí na čekací listinu a místo nedrží, pořadatel vám ho nabídne e-mailem, jakmile bude moct.</p>
+                                }
+                                else
+                                {
+                                    <Badge Text="Registrace otevřena" Variant="Badge.BadgeVariant.Success" DotIndicator="true" />
+                                }
+                            }
+                            else
+                            {
+                                <Badge Text="Registrace uzavřena" Variant="Badge.BadgeVariant.Neutral" />
+                                <p class="text-sm text-text-secondary" data-camp-unavailable>Přihlášky jsou uzavřené.</p>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (_camp.TotalApplications.HasValue)
+        {
+            @* Occupancy by gender: only the camp's owner and the admin get the numbers. *@
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-capacity-card>
+                <h2 class="text-base font-bold text-text-primary mb-3">Obsazenost</h2>
+                <ProgressBar AriaLabel="Obsazenost" Value="@_camp.TotalApplications.Value" Max="@_camp.Capacity" ShowLabel="true"
+                             Segments="@ProgressBar.GenderSegments(_camp.GenderBreakdown, _camp.Capacity)" />
+                @if (_camp.GenderBreakdown != null && HasGenderData(_camp.GenderBreakdown))
+                {
+                    <div class="text-xs text-text-muted mt-2" data-gender-breakdown>
+                        @CzechPlural.GenderBreakdown(_camp.GenderBreakdown)
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 md:p-8">
+            <h2 class="text-xl font-bold text-text-primary mb-3">Popis</h2>
+            @if (!string.IsNullOrWhiteSpace(_camp.Description))
+            {
+                <p class="max-w-3xl text-text-secondary leading-relaxed whitespace-pre-line">@_camp.Description</p>
+            }
+            else
+            {
+                <p class="text-text-muted">Pořadatel zatím nepřidal popis @(EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive)).</p>
+            }
+        </div>
+
+        @* B-085: the terms (cancellation, what to bring) decide whether to apply at all, so they are here, folded under
+           the description, not first in the wizard's consents step. Only when the camp has terms. *@
+        @if (_camp.TermsEnabled && !string.IsNullOrWhiteSpace(_camp.TermsText))
+        {
+            <details class="group bg-bg-card rounded-xl border border-border shadow-sm" data-camp-terms>
+                <summary class="flex items-center justify-between gap-4 min-h-11 px-6 md:px-8 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong">
+                    <h2 class="text-xl font-bold text-text-primary">Podmínky @(EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive))</h2>
+                    <span class="material-symbols-outlined text-text-muted transition-transform group-open:rotate-180" aria-hidden="true">expand_more</span>
+                </summary>
+                <p class="max-w-3xl px-6 md:px-8 pb-6 md:pb-8 text-text-secondary leading-relaxed whitespace-pre-line break-words" data-camp-terms-text>@_camp.TermsText</p>
+            </details>
+        }
+
+        @* B-020: whom to ask before applying — what the organizer already publishes (the profile's contact e-mail and
+           web); the API never sends the phone or billing details. *@
+        @if (HasOrganizerContact(_camp))
+        {
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 md:p-8" data-organizer-contact>
+                <h2 class="text-xl font-bold text-text-primary mb-1">Kontakt na pořadatele</h2>
+                <p class="text-text-secondary break-words">@_camp.OrganizerName</p>
+                <ul class="mt-3 space-y-1 text-sm">
+                    @if (MailtoHref(_camp.OrganizerContactEmail) is { } mailto)
+                    {
+                        <li>
+                            <a href="@mailto" class="inline-flex items-center gap-2 min-h-11 text-link hover:underline break-all" data-organizer-email>
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+                                @_camp.OrganizerContactEmail
+                            </a>
+                        </li>
+                    }
+                    @if (SafeWebUrl(_camp.OrganizerWebsite) is { } organizerWeb)
+                    {
+                        <li>
+                            <a href="@organizerWeb" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-2 min-h-11 text-link hover:underline" data-organizer-website>
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">language</span>
+                                Web pořadatele
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    private CampDetailResponse? _camp;
+    // B-020: the signed-in parent's submitted applications for this camp (not cancelled), newest first.
+    private List<ParentApplicationListItemResponse> _existingApplications = new();
+    // B-023: the parent has an unsent draft of the camp, which the wizard continues.
+    private bool _hasOpenDraft;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private string? _userRole;
+    private EventType _campEventType = EventType.Camp;
+
+    // The detail is public; the parent catalog (/parent/camps) only admits parents and admins, so a visitor goes back
+    // to the public catalog "/" instead of the login page. A parent has the page in the AppShell (D-058), whose header
+    // trail and menu lead to the catalog, so no second trail here. An organizer has no catalog ("/" sends them to their
+    // dashboard) and sees this page as a preview, so there is no breadcrumb; "Můj účet" in the header leads back.
+    private static readonly IReadOnlyDictionary<string, object> CatalogLinkHook = new Dictionary<string, object> { ["data-catalog-link"] = "" };
+
+    private string? CatalogUrl => _userRole switch
+    {
+        "Admin" => "/parent/camps",
+        "Parent" or "Organizer" => null,
+        _ => "/",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        _userRole = user.Identity?.IsAuthenticated == true
+            ? user.FindFirst(ClaimTypes.Role)?.Value
+            : null;
+
+        await ReloadAsync();
+    }
+
+    // The camp, then the parent's own applications of it (they need the camp: no camp, no hint).
+    private async Task ReloadAsync()
+    {
+        await LoadDataAsync();
+        await LoadExistingApplicationsAsync();
+    }
+
+    /// <summary>
+    /// B-020: the parent's own applications for this camp ("Už máte přihlášku pro …"). Only the parent role asks; the list
+    /// is the parent's own (GET parents/me/applications filtered by the camp).
+    /// </summary>
+    private async Task LoadExistingApplicationsAsync()
+    {
+        _existingApplications = new();
+        _hasOpenDraft = false;
+        if (_userRole != "Parent" || _camp is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var page = await ApiClient.GetMyApplicationsAsync(campId: CampId, page: 1, pageSize: 100, sortBy: "createdAt");
+            var mine = page.Items ?? new List<ParentApplicationListItemResponse>();
+            _existingApplications = mine
+                .Where(a => a.SubmittedAt is not null && a.Status != ApplicationStatus.Cancelled)
+                .ToList();
+            _hasOpenDraft = mine.Any(ApplicationWizardDraft.IsOpenDraft);
+        }
+        catch (Exception)
+        {
+            // Only the hint is missing: the detail and "Přihlásit dítě" work as for a parent without an application, and
+            // "Moje přihlášky" still lists them.
+        }
+    }
+
+    private static string ExistingApplicationText(ParentApplicationListItemResponse application)
+    {
+        var child = string.Join(" ", new[] { application.ChildFirstName, application.ChildLastName }
+            .Where(part => !string.IsNullOrWhiteSpace(part))
+            .Select(part => part!.Trim()));
+        var status = CzechLabels.ForApplicationStatus(application.Status) ?? application.Status.ToString();
+        return string.IsNullOrEmpty(child)
+            ? $"Už máte přihlášku – {status}"
+            : $"Už máte přihlášku pro {child} – {status}";
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            _camp = await ApiClient.GetCampDetailAsync(CampId);
+            _campEventType = _camp.EventType;
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex,
+                $"Nepodařilo se načíst detail {EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive)}.");
+            _camp = null;
+            _isLoading = false;
+            return;
+        }
+
+        _isLoading = false;
+    }
+
+    // The last day to apply, while registration is still open and the day has not passed (a calendar day in Prague).
+    private string? RegistrationDeadline =>
+        _camp is { IsRegistrationOpen: true, RegistrationOpenTo: { } to }
+        && !WaitlistRules.RefusesApplicationsWhenFull(_camp.IsFull, _camp.AllowWaitlist)
+        && PragueTime.ToPrague(to).Date >= PragueTime.ToPrague(DateTime.UtcNow).Date
+            ? PragueTime.FormatDate(to)
+            : null;
+
+    private string? WebsiteUrl => SafeWebUrl(_camp?.WebsiteUrl);
+
+    // Only a real web address becomes a link (never javascript: or a relative path).
+    private static string? SafeWebUrl(string? value) =>
+        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? uri.ToString()
+            : null;
+
+    private static bool HasOrganizerContact(CampDetailResponse camp) =>
+        MailtoHref(camp.OrganizerContactEmail) is not null || SafeWebUrl(camp.OrganizerWebsite) is not null;
+
+    // An address with one @ and no blanks becomes a mailto: link; anything else is not offered as a link.
+    private static string? MailtoHref(string? email)
+    {
+        var trimmed = email?.Trim();
+        return !string.IsNullOrEmpty(trimmed) && trimmed.Count(c => c == '@') == 1 && !trimmed.Any(char.IsWhiteSpace)
+            ? $"mailto:{trimmed}"
+            : null;
+    }
+
+    private static bool HasGenderData(GenderBreakdownResponse breakdown)
+        => breakdown.MaleCount > 0 || breakdown.FemaleCount > 0 || breakdown.OtherCount > 0;
+}

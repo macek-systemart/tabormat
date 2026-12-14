@@ -1,0 +1,127 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+
+@* What the AI applications did in the account (D-108, D-120, B-359): the latest calls of the tools that write, newest first, each with the application, the tool in the
+   user's words, when, and how it ended (and so whether anything changed). Only what the audit keeps: never the arguments of a call or a value of the data. Loads its
+   own data (D-063); the twenty latest, of which the five newest are shown and the rest are one click away (B-401), no paging and no filter. *@
+<section class="@CardClass" aria-labelledby="@_titleId" data-recent-actions>
+    <div class="space-y-1">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Poslední akce AI</h2>
+        <p class="text-sm text-text-secondary">Co AI aplikace ve vašem účtu změnily nebo se pokusily změnit. Čtení údajů se tu neukazuje.</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Title="Nepodařilo se načíst poslední akce" Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+    }
+    else if (_entries.Count == 0)
+    {
+        <div data-recent-actions-empty>
+            <EmptyState TitleLevel="3" Icon="history"
+                        Title="AI zatím nic nezměnila"
+                        Description="Až AI aplikace s oprávněním ke čtení i zápisu něco v účtu udělá, uvidíte to tady." />
+        </div>
+    }
+    else
+    {
+        <ul id="@_listId" class="divide-y divide-border" data-recent-actions-list>
+            @foreach (var entry in Visible)
+            {
+                <li class="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2" data-action data-action-tool="@entry.Tool" data-action-outcome="@entry.Outcome">
+                    <div class="min-w-0 space-y-1">
+                        <p class="font-medium text-text-primary break-words" data-action-name>@AiConnect.ActionName(entry)</p>
+                        <p class="text-sm text-text-secondary break-words">
+                            @* The name the application chose for itself, cut like the sentences of the consent page; the whole name is in its title and in the list of connected applications (B-401). *@
+                            <span data-action-client title="@(entry.ClientName != AiConsent.ShortName(entry.ClientName) ? entry.ClientName : null)">@AiConsent.ShortName(entry.ClientName)</span>
+                            <span aria-hidden="true"> · </span>
+                            <span data-action-time>@PragueTime.FormatDateTime(entry.CreatedAt)</span>
+                        </p>
+                    </div>
+                    @* The result is a sentence, so it is text in the colour of the outcome with an icon, not a pill: a pill of two lines on a phone read as a
+                       blob, and twenty pills in a row shouted louder than the actions (UX review M3). The icon stays outside data-action-result. *@
+                    <p class="flex items-start gap-1.5 text-sm font-medium sm:w-64 sm:shrink-0">
+                        <span class="material-symbols-outlined text-[18px] leading-5 @ToneOf(entry)" aria-hidden="true">@IconOf(entry)</span>
+                        <span data-action-result><span class="@ToneOf(entry)">@AiConnect.ActionResult(entry)</span></span>
+                    </p>
+                </li>
+            }
+        </ul>
+        @if (_entries.Count > AiConnect.RecentActionsShown)
+        {
+            <button type="button" class="@ToggleClass" aria-expanded="@(_expanded ? "true" : "false")" aria-controls="@_listId"
+                    @onclick="() => _expanded = !_expanded" data-recent-actions-toggle>
+                @(_expanded ? "Zobrazit méně" : $"Zobrazit dalších {_entries.Count - AiConnect.RecentActionsShown}")
+            </button>
+        }
+        @if (_expanded && _total > _entries.Count)
+        {
+            <p class="text-sm text-text-secondary" data-recent-actions-more>Zobrazuje se @_entries.Count nejnovějších akcí z @_total.</p>
+        }
+    }
+</section>
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private readonly string _titleId = $"ai-recent-actions-{Guid.NewGuid():N}";
+    private readonly string _listId = $"ai-recent-actions-list-{Guid.NewGuid():N}";
+
+    private const string ToggleClass =
+        "inline-flex items-center justify-center px-5 h-11 text-sm font-medium text-text-primary bg-bg-card border border-border rounded-lg hover:bg-bg-input transition-colors self-start";
+
+    private bool _expanded;
+
+    private IEnumerable<McpAuditEntryResponse> Visible => _expanded ? _entries : _entries.Take(AiConnect.RecentActionsShown);
+
+    private List<McpAuditEntryResponse> _entries = [];
+    private int _total;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+        try
+        {
+            var page = await ApiClient.ListMcpAuditEntriesAsync(1, AiConnect.RecentActionsCount);
+            _entries = page.Items;
+            _total = page.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            // The title already says what failed; the message says what to do (it was the same sentence twice, UX review M3).
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Zkuste to prosím za chvíli znovu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // A done action is the only success (a preview changed nothing, so it is not one); a refusal is a warning (the application tried something it may not), a failure is an error of the call.
+    private static string ToneOf(McpAuditEntryResponse entry) => entry.Outcome switch
+    {
+        McpAuditOutcome.Ok when entry.Reason == "dry_run" => "text-status-neutral-text",
+        McpAuditOutcome.Ok => "text-status-success-text",
+        McpAuditOutcome.Rejected => "text-status-warning-text",
+        _ => "text-status-error-text",
+    };
+
+    private static string IconOf(McpAuditEntryResponse entry) => entry.Outcome switch
+    {
+        McpAuditOutcome.Ok when entry.Reason == "dry_run" => "visibility",
+        McpAuditOutcome.Ok => "check_circle",
+        McpAuditOutcome.Rejected => "block",
+        _ => "error",
+    };
+}

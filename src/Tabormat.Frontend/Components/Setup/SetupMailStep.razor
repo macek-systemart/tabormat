@@ -1,0 +1,332 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.Enums
+
+@* Step 4: the SMTP server the instance sends its e-mail through, proved by a code. "Poslat ověřovací kód" sends the owner the code through
+   the new server: it arrives only if the server works and only on the owner's own address, so the same code proves both. The account is created
+   by the right code (the page does the call). A server that did not deliver is a result with a category, which is worded here (OwnSmtpFailureText):
+   what the server wrote is never shown. *@
+@if (!Model.CodeSent)
+{
+    <form @onsubmit="SendAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-setup-form="smtp">
+        <p class="text-sm text-text-secondary">
+            Tabormat posílá e-maily rodičům i vám přes váš vlastní SMTP server (poštovní služba, hosting nebo vlastní server). Údaje najdete u
+            poskytovatele pošty. Jako ověření vám přes něj pošleme kód na adresu @Model.Request.OwnerEmail.
+        </p>
+
+        @if (Failure is not null)
+        {
+            <div class="flex items-start gap-2 rounded-lg bg-status-error-bg text-status-error-text px-3 py-2 text-sm" role="alert" data-setup-smtp-failure>
+                <span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0" aria-hidden="true">error</span>
+                <p><span class="font-semibold">@(Failure.Title).</span> @Failure.Advice</p>
+            </div>
+        }
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div class="sm:col-span-2">
+                <TextInput Label="Server (SMTP)"
+                           Placeholder="smtp.vase-domena.cz"
+                           Autocomplete="off"
+                           Value="@Model.Request.SmtpHost"
+                           ValueChanged="@(v => Set(HostField, v))"
+                           Required="true"
+                           MaxLength="253"
+                           Disabled="Busy"
+                           ErrorMessage="@FieldError(HostField)" />
+            </div>
+            <TextInput Label="Port"
+                       Placeholder="587"
+                       InputMode="numeric"
+                       Autocomplete="off"
+                       Value="@Model.PortText"
+                       ValueChanged="@(v => Set(PortField, v))"
+                       Required="true"
+                       MaxLength="5"
+                       Disabled="Busy"
+                       ErrorMessage="@FieldError(PortField)" />
+        </div>
+
+        <div class="space-y-1.5">
+            <Select Label="Zabezpečení"
+                    Value="@Model.Request.SmtpSecurity.ToString()"
+                    ValueChanged="@OnSecurityChanged"
+                    Options="@SecurityOptions" />
+            <p class="text-xs text-text-muted font-medium">Obvykle SSL/TLS pro port 465 a STARTTLS pro port 587. Nešifrované spojení Tabormat nepoužívá.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <TextInput Label="Uživatelské jméno"
+                       Placeholder="Obvykle adresa vaší schránky"
+                       Autocomplete="off"
+                       Value="@Model.Request.SmtpUsername"
+                       ValueChanged="@(v => Set(UsernameField, v))"
+                       MaxLength="256"
+                       Disabled="Busy"
+                       ErrorMessage="@FieldError(UsernameField)" />
+            <TextInput Label="Heslo k SMTP serveru"
+                       Type="password"
+                       Autocomplete="new-password"
+                       Value="@Model.Request.SmtpPassword"
+                       ValueChanged="@(v => Set(SmtpPasswordField, v))"
+                       MaxLength="256"
+                       Disabled="Busy"
+                       HelperText="Ukládá se šifrovaně a nikdy se nezobrazí."
+                       ErrorMessage="@FieldError(SmtpPasswordField)" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <TextInput Label="Adresa odesílatele"
+                       Placeholder="tabor@vase-domena.cz"
+                       Type="email"
+                       Autocomplete="off"
+                       Value="@Model.Request.FromEmail"
+                       ValueChanged="@(v => Set(FromEmailField, v))"
+                       Required="true"
+                       MaxLength="254"
+                       Disabled="Busy"
+                       HelperText="Adresa na vašem serveru, ze které e-maily odejdou."
+                       ErrorMessage="@FieldError(FromEmailField)" />
+            <TextInput Label="Jméno odesílatele"
+                       Placeholder="Název vaší organizace"
+                       Autocomplete="off"
+                       Value="@Model.Request.FromName"
+                       ValueChanged="@(v => Set(FromNameField, v))"
+                       MaxLength="120"
+                       Disabled="Busy"
+                       HelperText="Nepovinné. Bez něj se použije název organizace."
+                       ErrorMessage="@FieldError(FromNameField)" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="@Error" data-setup-error />
+        }
+
+        <div class="flex justify-between pt-2">
+            <button type="button" class="@SetupStyles.SecondaryButton" data-setup-back disabled="@Busy" @onclick="OnBack">Zpět</button>
+            <button type="submit" class="@SetupStyles.PrimaryButton" data-setup-send-code disabled="@Busy">
+                @if (Busy)
+                {
+                    <span class="@SetupStyles.Spinner" aria-hidden="true"></span>
+                    <span>Posílám kód...</span>
+                }
+                else
+                {
+                    <span>Poslat ověřovací kód</span>
+                }
+            </button>
+        </div>
+    </form>
+}
+else
+{
+    <form @onsubmit="CompleteAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-setup-form="code">
+        <div class="space-y-1">
+            <p class="text-sm text-text-secondary" data-setup-code-sent>
+                Poslali jsme e-mail na adresu <strong class="font-semibold text-text-primary break-all">@Model.Request.OwnerEmail</strong> přes váš SMTP server.
+                Zadejte z něj 6místný kód. Tím se potvrdí, že server funguje a že adresa je vaše.
+            </p>
+            @if (Model.CodeExpiresAt is { } expires)
+            {
+                <p class="text-xs text-text-muted">Kód platí do @PragueTime.FormatDateTime(expires).</p>
+            }
+        </div>
+
+        <TextInput Label="Ověřovací kód"
+                   Autocomplete="one-time-code"
+                   InputMode="numeric"
+                   Placeholder="123456"
+                   MaxLength="11"
+                   HelperText="6 číslic z e-mailu. E-mail nepřišel? Zkontrolujte i složku s nevyžádanou poštou."
+                   Value="@Model.Code"
+                   ValueChanged="@OnCodeChanged"
+                   Required="true"
+                   Disabled="Busy"
+                   ErrorMessage="@_codeError" />
+
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="@Error" data-setup-error />
+        }
+
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-2">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button type="button" class="@SetupStyles.SecondaryButton" data-setup-edit-smtp disabled="@Busy" @onclick="EditServer">Upravit server</button>
+                <button type="button" class="@SetupStyles.SecondaryButton" data-setup-resend-code disabled="@Busy" @onclick="SendAsync">Poslat nový kód</button>
+            </div>
+            <button type="submit" class="@SetupStyles.PrimaryButton" data-setup-complete disabled="@Busy">
+                @if (Busy)
+                {
+                    <span class="@SetupStyles.Spinner" aria-hidden="true"></span>
+                    <span>Zakládám...</span>
+                }
+                else
+                {
+                    <span>Dokončit nastavení</span>
+                }
+            </button>
+        </div>
+    </form>
+}
+
+@code {
+    private const string HostField = "SmtpHost";
+    private const string PortField = "SmtpPort";
+    private const string UsernameField = "SmtpUsername";
+    private const string SmtpPasswordField = "SmtpPassword";
+    private const string FromEmailField = "FromEmail";
+    private const string FromNameField = "FromName";
+
+    private static readonly List<Select.SelectOption> SecurityOptions =
+    [
+        new(nameof(OwnSmtpSecurity.SslOnConnect), "SSL/TLS (port 465)"),
+        new(nameof(OwnSmtpSecurity.StartTls), "STARTTLS (port 587)"),
+    ];
+
+    [Parameter, EditorRequired]
+    public SetupWizardModel Model { get; set; } = null!;
+
+    /// <summary>A call of the server is running: the form waits.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>What the last call answered (a refused value, a limit, a wrong code), shown above the buttons.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    /// <summary>The words for why the server did not deliver; null when it did, or before the first try.</summary>
+    [Parameter]
+    public OwnSmtpFailureText.Text? Failure { get; set; }
+
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    /// <summary>The data of the form is right: the page asks the server to send the code.</summary>
+    [Parameter]
+    public EventCallback OnSendCode { get; set; }
+
+    /// <summary>The code is typed: the page asks the server to create the instance.</summary>
+    [Parameter]
+    public EventCallback OnComplete { get; set; }
+
+    /// <summary>Back to the form of the server (the code entry closes).</summary>
+    [Parameter]
+    public EventCallback OnEditServer { get; set; }
+
+    private readonly Dictionary<string, string> _errors = new();
+    private string? _codeError;
+
+    private string? FieldError(string field) => _errors.GetValueOrDefault(field);
+
+    private void Set(string field, string? value)
+    {
+        var request = Model.Request;
+        switch (field)
+        {
+            case HostField: request.SmtpHost = value ?? string.Empty; break;
+            case PortField: Model.PortText = value ?? string.Empty; break;
+            case UsernameField: request.SmtpUsername = value; break;
+            case SmtpPasswordField: request.SmtpPassword = value; break;
+            case FromEmailField: request.FromEmail = value ?? string.Empty; break;
+            case FromNameField: request.FromName = value; break;
+        }
+
+        _errors.Remove(field);
+    }
+
+    // The usual port follows the security while the port is still the usual one of the other.
+    private void OnSecurityChanged(string? value)
+    {
+        var security = Enum.TryParse<OwnSmtpSecurity>(value, out var parsed) ? parsed : OwnSmtpSecurity.StartTls;
+        var usual = Model.Request.SmtpSecurity == OwnSmtpSecurity.SslOnConnect ? "465" : "587";
+        Model.Request.SmtpSecurity = security;
+        if (Model.PortText.Trim() == usual)
+        {
+            Model.PortText = security == OwnSmtpSecurity.SslOnConnect ? "465" : "587";
+        }
+    }
+
+    private void OnCodeChanged(string? value)
+    {
+        Model.Code = value ?? string.Empty;
+        _codeError = null;
+    }
+
+    private async Task SendAsync()
+    {
+        if (!ValidateForm())
+        {
+            return;
+        }
+
+        await OnSendCode.InvokeAsync();
+    }
+
+    private bool ValidateForm()
+    {
+        _errors.Clear();
+        var request = Model.Request;
+        request.SmtpHost = request.SmtpHost.Trim();
+        request.FromEmail = request.FromEmail.Trim();
+
+        if (request.SmtpHost.Length == 0)
+        {
+            _errors[HostField] = "Vyplňte adresu serveru.";
+        }
+
+        if (!int.TryParse(Model.PortText.Trim(), out var port) || port is < 1 or > 65535)
+        {
+            _errors[PortField] = "Port musí být číslo od 1 do 65535.";
+        }
+        else
+        {
+            request.SmtpPort = port;
+        }
+
+        if (request.FromEmail.Length == 0)
+        {
+            _errors[FromEmailField] = "Vyplňte e-mailovou adresu odesílatele.";
+        }
+        else if (!ContactRules.IsValidEmail(request.FromEmail))
+        {
+            _errors[FromEmailField] = "E-mailová adresa odesílatele nemá platný tvar.";
+        }
+
+        if (!string.IsNullOrEmpty(request.SmtpUsername) && string.IsNullOrEmpty(request.SmtpPassword))
+        {
+            _errors[SmtpPasswordField] = "K uživatelskému jménu patří heslo.";
+        }
+
+        return _errors.Count == 0;
+    }
+
+    /// <summary>The code as typed or pasted („123 456“, „123-456“), or null when it is not six digits.</summary>
+    private static string? NormalizedCode(string input)
+    {
+        var compact = new string(input.Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray());
+        return compact.Length == 6 && compact.All(char.IsAsciiDigit) ? compact : null;
+    }
+
+    private async Task CompleteAsync()
+    {
+        var code = NormalizedCode(Model.Code);
+        if (code is null)
+        {
+            _codeError = "Zadejte 6místný kód z e-mailu.";
+            return;
+        }
+
+        Model.Code = code;
+        await OnComplete.InvokeAsync();
+    }
+
+    private async Task EditServer()
+    {
+        _codeError = null;
+        await OnEditServer.InvokeAsync();
+    }
+}

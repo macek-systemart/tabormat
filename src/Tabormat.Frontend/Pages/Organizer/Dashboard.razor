@@ -1,0 +1,539 @@
+@page "/organizer/dashboard"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Components.Organizer
+@using Tabormat.Frontend.Components.Organizer.MailSettings
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IApiErrorHandler ApiErrorHandler
+@inject NavigationManager Navigation
+@implements IDisposable
+@inject IState<AuthState> AuthState
+
+<AppPageTitle Text="Přehled" />
+
+<div class="space-y-6 sm:space-y-8">
+    @* Page heading *@
+    <div>
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Přehled</h1>
+        <p class="text-sm text-text-muted mt-1">Vítejte zpět</p>
+    </div>
+
+    @* Error alert *@
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadDataAsync" />
+    }
+    else
+    {
+
+    @* The mail of the organizer that needs a look (D-097): no way out at all, or an own SMTP server not used yet or failed; the banner says where the e-mails go meanwhile. *@
+    <OwnSmtpFailureBanner Settings="_mailSettings" ShowLink="true" />
+
+    @* A new version of Tabormat (the check of the server), until it is closed for that version. *@
+    <UpdateBanner />
+
+    @* A new organizer's first question is what to do before parents can apply. Shown until registration is open
+       somewhere; the next step is the one primary action. *@
+    @if (_setupSteps is { } steps)
+    {
+        var next = steps.FirstOrDefault(step => !step.Done);
+        <section class="bg-bg-card rounded-xl border border-border shadow-sm p-4 sm:p-6" aria-labelledby="setup-title" data-setup-checklist>
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 id="setup-title" class="text-lg font-bold text-text-primary">Začínáme</h2>
+                <span class="text-sm text-text-muted" data-setup-progress>@steps.Count(step => step.Done) @From(steps.Count) @steps.Count hotovo</span>
+            </div>
+            <p class="text-sm text-text-muted mt-0.5">@CzechPlural.Format(steps.Count, "krok", "kroky", "kroků") k první přihlášce od rodičů.</p>
+            <ol class="mt-3 divide-y divide-border">
+                @foreach (var step in steps)
+                {
+                    <li class="flex items-center gap-3 py-3" data-setup-step="@step.Key" data-done="@(step.Done ? "true" : "false")">
+                        <span class="material-symbols-outlined @(step.Done ? "text-status-success-text" : "text-text-muted")" aria-hidden="true">@(step.Done ? "check_circle" : "radio_button_unchecked")</span>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-semibold @(step.Done ? "text-text-muted" : "text-text-primary")">
+                                @step.Title<span class="sr-only">@(step.Done ? " – hotovo" : " – zbývá")</span>
+                            </p>
+                            @if (!step.Done)
+                            {
+                                <p class="text-xs text-text-muted">@step.Hint</p>
+                            }
+                        </div>
+                        @if (!step.Done && step.Href is not null)
+                        {
+                            <a href="@step.Href"
+                               class="@(ReferenceEquals(step, next) ? "inline-flex items-center justify-center h-10 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all shrink-0" : "text-link text-sm font-semibold hover:underline shrink-0")">@step.Action</a>
+                        }
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+
+    @* Stats + camps *@
+    <div class="space-y-6">
+            @* Stat cards *@
+            @if (_isLoading)
+            {
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+                </div>
+            }
+            else if (_dashboard != null)
+            {
+                @* Each tile opens the list of exactly what it counts, across all camps (B-032): the new applications
+                   (the list's default would add those waiting for the parent), the documents to review, the unpaid
+                   invoices; the fourth, how many applications of the events of the next days are not ready (D-124), opens the readiness of the event that starts first. *@
+                @* Three tiles always; the substitutes' (D-128), the readiness (D-124) and the change requests tiles join them only when there is something to say.
+                   Five go as three and two on a wide screen, six as two rows of three (four and one left the fifth alone under them, UX review W3/W7). *@
+                var tiles = 3 + (_dashboard.WaitlistedWithFreePlace > 0 ? 1 : 0) + (_soon is { NotReadyApplications: > 0 } ? 1 : 0) + (_dashboard.PendingChangeRequests > 0 ? 1 : 0);
+                var tile = 0;
+                <div class="grid grid-cols-1 @TileGridClass(tiles) gap-4" data-dashboard-tiles="@tiles">
+                    @* Substitutes (D-128): a place is free and somebody waits for it. Opens the Náhradníci tab of the event, or the
+                       list of events when it is more of them. The name of the link is its visible text, like the other tiles: an
+                       aria-label that words it in another order does not contain what is shown (WCAG 2.5.3, axe label-content-name-mismatch). *@
+                    @if (_dashboard.WaitlistedWithFreePlace > 0)
+                    {
+                        var waiting = _dashboard.WaitlistedWithFreePlace;
+                        var waitingText = CzechPlural.Select(waiting, "náhradník čeká", "náhradníci čekají", "náhradníků čeká");
+                        <a href="@WaitlistTileHref" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="waitlist">
+                            <StatCard Title="Volné místo"
+                                      Value="@waiting.ToString()"
+                                      Icon="hourglass_top"
+                                      IconColor="StatCard.StatCardColor.Blue"
+                                      Badge="@waitingText"
+                                      ShowsLinkArrow="true" />
+                        </a>
+                    }
+
+                    <a href="/organizer/applications?status=New" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="applications">
+                        <StatCard Title="Nové přihlášky"
+                                  Value="@_dashboard.PendingApplications.ToString()"
+                                  Icon="person_add"
+                                  IconColor="StatCard.StatCardColor.Primary"
+                                  ShowsLinkArrow="true" />
+                    </a>
+
+                    <a href="/organizer/documents" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="documents">
+                        <StatCard Title="Dokumenty ke kontrole"
+                                  Value="@_dashboard.PendingDocuments.ToString()"
+                                  Icon="rate_review"
+                                  IconColor="StatCard.StatCardColor.Orange"
+                                  ShowsLinkArrow="true" />
+                    </a>
+
+                    <a href="/organizer/invoices" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="invoices">
+                        <StatCard Title="Neuhrazené faktury"
+                                  Value="@_dashboard.UnpaidInvoices.ToString()"
+                                  Icon="payments"
+                                  IconColor="StatCard.StatCardColor.Red"
+                                  ShowsLinkArrow="true" />
+                    </a>
+
+                    @* Shown only while a parent waits for an answer (D-144); like the readiness tile it would otherwise be a zero that opens an empty list. *@
+                    @if (_dashboard.PendingChangeRequests > 0)
+                    {
+                        <a href="/organizer/change-requests" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="change-requests">
+                            <StatCard Title="Žádosti o opravu"
+                                      Value="@_dashboard.PendingChangeRequests.ToString()"
+                                      Icon="edit_note"
+                                      IconColor="StatCard.StatCardColor.Orange"
+                                      ShowsLinkArrow="true" />
+                        </a>
+                    }
+
+                    @if (_soon is { NotReadyApplications: > 0 })
+                    {
+                        <a href="@(_soon.FirstCampId is { } soonCampId ? $"/organizer/camps/{soonCampId}?tab=readiness" : "/organizer/camps")" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="readiness">
+                            <StatCard Title="@($"Akce do {_soon.Days} dnů: nepřipraveno")"
+                                      Value="@_soon.NotReadyApplications.ToString()"
+                                      Icon="fact_check"
+                                      IconColor="StatCard.StatCardColor.Orange"
+                                      ShowsLinkArrow="true" />
+                        </a>
+                    }
+                </div>
+            }
+
+            @* Active camps section *@
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+                <div class="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-bold text-text-primary">Aktivní @EventTypeLabelService.GetPluralName(_et, CzechCase.Nominative)</h2>
+                        <p class="text-sm text-text-muted">Správa registrací a kapacity</p>
+                    </div>
+                    @* Without camps the empty state below carries the one call to action. *@
+                    @if (_isLoading || _camps is { Count: > 0 })
+                    {
+                        <a href="/organizer/camps/create"
+                           class="inline-flex items-center justify-center gap-2 px-4 py-2 border border-primary-strong text-primary-strong rounded-lg font-semibold text-sm hover:bg-primary/10 transition-colors w-full sm:w-auto"
+                           data-header-create-camp>
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                            Vytvořit @EventTypeLabelService.GetName(_et, CzechCase.Accusative)
+                        </a>
+                    }
+                </div>
+
+                @if (_isLoading)
+                {
+                    <div class="px-6 pb-6">
+                        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+                    </div>
+                }
+                else if (_camps == null || !_camps.Any())
+                {
+                    <div class="px-6 pb-6">
+                        @* With the checklist above, its first step is the one way to create a camp (no second button here). *@
+                        <EmptyState Icon="camping"
+                                    Title="@($"Zatím nemáte {EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Accusative)}")"
+                                    Description="@(_setupSteps is null ? $"Vytvořte {EventTypeLabelService.GetPossessive(EventTypeLabelService.Possessive.Own, _et, CzechCase.Accusative)} první {EventTypeLabelService.GetName(_et, CzechCase.Accusative)} a začněte přijímat přihlášky." : $"{EventTypeLabelService.Capitalize(EventTypeLabelService.GetPossessive(EventTypeLabelService.Possessive.Your, _et, CzechCase.Nominative))} první {EventTypeLabelService.GetName(_et, CzechCase.Nominative)} se tu objeví hned po vytvoření.")"
+                                    ActionText="@(_setupSteps is null ? $"Vytvořit {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}" : null)"
+                                    ActionHref="@(_setupSteps is null ? "/organizer/camps/create" : null)" />
+                    </div>
+                }
+                else
+                {
+                    <div>
+                        <table class="min-w-full text-left border-collapse">
+                            <thead class="bg-bg-page dark:bg-white/5">
+                                <tr>
+                                    <th class="py-3 px-4 sm:px-6 text-xs font-semibold uppercase tracking-wider text-text-muted border-b border-border">Název @EventTypeLabelService.GetName(_et, CzechCase.Genitive)</th>
+                                    <th class="py-3 px-4 sm:px-6 text-xs font-semibold uppercase tracking-wider text-text-muted border-b border-border hidden sm:table-cell">Kapacita</th>
+                                    <th class="py-3 px-4 sm:px-6 text-xs font-semibold uppercase tracking-wider text-text-muted border-b border-border hidden md:table-cell">Registrace</th>
+                                    <th class="py-3 px-4 sm:px-6 text-xs font-semibold uppercase tracking-wider text-text-muted border-b border-border">Akce</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-border text-sm">
+                                @foreach (var camp in _camps)
+                                {
+                                    <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                        @onclick="() => NavigateToCamp(camp.Id)">
+                                        <td class="py-4 px-4 sm:px-6">
+                                            <div>
+                                                <p class="font-semibold text-text-primary"><a href="@($"/organizer/camps/{camp.Id}")" class="hover:underline focus-visible:underline" data-row-link @onclick:stopPropagation="true">@camp.Name</a></p>
+                                                <p class="text-xs text-text-muted">
+                                                    @CzechFormat.Term(camp.StartDate, camp.EndDate)
+                                                    @if (camp.Price > 0)
+                                                    {
+                                                        <span> · @Money.Format(camp.Price, camp.Currency)</span>
+                                                    }
+                                                </p>
+                                                @if (camp.PendingApplicationCount > 0)
+                                                {
+                                                    <div class="mt-1">
+                                                        <Badge Text="@CzechPlural.Format(camp.PendingApplicationCount, "nová", "nové", "nových")"
+                                                               Variant="Badge.BadgeVariant.Warning"
+                                                               Size="Badge.BadgeSize.Sm"
+                                                               DotIndicator="true" />
+                                                    </div>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td class="py-4 px-4 sm:px-6 hidden sm:table-cell" @onclick:stopPropagation="true">
+                                            <div class="flex items-center gap-3 min-w-[140px]">
+                                                <div class="flex-1">
+                                                    <ProgressBar AriaLabel="@($"Obsazenost – {camp.Name}")" Value="@camp.CurrentApplicationCount" Max="@camp.Capacity" ShowLabel="true"
+                                                                 Segments="@ProgressBar.GenderSegments(camp.GenderBreakdown, camp.Capacity)" />
+                                                    @if (camp.GenderBreakdown != null)
+                                                    {
+                                                        <div class="text-xs text-text-muted mt-0.5" data-gender-breakdown>
+                                                            @CzechPlural.GenderBreakdown(camp.GenderBreakdown)
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="py-4 px-4 sm:px-6 hidden md:table-cell" @onclick:stopPropagation="true">
+                                            @* 44 px hit area around the 44×24 switch track. *@
+                                            <button type="button"
+                                                    class="group inline-flex h-11 min-w-11 items-center justify-center rounded-full focus:outline-none"
+                                                    aria-label="@(camp.IsRegistrationOpen ? "Vypnout registrace" : "Zapnout registrace")"
+                                                    data-registration-toggle
+                                                    @onclick="() => ToggleRegistration(camp)">
+                                                <span class="@GetToggleClasses(camp.IsRegistrationOpen)">
+                                                    <span class="@GetToggleDotClasses(camp.IsRegistrationOpen)"></span>
+                                                </span>
+                                            </button>
+                                        </td>
+                                        <td class="py-4 px-4 sm:px-6" @onclick:stopPropagation="true">
+                                            <DropdownMenu TriggerClass="p-2 rounded-lg hover:bg-bg-page transition-colors text-text-muted min-h-[44px] min-w-[44px] flex items-center justify-center"
+                                                          TriggerAttributes="@(new Dictionary<string, object> { ["aria-label"] = $"Akce – {camp.Name}" })"
+                                                          Items="@CampMenuItems(camp.Id)"
+                                                          data-camp-actions="@camp.Id">
+                                                <TriggerContent>
+                                                    <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+                                                </TriggerContent>
+                                            </DropdownMenu>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="p-4 text-center border-t border-border">
+                        <a href="/organizer/camps"
+                           class="text-link text-sm font-semibold hover:underline inline-flex items-center gap-1">
+                            Zobrazit @EventTypeLabelService.GetPluralAll(_et, CzechCase.Accusative) @EventTypeLabelService.GetPluralName(_et, CzechCase.Accusative)
+                            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+                        </a>
+                    </div>
+                }
+        </div>
+    </div>
+
+    } @* end else (no error) *@
+</div>
+
+@code {
+    private EventType _et => AuthState.Value.ContextEventType;
+    // Like the admin dashboard's tile link: the ring shows on hover and on keyboard focus.
+    private const string StatLinkClass =
+        "block rounded-xl hover:ring-2 hover:ring-primary focus-visible:ring-2 focus-visible:ring-primary transition-shadow";
+
+    // Five tiles: three and two on a grid of six (five in a row cut the two-line titles of a 160 px tile, four and one left the fifth alone); six tiles: two rows of three.
+    private static string TileGridClass(int tiles) => tiles switch
+    {
+        3 => "md:grid-cols-3",
+        4 => "md:grid-cols-2 xl:grid-cols-4",
+        _ => "md:grid-cols-2 xl:grid-cols-6",
+    };
+
+    private static string TileSpan(int index, int tiles) => tiles < 5 ? string.Empty : tiles == 5 && index >= 3 ? "xl:col-span-3" : "xl:col-span-2";
+
+    private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
+
+    private DashboardResponse? _dashboard;
+
+    // One event with a free place for its substitutes opens its Náhradníci tab; more of them open the list of events.
+    private string WaitlistTileHref => _dashboard is { CampsWithFreePlaceForWaitlist: 1, WaitlistCampId: { } campId }
+        ? $"/organizer/camps/{campId}?tab=waitlist"
+        : "/organizer/camps";
+    private MailSettingsResponse? _mailSettings;
+    private ReadinessSoonResponse? _soon;
+    private List<SetupStep>? _setupSteps;
+
+    private sealed record SetupStep(string Key, string Title, string Hint, bool Done, string? Href, string Action);
+    private List<CampListItemResponse>? _camps;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private bool _dataLoaded;
+    private StateChangeListener? _authListener;
+
+    // The data loads once the organizer is known (a session restored after the page opened).
+    protected override void OnInitialized() =>
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, TryLoadDataAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await TryLoadDataAsync();
+        }
+    }
+
+    private async Task TryLoadDataAsync()
+    {
+        if (_dataLoaded) return;
+
+        var organizerId = AuthState.Value.OrganizerId;
+        if (!organizerId.HasValue || organizerId == Guid.Empty)
+            return;
+
+        _dataLoaded = true;
+        await LoadDataAsync();
+        StateHasChanged();
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var dashboardTask = ApiClient.GetOrganizerDashboardAsync(OrganizerId);
+            var campsTask = ApiClient.GetOrganizerCampsAsync(OrganizerId, page: 1, pageSize: 5);
+            var mailSettingsTask = LoadMailSettingsAsync();
+            var soonTask = LoadReadinessSoonAsync();
+
+            await Task.WhenAll(dashboardTask, campsTask);
+            _mailSettings = await mailSettingsTask;
+            _soon = await soonTask;
+
+            _dashboard = dashboardTask.Result;
+            _camps = campsTask.Result.Items;
+            _setupSteps = await LoadSetupStepsAsync(_dashboard, _camps);
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst data dashboardu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // The tile of the readiness is a hint like the banner below: without the number it is not shown, and the dashboard does not fail.
+    private async Task<ReadinessSoonResponse?> LoadReadinessSoonAsync()
+    {
+        try
+        {
+            return await ApiClient.GetReadinessSoonAsync(OrganizerId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // The banner about the own SMTP server is a hint, never a reason for the dashboard to fail: without the settings it is not shown.
+    private async Task<MailSettingsResponse?> LoadMailSettingsAsync()
+    {
+        try
+        {
+            return await ApiClient.GetOrganizerMailSettingsAsync(OrganizerId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // Null once registration is open somewhere (everything needed was in place), for an organizer who has had
+    // applications already (between seasons, all registrations closed: not a newcomer), or when the checks cannot be
+    // loaded: the checklist is a guide, never a reason for the dashboard to fail.
+    // The conditions are the server's (B-095): the readiness the opening of a registration checks (B-027) for the first
+    // camp the last step opens, or for a camp not created yet.
+    private async Task<List<SetupStep>?> LoadSetupStepsAsync(DashboardResponse dashboard, ICollection<CampListItemResponse>? camps)
+    {
+        if (dashboard.ActiveCamps > 0 || dashboard.TotalApplications > 0) return null;
+        try
+        {
+            var firstCamp = camps?.FirstOrDefault();
+            var readiness = firstCamp is null
+                ? await ApiClient.GetNewCampRegistrationReadinessAsync(OrganizerId)
+                : await ApiClient.GetRegistrationReadinessAsync(firstCamp.Id);
+            var camp = EventTypeLabelService.GetName(_et, CzechCase.Accusative);
+
+            var steps = new List<SetupStep>
+            {
+                new("camp", $"První {EventTypeLabelService.GetName(_et, CzechCase.Nominative)}",
+                    "Termín, místo, kapacita a cena; registrace zůstane zavřená.",
+                    dashboard.TotalCamps > 0, "/organizer/camps/create", $"Vytvořit {camp}"),
+                ConditionStep(readiness, RegistrationCondition.PrivacyPolicy, "privacy", "Zásady ochrany osobních údajů",
+                    "Rodiče je odsouhlasí v přihlášce. Vložte vlastní text; Tabormat žádné výchozí znění nedodává."),
+                ConditionStep(readiness, RegistrationCondition.ConsentTexts, "consents", "Texty souhlasů v přihlášce",
+                    "Co rodič zaškrtává: zpracování údajů, potvrzení zásad a samostatný odjezd dítěte."),
+            };
+
+            steps.Add(new("registration", "Otevřít registraci", $"Přepínačem v detailu {EventTypeLabelService.GetName(_et, CzechCase.Genitive)}; pak sdílejte odkaz na přihlášku.",
+                false, firstCamp is null ? null : $"/organizer/camps/{firstCamp.Id}", "Otevřít"));
+            return steps;
+        }
+        catch (Exception)
+        {
+            // The checklist is a guide (see above): without it the dashboard shows the rest.
+            return null;
+        }
+    }
+
+    // One condition of the readiness as a step: done when met; otherwise the server's message says what to do, unless the
+    // step has its own hint, and the link is the readiness box's one.
+    private static SetupStep ConditionStep(RegistrationReadinessResponse readiness, RegistrationCondition condition,
+        string key, string title, string? hint)
+    {
+        var state = readiness.Conditions.FirstOrDefault(c => c.Condition == condition);
+        var (href, action) = RegistrationReadinessBox.FixOf(condition);
+        return new SetupStep(key, title, hint ?? state?.Message ?? string.Empty, state?.IsMet ?? false, href, action);
+    }
+
+    // "ze" before a number read with a consonant cluster or a sibilant (ze dvou, ze tří, ze čtyř, ze šesti, ze sedmi),
+    // otherwise "z" (z pěti), as WizardLayout.StepOf.
+    private static string From(int total) => total is 2 or 3 or 4 or 6 or 7 ? "ze" : "z";
+
+    private async Task ToggleRegistration(CampListItemResponse camp)
+    {
+        try
+        {
+            var result = await ApiClient.ToggleRegistrationAsync(camp.Id, new ToggleRegistrationRequest
+            {
+                IsOpen = !camp.IsRegistrationOpen
+            });
+
+            camp.IsRegistrationOpen = result.IsRegistrationOpen;
+            // Registration is open somewhere: the last setup step is done, the checklist has served its purpose.
+            if (result.IsRegistrationOpen) _setupSteps = null;
+
+            NotificationService.ShowSuccess(
+                result.IsRegistrationOpen
+                    ? "Registrace zapnuta"
+                    : "Registrace vypnuta");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+    }
+
+    private void NavigateToCamp(Guid campId)
+    {
+        Navigation.NavigateTo($"/organizer/camps/{campId}");
+    }
+
+    private readonly Dictionary<Guid, IReadOnlyList<DropdownMenu.MenuItem>> _campMenus = new();
+
+    private IReadOnlyList<DropdownMenu.MenuItem> CampMenuItems(Guid campId)
+    {
+        if (!_campMenus.TryGetValue(campId, out var items))
+        {
+            items =
+            [
+                new("Detail", "visibility", EventCallback.Factory.Create(this, () => Navigation.NavigateTo($"/organizer/camps/{campId}")),
+                    new Dictionary<string, object> { ["data-camp-action"] = "detail" }),
+                new("Upravit", "edit", EventCallback.Factory.Create(this, () => Navigation.NavigateTo($"/organizer/camps/{campId}/edit")),
+                    new Dictionary<string, object> { ["data-camp-action"] = "edit" }),
+                new("Účastníci", "group", EventCallback.Factory.Create(this, () => Navigation.NavigateTo($"/organizer/camps/{campId}?tab=participants")),
+                    new Dictionary<string, object> { ["data-camp-action"] = "participants" }),
+            ];
+            _campMenus[campId] = items;
+        }
+
+        return items;
+    }
+
+    private string GetToggleClasses(bool isOn)
+    {
+        var baseClasses = "relative inline-flex h-6 w-11 items-center rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2";
+        return isOn
+            ? $"{baseClasses} bg-primary"
+            : $"{baseClasses} bg-gray-300 dark:bg-gray-600";
+    }
+
+    private string GetToggleDotClasses(bool isOn)
+    {
+        var baseClasses = "inline-block h-4 w-4 rounded-full bg-white dark:bg-gray-200 transition-transform shadow-sm";
+        return isOn
+            ? $"{baseClasses} translate-x-6"
+            : $"{baseClasses} translate-x-1";
+    }
+}

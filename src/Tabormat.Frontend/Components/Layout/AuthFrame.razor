@@ -1,0 +1,36 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@* Frame of the sign-in pages (PublicLayout, registration): the logo leads home, the theme toggle and the legal links
+   are the same as on the public pages, and the card's own title is the page's h1 (the logo is not a heading). *@
+<div class="min-h-screen bg-bg-page flex flex-col items-center justify-center px-4 py-8 relative">
+    <div class="absolute top-3 right-3 sm:top-4 sm:right-4">
+        <ThemeToggle />
+    </div>
+
+    @* Below the theme toggle on a phone. *@
+    <DemoBanner Class="rounded-full mt-8 sm:mt-0 mb-6" />
+
+    @* Logo: the brand of the instance (BrandMark) *@
+    <div class="flex flex-col items-center gap-2 mb-8 max-w-full">
+        @* On a phone the logo stands above the name, both centred: a long name of the organization wraps under it instead of beside it. *@
+        <a href="/" class="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 min-w-0 min-h-11 rounded-lg text-center sm:text-left hover:opacity-80 transition-opacity" data-auth-logo>
+            <BrandMark Size="BrandMark.BrandMarkSize.Lg" />
+        </a>
+    </div>
+
+    @* Card *@
+    <div class="@($"w-full {CardWidthClass} bg-bg-card rounded-xl border border-border shadow-sm p-6 transition-all")" data-auth-card>
+        @ChildContent
+    </div>
+
+    <LegalFooter Class="mt-6" />
+</div>
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Max width of the card; the organizer registration needs a wider one.</summary>
+    [Parameter]
+    public string CardWidthClass { get; set; } = "max-w-md";
+}

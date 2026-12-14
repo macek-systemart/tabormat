@@ -1,0 +1,119 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.ApplicationNavigation
+@using Tabormat.Shared.DTOs
+@using Fluxor
+
+@inject ITabormatApiClient ApiClient
+@inject IDispatcher Dispatcher
+
+@* The queue of the camp's Dokumenty tab (B-032): uploaded documents of submitted applications waiting for review, the
+   longest waiting first, each opening the application on its Dokumenty tab where it is approved or rejected. It loads
+   whenever the tab is shown (D-063); more than fit here continue in the list across camps filtered to this camp. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm" aria-labelledby="review-queue-title" data-review-queue>
+    <div class="p-4 sm:p-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="review-queue-title" class="text-lg font-bold text-text-primary">Dokumenty ke kontrole</h2>
+        @if (_totalCount > 0)
+        {
+            <span class="text-sm text-text-muted" data-review-queue-count>@CzechPlural.Format(_totalCount, "dokument čeká", "dokumenty čekají", "dokumentů čeká")</span>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="px-4 sm:px-6 pb-4 sm:pb-6">
+            <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+        </div>
+    }
+    else if (_isLoading)
+    {
+        <div class="px-4 sm:px-6 pb-4 sm:pb-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="2" />
+        </div>
+    }
+    else if (_documents.Count == 0)
+    {
+        <p class="px-4 sm:px-6 pb-4 sm:pb-6 text-sm text-text-muted" data-review-queue-empty>Žádný nahraný dokument nečeká na kontrolu.</p>
+    }
+    else
+    {
+        <ul class="divide-y divide-border border-t border-border">
+            @foreach (var document in _documents)
+            {
+                <li class="px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4" data-review-queue-item="@document.DocumentId">
+                    <div class="min-w-0">
+                        <a href="@ApplicationDetailLink.For(document.CampId, document.ApplicationId, ApplicationDetailLink.DocumentsTab)"
+                           class="font-semibold text-text-primary hover:underline focus-visible:underline break-words"
+                           data-review-queue-link
+                           @onclick="RememberOrder">@ChildName(document)</a>
+                        <p class="text-sm text-text-secondary break-words">
+                            @document.DocumentName
+                            <DocumentValidityBadge Validity="@document.Validity" DateMissing="@(document.RequiresIssueDate && document.IssuedOn is null)" />
+                        </p>
+                    </div>
+                    <p class="text-xs text-text-muted tabular-nums shrink-0">Nahráno @PragueTime.FormatDateTime(document.UploadedAt)</p>
+                </li>
+            }
+        </ul>
+        @if (_totalCount > _documents.Count)
+        {
+            <div class="px-4 sm:px-6 py-3 border-t border-border">
+                <a href="@($"/organizer/documents?campId={CampId}")" class="text-link text-sm font-semibold hover:underline inline-flex items-center gap-1" data-review-queue-all>
+                    Zobrazit všechny (@_totalCount)
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+                </a>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    /// <summary>How many documents the tab shows; the rest is in the list across camps.</summary>
+    public const int ShownCount = 20;
+
+    [Parameter, EditorRequired] public Guid CampId { get; set; }
+
+    [Parameter, EditorRequired] public Guid OrganizerId { get; set; }
+
+    private List<OrganizerPendingDocumentListItemResponse> _documents = new();
+    private int _totalCount;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var page = await ApiClient.GetOrganizerPendingDocumentsAsync(OrganizerId, campId: CampId, page: 1, pageSize: ShownCount);
+            _documents = page.Items?.ToList() ?? new();
+            _totalCount = page.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst dokumenty ke kontrole.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // The detail's Previous / Next go through the queue's applications (B-032), the review goes on with the next one.
+    private void RememberOrder() =>
+        Dispatcher.Dispatch(new SetApplicationNavigationAction(
+            _documents.Select(d => new ApplicationNavigationItem(d.CampId, d.ApplicationId)).ToList(),
+            "Dokumenty ke kontrole",
+            $"/organizer/camps/{CampId}?tab=documents"));
+
+    private static string ChildName(OrganizerPendingDocumentListItemResponse document) =>
+        $"{document.ChildFirstName} {document.ChildLastName}".Trim() is { Length: > 0 } name ? name : "—";
+}

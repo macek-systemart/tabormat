@@ -1,0 +1,103 @@
+---
+title: Tabormat
+description: Svobodná aplikace pro pořadatele dětských táborů a příměstských akcí. Online přihlášky, dokumenty, faktury, e-maily rodičům a AI asistent na vlastním serveru organizace.
+template: splash
+editUrl: false
+lastUpdated: false
+hero:
+  title: Tábory a akce pro děti bez tabulek a papírů
+  tagline: Tabormat je svobodná aplikace pro pořadatele dětských táborů, příměstských táborů a dalších akcí. Rodiče se přihlásí online, vy máte přihlášky, dokumenty, faktury i poštu na jednom místě. Běží na vašem serveru, zdarma a bez placených funkcí.
+  actions:
+    - text: Vyzkoušet demo
+      link: https://demo.tabormat.cz
+      icon: external
+    - text: Instalace
+      link: /instalace/
+      icon: right-arrow
+      variant: secondary
+    - text: Zdrojový kód
+      link: https://github.com/macek-systemart/tabormat
+      icon: github
+      variant: minimal
+head:
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Tabormat","applicationCategory":"BusinessApplication","operatingSystem":"Linux (Docker)","url":"https://tabormat.cz","inLanguage":"cs","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"CZK"}}'
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../components/DemoScreenshot.astro';
+import InstallButtons from '../../components/InstallButtons.astro';
+
+<DemoScreenshot name="prehled" alt="Přehled pořadatele v Tabormatu: dlaždice s novými přihláškami, dokumenty ke kontrole a fakturami" />
+
+## Pro koho je Tabormat
+
+Pro organizace, které pořádají tábory, příměstské tábory, soustředění a jiné akce pro děti: spolky, oddíly, kluby
+i jednotlivé pořadatele. Jedna instalace slouží jedné organizaci a nese její jméno, logo a barvu. Rodiče nic neinstalují,
+přihlásí dítě v prohlížeči.
+
+Tabormat je software pod licencí MIT. Nic v něm není zamčené za platbu, nezobrazuje reklamy a nesbírá telemetrii.
+Data dětí a rodičů zůstávají na serveru, který si organizace vybere.
+
+## Co umí
+
+<CardGrid>
+  <Card title="Online přihlášky" icon="document">
+    Průvodce pro rodiče: dítě, zákonní zástupci, vlastní otázky pořadatele, souhlasy a dokumenty. Rodič vidí, co mu ještě
+    chybí, a může přihlášku doplnit nebo zrušit.
+  </Card>
+  <Card title="Akce a katalog" icon="list-format">
+    Tábory, soustředění i jednodenní akce s kapacitou, cenou, plánovaným otevřením registrace a čekací listinou. Veřejný
+    katalog s hledáním podle věku, termínu a místa.
+  </Card>
+  <Card title="Dokumenty" icon="approve-check">
+    Pořadatel určí, které dokumenty potřebuje, a kontroluje je v aplikaci včetně platnosti a data vystavení. Chybějící
+    dokumenty urguje jedním e-mailem.
+  </Card>
+  <Card title="Faktury a platby" icon="seti:csv">
+    Faktury jménem pořadatele s QR platbou, jednotlivě i hromadně, evidence plateb a záloh, upomínky a storna. Peníze
+    jdou rovnou na účet pořadatele.
+  </Card>
+  <Card title="E-maily a schránka" icon="email">
+    Pošta přes SMTP organizace, šablony e-mailů, hromadné zprávy a stahování odpovědí rodičů ze schránky organizace
+    přímo k přihláškám.
+  </Card>
+  <Card title="Doprava, předání a nástup" icon="rocket">
+    Doprava tam a zpět, osoby k vyzvednutí, změny po odeslání do uzávěrky, žádosti o opravu údajů a nástupní kontrola
+    dokumentů a plateb.
+  </Card>
+  <Card title="AI asistent" icon="puzzle">
+    Claude nebo ChatGPT se připojí přes MCP. Čte a se svolením zapisuje, citlivé kroky jen navrhne ke schválení. Každý
+    nástroj jde vypnout.
+  </Card>
+  <Card title="Ochrana údajů" icon="warning">
+    Zásady ochrany osobních údajů s verzemi a souhlasy, výmaz účtu, mazání starých dat. Rodná čísla a zdravotní údaje
+    nejdou do AI ani do logů.
+  </Card>
+  <Card title="Provoz bez starostí" icon="setting">
+    Průvodce prvním spuštěním, vlastní značka, stažení zálohy z aplikace, automatická záloha před aktualizací a upozornění
+    na novou verzi.
+  </Card>
+</CardGrid>
+
+## Vyzkoušejte demo
+
+Na [demo.tabormat.cz](https://demo.tabormat.cz) si Tabormat projdete jako pořadatel i jako rodič. Data jsou smyšlená
+a každou noc se mažou, e-maily se nikam neodesílají a ukazují se přímo v aplikaci. Přihlašovací údaje jsou na
+přihlašovací stránce dema.
+
+## Instalace
+
+Tabormat je jeden image Dockeru s databází PostgreSQL 17. Na vlastním serveru ho nainstaluje jeden skript, na Railway
+a Renderu šablona. Potom stačí v prohlížeči projít průvodce prvním spuštěním.
+
+<InstallButtons />
+
+<CardGrid>
+  <LinkCard title="Vlastní server (VPS)" href="/instalace/vps/" description="Docker Compose s HTTPS, instalační a aktualizační skript. Nejlevnější varianta." />
+  <LinkCard title="Railway a Render" href="/instalace/" description="Bez správy serveru, za měsíční poplatek platformě." />
+  <LinkCard title="Dokumentace" href="/dokumentace/prvni-spusteni/" description="První spuštění, pošta, zálohy, aktualizace a AI asistent." />
+  <LinkCard title="Podpořit projekt" href="/podporit/" description="Tabormat je zdarma. Vývoj můžete podpořit dobrovolným darem." />
+</CardGrid>

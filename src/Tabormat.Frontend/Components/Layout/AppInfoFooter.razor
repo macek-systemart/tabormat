@@ -1,0 +1,38 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@* The facts of the software on every page (R16): „Tabormat {verze} · MIT · Podpořit projekt“. The version leads to /o-aplikaci, the licence to its section
+   there, the support of the project out (hidden by Branding__ShowSupportLink=false). Without the facts of the instance (bUnit, the moment before the answer,
+   an answer that failed) it names the software only, without a version and without the support link. *@
+<div class="@($"flex flex-wrap items-center justify-center text-xs text-text-muted {Class}")" data-app-info-footer>
+    <a href="/o-aplikaci" class="@LinkClass" data-app-info-version>@VersionText</a>
+    <span class="px-1.5" aria-hidden="true"> · </span>
+    <a href="/o-aplikaci#licence" class="@LinkClass" aria-label="Licence MIT" data-app-info-license>MIT</a>
+    @if (Instance?.ShowSupportLink == true)
+    {
+        @if (!Stacked)
+        {
+            <span class="px-1.5" aria-hidden="true"> · </span>
+        }
+        <a href="@ProjectLinks.Support" target="_blank" rel="noopener noreferrer" class="@(Stacked ? $"{LinkClass} basis-full justify-center" : LinkClass)" data-app-info-support>Podpořit projekt<span class="sr-only"> (otevře se v nové záložce)</span></a>
+    }
+</div>
+
+@code {
+    private const string LinkClass = "inline-flex items-center min-h-11 hover:text-text-secondary hover:underline transition-colors";
+
+    [CascadingParameter]
+    public InstanceInfoResponse? Instance { get; set; }
+
+    /// <summary>Extra classes of the row (spacing in the place that uses it).</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// The narrow sidebar: the support of the project on a line of its own, without the separator before it, because the three parts do not fit one line
+    /// there and a wrapped row would leave a separator hanging at the end of the first line.
+    /// </summary>
+    [Parameter]
+    public bool Stacked { get; set; }
+
+    private string VersionText => string.IsNullOrWhiteSpace(Instance?.Version) ? "Tabormat" : $"Tabormat {Instance.Version}";
+}

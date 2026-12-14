@@ -1,0 +1,185 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject HttpClient Http
+
+@* The preview of an uploaded document (image or PDF, fetched when it opens) with the review decision and the download.
+   Open while Document is set; the documents tab approves, rejects and downloads. *@
+<Modal Title="@(Document?.RequiredDocumentName ?? "Náhled dokumentu")"
+       IsOpen="@(Document is not null)"
+       IsOpenChanged="@((bool open) => { if (!open) return OnClose.InvokeAsync(); return Task.CompletedTask; })"
+       Size="Modal.ModalSize.Lg">
+    <ChildContent>
+        @if (Document is not null)
+        {
+            <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-text-primary">@Document.FileName</p>
+                        <p class="text-xs text-text-muted">@FileSize.Format(Document.FileSize) – @Document.ContentType</p>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                        <DocumentValidityBadge Validity="@Document.Validity" AcceptedAnyway="@Document.ValidityAcceptedAnyway"
+                                               DateMissing="@(Document.RequiresIssueDate && Document.IssuedOn is null)" />
+                        <StatusPill DocumentStatus="@Document.Status" />
+                    </div>
+                </div>
+                @if (Document.Validity == DocumentValidityState.Expired && !string.IsNullOrEmpty(Document.ValidityDetail))
+                {
+                    <p class="text-sm text-status-error-text" data-document-validity-detail>@Document.ValidityDetail</p>
+                }
+                @if (!ApplicationDetailFormat.IsPreviewableContentType(Document.ContentType))
+                {
+                    <div class="flex flex-col items-center justify-center py-8 text-text-muted">
+                        <span class="material-symbols-outlined text-4xl mb-2" aria-hidden="true">description</span>
+                        <p class="text-sm">Náhled není k dispozici pro tento typ souboru.</p>
+                    </div>
+                }
+                else if (_isLoadingPreview)
+                {
+                    <div class="flex flex-col items-center justify-center py-8 text-text-muted">
+                        <span class="material-symbols-outlined text-4xl mb-2 animate-spin" aria-hidden="true">progress_activity</span>
+                        <p class="text-sm">Načítání náhledu…</p>
+                    </div>
+                }
+                else if (_previewDataUrl is not null && ApplicationDetailFormat.IsImageContentType(Document.ContentType))
+                {
+                    <div class="flex justify-center bg-gray-50 dark:bg-white/5 rounded-lg p-4">
+                        <img src="@_previewDataUrl" alt="@Document.FileName" class="max-w-full max-h-96 object-contain rounded" loading="lazy" />
+                    </div>
+                }
+                else if (_previewDataUrl is not null && Document.ContentType == "application/pdf")
+                {
+                    <div class="bg-gray-50 dark:bg-white/5 rounded-lg p-4">
+                        <PdfPreview DataUrl="@_previewDataUrl" Title="@Document.FileName" />
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center py-8 text-text-muted">
+                        <span class="material-symbols-outlined text-4xl mb-2" aria-hidden="true">error_outline</span>
+                        <p class="text-sm">Náhled se nepodařilo načíst. Zkuste dokument stáhnout.</p>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(Document.ReviewComment))
+                {
+                    <div class="p-4 bg-bg-input rounded-lg">
+                        <p class="text-sm font-medium text-text-secondary mb-1">Komentář k recenzi</p>
+                        <p class="text-text-primary">@Document.ReviewComment</p>
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @* Wraps on phones (four buttons did not fit and pushed Schválit off the left edge); approving is the decision
+           here, so it is the one filled button and Stáhnout is outlined. *@
+        <div class="flex flex-wrap justify-end gap-2">
+            @if (Document?.Status == ApplicationDocumentStatus.PendingReview)
+            {
+                <button type="button"
+                        class="inline-flex items-center gap-1 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-colors disabled:opacity-50"
+                        disabled="@IsReviewing"
+                        @onclick="@(() => OnApprove.InvokeAsync(Document))">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+                    Schválit
+                </button>
+                <button type="button"
+                        class="inline-flex items-center gap-1 whitespace-nowrap px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                        disabled="@IsReviewing"
+                        @onclick="@(() => OnReject.InvokeAsync(Document))">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cancel</span>
+                    Zamítnout
+                </button>
+            }
+            <button type="button"
+                    class="inline-flex items-center gap-1 whitespace-nowrap px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-bg-page dark:hover:bg-white/10 transition-colors"
+                    @onclick="@(() => OnDownload.InvokeAsync(Document))">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                Stáhnout
+            </button>
+            <button type="button"
+                    class="whitespace-nowrap px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    @onclick="OnClose">
+                Zavřít
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    /// <summary>The document shown; null keeps the dialog closed.</summary>
+    [Parameter]
+    public ApplicationDocumentListItemResponse? Document { get; set; }
+
+    [Parameter]
+    public bool IsReviewing { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>Schválit in the footer: the tab closes the preview and approves.</summary>
+    [Parameter]
+    public EventCallback<ApplicationDocumentListItemResponse> OnApprove { get; set; }
+
+    /// <summary>Zamítnout in the footer: the tab closes the preview and asks for the reason.</summary>
+    [Parameter]
+    public EventCallback<ApplicationDocumentListItemResponse> OnReject { get; set; }
+
+    [Parameter]
+    public EventCallback<ApplicationDocumentListItemResponse?> OnDownload { get; set; }
+
+    private ApplicationDocumentListItemResponse? _loadedDocument;
+    private string? _previewDataUrl;
+    private bool _isLoadingPreview;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(Document, _loadedDocument))
+        {
+            return;
+        }
+
+        _loadedDocument = Document;
+        _previewDataUrl = null;
+        _isLoadingPreview = false;
+        if (Document is null || !ApplicationDetailFormat.IsPreviewableContentType(Document.ContentType))
+        {
+            return;
+        }
+
+        var document = Document;
+        _isLoadingPreview = true;
+        try
+        {
+            // Raw HttpClient: the uploaded document is a binary blob shown in the preview (not JSON).
+            var response = await Http.GetAsync($"api/Applications/{ApplicationId}/documents/{document.Id}/file");
+            response.EnsureSuccessStatusCode();
+
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            var contentType = response.Content.Headers.ContentType?.MediaType ?? document.ContentType ?? "application/octet-stream";
+            var base64 = Convert.ToBase64String(bytes);
+            if (ReferenceEquals(document, _loadedDocument))
+            {
+                _previewDataUrl = $"data:{contentType};base64,{base64}";
+            }
+        }
+        catch
+        {
+            // No preview: the dialog says „Náhled se nepodařilo načíst. Zkuste dokument stáhnout.“
+            _previewDataUrl = null;
+        }
+        finally
+        {
+            if (ReferenceEquals(document, _loadedDocument))
+            {
+                _isLoadingPreview = false;
+            }
+        }
+    }
+}

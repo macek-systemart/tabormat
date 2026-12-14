@@ -1,0 +1,110 @@
+@namespace Tabormat.Frontend.Components.Feedback
+
+@* Focus on open, the Tab cycle, Escape with the focus lost and the focus return to the opener are handled for every
+   aria-modal dialog by the dialog script in wwwroot/js/tabormat.js; Escape with the focus inside is handled here. *@
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="@_titleId"
+         data-dialog-escape="component">
+        @* Backdrop *@
+        <div class="fixed inset-0 bg-black/50 transition-opacity" data-modal-backdrop @onclick="OnBackdropClick"></div>
+
+        @* Modal content *@
+        <div class="relative z-10 w-full @GetSizeClass() mx-4 max-h-[90vh] flex flex-col bg-bg-card rounded-xl shadow-xl"
+             data-modal-panel
+             tabindex="-1"
+             @onkeydown="OnKeyDown">
+            @* Header *@
+            <div class="flex items-center justify-between gap-4 px-6 py-2 border-b border-border shrink-0">
+                @if (Header is not null)
+                {
+                    @Header
+                }
+                else
+                {
+                    <h2 id="@_titleId" class="text-lg font-bold text-text-primary">@Title</h2>
+                }
+                <button type="button"
+                        class="h-11 w-11 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        aria-label="Zavřít"
+                        data-dialog-dismiss
+                        @onclick="CloseAsync">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+
+            @* Body *@
+            <div class="px-6 py-4 overflow-y-auto min-h-0" data-modal-body>
+                @ChildContent
+            </div>
+
+            @* Footer: its buttons are at least 44 px tall whatever height the page gave them (touch targets). *@
+            @if (Footer is not null)
+            {
+                <div class="px-6 py-4 border-t border-border shrink-0 [&_button]:min-h-11" data-modal-footer>
+                    @Footer
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    public enum ModalSize { Sm, Md, Lg, Xl }
+
+    private readonly string _titleId = $"modal-title-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsOpenChanged { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public ModalSize Size { get; set; } = ModalSize.Md;
+
+    [Parameter]
+    public RenderFragment? Header { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? Footer { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private string GetSizeClass() => Size switch
+    {
+        ModalSize.Sm => "max-w-sm",
+        ModalSize.Md => "max-w-lg",
+        ModalSize.Lg => "max-w-2xl",
+        ModalSize.Xl => "max-w-4xl",
+        _ => "max-w-lg"
+    };
+
+    private async Task CloseAsync()
+    {
+        IsOpen = false;
+        await IsOpenChanged.InvokeAsync(false);
+        if (OnClose.HasDelegate)
+            await OnClose.InvokeAsync();
+    }
+
+    private async Task OnBackdropClick()
+    {
+        await CloseAsync();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await CloseAsync();
+        }
+    }
+}

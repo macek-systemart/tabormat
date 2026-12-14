@@ -1,0 +1,102 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+<div class="space-y-1.5">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_inputId">
+            @Label
+            @if (Required)
+            {
+                <span class="text-status-error-text ml-0.5">*</span>
+            }
+        </label>
+    }
+
+    <textarea id="@_inputId"
+              class="@TextareaCssClass"
+              placeholder="@Placeholder"
+              rows="@Rows"
+              @oninput="OnInput"
+              maxlength="@(MaxLength > 0 ? MaxLength : null)"
+              aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+              aria-describedby="@AriaDescribedBy"
+              aria-required="@(Required ? "true" : null)">@Value</textarea>
+
+    @if (MaxLength > 0)
+    {
+        <div class="flex justify-end">
+            <span class="text-xs font-medium @CounterColorClass" data-char-counter>@CurrentLength/@MaxLength</span>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+</div>
+
+@code {
+    private string _inputId = $"textarea-{Guid.NewGuid():N}";
+    private string _errorId = $"error-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public int MaxLength { get; set; }
+
+    [Parameter]
+    public int Rows { get; set; } = 4;
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private int CurrentLength => Value?.Length ?? 0;
+
+    private string CounterColorClass =>
+        MaxLength > 0 && CurrentLength > (int)(MaxLength * 0.9)
+            ? "text-status-error-text"
+            : "text-text-muted";
+
+    private string TextareaCssClass
+    {
+        get
+        {
+            var baseClasses = "w-full px-4 py-3 rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white placeholder-text-secondary/60 focus:ring-2 transition-all outline-none resize-y";
+
+            // B-142: an invalid field keeps its error colour also with the focus.
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+
+            return $"{baseClasses} {borderClass}".Trim();
+        }
+    }
+
+    private string? AriaDescribedBy
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(ErrorMessage)) return _errorId;
+            return null;
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

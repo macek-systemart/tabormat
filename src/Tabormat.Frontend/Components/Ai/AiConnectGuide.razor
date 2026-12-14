@@ -1,0 +1,83 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@using Tabormat.Frontend.Components.Navigation
+
+@* How to add the server to an AI application (D-108): Claude (a link that opens its dialog filled in), ChatGPT (developer mode, with what is not
+   certain said plainly) and Claude Code (one command). The steps are the vendors' own and change; they name the items the user looks for. *@
+<div class="space-y-4">
+    <Tabs Items="Apps" ActiveTab="@_app" ActiveTabChanged="@((string key) => _app = key)" />
+
+    <div role="tabpanel" class="space-y-3" data-connect-panel="@_app">
+        @if (_app == Claude)
+        {
+            <a href="@AiConnect.ClaudeConnectorLink(McpUrl, AppName)"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="inline-flex items-center justify-center gap-2 px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all"
+               data-add-to-claude>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_link</span>
+                Přidat do Claude
+            </a>
+            <ol class="list-decimal pl-5 space-y-1 text-sm text-text-secondary">
+                <li>Klikněte na Přidat do Claude. Otevře se Claude s připraveným konektorem <span data-connector-name>@AppName</span> (musíte být v Claude přihlášeni).</li>
+                <li>Potvrďte přidání konektoru a klikněte na Připojit.</li>
+                <li>Claude vás přesměruje zpět do aplikace @AppName. Zkontrolujte, že připojení opravdu začalo u vás, a schvalte ho.</li>
+            </ol>
+            <p class="text-sm text-text-secondary">
+                Kdyby se konektor nepředvyplnil, otevřete v Claude Nastavení, Konektory, Přidat vlastní konektor a vložte adresu serveru níže.
+            </p>
+        }
+        else if (_app == ChatGpt)
+        {
+            <Alert Variant="Alert.AlertVariant.Warning" Note="true" data-chatgpt-caveat="true"
+                   Message="Vlastní konektory (MCP) jsou v ChatGPT zatím jen v tarifech Business a Enterprise/Edu, v režimu vývojáře. Jestli jsou dostupné v České republice, jsme neověřili. Jinak půjde Tabormat připojit až po zařazení do adresáře konektorů." />
+            <ol class="list-decimal pl-5 space-y-1 text-sm text-text-secondary">
+                <li>V ChatGPT otevřete Nastavení a v části Konektory zapněte režim vývojáře.</li>
+                <li>Vytvořte nový konektor, vložte do něj adresu serveru níže a jako ověřování zvolte OAuth.</li>
+                <li>ChatGPT vás přesměruje zpět do aplikace @AppName. Zkontrolujte, že připojení opravdu začalo u vás, a schvalte ho.</li>
+            </ol>
+            <p class="text-sm text-text-secondary">Názvy položek se v ChatGPT mění; hledejte konektory a vlastní server MCP.</p>
+        }
+        else
+        {
+            <CopyField Value="@AiConnect.ClaudeCodeCommand(McpUrl)" Monospace="true"
+                       AriaLabel="Kopírovat příkaz pro Claude Code" CopiedMessage="Příkaz zkopírován do schránky"
+                       data-claude-code-command="true" />
+            <ol class="list-decimal pl-5 space-y-1 text-sm text-text-secondary">
+                <li>Spusťte příkaz v terminálu.</li>
+                <li>V Claude Code zadejte <code>/mcp</code>, vyberte <code>tabormat</code> a zvolte přihlášení.</li>
+                @* Claude Code from version 2.1.80 introduces itself by a metadata document at claude.ai when the server offers that, and then it is a verified
+                   application without a warning; an older version registers itself and returns to this computer, so Tabormat cannot verify it and a name with
+                   "Claude" gets the warning of the consent page (D-118, D-119). Which of the two a given version does against this server has not been tried by hand yet, hence "may". *@
+                <li>Otevře se prohlížeč se souhlasem. Aplikace se vrací na tento počítač, takže tam uvidíte jeho adresu.</li>
+                <li data-claude-code-warning-hint>Novější Claude Code se představí dokumentem na adrese claude.ai a Tabormat ho označí jako ověřenou aplikaci. Starší verzi ověřit neumí, proto se může ukázat varování, že se aplikace jmenuje jako známý výrobce, s hlavním tlačítkem Zamítnout. Když jste příkaz právě sami spustili, zvolte Přesto schválit.</li>
+            </ol>
+        }
+    </div>
+</div>
+
+@code {
+    private const string Claude = "claude";
+    private const string ChatGpt = "chatgpt";
+    private const string ClaudeCode = "claude-code";
+
+    private static readonly IReadOnlyList<Tabs.TabItem> Apps =
+    [
+        new("Claude", Claude, Attributes: Attr(Claude)),
+        new("ChatGPT", ChatGpt, Attributes: Attr(ChatGpt)),
+        new("Claude Code", ClaudeCode, Attributes: Attr(ClaudeCode)),
+    ];
+
+    /// <summary>The address of the MCP server the user pastes into the application.</summary>
+    [Parameter, EditorRequired]
+    public string McpUrl { get; set; } = string.Empty;
+
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    /// <summary>The name of the connector in the AI application and of the application the user returns to.</summary>
+    private string AppName => AiConnect.ConnectorName(Instance);
+
+    private string _app = Claude;
+
+    private static IReadOnlyDictionary<string, object> Attr(string key) => new Dictionary<string, object> { ["data-connect-app"] = key };
+}

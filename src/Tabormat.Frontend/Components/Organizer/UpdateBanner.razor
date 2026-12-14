@@ -1,0 +1,73 @@
+@namespace Tabormat.Frontend.Components.Organizer
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+
+@inject ITabormatApiClient ApiClient
+@inject IBrowserStorage Storage
+
+@* A new version of Tabormat on the Overview (WP-2): what the last check of the server found (GET api/system/update, the organizer and the admin read it), with
+   the way to the guide of the update. Closed, it stays closed for that version in this browser (localStorage tm-update-dismissed); a newer version shows it
+   again. A hint, never a reason for the Overview to fail: without the state it is not shown. *@
+@if (_status is { UpdateAvailable: true, LatestVersion: { } latest } && latest != _dismissedVersion)
+{
+    <section class="border-l-4 rounded-lg px-4 py-3 bg-status-info-bg border-status-info-text text-status-info-text"
+             aria-labelledby="update-banner-title"
+             data-update-banner>
+        <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">system_update_alt</span>
+            <div class="flex-1 min-w-0 space-y-1">
+                <h2 id="update-banner-title" class="text-sm font-bold" data-update-banner-text>Je k dispozici nová verze Tabormatu @latest (máte @_status.CurrentVersion).</h2>
+                <a href="/o-aplikaci#aktualizace"
+                   class="inline-flex items-center min-h-11 sm:min-h-0 text-sm font-semibold underline hover:no-underline"
+                   data-update-banner-link>Jak aktualizovat</a>
+            </div>
+            <button type="button"
+                    class="shrink-0 inline-flex items-center justify-center size-11 -my-2 -mr-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                    aria-label="Skrýt upozornění na verzi @latest"
+                    @onclick="DismissAsync"
+                    data-update-banner-dismiss>
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+        </div>
+    </section>
+}
+
+@code {
+    /// <summary>The key in localStorage: the version whose banner was closed.</summary>
+    public const string DismissedKey = "tm-update-dismissed";
+
+    private UpdateStatusResponse? _status;
+    private string? _dismissedVersion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _dismissedVersion = await Storage.GetAsync(DismissedKey);
+            _status = await ApiClient.GetUpdateStatusAsync();
+        }
+        catch (Exception)
+        {
+            // Not known (the API or the storage failed): the Overview stays without the hint.
+            _status = null;
+        }
+    }
+
+    private async Task DismissAsync()
+    {
+        if (_status?.LatestVersion is not { } latest)
+        {
+            return;
+        }
+
+        _dismissedVersion = latest;
+        try
+        {
+            await Storage.SetAsync(DismissedKey, latest);
+        }
+        catch (Exception)
+        {
+            // A storage that refuses (private mode) keeps it closed until the page is left.
+        }
+    }
+}

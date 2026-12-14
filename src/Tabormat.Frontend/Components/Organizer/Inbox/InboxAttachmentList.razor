@@ -1,0 +1,136 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@inject IFileDownloadService FileDownloadService
+@inject INotificationService NotificationService
+
+@* The attachments of an e-mail (D-101). What the sender attached is never opened in the page: "Stáhnout" saves it (the API sends it as
+   a download with nosniff), and the two "Uložit ..." buttons file it into an application (D-098). Parts of the body (images the
+   HTML refers to) are listed apart, with the download only: they are not documents of the sender. The list owns the dialogs. *@
+@if (Message.Attachments.Count > 0)
+{
+    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-inbox-attachments>
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">
+            Přílohy
+            @if (Files.Count > 0)
+            {
+                <span class="text-sm font-medium text-text-muted" data-inbox-attachment-count>(@Files.Count)</span>
+            }
+        </h2>
+
+        @if (Files.Count > 0)
+        {
+            <ul class="space-y-3">
+                @foreach (var attachment in Files)
+                {
+                    <li class="rounded-lg border border-border p-3 space-y-3" data-inbox-attachment data-attachment-id="@attachment.Id">
+                        @* The download is the icon at the file (as in the documents of an application); the two ways of filing the file
+                           into an application stand below it in one aligned column (two side by side where the panel is wide). *@
+                        <div class="flex items-start gap-3 min-w-0">
+                            <span class="material-symbols-outlined text-[22px] text-text-muted mt-0.5" aria-hidden="true">draft</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-semibold text-text-primary break-words" data-inbox-attachment-name>@attachment.FileName</p>
+                                <p class="text-xs text-text-muted">@FileSize.Format(attachment.Size)@(string.IsNullOrWhiteSpace(attachment.ContentType) ? string.Empty : $" · {attachment.ContentType}")</p>
+                            </div>
+                            <button type="button" class="@IconActionClass" title="Stáhnout" disabled="@(_downloadingId == attachment.Id)" data-inbox-attachment-download @onclick="() => DownloadAsync(attachment)">
+                                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+                                <span class="sr-only">Stáhnout @attachment.FileName</span>
+                            </button>
+                        </div>
+                        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                            <button type="button" class="@SaveClass" data-inbox-attachment-save-document @onclick="() => _documentAttachment = attachment">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">assignment_turned_in</span>
+                                Uložit k dokumentu…<span class="sr-only"> @attachment.FileName</span>
+                            </button>
+                            <button type="button" class="@SaveClass" data-inbox-attachment-save-file @onclick="() => _fileAttachment = attachment">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+                                Uložit do Dalších souborů…<span class="sr-only"> @attachment.FileName</span>
+                            </button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (Inline.Count > 0)
+        {
+            <div class="space-y-2" data-inbox-inline-parts>
+                <h3 class="text-sm font-semibold text-text-primary">Součásti zprávy</h3>
+                <p class="text-xs text-text-muted">Obrázky, na které se zpráva odvolává. V zobrazení zprávy se neukazují.</p>
+                <ul class="space-y-1">
+                    @foreach (var part in Inline)
+                    {
+                        <li class="flex items-center justify-between gap-3 text-sm" data-inbox-inline-part>
+                            <span class="min-w-0 break-words text-text-secondary">@part.FileName <span class="text-xs text-text-muted">(@FileSize.Format(part.Size))</span></span>
+                            <button type="button" class="@ActionClass" disabled="@(_downloadingId == part.Id)" data-inbox-attachment-download @onclick="() => DownloadAsync(part)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                                Stáhnout<span class="sr-only"> @part.FileName</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </section>
+
+    <InboxSaveDocumentDialog OrganizerId="OrganizerId"
+                             Message="Message"
+                             Attachment="_documentAttachment"
+                             OnClose="CloseDialogs"
+                             OnSaved="CloseDialogs" />
+    <InboxSaveFileDialog OrganizerId="OrganizerId"
+                         Message="Message"
+                         Attachment="_fileAttachment"
+                         OnClose="CloseDialogs"
+                         OnSaved="CloseDialogs" />
+}
+
+@code {
+    private const string ActionClass =
+        "inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-bg-input transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string SaveClass =
+        "w-full inline-flex items-center justify-start gap-2 min-h-11 sm:min-h-9 px-3 rounded-lg border border-border text-text-primary text-sm font-medium text-left hover:bg-bg-input transition-colors";
+
+    private const string IconActionClass =
+        "shrink-0 -mt-1 -mr-1 size-11 sm:size-9 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-primary-strong hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private readonly string _headingId = $"inbox-attachments-{Guid.NewGuid():N}";
+    private Guid? _downloadingId;
+    private InboxAttachmentResponse? _documentAttachment;
+    private InboxAttachmentResponse? _fileAttachment;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public InboxMessageDetailResponse Message { get; set; } = null!;
+
+    private List<InboxAttachmentResponse> Files => Message.Attachments.Where(a => !a.IsInline).ToList();
+
+    private List<InboxAttachmentResponse> Inline => Message.Attachments.Where(a => a.IsInline).ToList();
+
+    private void CloseDialogs()
+    {
+        _documentAttachment = null;
+        _fileAttachment = null;
+    }
+
+    private async Task DownloadAsync(InboxAttachmentResponse attachment)
+    {
+        _downloadingId = attachment.Id;
+        try
+        {
+            await FileDownloadService.DownloadFileAsync(
+                $"api/organizers/{OrganizerId}/inbox/{Message.Id}/attachments/{attachment.Id}",
+                string.IsNullOrWhiteSpace(attachment.FileName) ? "priloha" : attachment.FileName);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, "Přílohu se nepodařilo stáhnout."));
+        }
+        finally
+        {
+            _downloadingId = null;
+        }
+    }
+}

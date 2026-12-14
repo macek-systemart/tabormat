@@ -1,0 +1,31 @@
+@namespace Tabormat.Frontend.Components.Feedback
+
+@* A part of a page that failed to load while the rest of the page did: the message and a retry inside the part, not
+   an ErrorState that would replace everything (the files of an application next to its documents, the received e-mails
+   next to the sent ones). role=alert: it appears after the page, so it is announced. *@
+<div class="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border-l-4 border-status-error-text bg-status-error-bg px-4 py-3 text-status-error-text"
+     role="alert"
+     data-inline-error>
+    <div class="flex items-start gap-3 flex-1 min-w-0">
+        <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">error</span>
+        <p class="text-sm">@Message</p>
+    </div>
+    @if (OnRetry.HasDelegate)
+    {
+        <button type="button"
+                class="shrink-0 inline-flex items-center justify-center gap-1 h-11 px-4 rounded-lg border border-status-error-text text-sm font-semibold hover:bg-bg-card transition-colors"
+                data-inline-retry
+                @onclick="OnRetry">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+            Zkusit znovu
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+}

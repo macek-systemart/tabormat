@@ -1,0 +1,375 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject INotificationService NotificationService
+@inject HttpClient Http
+
+@* E-mail with attachments to the parents of the selected participants. The tab renders it only while it is open, so
+   every opening starts empty (or with the text it is given: the reminder of the readiness table, the draft of an AI assistant); once sent it says so
+   (OnSent) and the tab closes it and clears the selection. The text may use the variables of ReplyVariables (D-125), which the server fills in for every
+   parent from his application; the preview shows what one chosen parent would read, and a quick reply goes in with its variables (Raw). A draft of an
+   assistant (ProposalId) is only a starting text: this send is the person's and closes the draft (D-126). *@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="bulk-email-modal-title" data-bulk-email-modal="true">
+    <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-xl mx-4 max-h-[90vh] flex flex-col">
+        @* Header *@
+        <div class="p-6 border-b border-border flex items-center justify-between">
+            <h3 id="bulk-email-modal-title" class="text-lg font-bold text-text-primary">Odeslat e-mail</h3>
+            <button type="button"
+                    aria-label="Zavřít"
+                    class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                    data-bulk-email-close="true"
+                    @onclick="OnClose">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+        </div>
+        @* Body *@
+        <div class="p-6 space-y-4 overflow-y-auto">
+            <p class="text-sm text-text-secondary" data-bulk-email-count="true">
+                Odeslat e-mail <strong>@SelectedIds.Count</strong> @CzechPlural.Select(SelectedIds.Count, "vybranému účastníkovi", "vybraným účastníkům", "vybraným účastníkům").
+            </p>
+
+            @if (SkippedCount > 0)
+            {
+                <p class="text-sm text-status-warning-text font-medium" role="status" data-bulk-email-skipped="true">
+                    @SkippedCount @CzechPlural.Select(SkippedCount, "vybraná přihláška, u které nic nechybí, je vynechána", "vybrané přihlášky, u kterých nic nechybí, jsou vynechány", "vybraných přihlášek, u kterých nic nechybí, je vynecháno").
+                    <button type="button"
+                            class="font-semibold text-primary-strong underline underline-offset-2 hover:no-underline min-h-11 px-1"
+                            data-bulk-email-include-skipped="true"
+                            @onclick="OnIncludeSkipped">
+                        Přidat je přesto
+                    </button>
+                </p>
+            }
+
+            @if (ProposalId is not null)
+            {
+                <p class="text-sm text-text-secondary" data-bulk-email-draft-note="true">
+                    Text napsal AI asistent@(string.IsNullOrWhiteSpace(DraftClientName) ? null : $" ({DraftClientName})"). Nic se neodeslalo. Přečtěte si ho, upravte a odešlete.
+                </p>
+            }
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div data-bulk-email-error="true">
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+                </div>
+            }
+
+            @* Subject *@
+            <div class="space-y-1.5">
+                <label class="block text-sm font-semibold text-text-primary" for="bulk-email-subject">Předmět <span class="text-status-error-text">*</span></label>
+                <input type="text"
+                       id="bulk-email-subject"
+                       class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                       placeholder="Předmět e-mailu..."
+                       maxlength="200"
+                       value="@_subject"
+                       data-bulk-email-subject="true"
+                       @oninput="OnSubjectInput" />
+            </div>
+
+            @* Body *@
+            @if (OrganizerId != Guid.Empty)
+            {
+                <ReplySnippetPicker OrganizerId="OrganizerId" Raw="true" OnInsert="InsertSnippet" />
+            }
+
+            <div class="space-y-1.5">
+                <label class="block text-sm font-semibold text-text-primary" for="bulk-email-body">Text e-mailu <span class="text-status-error-text">*</span></label>
+                <textarea @key="_bodyVersion"
+                          id="bulk-email-body"
+                          class="w-full px-4 py-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none resize-none"
+                          rows="8"
+                          maxlength="5000"
+                          placeholder="Text e-mailu..."
+                          data-bulk-email-body="true"
+                          @oninput="OnBodyInput">@_body</textarea>
+                <p class="text-xs text-text-muted text-right">@((_body?.Length ?? 0)) / 5000</p>
+                <p class="text-xs text-text-muted" data-bulk-email-text-hint="true">Text bude automaticky vložen do HTML šablony s brandingem a podpisem.</p>
+                <p class="text-xs text-text-muted" data-bulk-email-variables-hint="true">
+                    Proměnné se každému rodiči doplní z jeho přihlášky: @string.Join(", ", ReplyVariables.Names.Select(n => "{{" + n + "}}")).
+                </p>
+                @if (_unknownVariables.Count > 0)
+                {
+                    <p class="text-sm text-status-warning-text font-medium" role="note" data-bulk-email-unknown-variables="true">
+                        Text obsahuje @string.Join(", ", _unknownVariables.Select(n => "{{" + n + "}}")), co nikdo nevyplní: rodič to přečte tak, jak to je napsané.
+                    </p>
+                }
+            </div>
+
+            <BulkEmailPreview CampId="CampId" ApplicationIds="SelectedIds" Subject="@_subject" Body="@_body" />
+
+            @* Attachments *@
+            <div class="space-y-2" data-bulk-email-attachments="true">
+                <label class="block text-sm font-semibold text-text-primary">Přílohy</label>
+                <div class="flex items-center gap-3">
+                    <label class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium cursor-pointer hover:bg-bg-input transition-colors">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
+                        Přidat soubory
+                        <InputFile OnChange="OnFilesSelected" multiple class="hidden" data-bulk-email-file-input="true" />
+                    </label>
+                    <span class="text-xs text-text-muted">Max 10 souborů, celkem 8 MB</span>
+                </div>
+
+                @if (_attachments.Count > 0)
+                {
+                    <div class="space-y-1" data-bulk-email-file-list="true">
+                        @foreach (var file in _attachments)
+                        {
+                            <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-bg-input border border-border-input text-sm" data-bulk-email-file-item="true">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">description</span>
+                                    <span class="truncate text-text-primary" data-bulk-email-file-name="true">@file.FileName</span>
+                                    <span class="text-text-muted whitespace-nowrap" data-bulk-email-file-size="true">(@FileSize.Format(file.Data.Length))</span>
+                                </div>
+                                <button type="button"
+                                        aria-label="Odebrat přílohu"
+                                        class="ml-2 h-6 w-6 rounded-full hover:bg-status-error-bg flex items-center justify-center text-text-muted hover:text-status-error-text transition-colors"
+                                        data-bulk-email-file-remove="true"
+                                        @onclick="() => RemoveAttachment(file)">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+                                </button>
+                            </div>
+                        }
+                        <p class="text-xs text-text-muted" data-bulk-email-total-size="true">
+                            Celkem: @FileSize.Format(_attachments.Sum(f => (long)f.Data.Length)) / 8 MB
+                        </p>
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(_attachmentError))
+                {
+                    <p class="text-sm text-status-error-text" data-bulk-email-attachment-error="true">@_attachmentError</p>
+                }
+            </div>
+        </div>
+        @* Footer *@
+        <div class="p-6 border-t border-border flex justify-end gap-3">
+            <button type="button"
+                    class="@DialogButton.Secondary"
+                    data-bulk-email-cancel="true"
+                    @onclick="OnClose">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="@DialogButton.Primary"
+                    disabled="@_sending"
+                    data-bulk-email-submit="true"
+                    @onclick="Submit">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+                @(_sending ? "Odesílání..." : "Odeslat e-mail")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyCollection<Guid> SelectedIds { get; set; } = Array.Empty<Guid>();
+
+    /// <summary>The organizer, whose quick replies the picker offers; without it the picker is not shown.</summary>
+    [Parameter]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The subject the form starts with (the reminder of the readiness table, the draft of an assistant); the person edits it.</summary>
+    [Parameter]
+    public string? InitialSubject { get; set; }
+
+    /// <summary>The text the form starts with; the person edits it.</summary>
+    [Parameter]
+    public string? InitialBody { get; set; }
+
+    /// <summary>The draft of an AI assistant this send is the sending of: the server closes it when the e-mail is queued (D-126).</summary>
+    [Parameter]
+    public Guid? ProposalId { get; set; }
+
+    /// <summary>The name of the application that wrote the draft, as the proposal says.</summary>
+    [Parameter]
+    public string? DraftClientName { get; set; }
+
+    /// <summary>How many of the selected applications were left out of <see cref="SelectedIds"/> because nothing is missing at them (the urge of the readiness table); 0 where nothing was left out.</summary>
+    [Parameter]
+    public int SkippedCount { get; set; }
+
+    /// <summary>The organizer wants the left-out applications in the e-mail after all; the page that opened the form puts them in <see cref="SelectedIds"/>.</summary>
+    [Parameter]
+    public EventCallback OnIncludeSkipped { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>The e-mail went out (the toast is already shown).</summary>
+    [Parameter]
+    public EventCallback OnSent { get; set; }
+
+    private string? _subject;
+    private string? _body;
+    private int _bodyVersion;
+    private IReadOnlyList<string> _unknownVariables = [];
+    private bool _sending;
+    private string? _error;
+    // Attachments are read into memory as soon as they are picked: InputFile drops its browser-side file map
+    // on every new selection, so an IBrowserFile from an earlier pick can no longer be read at send time.
+    private readonly List<BufferedFile> _attachments = new();
+    private string? _attachmentError;
+    private const long MaxTotalSize = 8 * 1024 * 1024; // 8 MB - same limit as the API (fits the 10 MB proxy limit)
+    private const int MaxFileCount = 10;
+
+    protected override void OnInitialized()
+    {
+        _subject = InitialSubject;
+        _body = InitialBody;
+        _unknownVariables = UnknownVariablesOf(_subject, _body);
+    }
+
+    private static IReadOnlyList<string> UnknownVariablesOf(string? subject, string? body) =>
+        [.. ReplyVariables.Unknown(subject).Concat(ReplyVariables.Unknown(body)).Distinct(StringComparer.Ordinal)];
+
+    private void OnSubjectInput(ChangeEventArgs e)
+    {
+        _subject = e.Value?.ToString() ?? string.Empty;
+        _unknownVariables = UnknownVariablesOf(_subject, _body);
+    }
+
+    private void OnBodyInput(ChangeEventArgs e)
+    {
+        _body = e.Value?.ToString() ?? string.Empty;
+        _unknownVariables = UnknownVariablesOf(_subject, _body);
+    }
+
+    private void InsertSnippet(string text)
+    {
+        var combined = string.IsNullOrWhiteSpace(_body) ? text : $"{_body.TrimEnd()}\n\n{text}";
+        if (combined.Length > 5000)
+        {
+            _error = "Po vložení by text měl víc než 5 000 znaků. Zkraťte ho a vložte odpověď znovu.";
+            return;
+        }
+
+        _error = null;
+        _body = combined;
+        _bodyVersion++;
+        _unknownVariables = UnknownVariablesOf(_subject, _body);
+    }
+
+    private async Task Submit()
+    {
+        if (string.IsNullOrWhiteSpace(_subject))
+        {
+            _error = "Předmět e-mailu je povinný.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_body))
+        {
+            _error = "Text e-mailu je povinný.";
+            return;
+        }
+
+        _sending = true;
+        _error = null;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            foreach (var id in SelectedIds)
+            {
+                content.Add(new StringContent(id.ToString()), "ApplicationIds");
+            }
+            content.Add(new StringContent(_subject!), "Subject");
+            content.Add(new StringContent(_body!), "Body");
+            if (ProposalId is { } proposalId)
+            {
+                content.Add(new StringContent(proposalId.ToString()), "ProposalId");
+            }
+
+            foreach (var file in _attachments)
+            {
+                var fileContent = new ByteArrayContent(file.Data);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                    string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType);
+                content.Add(fileContent, "attachments", file.FileName);
+            }
+
+            // Raw HttpClient: the generated BulkSendEmailAsync sends each attachment as a text form field (IEnumerable<byte[]>,
+            // no file name or content type), which the server's IFormFile binding cannot read.
+            var response = await Http.PostAsync($"api/Camps/{CampId}/participants/bulk-email", content);
+            if (response.StatusCode == System.Net.HttpStatusCode.RequestEntityTooLarge)
+            {
+                // Rejected by the reverse proxy before reaching the API (HTML body, no JSON error).
+                _error = "Přílohy jsou příliš velké. Celková velikost příloh může být nejvýše 8 MB.";
+                return;
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync();
+                _error = ApiServerError.FromResponseBody(errorBody) ?? "Odeslání e-mailu se nezdařilo.";
+                return;
+            }
+
+            var json = await response.Content.ReadAsStringAsync();
+            var result = System.Text.Json.JsonSerializer.Deserialize<BulkEmailResponse>(json,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            NotificationService.ShowSuccess($"E-mail odeslán {CzechPlural.Format(result?.RecipientCount ?? SelectedIds.Count, "příjemci", "příjemcům", "příjemcům")}.");
+            await OnSent.InvokeAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _error = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _error = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    private async Task OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        _attachmentError = null;
+
+        if (_attachments.Count + e.FileCount > MaxFileCount)
+        {
+            _attachmentError = $"Maximální počet příloh je {MaxFileCount}.";
+            return;
+        }
+
+        var newFiles = e.GetMultipleFiles(MaxFileCount);
+        var totalSize = _attachments.Sum(f => (long)f.Data.Length) + newFiles.Sum(f => f.Size);
+        if (totalSize > MaxTotalSize)
+        {
+            _attachmentError = "Celková velikost příloh nesmí překročit 8 MB.";
+            return;
+        }
+
+        try
+        {
+            var buffered = new List<BufferedFile>(newFiles.Count);
+            foreach (var file in newFiles)
+            {
+                await using var stream = file.OpenReadStream(maxAllowedSize: MaxTotalSize);
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory);
+                buffered.Add(new BufferedFile(memory.ToArray(), file.Name, file.ContentType));
+            }
+
+            _attachments.AddRange(buffered);
+        }
+        catch (Exception)
+        {
+            _attachmentError = "Soubor se nepodařilo načíst. Zkuste ho vybrat znovu.";
+        }
+    }
+
+    private void RemoveAttachment(BufferedFile file)
+    {
+        _attachments.Remove(file);
+        _attachmentError = null;
+    }
+}

@@ -1,0 +1,104 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Tabormat.Frontend.Components.Forms
+
+@* Step 2: the organization the instance belongs to. Only the name is required; the rest goes to the billing details (invoices, the print forms). *@
+<form @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-setup-form="organization">
+    <TextInput Label="Název organizace"
+               Placeholder="Například Spolek Tábor z.s."
+               Autocomplete="organization"
+               Value="@Model.Request.OrganizationName"
+               ValueChanged="@(v => Set(nameof(SetupWizardModel.Request.OrganizationName), v))"
+               Required="true"
+               MaxLength="120"
+               ErrorMessage="@Error(nameof(SetupWizardModel.Request.OrganizationName))" />
+
+    <TextInput Label="IČO"
+               Autocomplete="off"
+               InputMode="numeric"
+               Value="@Model.Request.ICO"
+               ValueChanged="@(v => Set(nameof(SetupWizardModel.Request.ICO), v))"
+               MaxLength="20"
+               HelperText="Nepovinné. Doplníte ho i později v profilu."
+               ErrorMessage="@Error(nameof(SetupWizardModel.Request.ICO))" />
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div class="sm:col-span-2">
+            <TextInput Label="Ulice a číslo popisné"
+                       Autocomplete="street-address"
+                       Value="@Model.Request.Street"
+                       ValueChanged="@(v => Set(nameof(SetupWizardModel.Request.Street), v))"
+                       MaxLength="120"
+                       ErrorMessage="@Error(nameof(SetupWizardModel.Request.Street))" />
+        </div>
+        <TextInput Label="Město"
+                   Autocomplete="address-level2"
+                   Value="@Model.Request.City"
+                   ValueChanged="@(v => Set(nameof(SetupWizardModel.Request.City), v))"
+                   MaxLength="60"
+                   ErrorMessage="@Error(nameof(SetupWizardModel.Request.City))" />
+        <TextInput Label="PSČ"
+                   Autocomplete="postal-code"
+                   Value="@Model.Request.PostalCode"
+                   ValueChanged="@(v => Set(nameof(SetupWizardModel.Request.PostalCode), v))"
+                   MaxLength="20"
+                   ErrorMessage="@Error(nameof(SetupWizardModel.Request.PostalCode))" />
+    </div>
+
+    <div class="flex justify-between pt-2">
+        <button type="button" class="@SetupStyles.SecondaryButton" data-setup-back @onclick="OnBack">Zpět</button>
+        <button type="submit" class="@SetupStyles.PrimaryButton" data-setup-next>Pokračovat</button>
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public SetupWizardModel Model { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+
+    private readonly Dictionary<string, string> _errors = new();
+
+    private string? Error(string field) => _errors.GetValueOrDefault(field);
+
+    private void Set(string field, string? value)
+    {
+        var request = Model.Request;
+        switch (field)
+        {
+            case nameof(SetupWizardModel.Request.OrganizationName): request.OrganizationName = value ?? string.Empty; break;
+            case nameof(SetupWizardModel.Request.ICO): request.ICO = value; break;
+            case nameof(SetupWizardModel.Request.Street): request.Street = value; break;
+            case nameof(SetupWizardModel.Request.City): request.City = value; break;
+            case nameof(SetupWizardModel.Request.PostalCode): request.PostalCode = value; break;
+        }
+
+        _errors.Remove(field);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _errors.Clear();
+        var request = Model.Request;
+        request.OrganizationName = request.OrganizationName.Trim();
+        if (request.OrganizationName.Length == 0)
+        {
+            _errors[nameof(SetupWizardModel.Request.OrganizationName)] = "Název organizace je povinný.";
+        }
+        else if (request.OrganizationName.Length < 2)
+        {
+            _errors[nameof(SetupWizardModel.Request.OrganizationName)] = "Název organizace musí mít 2 až 120 znaků.";
+        }
+
+        if (_errors.Count > 0)
+        {
+            return;
+        }
+
+        await OnNext.InvokeAsync();
+    }
+}

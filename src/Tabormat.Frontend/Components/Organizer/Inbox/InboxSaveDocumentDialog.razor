@@ -1,0 +1,359 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject TimeProvider TimeProvider
+
+@* "Uložit k dokumentu...": an attachment of an e-mail becomes the file of a required document of an application, in the name of the
+   parent (D-098). Open while Attachment is set. The server applies the checks of the parent's upload; what the organizer can see
+   beforehand is shown here: a document already waiting or approved cannot be replaced (the option is off and says why), and a
+   document cannot be approved at once when the sender is not the parent or a guardian of the application or failed the check of
+   the sender (the box is off and says why; the server refuses it too). *@
+<Modal Title="Uložit k dokumentu"
+       Size="Modal.ModalSize.Lg"
+       IsOpen="@(Attachment is not null)"
+       IsOpenChanged="OnOpenChanged">
+    <ChildContent>
+        @if (Attachment is not null)
+        {
+            <div class="space-y-5" data-inbox-save-document>
+                <p class="text-sm text-text-secondary">
+                    Příloha <strong class="break-words">@Attachment.FileName</strong> (@FileSize.Format(Attachment.Size)) se uloží jako soubor dokumentu přihlášky,
+                    jako by ho nahrál rodič.
+                </p>
+
+                <InboxApplicationPicker OrganizerId="OrganizerId"
+                                        EmailId="Message.Id"
+                                        Suggestions="Message.Suggestions"
+                                        Selected="_selected"
+                                        SelectedChanged="OnSelectedAsync"
+                                        ErrorMessage="@_pickerError" />
+
+                @if (_selected is not null)
+                {
+                    <div class="space-y-1.5" data-inbox-document-field>
+                        <label class="block text-sm font-semibold text-text-primary" for="@_selectId">
+                            Dokument <span class="text-status-error-text ml-0.5" aria-hidden="true">*</span>
+                        </label>
+                        @if (_isLoadingDocuments)
+                        {
+                            <p class="text-sm text-text-muted" role="status" data-inbox-documents-loading>Načítám dokumenty…</p>
+                        }
+                        else if (_loadError is not null)
+                        {
+                            <p class="text-sm text-status-error-text" role="alert" data-inbox-documents-error>@_loadError</p>
+                        }
+                        else if (_requiredDocuments.Count == 0)
+                        {
+                            <p class="text-sm text-text-muted" data-inbox-documents-none>
+                                Akce „@_selected.CampName“ nemá žádné požadované dokumenty. Přílohu můžete uložit do dalších souborů přihlášky.
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="relative">
+                                <select id="@_selectId"
+                                        class="@InboxStyles.DialogSelect"
+                                        value="@(_requiredDocumentId?.ToString() ?? string.Empty)"
+                                        aria-required="true"
+                                        aria-invalid="@(_documentError is null ? null : "true")"
+                                        aria-describedby="@(_documentError is null ? null : _documentErrorId)"
+                                        data-inbox-document-select
+                                        @onchange="OnDocumentChanged">
+                                    <option value="">Vyberte dokument…</option>
+                                    @foreach (var document in _requiredDocuments)
+                                    {
+                                        var blocked = BlockedReason(document.Id);
+                                        var optionText = blocked is null ? document.Name : $"{document.Name} ({blocked})";
+                                        <option value="@document.Id" disabled="@(blocked is not null)">@optionText</option>
+                                    }
+                                </select>
+                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                                </div>
+                            </div>
+                        }
+                        @if (_documentError is not null)
+                        {
+                            <p id="@_documentErrorId" class="text-sm text-status-error-text font-medium" role="alert" data-inbox-document-error>@_documentError</p>
+                        }
+                    </div>
+
+                    @* A type that asks for the issue date (D-138): the organizer reads it from the document; it may stay empty for the review, but not for an approval at once. *@
+                    @if (SelectedNeedsDate)
+                    {
+                        <div data-inbox-issue-date>
+                            <DatePicker Label="Datum vystavení dokumentu"
+                                        Max="@CalendarDate.TodayDate(TimeProvider)"
+                                        Value="@_issuedOn"
+                                        ValueChanged="@((DateOnly? day) => { _issuedOn = day; _dateError = null; })"
+                                        ErrorMessage="@_dateError"
+                                        HelperText="Datum z dokumentu. Můžete ho nechat prázdné a doplnit při kontrole, pro schválení rovnou je potřeba." />
+                        </div>
+                    }
+
+                    <div class="space-y-1" data-inbox-approve>
+                        <Checkbox Label="Schválit rovnou"
+                                  Checked="@_approve"
+                                  CheckedChanged="OnApproveChanged"
+                                  Disabled="@(ApproveBlockedReason is not null)"
+                                  DescribedBy="@(ApproveBlockedReason is null ? null : _approveHintId)" />
+                        @if (ApproveBlockedReason is { } reason)
+                        {
+                            <p id="@_approveHintId" class="text-xs text-text-muted" data-inbox-approve-blocked>@reason</p>
+                        }
+                        else
+                        {
+                            <p class="text-xs text-text-muted">Rodič dostane e-mail o schválení dokumentu. Bez zaškrtnutí dokument počká na vaši kontrolu.</p>
+                        }
+                    </div>
+                }
+
+                @if (_error is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-inbox-save-error="true" />
+                }
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button" class="@DialogButton.Secondary" data-inbox-dialog-cancel @onclick="CloseAsync">Zrušit</button>
+            <button type="button" class="@DialogButton.Primary" disabled="@_isSaving" data-inbox-dialog-save @onclick="SaveAsync">
+                @if (_isSaving)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm" aria-hidden="true">progress_activity</span>
+                }
+                @(_approve ? "Uložit a schválit" : "Uložit dokument")
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    private readonly string _selectId = $"inbox-doc-{Guid.NewGuid():N}";
+    private readonly string _documentErrorId = $"inbox-doc-error-{Guid.NewGuid():N}";
+    private readonly string _approveHintId = $"inbox-approve-hint-{Guid.NewGuid():N}";
+
+    private Guid? _attachmentId;
+    private InboxApplicationCandidateResponse? _selected;
+    private List<RequiredDocumentResponse> _requiredDocuments = new();
+    private Dictionary<Guid, ApplicationDocumentStatus> _uploaded = new();
+    // The latest file of these documents has a validity that ends before the end of the event: it takes a newer file like a rejected one (D-138).
+    private HashSet<Guid> _expired = new();
+    private Guid? _requiredDocumentId;
+    private DateOnly? _issuedOn;
+    private string? _dateError;
+    private bool _approve;
+    private bool _isLoadingDocuments;
+    private bool _isSaving;
+    private string? _loadError;
+    private string? _pickerError;
+    private string? _documentError;
+    private string? _error;
+    private int _loadSequence;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public InboxMessageDetailResponse Message { get; set; } = null!;
+
+    /// <summary>The attachment being saved; null keeps the dialog closed.</summary>
+    [Parameter]
+    public InboxAttachmentResponse? Attachment { get; set; }
+
+    /// <summary>Zrušit, the close button, Escape or the backdrop.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>The attachment was saved (the toast is already shown); the page closes the dialog.</summary>
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    private bool SelectedNeedsDate => _requiredDocuments.FirstOrDefault(d => d.Id == _requiredDocumentId)?.RequiresIssueDate == true;
+
+    // Why the box "Schválit rovnou" is off (null: it can be ticked). The server refuses it in the same cases.
+    private string? ApproveBlockedReason =>
+        _selected is null ? null
+        : Message.SenderVerification == SenderVerificationStatus.Failed
+            ? "Odesílatel neprošel ověřením, dokument proto nejde schválit rovnou. Uloží se a počká na kontrolu."
+        : _selected.SenderMatch != InboxSenderMatch.Parent
+            ? "Adresa odesílatele není e-mail rodiče této přihlášky, dokument proto nejde schválit rovnou. Uloží se a počká na kontrolu."
+        : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Attachment?.Id == _attachmentId)
+        {
+            return;
+        }
+
+        // Another attachment (or none): the dialog starts over, with the application the e-mail is already assigned to or, when it is not assigned,
+        // with the sender's application if he has exactly one (B-294). "Schválit rovnou" stays unticked either way.
+        _attachmentId = Attachment?.Id;
+        _selected = null;
+        _requiredDocuments = new();
+        _uploaded = new();
+        _expired = new();
+        _requiredDocumentId = null;
+        _issuedOn = null;
+        _dateError = null;
+        _approve = false;
+        _isLoadingDocuments = false;
+        _isSaving = false;
+        _loadError = null;
+        _pickerError = null;
+        _documentError = null;
+        _error = null;
+        _loadSequence++;
+
+        if (Attachment is not null && InboxPreselection.StartingCandidate(Message) is { } candidate)
+        {
+            await OnSelectedAsync(candidate);
+        }
+    }
+
+    private async Task OnSelectedAsync(InboxApplicationCandidateResponse? candidate)
+    {
+        if (candidate is null || candidate.ApplicationId == _selected?.ApplicationId)
+        {
+            return;
+        }
+
+        _selected = candidate;
+        _pickerError = null;
+        _error = null;
+        _approve = _approve && ApproveBlockedReason is null;
+        await LoadDocumentsAsync(candidate);
+    }
+
+    private async Task LoadDocumentsAsync(InboxApplicationCandidateResponse candidate)
+    {
+        var sequence = ++_loadSequence;
+        _requiredDocuments = new();
+        _uploaded = new();
+        _expired = new();
+        _requiredDocumentId = null;
+        _documentError = null;
+        _loadError = null;
+        _isLoadingDocuments = true;
+
+        try
+        {
+            var requiredTask = ApiClient.GetRequiredDocumentsAsync(candidate.CampId);
+            var uploadedTask = ApiClient.GetDocumentsAsync(candidate.ApplicationId);
+            await Task.WhenAll(requiredTask, uploadedTask);
+            if (sequence != _loadSequence)
+            {
+                return; // another application was chosen meanwhile
+            }
+
+            _requiredDocuments = requiredTask.Result.ToList();
+            // The latest file of each required document decides whether it takes another one.
+            var latest = uploadedTask.Result
+                .GroupBy(d => d.RequiredDocumentId)
+                .ToDictionary(g => g.Key, g => g.OrderBy(d => d.UploadedAt).Last());
+            _uploaded = latest.ToDictionary(p => p.Key, p => p.Value.Status);
+            _expired = latest.Where(p => p.Value.Validity == DocumentValidityState.Expired && !p.Value.ValidityAcceptedAnyway).Select(p => p.Key).ToHashSet();
+        }
+        catch (Exception ex)
+        {
+            if (sequence == _loadSequence)
+            {
+                _loadError = InboxLabels.Failure(ex, "Dokumenty přihlášky se nepodařilo načíst.");
+            }
+        }
+        finally
+        {
+            if (sequence == _loadSequence)
+            {
+                _isLoadingDocuments = false;
+            }
+        }
+    }
+
+    // Only a missing, a rejected or an expired document takes a new file (the server's rule of the upload).
+    private string? BlockedReason(Guid requiredDocumentId) =>
+        !_uploaded.TryGetValue(requiredDocumentId, out var status) ? null
+        : status == ApplicationDocumentStatus.Rejected || _expired.Contains(requiredDocumentId) ? null
+        : status == ApplicationDocumentStatus.Approved ? "již schváleno"
+        : "již nahráno, čeká na kontrolu";
+
+    private void OnDocumentChanged(ChangeEventArgs e)
+    {
+        _requiredDocumentId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        _documentError = null;
+        _issuedOn = null;
+        _dateError = null;
+    }
+
+    private void OnApproveChanged(bool value) => _approve = value && ApproveBlockedReason is null;
+
+    private async Task OnOpenChanged(bool open)
+    {
+        if (!open)
+        {
+            await CloseAsync();
+        }
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _pickerError = _selected is null ? "Vyberte přihlášku." : null;
+        _documentError = _selected is not null && _requiredDocumentId is null && _requiredDocuments.Count > 0 ? "Vyberte dokument." : null;
+        if (_selected is null || _requiredDocumentId is not { } requiredDocumentId || Attachment is null)
+        {
+            return;
+        }
+
+        var approve = _approve && ApproveBlockedReason is null;
+        _dateError = approve && SelectedNeedsDate && _issuedOn is null ? "Pro schválení rovnou zadejte datum vystavení." : null;
+        if (_dateError is not null)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            var response = await ApiClient.SaveInboxAttachmentAsDocumentAsync(
+                OrganizerId,
+                Message.Id,
+                Attachment.Id,
+                new SaveInboxAttachmentAsDocumentRequest
+                {
+                    ApplicationId = _selected.ApplicationId,
+                    RequiredDocumentId = requiredDocumentId,
+                    Approve = approve,
+                    IssuedOn = SelectedNeedsDate && _issuedOn is { } day ? CalendarDate.Of(day.ToDateTime(TimeOnly.MinValue)) : null,
+                });
+
+            NotificationService.ShowSuccess(response.Status == ApplicationDocumentStatus.Approved
+                ? "Příloha byla uložena a dokument schválen."
+                : "Příloha byla uložena, dokument čeká na kontrolu.");
+            if (!string.IsNullOrWhiteSpace(response.Warning))
+            {
+                NotificationService.ShowWarning(response.Warning);
+            }
+
+            await OnSaved.InvokeAsync();
+        }
+        catch (ApiException ex) when (ex.StatusCode is 400 or 409)
+        {
+            // The server refused the document itself (a type or a size the document does not allow, a file already there): at the field.
+            _documentError = ApiServerError.MessageWithValidationOr(ex, "Přílohu nelze uložit k tomuto dokumentu.");
+        }
+        catch (Exception ex)
+        {
+            _error = InboxLabels.Failure(ex, "Přílohu se nepodařilo uložit.");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

@@ -1,0 +1,17 @@
+# trufflehog exceptions of tools/leak-check.sh: exact made-up values that trufflehog reports. One exception per line,
+# DETECTOR VALUE, where DETECTOR is the detector name and VALUE the whole value it reports (its Raw field, without spaces).
+# A finding is skipped only when both match exactly. A real secret is removed from its source; it never goes here.
+
+# Password of the throwaway PostgreSQL of the e2e stack (deploy/e2e/compose.yml, data in tmpfs, port only on loopback).
+SQLServer tabormat-e2e
+# Password of the local PostgreSQL of development (appsettings.Development.json, the database the AppHost starts).
+SQLServer postgres
+# JWT signing key of the e2e stack in the list of public keys of JwtSettingsValidator, which refuses it outside E2E;
+# the detector reports its first 32 characters.
+Pepipost e2e-only-jwt-secret-key-not-used
+# Inputs of tests that URLs with a user name and password are refused or never let out.
+URI https://user:secret@claude.ai
+URI https://user:pass@spolek.example.cz
+URI http://127.0.0.1:8123@evil.com
+# Made-up Message-Id of the SMTP wire tests (from the GUID 11111111-2222-3333-4444-555555555555).
+Wit 11111111222233334444555555555555

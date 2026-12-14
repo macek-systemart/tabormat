@@ -1,0 +1,163 @@
+@namespace Tabormat.Frontend.Components.Layout
+@implements IDisposable
+
+@inject NavigationManager NavigationManager
+
+<div class="flex items-center justify-between flex-1 min-w-0">
+    @* Left: Breadcrumbs slot *@
+    <div class="flex items-center min-w-0 flex-1">
+        @Breadcrumbs
+    </div>
+
+    @* Right: Actions *@
+    <div class="flex items-center gap-2">
+        @* The same light/dark switch as on the public and sign-in pages (one implementation, B-042). *@
+        <ThemeToggle />
+
+        @* User avatar with dropdown. Escape, a click outside and a navigation close it. *@
+        <div class="relative" @onkeydown="OnMenuKeyDown">
+            <button class="flex items-center gap-2 rounded-lg px-2 py-1.5 min-h-[44px] hover:bg-primary-10 transition-colors"
+                    @ref="_menuButton"
+                    aria-label="@UserMenuLabel"
+                    aria-expanded="@(_isDropdownOpen ? "true" : "false")"
+                    aria-haspopup="true"
+                    @onclick="ToggleDropdown"
+                    @onclick:stopPropagation="true">
+            <div class="size-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs flex-shrink-0"
+                     aria-hidden="true" data-user-avatar>
+                    @UserInitials
+                </div>
+                <span class="hidden lg:block text-sm font-medium text-text-primary truncate max-w-[120px]" data-user-name>@UserName</span>
+                <Icon Name="keyboard_arrow_down" Size="Icon.IconSize.Sm" Class="hidden lg:block text-text-muted" />
+            </button>
+
+            @if (_isDropdownOpen)
+            {
+                @* A click outside lands on this transparent backdrop (as in DropdownMenu). It covers the whole viewport,
+                   the sidebar and sticky bars included, because the AppShell header creates no stacking context. *@
+                <div class="fixed inset-0 z-40" aria-hidden="true" data-user-menu-backdrop @onclick="CloseDropdown"></div>
+                <div class="absolute right-0 top-full mt-1 w-52 bg-bg-card border border-border rounded-xl shadow-lg z-50 py-1"
+                     role="menu">
+                    @if (ShowProfile)
+                    {
+                        <a href="@ProfileHref"
+                           class="@MenuItemClass"
+                           role="menuitem">
+                            <Icon Name="person" Size="Icon.IconSize.Sm" />
+                            <span>Profil</span>
+                        </a>
+                    }
+                    @* Every role changes its password here (the organizer had no way to the page). *@
+                    <a href="@ChangePasswordHref"
+                       class="@MenuItemClass"
+                       role="menuitem"
+                       data-change-password-link>
+                        <Icon Name="key" Size="Icon.IconSize.Sm" />
+                        <span>@PasswordItemLabel</span>
+                    </a>
+                    <div class="border-t border-border my-1"></div>
+                    <button class="flex items-center gap-3 px-4 min-h-11 text-sm text-status-error-text hover:bg-primary-10 transition-colors w-full text-left"
+                            role="menuitem"
+                            @onclick="OnLogoutClick">
+                        <Icon Name="logout" Size="Icon.IconSize.Sm" />
+                        <span>Odhlásit se</span>
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    public const string ChangePasswordHref = "/auth/change-password";
+
+    private const string MenuItemClass = "flex items-center gap-3 px-4 min-h-11 text-sm text-text-primary hover:bg-primary-10 transition-colors";
+
+    [Parameter]
+    public RenderFragment? Breadcrumbs { get; set; }
+
+    [Parameter]
+    public string UserName { get; set; } = string.Empty;
+
+    /// <summary>The role's own profile page; none (or the password page) = the menu offers no "Profil" item.</summary>
+    [Parameter]
+    public string? ProfileHref { get; set; }
+
+    /// <summary>Label of the password page item; the parent also deletes the account there ("Heslo a účet").</summary>
+    [Parameter]
+    public string PasswordItemLabel { get; set; } = "Změna hesla";
+
+    [Parameter]
+    public EventCallback OnLogout { get; set; }
+
+    private bool _isDropdownOpen;
+    private bool _focusMenuButton;
+    private ElementReference _menuButton;
+
+    private bool ShowProfile => !string.IsNullOrEmpty(ProfileHref)
+        && !string.Equals(ProfileHref, ChangePasswordHref, StringComparison.OrdinalIgnoreCase);
+
+    // The accessible name contains the visible initials and name (WCAG 2.5.3 Label in Name).
+    private string UserMenuLabel => string.IsNullOrWhiteSpace(UserName)
+        ? "Uživatelské menu"
+        : $"{UserInitials} {UserName.Trim()} – uživatelské menu";
+
+    private string UserInitials => string.IsNullOrWhiteSpace(UserName)
+        ? "?"
+        : string.Concat(UserName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2)
+            .Select(w => char.ToUpper(w[0])));
+
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    // A menu item (or a sidebar link) navigated: the header stays mounted, so the open menu would cover the new page.
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (!_isDropdownOpen) return;
+        _isDropdownOpen = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleDropdown()
+    {
+        _isDropdownOpen = !_isDropdownOpen;
+    }
+
+    private void CloseDropdown()
+    {
+        _isDropdownOpen = false;
+    }
+
+    // Escape closes the open menu and returns the focus to its button.
+    private void OnMenuKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _isDropdownOpen)
+        {
+            _isDropdownOpen = false;
+            _focusMenuButton = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusMenuButton)
+        {
+            _focusMenuButton = false;
+            await _menuButton.FocusAsync();
+        }
+    }
+
+    private async Task OnLogoutClick()
+    {
+        _isDropdownOpen = false;
+        await OnLogout.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

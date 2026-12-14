@@ -1,0 +1,946 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.ApplicationNavigation
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+@inject TimeProvider TimeProvider
+@inject IDispatcher Dispatcher
+
+@* The Účastníci tab of the camp detail: the applications with their payment and invoice, filters, selection and the
+   bulk actions of the floating bar. It loads the participants (and their invoices) whenever it is shown. The dialogs
+   and the floating bar follow the tab's list: they are fixed overlays and must not get the list's spacing. *@
+<div data-tab="participants" class="space-y-4">
+    @* Header with Export dropdown *@
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <h2 class="text-lg font-bold text-text-primary">Účastníci</h2>
+        <ParticipantExportMenu CampId="@CampId"
+                               StatusFilter="@_selectedStatus"
+                               Participants="@_allParticipants"
+                               HasTransportOptions="@HasTransportOptions"
+                               @bind-IsExporting="_isExporting" />
+    </div>
+
+    @* Error state *@
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadParticipantsAsync" />
+    }
+    else
+    {
+
+    @* Filter bar *@
+    <div class="flex flex-col md:flex-row flex-wrap items-end md:items-center gap-4 bg-bg-card p-4 rounded-xl shadow-sm border border-border mb-2" data-participants-filters="true">
+        <div class="flex-1 w-full md:w-auto md:min-w-[16rem]">
+            <SearchInput Placeholder="Hledat podle jména nebo e-mailu..."
+                         Value="@_searchText"
+                         ValueChanged="OnSearchTextChanged"
+                         OnSearch="OnSearch"
+                         OnClear="OnClearSearch" />
+        </div>
+        <div class="flex gap-3 flex-wrap w-full md:w-auto">
+            <div class="relative">
+                <select class="appearance-none h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr stavu přihlášky"
+                        value="@_selectedStatus"
+                        data-part-status-filter="true"
+                        @onchange="OnStatusChanged">
+                    <option value="">Stav: Vše</option>
+                    @foreach (var statusOption in Enum.GetValues<ApplicationStatus>())
+                    {
+                        <option value="@statusOption">@CzechLabels.ForApplicationStatus(statusOption)</option>
+                    }
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            @if (!IsFreeEvent)
+            {
+            <div class="relative">
+                @* Without the invoices the payment of a row is not known: the filter would filter by nothing (B-133). *@
+                <select class="appearance-none h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        aria-label="Filtr platby"
+                        value="@_selectedPayment"
+                        disabled="@(_invoicesLoadError is not null)"
+                        data-part-payment-filter="true"
+                        @onchange="OnPaymentChanged">
+                    <option value="">Platba: Vše</option>
+                    <option value="no_invoice">Faktura nevystavena</option>
+                    <option value="not_sent">Faktura neodeslána</option>
+                    <option value="unpaid">Nezaplaceno</option>
+                    <option value="partially_paid">Částečně zaplaceno</option>
+                    <option value="overdue">Po splatnosti</option>
+                    <option value="paid">Zaplaceno</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            }
+            @if (HasTransportOptions)
+            {
+            <div class="relative">
+                <select class="appearance-none h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr dopravy"
+                        value="@_selectedTransport"
+                        data-part-transport-filter="true"
+                        @onchange="OnTransportChanged">
+                    <option value="">Doprava: Vše</option>
+                    <option value="@TransportLabels.MissingKey">Doprava nevybrána</option>
+                    <option value="@TransportLabels.OwnKey">@TransportLabels.Own</option>
+                    @foreach (var choice in TransportChoices)
+                    {
+                        <option value="@choice.Key">@choice.Text</option>
+                    }
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            }
+            @if (HasActiveFilters)
+            {
+                <button type="button"
+                        class="h-12 w-12 flex items-center justify-center rounded-lg border border-border-input bg-bg-input text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                        title="Vymazat filtry"
+                        aria-label="Vymazat filtry"
+                        @onclick="ClearFilters">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    @* The invoices did not load: the rows say "Nenačteno" instead of a payment state that is not known (B-133). *@
+    @if (_invoicesLoadError is not null && !IsFreeEvent)
+    {
+        <div class="rounded-xl bg-status-warning-bg text-status-warning-text p-4 flex flex-col sm:flex-row sm:items-center gap-3 text-sm" role="alert" data-invoices-load-error>
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">warning</span>
+            <p class="flex-1">@InvoicesLoadFailed@(_invoicesLoadError != InvoicesLoadFailed ? $" {_invoicesLoadError}" : null)</p>
+            <button type="button"
+                    class="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg border border-status-warning-text/40 font-semibold hover:bg-white/40 dark:hover:bg-white/10 transition-colors disabled:opacity-50 shrink-0"
+                    disabled="@_isRetryingInvoices"
+                    data-invoices-retry
+                    @onclick="RetryInvoicesAsync">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+                Zkusit znovu
+            </button>
+        </div>
+    }
+
+    @* What a bulk action did not do, item by item: the selection is cleared after it, so the toast alone could not
+       say which applications to look at (O16). *@
+    @if (_bulkResultLines.Count > 0)
+    {
+        <section class="rounded-xl border border-border bg-status-warning-bg p-4 text-sm text-status-warning-text" role="status" data-bulk-result="true">
+            <div class="flex items-start justify-between gap-3">
+                <h3 class="font-semibold">@_bulkResultTitle</h3>
+                <button type="button"
+                        class="h-11 shrink-0 rounded-lg px-3 font-semibold hover:underline"
+                        data-bulk-result-dismiss="true"
+                        @onclick="DismissBulkResult">
+                    Zavřít
+                </button>
+            </div>
+            <ul class="mt-1 list-disc space-y-1 pl-5">
+                @foreach (var line in _bulkResultLines)
+                {
+                    <li data-bulk-result-item="@line.ApplicationId" data-bulk-result-skipped="@(line.Skipped ? "true" : null)">
+                        <span class="font-semibold">@line.Name</span>: @line.Reason
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @* Table *@
+    @if (_isLoading || !_dataLoaded)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (FilteredParticipants.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="group"
+                        Title="Žádní účastníci"
+                        Description="@(_allParticipants.Count == 0 ? $"Zatím nejsou žádné přihlášky do {EventTypeLabelService.GetDemonstrativeName(EventType, CzechCase.Genitive)}." : "Žádní účastníci neodpovídají zadaným filtrům.")" />
+        </div>
+    }
+    else
+    {
+        @* While rows are selected the floating bulk bar covers the bottom of the page; the padding keeps the
+           last rows reachable above it. *@
+        <div class="@(_selectedItems.Count > 0 ? "pb-24" : null)" data-participants-wrapper>
+        <div class="w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card">
+            @if (HasCrossPageSelections)
+            {
+                <div class="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 text-sm text-blue-700 dark:text-blue-300 flex items-center gap-2" data-cross-page-banner="true">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
+                    Vybráno @_selectedItems.Count z @CzechPlural.Format(FilteredParticipants.Count, "účastníka", "účastníků", "účastníků") (včetně ostatních stránek)
+                </div>
+            }
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm whitespace-nowrap" data-participants-table="true">
+                    <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                        <tr>
+                            <th class="px-4 py-3 w-12" scope="col">
+                                <div class="flex items-center">
+                                    <input type="checkbox"
+                                           checked="@_allSelected"
+                                           @onchange="OnSelectAllChanged"
+                                           class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary"
+                                           aria-label="Vybrat vše" />
+                                </div>
+                            </th>
+                            @* Sorted by a click on Jméno, Věk, Stav or Datum přihlášení, kept in the address (?sort=, B-101). *@
+                            <SortableHeader Title="Jméno" Key="name" Sort="_sort" OnSort="OnSort" />
+                            <SortableHeader Title="Věk" Key="age" Sort="_sort" OnSort="OnSort"
+                                            Class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" />
+                            <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Pohlaví</th>
+                            <SortableHeader Title="Stav" Key="status" Sort="_sort" OnSort="OnSort" />
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Platba</th>
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Faktura</th>
+                            @if (HasTransportOptions)
+                            {
+                                <th class="hidden lg:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Doprava</th>
+                            }
+                            <SortableHeader Title="Datum přihlášení" Key="submitted" Sort="_sort" OnSort="OnSort"
+                                            Class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" />
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border text-sm">
+                        <Virtualize Items="@PagedParticipants" Context="participant" OverscanCount="5">
+                        @{
+                            var p = participant;
+                        }
+                            <tr class="@GetRowCssClass(p)"
+                                data-application-id="@p.ApplicationId"
+                                @onclick="() => NavigateToParticipantDetail(p.ApplicationId)">
+                                <td class="px-4 py-4 w-12" @onclick:stopPropagation="true">
+                                    <div class="flex items-center">
+                                        <input type="checkbox"
+                                               aria-label="@($"Vybrat {GetFullName(p)}")"
+                                               checked="@IsSelected(p)"
+                                               @onchange="() => OnItemSelectionChanged(p)"
+                                               class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary" />
+                                    </div>
+                                </td>
+                                <td class="px-4 py-4 whitespace-normal md:whitespace-nowrap">
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-8 w-8 rounded-full bg-primary/10 hidden 2xl:flex items-center justify-center text-sm font-bold text-primary-strong shrink-0">
+                                            @GetInitials(p)
+                                        </div>
+                                        <div>
+                                            <div class="font-bold text-text-primary"><a href="@($"/organizer/camps/{CampId}/participants/{p.ApplicationId}")" class="hover:underline focus-visible:underline" data-row-link @onclick="RememberOrder" @onclick:stopPropagation="true">@GetFullName(p)</a></div>
+                                            @if (!string.IsNullOrEmpty(p.ParentEmail))
+                                            {
+                                                <div class="hidden 2xl:block text-xs text-text-secondary" data-parent-email>@p.ParentEmail</div>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">
+                                    @(p.Age.HasValue ? $"{p.Age}" : "—")
+                                </td>
+                                <td class="hidden md:table-cell px-4 py-4 text-text-secondary">
+                                    @(CzechLabels.ForGender(p.Gender) ?? "—")
+                                </td>
+                                <td class="px-4 py-4">
+                                    <StatusPill ApplicationStatus="@p.Status" WaitlistPosition="@p.WaitlistPosition" DotIndicator="true" />
+                                </td>
+                                <td class="px-4 py-4" data-payment-status="true">
+                                    @if (GetPaymentDisplay(p) is { } paymentDisplay)
+                                    {
+                                        <Badge Text="@paymentDisplay.Label" Variant="@paymentDisplay.Variant" DotIndicator="true" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-text-secondary">—</span>
+                                    }
+                                </td>
+                                <td class="px-4 py-4" data-invoice-status="true">
+                                    @{ var invoiceStatus = GetInvoiceStatus(p.ApplicationId); }
+                                    @if (_invoicesLoadError is not null && !IsFreeEvent)
+                                    {
+                                        <span class="text-text-secondary">Nenačteno</span>
+                                    }
+                                    else if (invoiceStatus.HasValue)
+                                    {
+                                        <StatusPill InvoiceStatus="@invoiceStatus.Value" DotIndicator="true" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-text-secondary">—</span>
+                                    }
+                                </td>
+                                @if (HasTransportOptions)
+                                {
+                                    <td class="hidden lg:table-cell px-4 py-4 text-text-secondary whitespace-normal" data-transport-cell>
+                                        @if (p.TransportOutbound is null && p.TransportReturn is null)
+                                        {
+                                            if (p.TransportMissing)
+                                            {
+                                                <Badge Text="Nevybráno" Variant="Badge.BadgeVariant.Warning" DotIndicator="true" />
+                                            }
+                                            else
+                                            {
+                                                <span>—</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <div data-transport-outbound>Tam: @(p.TransportOutbound ?? "—")</div>
+                                            <div data-transport-return>Zpět: @(p.TransportReturn ?? "—")</div>
+                                        }
+                                    </td>
+                                }
+                                <td class="hidden md:table-cell px-4 py-4 text-text-secondary text-right tabular-nums">
+                                    @(PragueTime.FormatDate(p.SubmittedAt) ?? "—")
+                                </td>
+                            </tr>
+                        </Virtualize>
+                    </tbody>
+                </table>
+            </div>
+
+            @* Pagination *@
+            @if (TotalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@_currentPage"
+                                TotalPages="@TotalPages"
+                                TotalItems="@FilteredParticipants.Count"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+        </div>
+    }
+
+    } @* end else (no error) *@
+</div>
+
+@if (_bulkStatusModalOpen)
+{
+    <BulkStatusModal CampId="@CampId"
+                     SelectedIds="@_selectedItems"
+                     Participants="@_allParticipants"
+                     OnClose="() => _bulkStatusModalOpen = false"
+                     OnChanged="OnBulkStatusChanged" />
+}
+
+@if (_bulkEmailModalOpen)
+{
+    <BulkEmailModal CampId="@CampId"
+                    OrganizerId="@OrganizerId"
+                    SelectedIds="@_selectedItems"
+                    OnClose="() => _bulkEmailModalOpen = false"
+                    OnSent="OnBulkEmailSent" />
+}
+
+@if (_bulkInvoiceModalOpen)
+{
+    <BulkInvoiceModal CampId="@CampId"
+                      SelectedIds="@_selectedItems"
+                      EligibleCount="@BulkInvoiceEligibleCount"
+                      OnClose="() => _bulkInvoiceModalOpen = false"
+                      OnAllFailed="OnBulkInvoicesAllFailed"
+                      OnGenerated="OnBulkInvoicesGenerated" />
+}
+
+@* FloatingActionBar for participant bulk actions *@
+<FloatingActionBar SelectedCount="@_selectedItems.Count" OnDeselectAll="DeselectAll">
+    <Actions>
+        <button type="button"
+                class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10 dark:hover:bg-white/20 transition-colors"
+                @onclick="OpenBulkStatusModal">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+            Změnit stav
+        </button>
+        <button type="button"
+                class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10 dark:hover:bg-white/20 transition-colors"
+                @onclick="OpenBulkEmailModal">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+            Odeslat e-mail
+        </button>
+        @* Without the invoices the dialog could not say who gets one (B-133): the warning above offers "Zkusit znovu". *@
+        @if (!IsFreeEvent && _invoicesLoadError is null)
+        {
+            <button type="button"
+                    class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10 dark:hover:bg-white/20 transition-colors"
+                    @onclick="OpenBulkInvoiceModal">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+                Vygenerovat faktury
+            </button>
+        }
+        <BulkExportMenu CampId="@CampId" SelectedIds="@_selectedItems" @bind-IsExporting="_isExporting" />
+    </Actions>
+</FloatingActionBar>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>The organizer of the event, whose quick replies the form of the bulk e-mail offers (D-125).</summary>
+    [Parameter]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The type of the event, for the wording of the empty list ("do tohoto tábora").</summary>
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    /// <summary>
+    /// The event costs 0 Kč (<see cref="Tabormat.Shared.FreeEvent"/>): nobody pays and no invoice is issued (D-052), so
+    /// the payment column says "Zdarma" and there is neither a payment filter nor the bulk invoice action.
+    /// </summary>
+    [Parameter]
+    public bool IsFreeEvent { get; set; }
+
+    /// <summary>The event offers options of transport (D-145): the table gets the column and the filter "Doprava" and the export menu the overview "Kdo jak přijede".</summary>
+    [Parameter]
+    public bool HasTransportOptions { get; set; }
+
+    private const int PageSize = 100;
+
+    private List<ParticipantListItemResponse> _allParticipants = new();
+    private bool _isLoading;
+    private bool _isExporting;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private bool _dataLoaded;
+
+    // Filters
+    private string? _searchText;
+    private string? _selectedStatus;
+    private string? _selectedPayment;
+    private string? _selectedTransport;
+    private int _currentPage = 1;
+
+    // Selection
+    private HashSet<Guid> _selectedItems = new();
+    private bool _allSelected;
+
+    // Invoice data for participants (full invoice info for granular payment status)
+    private Dictionary<Guid, CampInvoiceListItemResponse> _invoiceDataMap = new();
+
+    // The invoices did not load (B-133): why, shown above the table; the payment and invoice columns say "Nenačteno".
+    private string? _invoicesLoadError;
+    private const string InvoicesLoadFailed = "Stav faktur se nepodařilo načíst, sloupce Platba a Faktura proto nejsou k dispozici.";
+    private bool _isRetryingInvoices;
+
+    // The order of the table (B-101), from and to ?sort= in the address.
+    private static readonly string[] SortKeys = ["name", "age", "status", "submitted"];
+    private TableSort _sort;
+
+    // Bulk action dialogs (each starts empty whenever it is opened)
+    private bool _bulkStatusModalOpen;
+    private bool _bulkEmailModalOpen;
+    private bool _bulkInvoiceModalOpen;
+
+    protected override Task OnInitializedAsync()
+    {
+        _sort = TableSort.FromUri(Navigation, SortKeys);
+        return LoadParticipantsAsync();
+    }
+
+    private void OnSort(string key)
+    {
+        _sort = _sort.Toggle(key);
+        _currentPage = 1;
+        _sort.WriteTo(Navigation);
+    }
+
+    // Names by surname then first name in Czech order; status in the order of an application's life; missing values last.
+    private IEnumerable<ParticipantListItemResponse> Sorted(IEnumerable<ParticipantListItemResponse> rows) => _sort.Key switch
+    {
+        "name" => _sort.Order(rows, p => $"{p.ChildLastName} {p.ChildFirstName}".Trim(), TableSort.Czech),
+        "age" => _sort.Order(rows, p => p.Age),
+        "status" => _sort.Order(rows, p => (int)p.Status),
+        "submitted" => _sort.Order(rows, p => p.SubmittedAt),
+        _ => rows,
+    };
+
+    private sealed record BulkResultLine(Guid ApplicationId, string Name, string Reason, bool Skipped);
+
+    private string? _bulkResultTitle;
+    private List<BulkResultLine> _bulkResultLines = new();
+
+    /// <summary>Lists the applications a bulk action did not change, with the child's name and the reason.</summary>
+    private void ShowBulkResult(string title, IEnumerable<(Guid ApplicationId, string? Error, bool Skipped)> problems)
+    {
+        _bulkResultTitle = title;
+        _bulkResultLines = problems
+            .Select(p => new BulkResultLine(p.ApplicationId, ParticipantName(p.ApplicationId), p.Error ?? "Neznámá chyba.", p.Skipped))
+            .ToList();
+    }
+
+    private string ParticipantName(Guid applicationId)
+    {
+        var participant = _allParticipants.FirstOrDefault(p => p.ApplicationId == applicationId);
+        var name = $"{participant?.ChildFirstName} {participant?.ChildLastName}".Trim();
+        return name.Length > 0 ? name : "Přihláška bez jména";
+    }
+
+    private void DismissBulkResult()
+    {
+        _bulkResultTitle = null;
+        _bulkResultLines = new();
+    }
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        !string.IsNullOrEmpty(_selectedStatus) ||
+        !string.IsNullOrEmpty(_selectedPayment) ||
+        !string.IsNullOrEmpty(_selectedTransport);
+
+    private List<ParticipantListItemResponse> FilteredParticipants
+    {
+        get
+        {
+            var result = _allParticipants.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                // Ignores case, diacritics and surrounding spaces ("cermak " finds "Čermák").
+                var search = _searchText;
+                result = result.Where(p =>
+                    Tabormat.Shared.SearchText.Contains(p.ChildFirstName, search) ||
+                    Tabormat.Shared.SearchText.Contains(p.ChildLastName, search) ||
+                    Tabormat.Shared.SearchText.Contains(p.ParentEmail, search));
+            }
+
+            if (!string.IsNullOrEmpty(_selectedStatus))
+            {
+                result = result.Where(p => p.Status.ToString() == _selectedStatus);
+            }
+
+            if (!string.IsNullOrEmpty(_selectedPayment))
+            {
+                result = result.Where(p => GetPaymentFilterKey(p) == _selectedPayment);
+            }
+
+            if (!string.IsNullOrEmpty(_selectedTransport))
+            {
+                result = result.Where(MatchesTransportFilter);
+            }
+
+            return Sorted(result).ToList();
+        }
+    }
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling((double)FilteredParticipants.Count / PageSize));
+
+    private List<ParticipantListItemResponse> PagedParticipants =>
+        FilteredParticipants
+            .Skip((_currentPage - 1) * PageSize)
+            .Take(PageSize)
+            .ToList();
+
+    private bool HasCrossPageSelections
+    {
+        get
+        {
+            if (_selectedItems.Count == 0 || TotalPages <= 1) return false;
+            var pagedIds = new HashSet<Guid>(PagedParticipants.Select(p => p.ApplicationId));
+            return _selectedItems.Any(id => !pagedIds.Contains(id));
+        }
+    }
+
+    // ============================================================
+    // Loading
+    // ============================================================
+
+    private async Task LoadParticipantsAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var response = await ApiClient.GetAllParticipantsAsync(CampId);
+            _allParticipants = response;
+            _dataLoaded = true;
+
+            // Load invoices for the camp and build a lookup by ApplicationId
+            await LoadInvoiceStatusMapAsync();
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst seznam účastníků.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadInvoiceStatusMapAsync()
+    {
+        _invoicesLoadError = null;
+        try
+        {
+            var invoicesResponse = await ApiClient.GetAllCampInvoicesAsync(CampId);
+            _invoiceDataMap = new Dictionary<Guid, CampInvoiceListItemResponse>();
+            foreach (var inv in invoicesResponse)
+            {
+                // An application has at most one active invoice next to any number of cancelled ones: the active one
+                // wins whatever the list order (a re-invoiced row showed its old cancelled invoice), otherwise the last.
+                if (!_invoiceDataMap.TryGetValue(inv.ApplicationId, out var kept) || IsCancelledInvoice(kept) || !IsCancelledInvoice(inv))
+                {
+                    _invoiceDataMap[inv.ApplicationId] = inv;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // The participants still show; their payment is "Nenačteno" and the warning above offers a retry (B-133).
+            // A payment filter chosen before would filter by data that is not there.
+            _invoiceDataMap = new Dictionary<Guid, CampInvoiceListItemResponse>();
+            // The reason only when it says more than the lead (e.g. no connection), not "could not load" twice.
+            _invoicesLoadError = ApiServerError.Describe(ex, InvoicesLoadFailed).Message;
+            _selectedPayment = null;
+        }
+    }
+
+    private async Task RetryInvoicesAsync()
+    {
+        _isRetryingInvoices = true;
+        try
+        {
+            await LoadInvoiceStatusMapAsync();
+        }
+        finally
+        {
+            _isRetryingInvoices = false;
+        }
+    }
+
+    // ============================================================
+    // Invoice and payment of a row
+    // ============================================================
+
+    private InvoiceStatus? GetInvoiceStatus(Guid applicationId) =>
+        _invoiceDataMap.TryGetValue(applicationId, out var inv) ? inv.Status : null;
+
+    private static bool IsCancelledInvoice(CampInvoiceListItemResponse invoice) => invoice.Status == InvoiceStatus.Cancelled;
+
+    private CampInvoiceListItemResponse? GetActiveInvoice(Guid applicationId)
+    {
+        if (_invoiceDataMap.TryGetValue(applicationId, out var inv) && inv.Status != InvoiceStatus.Cancelled)
+        {
+            return inv;
+        }
+        return null;
+    }
+
+    // Only an approved application is invoiced (InvoiceService). Without an invoice, "Faktura nevystavena" on a new,
+    // rejected or cancelled one read as a to-do that does not exist: such a row has no payment state (null, "—"), and the
+    // filter "Faktura nevystavena" lists just the approved ones still waiting for an invoice.
+    private static bool IsApproved(ParticipantListItemResponse p) => p.Status == ApplicationStatus.Approved;
+
+    private (string Label, Badge.BadgeVariant Variant, string Icon)? GetPaymentDisplay(ParticipantListItemResponse p)
+    {
+        if (IsFreeEvent)
+        {
+            return ("Zdarma", Badge.BadgeVariant.Neutral, "money_off");
+        }
+
+        if (_invoicesLoadError is not null)
+        {
+            return ("Nenačteno", Badge.BadgeVariant.Neutral, "help");
+        }
+
+        var inv = GetActiveInvoice(p.ApplicationId);
+        if (inv == null)
+        {
+            return IsApproved(p) ? ("Faktura nevystavena", Badge.BadgeVariant.Neutral, "description") : null;
+        }
+
+        if (inv.Status == InvoiceStatus.Paid)
+        {
+            return ("Zaplaceno", Badge.BadgeVariant.Success, "check_circle");
+        }
+
+        if (inv.SentAt == null && inv.PaidAmount == 0)
+        {
+            return ("Faktura neodeslána", Badge.BadgeVariant.Info, "mail");
+        }
+
+        if (inv.DueDate.Date < CalendarDate.Today(TimeProvider))
+        {
+            return ("Po splatnosti", Badge.BadgeVariant.Error, "warning");
+        }
+
+        // D-053: an advance or an instalment is recorded, the rest is still due (an e-mailed invoice or not).
+        if (inv.PaidAmount > 0)
+        {
+            return ("Částečně zaplaceno", Badge.BadgeVariant.Partial, "payments");
+        }
+
+        return ("Nezaplaceno", Badge.BadgeVariant.Warning, "schedule");
+    }
+
+    private string GetPaymentFilterKey(ParticipantListItemResponse p)
+    {
+        var inv = GetActiveInvoice(p.ApplicationId);
+        if (inv == null)
+            return IsApproved(p) ? "no_invoice" : "none";
+
+        if (inv.Status == InvoiceStatus.Paid)
+            return "paid";
+
+        if (inv.SentAt == null && inv.PaidAmount == 0)
+            return "not_sent";
+
+        if (inv.DueDate.Date < CalendarDate.Today(TimeProvider))
+            return "overdue";
+
+        if (inv.PaidAmount > 0)
+            return "partially_paid";
+
+        return "unpaid";
+    }
+
+    // ============================================================
+    // Search, filters and pagination
+    // ============================================================
+
+    private void OnSearchTextChanged(string? value)
+    {
+        _searchText = value;
+    }
+
+    private void OnSearch(string? value)
+    {
+        _searchText = value;
+        _currentPage = 1;
+        StateHasChanged();
+    }
+
+    private void OnClearSearch()
+    {
+        _searchText = null;
+        _currentPage = 1;
+        StateHasChanged();
+    }
+
+    private void OnStatusChanged(ChangeEventArgs e)
+    {
+        _selectedStatus = e.Value?.ToString();
+        _currentPage = 1;
+    }
+
+    private void OnPaymentChanged(ChangeEventArgs e)
+    {
+        _selectedPayment = e.Value?.ToString();
+        _currentPage = 1;
+    }
+
+    private void OnTransportChanged(ChangeEventArgs e)
+    {
+        _selectedTransport = e.Value?.ToString();
+        _currentPage = 1;
+    }
+
+    // "Nevybrána" lists the parents to write to; an option or the own transport keeps the children who chose it for either direction. Select all then selects exactly those, so the bulk e-mail
+    // goes to a segment of the transport (D-145).
+    private bool MatchesTransportFilter(ParticipantListItemResponse p) => _selectedTransport switch
+    {
+        TransportLabels.MissingKey => p.TransportMissing,
+        var key => p.TransportOutboundKey == key || p.TransportReturnKey == key,
+    };
+
+    private sealed record TransportChoiceOption(string Key, string Text);
+
+    // The options somebody chose, by direction and name; an option nobody chose would filter by nothing.
+    private List<TransportChoiceOption> TransportChoices =>
+        _allParticipants
+            .SelectMany(p => new[]
+            {
+                (Key: p.TransportOutboundKey, Label: p.TransportOutbound, Prefix: "Tam: "),
+                (Key: p.TransportReturnKey, Label: p.TransportReturn, Prefix: "Zpět: "),
+            })
+            .Where(c => c.Key is not null && c.Key != TransportLabels.OwnKey && c.Label is not null)
+            .DistinctBy(c => c.Key)
+            .OrderBy(c => c.Prefix, StringComparer.Ordinal).ThenBy(c => c.Label, StringComparer.CurrentCultureIgnoreCase)
+            .Select(c => new TransportChoiceOption(c.Key!, c.Prefix + c.Label))
+            .ToList();
+
+    private void ClearFilters()
+    {
+        _searchText = null;
+        _selectedStatus = null;
+        _selectedPayment = null;
+        _selectedTransport = null;
+        _currentPage = 1;
+    }
+
+    private void OnPageChanged(int page)
+    {
+        _currentPage = page;
+    }
+
+    // ============================================================
+    // Selection and rows
+    // ============================================================
+
+    private bool IsSelected(ParticipantListItemResponse item) => _selectedItems.Contains(item.ApplicationId);
+
+    private void OnSelectAllChanged(ChangeEventArgs e)
+    {
+        var isChecked = (bool)(e.Value ?? false);
+        if (isChecked)
+        {
+            _selectedItems = new HashSet<Guid>(FilteredParticipants.Select(p => p.ApplicationId));
+        }
+        else
+        {
+            _selectedItems.Clear();
+        }
+        _allSelected = isChecked;
+    }
+
+    private void OnItemSelectionChanged(ParticipantListItemResponse item)
+    {
+        if (_selectedItems.Contains(item.ApplicationId))
+        {
+            _selectedItems.Remove(item.ApplicationId);
+        }
+        else
+        {
+            _selectedItems.Add(item.ApplicationId);
+        }
+        _allSelected = FilteredParticipants.Count > 0 && FilteredParticipants.All(p => _selectedItems.Contains(p.ApplicationId));
+    }
+
+    private void DeselectAll()
+    {
+        _selectedItems.Clear();
+        _allSelected = false;
+    }
+
+    private void NavigateToParticipantDetail(Guid applicationId)
+    {
+        RememberOrder();
+        Navigation.NavigateTo($"/organizer/camps/{CampId}/participants/{applicationId}");
+    }
+
+    // The detail's Previous / Next follow the participants as the filters and the search show them, on every page of the
+    // list (B-032). The filters live in the tab only, so the link back opens the tab without them.
+    private void RememberOrder() =>
+        Dispatcher.Dispatch(new SetApplicationNavigationAction(
+            FilteredParticipants.Select(p => new ApplicationNavigationItem(CampId, p.ApplicationId)).ToList(),
+            "Účastníci",
+            _sort.Key is null ? $"/organizer/camps/{CampId}?tab=participants" : $"/organizer/camps/{CampId}?tab=participants&sort={_sort.ToQuery()}"));
+
+    private string GetRowCssClass(ParticipantListItemResponse item)
+    {
+        if (IsSelected(item))
+        {
+            // No darker hover on a selected row: muted text on bg-primary/20 falls below 4.5:1 in both themes. In the dark
+            // theme a 10 % tint already takes the yellow "Čeká na doplnění" / "Nezaplaceno" pill to 4.4:1 (axe), so 5 %.
+            return "bg-primary/10 dark:bg-primary/5 transition-colors cursor-pointer";
+        }
+        return "hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer";
+    }
+
+    private static string GetFullName(ParticipantListItemResponse p)
+    {
+        var first = p.ChildFirstName ?? "";
+        var last = p.ChildLastName ?? "";
+        var name = $"{first} {last}".Trim();
+        return string.IsNullOrEmpty(name) ? "—" : name;
+    }
+
+    private static string GetInitials(ParticipantListItemResponse p)
+    {
+        var first = p.ChildFirstName?.FirstOrDefault();
+        var last = p.ChildLastName?.FirstOrDefault();
+        if (first.HasValue && last.HasValue)
+            return $"{char.ToUpper(first.Value)}{char.ToUpper(last.Value)}";
+        if (first.HasValue)
+            return char.ToUpper(first.Value).ToString();
+        return "?";
+    }
+
+    // ============================================================
+    // Bulk actions of the floating bar
+    // ============================================================
+
+    private void OpenBulkStatusModal()
+    {
+        if (_selectedItems.Count == 0) return;
+        _bulkStatusModalOpen = true;
+    }
+
+    // Called by the dialog, not as an event of this tab: nothing renders until the list is back, then dialog, selection
+    // and rows change together (the tab showed no skeleton between them before the split either).
+    private async Task OnBulkStatusChanged(BulkStatusChangeResponse response)
+    {
+        _bulkStatusModalOpen = false;
+        var notChanged = (response.Results ?? new List<BulkStatusChangeItemResult>()).Where(r => !r.Success).ToList();
+        if (notChanged.Count > 0)
+            ShowBulkResult("Tyto přihlášky se nezměnily", notChanged.Select(r => (r.ApplicationId, r.Error, r.Skipped)));
+        else
+            DismissBulkResult();
+        DeselectAll();
+        await LoadParticipantsAsync();
+        StateHasChanged();
+    }
+
+    private void OpenBulkEmailModal()
+    {
+        if (_selectedItems.Count == 0) return;
+        _bulkEmailModalOpen = true;
+    }
+
+    private void OnBulkEmailSent()
+    {
+        _bulkEmailModalOpen = false;
+        DeselectAll();
+    }
+
+    // The server issues an invoice only to an approved application without an active one (InvoiceService, replace:
+    // false); the dialog says up front how many of the selection that is instead of promising one per row.
+    private int BulkInvoiceEligibleCount => _allParticipants.Count(p =>
+        _selectedItems.Contains(p.ApplicationId)
+        && p.Status == ApplicationStatus.Approved
+        && GetActiveInvoice(p.ApplicationId) is null);
+
+    private void OpenBulkInvoiceModal()
+    {
+        if (_selectedItems.Count == 0) return;
+        _bulkInvoiceModalOpen = true;
+    }
+
+    private const string InvoiceFailuresTitle = "Fakturu se nepodařilo vystavit těmto přihláškám";
+
+    private void OnBulkInvoicesAllFailed(IReadOnlyList<BulkGenerateInvoiceItemResult> failures) =>
+        ShowBulkResult(InvoiceFailuresTitle, failures.Select(r => (r.ApplicationId, r.Error, false)));
+
+    // Called by the dialog, not as an event of this tab: one render once the list is back (see OnBulkStatusChanged).
+    private async Task OnBulkInvoicesGenerated(BulkGenerateInvoiceResponse result)
+    {
+        _bulkInvoiceModalOpen = false;
+        if (result.FailureCount > 0)
+        {
+            ShowBulkResult(InvoiceFailuresTitle,
+                (result.Results ?? new List<BulkGenerateInvoiceItemResult>()).Where(r => !r.Success).Select(r => (r.ApplicationId, r.Error, false)));
+        }
+        DeselectAll();
+        await LoadParticipantsAsync();
+        StateHasChanged();
+    }
+}

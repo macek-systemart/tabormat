@@ -1,0 +1,201 @@
+@using Fluxor
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Organizer.Inbox
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject IState<AuthState> AuthState
+
+@* The Přehled tab of the camp detail: what needs the organizer, the stats, the occupancy and the details of the camp
+   the page has loaded. It loads nothing itself, only the link to the mailbox of the camp asks for the number of its unread e-mails
+   (B-284, D-103; no number while it does not come: the link is a convenience). *@
+<div class="space-y-6" data-tab="overview">
+    @* What needs the organizer first: new applications, one click from the participants. A real link (href),
+       so it is reachable with Tab; the click switches the tab in place. *@
+    @if (Camp.PendingApplicationCount is int pending && pending > 0)
+    {
+        <a href="@($"/organizer/camps/{CampId}?tab=participants")"
+           @onclick="OnShowParticipants" @onclick:preventDefault
+           class="flex items-center gap-3 rounded-xl bg-status-warning-bg text-status-warning-text px-4 py-3 sm:px-5 hover:brightness-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong"
+           data-pending-applications>
+            <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+            <span class="flex-1 text-sm font-semibold">@CzechPlural.Format(pending, "nová přihláška čeká", "nové přihlášky čekají", "nových přihlášek čeká") na posouzení</span>
+            <span class="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap">
+                Zobrazit
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+            </span>
+        </a>
+    }
+
+    @* Substitutes (D-128): the same shortcut to the Náhradníci tab; with a free place the line says the place can be offered now. *@
+    @if (Camp.WaitlistCount is int waiting && waiting > 0)
+    {
+        @* D-133: with a free place the number is that of the substitutes who can still be offered it (an open offer already holds a place of its own), as on the dashboard. *@
+        var withoutOffer = Camp.WaitlistWithoutOfferCount ?? waiting;
+        var hasFreePlace = Camp.TotalApplications is int taken && taken < Camp.Capacity && withoutOffer > 0;
+        var shown = hasFreePlace ? withoutOffer : waiting;
+        <a href="@($"/organizer/camps/{CampId}?tab=waitlist")"
+           @onclick="OnShowWaitlist" @onclick:preventDefault
+           class="flex items-center gap-3 rounded-xl @(hasFreePlace ? "bg-status-warning-bg text-status-warning-text" : "bg-bg-card border border-border text-text-primary") px-4 py-3 sm:px-5 hover:brightness-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong"
+           data-waitlist-summary-link>
+            <span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
+            <span class="flex-1 text-sm font-semibold">
+                @(hasFreePlace ? "Volné místo — " : "")@CzechPlural.Format(shown, "náhradník čeká", "náhradníci čekají", "náhradníků čeká")@(hasFreePlace ? ": nabídněte jim ho" : "")
+            </span>
+            <span class="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap">
+                Zobrazit
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+            </span>
+        </a>
+    }
+
+    @* Description *@
+    @if (!string.IsNullOrEmpty(Camp.Description))
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <h2 class="text-lg font-bold text-text-primary mb-3">Popis</h2>
+            <p class="text-text-secondary text-sm leading-relaxed whitespace-pre-line">@Camp.Description</p>
+        </div>
+    }
+
+    @* Stats cards: one row of three on desktop. New applications are not a card (it was left alone on a second row)
+       but the first thing on the tab: what needs the organizer now. The registration state is in the header with its
+       toggle, not a card here as well (B-092). *@
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" data-overview-stats>
+        <StatCard Title="Kapacita"
+                  Value="@Camp.Capacity.ToString()"
+                  Icon="group"
+                  IconColor="StatCard.StatCardColor.Primary"
+                  Badge="@(Camp.TotalApplications.HasValue ? CzechPlural.Format(Camp.TotalApplications.Value, "přihláška", "přihlášky", "přihlášek") : null)" />
+        <StatCard Title="Cena"
+                  Value="@(Camp.Price == 0 ? "Zdarma" : Money.Format(Camp.Price, Camp.Currency))"
+                  Icon="payments"
+                  IconColor="StatCard.StatCardColor.Blue" />
+        <StatCard Title="Věkový rozsah"
+                  Value="@(CzechPlural.AgeRangeOr(Camp.MinAge, Camp.MaxAge, "—"))"
+                  Icon="child_care"
+                  IconColor="StatCard.StatCardColor.Orange" />
+    </div>
+
+    @* Capacity progress *@
+    @if (Camp.TotalApplications.HasValue)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <h2 class="text-lg font-bold text-text-primary mb-3">Obsazenost</h2>
+            <ProgressBar AriaLabel="Obsazenost" Value="@Camp.TotalApplications.Value" Max="@Camp.Capacity" ShowLabel="true"
+                         Segments="@ProgressBar.GenderSegments(Camp.GenderBreakdown, Camp.Capacity)" />
+            @if (Camp.GenderBreakdown != null)
+            {
+                <div class="text-xs text-text-muted mt-2" data-gender-breakdown>
+                    @CzechPlural.GenderBreakdown(Camp.GenderBreakdown)
+                </div>
+            }
+        </div>
+    }
+
+    @* Details grid: only what is filled in (the place is in the header already, an empty row would only say "—"). *@
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+        <h2 class="text-lg font-bold text-text-primary mb-4">Podrobnosti</h2>
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+            @if (!string.IsNullOrEmpty(Camp.WebsiteUrl))
+            {
+                <div>
+                    <dt class="text-text-muted font-medium">Webové stránky</dt>
+                    <dd class="text-text-primary mt-1 break-words">
+                        <a href="@Camp.WebsiteUrl" target="_blank" rel="noopener" class="text-link hover:underline">@Camp.WebsiteUrl</a>
+                    </dd>
+                </div>
+            }
+            @if (Camp.RegistrationOpenFrom.HasValue)
+            {
+                <div>
+                    <dt class="text-text-muted font-medium">Registrace od</dt>
+                    <dd class="text-text-primary mt-1">@PragueTime.FormatDateTime(Camp.RegistrationOpenFrom.Value)</dd>
+                </div>
+            }
+            @if (Camp.RegistrationOpenTo.HasValue)
+            {
+                <div>
+                    <dt class="text-text-muted font-medium">Registrace do</dt>
+                    <dd class="text-text-primary mt-1">@PragueTime.FormatDateTime(Camp.RegistrationOpenTo.Value)</dd>
+                </div>
+            }
+            <div>
+                <dt class="text-text-muted font-medium">Vytvořeno</dt>
+                <dd class="text-text-primary mt-1">@PragueTime.FormatDate(Camp.CreatedAt)</dd>
+            </div>
+            <div>
+                <dt class="text-text-muted font-medium">Poslední úprava</dt>
+                <dd class="text-text-primary mt-1">@PragueTime.FormatDate(Camp.UpdatedAt)</dd>
+            </div>
+        </dl>
+    </div>
+
+    @* The mailbox of this camp: the e-mails that belong to its applications (E3b-1, D-101). *@
+    <a href="@($"/organizer/inbox?campId={CampId}")"
+       class="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-link hover:underline"
+       data-camp-inbox-link>
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+        Pošta akce
+        @if (_unreadCount > 0)
+        {
+            @* The number is part of the link's name for a screen reader ("Pošta akce 3 nepřečtené zprávy"); what is drawn is the short form. *@
+            <span class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary text-on-primary text-xs font-bold tabular-nums"
+                  aria-hidden="true"
+                  data-camp-inbox-unread>@_unreadCount</span>
+            <span class="sr-only">@InboxLabels.Unread(_unreadCount)</span>
+        }
+    </a>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CampDetailResponse Camp { get; set; } = null!;
+
+    /// <summary>The camp of the route (the link to the participants uses it, as the page did).</summary>
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>The "new applications" link switches the page to the Účastníci tab.</summary>
+    [Parameter]
+    public EventCallback OnShowParticipants { get; set; }
+
+    /// <summary>The waitlist link switches the page to the Náhradníci tab.</summary>
+    [Parameter]
+    public EventCallback OnShowWaitlist { get; set; }
+
+    private int _unreadCount;
+    private Guid? _unreadAskedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Once per camp. Only the organizer whose mailbox it is asks: the admin is refused every endpoint of the mailbox (D-098) and a parent has none.
+        var auth = AuthState.Value;
+        if (CampId == Guid.Empty
+            || _unreadAskedFor == CampId
+            || !string.Equals(auth.Role, "Organizer", StringComparison.OrdinalIgnoreCase)
+            || auth.OrganizerId is not { } organizerId
+            || organizerId == Guid.Empty)
+        {
+            return;
+        }
+
+        var campId = CampId;
+        _unreadAskedFor = campId;
+        _unreadCount = 0;
+        try
+        {
+            var response = await ApiClient.GetInboxUnreadCountAsync(organizerId, campId);
+            if (campId == CampId)
+            {
+                _unreadCount = response.UnreadCount;
+            }
+        }
+        catch (Exception)
+        {
+            // The number is a convenience: the link works without it.
+        }
+    }
+}

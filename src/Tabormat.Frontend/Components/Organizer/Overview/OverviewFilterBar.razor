@@ -1,0 +1,80 @@
+@namespace Tabormat.Frontend.Components.Organizer.Overview
+
+@* The filters of the organizer's lists across camps (B-032): the page's own filters (ChildContent, e.g. the status), the
+   camp, the order and "Vymazat filtry". The page keeps the values (in the query string) and reloads on a change. *@
+<div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 bg-bg-card p-4 rounded-xl shadow-sm border border-border" data-overview-filters>
+    @ChildContent
+    <div class="relative w-full sm:w-auto">
+        <select class="@SelectClass"
+                aria-label="@($"Filtr {EventTypeLabelService.GetName(EventType, CzechCase.Genitive)}")"
+                value="@(CampId?.ToString() ?? string.Empty)"
+                data-overview-camp-filter
+                @onchange="OnCampChanged">
+            @* "Tábor: Všechny", "Soustředění: Všechna", "Akce: Všechny" (all of them, in the plural of the type). *@
+            <option value="">@(EventTypeLabelService.GetNameCapitalized(EventType, CzechCase.Nominative)): @(EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralAll(EventType, CzechCase.Nominative)))</option>
+            @foreach (var camp in Camps)
+            {
+                <option value="@camp.Id">@camp.Name</option>
+            }
+        </select>
+        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+        </div>
+    </div>
+    <div class="relative w-full sm:w-auto">
+        <select class="@SelectClass"
+                aria-label="Řazení"
+                value="@(Sort ?? string.Empty)"
+                data-overview-sort
+                @onchange="OnSortChanged">
+            @foreach (var option in SortOptions)
+            {
+                <option value="@(option.Value ?? string.Empty)">@option.Label</option>
+            }
+        </select>
+        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+        </div>
+    </div>
+    @if (HasActiveFilters)
+    {
+        <button type="button"
+                class="h-12 w-12 shrink-0 flex items-center justify-center rounded-lg border border-border-input bg-bg-input text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                title="Vymazat filtry"
+                aria-label="Vymazat filtry"
+                data-overview-clear-filters
+                @onclick="OnClear">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+        </button>
+    }
+</div>
+
+@code {
+    /// <summary>The classes of a filter select, for the page's own selects too.</summary>
+    public const string SelectClass =
+        "appearance-none w-full sm:w-auto sm:max-w-[18rem] h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium truncate focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer";
+
+    public sealed record SortOption(string? Value, string Label);
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public IReadOnlyList<CampListItemResponse> Camps { get; set; } = [];
+
+    /// <summary>The type that names the events in the camp filter and in the orders (D-092): „tábor“, „soustředění“, „akce“.</summary>
+    [Parameter] public EventType EventType { get; set; } = EventTypeLabelService.Neutral;
+
+    [Parameter] public Guid? CampId { get; set; }
+
+    [Parameter] public EventCallback<ChangeEventArgs> OnCampChanged { get; set; }
+
+    /// <summary>The orders of the list; the first one (Value null) is its default.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<SortOption> SortOptions { get; set; } = [];
+
+    [Parameter] public string? Sort { get; set; }
+
+    [Parameter] public EventCallback<ChangeEventArgs> OnSortChanged { get; set; }
+
+    [Parameter] public bool HasActiveFilters { get; set; }
+
+    [Parameter] public EventCallback OnClear { get; set; }
+}

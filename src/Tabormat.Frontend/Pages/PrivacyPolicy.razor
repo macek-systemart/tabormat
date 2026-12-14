@@ -1,0 +1,93 @@
+@page "/zasady-ochrany-osobnich-udaju"
+@layout PublicPageLayout
+
+@inject ITabormatApiClient ApiClient
+
+<AppPageTitle Text="Zásady ochrany osobních údajů" />
+
+@* The privacy policy of the organization that runs the instance: it is the controller of the personal data, so the
+   text is its own. Only the policy it saved is public (the API answers 404 otherwise, InstancePrivacyPolicy); the text
+   is shown as the organizer wrote it and saw it in the preview of the editor, line breaks included. *@
+<div class="max-w-4xl mx-auto space-y-6" data-instance-privacy-policy>
+    <div class="space-y-1">
+        <h1 class="heading-1">Zásady ochrany osobních údajů</h1>
+        @if (_policy is not null)
+        {
+            <p class="text-sm text-text-secondary" data-policy-controller>
+                Správce osobních údajů: <span class="font-semibold text-text-primary">@_policy.OrganizationName</span>
+                <span class="whitespace-nowrap"> · Verze @_policy.Version</span>
+                <span class="whitespace-nowrap"> · Aktualizováno @PragueTime.FormatDate(_policy.UpdatedAt)</span>
+            </p>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="flex items-center gap-2 text-text-secondary" role="status">
+            <span class="inline-block size-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" aria-hidden="true"></span>
+            <span>Načítání...</span>
+        </div>
+    }
+    else if (_notSetUp)
+    {
+        <div data-instance-not-set-up>
+            <Alert Variant="Alert.AlertVariant.Info"
+                   Title="Instalace ještě není nastavená"
+                   TitleLevel="2"
+                   Message="Organizace, která tuto instalaci Tabormatu provozuje a je správcem osobních údajů, zatím nebyla založena. Její zásady ochrany osobních údajů se tu zobrazí, až instalaci nastaví a zásady uloží." />
+        </div>
+    }
+    else if (_notPublished)
+    {
+        <div data-policy-not-published>
+            <Alert Variant="Alert.AlertVariant.Info"
+                   Title="Zásady zatím nejsou zveřejněné"
+                   TitleLevel="2"
+                   Message="Organizace, která tuto instalaci Tabormatu provozuje a je správcem osobních údajů, své zásady ochrany osobních údajů zatím nezveřejnila. Zobrazí se tu, jakmile je uloží." />
+        </div>
+    }
+    else if (_error is not null)
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+    }
+    else if (_policy is not null)
+    {
+        <div class="rounded-xl border border-border bg-bg-card p-4 sm:p-6">
+            <div class="whitespace-pre-wrap break-words body-text text-text-secondary" data-policy-content>@_policy.Content</div>
+        </div>
+    }
+</div>
+
+@code {
+    private const string LoadFailed = "Nepodařilo se načíst zásady ochrany osobních údajů.";
+
+    private InstancePrivacyPolicyResponse? _policy;
+    private bool _isLoading = true;
+    private bool _notSetUp;
+    private bool _notPublished;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _policy = await ApiClient.GetInstancePrivacyPolicyAsync();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404 && ApiServerError.TryGetMessage(ex) == InstancePrivacyPolicy.NotSetUpError)
+        {
+            _notSetUp = true;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404 && ApiServerError.TryGetMessage(ex) == InstancePrivacyPolicy.NotPublishedError)
+        {
+            _notPublished = true;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, LoadFailed).Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

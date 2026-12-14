@@ -1,0 +1,99 @@
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* How the organizer is told that a parent changed a sent application or asked for a correction (D-144): a daily digest (the default), at once, or not at all.
+   The e-mail names the child, the event and the fields that changed, never a value. The choice saves at once, like the switch of the notice about new mail:
+   the request carries the sending and reply settings as the page has them saved (the other switches stay null, which leaves them as they are). A refused
+   save leaves the choice where it was. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-change-notification-card>
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Upozornění na změny přihlášek</h2>
+        <p class="text-sm text-text-secondary">
+            Když rodič po odeslání změní kontakt nebo odpověď, nebo požádá o opravu údajů dítěte, pošleme na váš kontaktní e-mail upozornění.
+            Uvede dítě, akci a názvy změněných údajů, hodnoty v něm nejsou. Všechny změny najdete v historii přihlášky.
+        </p>
+    </div>
+
+    @* The select has no switch of its own: the fieldset disables it on the demo. *@
+    <fieldset disabled="@ReadOnly" class="min-w-0">
+        <Select Label="Jak vás upozorňovat"
+                Options="_options"
+                Value="@Settings.ChangeNotification.ToString()"
+                ValueChanged="OnChangedAsync" />
+    </fieldset>
+
+    @if (_isSaving)
+    {
+        <p class="text-xs text-text-muted" role="status">Ukládání…</p>
+    }
+
+    @if (_error is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-change-notification-error>@_error</p>
+    }
+</section>
+
+@code {
+    private static readonly List<Select.SelectOption> _options =
+    [
+        new(nameof(ChangeNotificationMode.Digest), "Jednou denně souhrn (doporučeno)"),
+        new(nameof(ChangeNotificationMode.Immediate), "Hned po každé změně"),
+        new(nameof(ChangeNotificationMode.Off), "Neposílat, změny jen v přihlášce"),
+    ];
+
+    private readonly string _headingId = $"change-notify-title-{Guid.NewGuid():N}";
+
+    private bool _isSaving;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The settings as the server has them: the choice shows <see cref="MailSettingsResponse.ChangeNotification"/> and the other fields go back unchanged.</summary>
+    [Parameter, EditorRequired]
+    public MailSettingsResponse Settings { get; set; } = null!;
+
+    /// <summary>The settings the server answered with after a save (the page keeps them for its other cards).</summary>
+    [Parameter]
+    public EventCallback<MailSettingsResponse> OnSaved { get; set; }
+
+    /// <summary>The public demo: the setting is shown and cannot be changed (the API refuses every change of the mail settings there).</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private async Task OnChangedAsync(string? value)
+    {
+        if (_isSaving || ReadOnly || !Enum.TryParse<ChangeNotificationMode>(value, out var mode) || mode == Settings.ChangeNotification)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            var request = new UpdateMailSettingsRequest
+            {
+                Host = Settings.Host,
+                Port = Settings.Port,
+                Security = Settings.Security,
+                Username = Settings.Username,
+                OwnFromEmail = Settings.OwnFromEmail,
+                OwnFromName = Settings.OwnFromName,
+                ReplyMode = Settings.ReplyMode,
+                ChangeNotification = mode
+            };
+            var saved = await ApiClient.UpdateOrganizerMailSettingsAsync(OrganizerId, request);
+            NotificationService.ShowSuccess("Nastavení upozornění na změny je uložené.");
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Nastavení upozornění se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

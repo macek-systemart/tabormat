@@ -1,0 +1,126 @@
+---
+// Where to run Tabormat, its mail and domain. Every category lists at least two providers and one option without a commission.
+// A provider with a partner link in web/src/data/support.json links through it and carries the label "partnerský odkaz";
+// without one it links to the provider's own site. Facts come from the providers' documentation (see /instalace/limity-hostingu/).
+import raw from '../data/support.json';
+import { loadSupport } from '../lib/support.mjs';
+
+const { affiliates, railway } = loadSupport(raw);
+
+interface Provider {
+  name: string;
+  home: string;
+  partnerUrl?: string;
+  neutral?: boolean;
+  note: string;
+}
+
+const UNVERIFIED_SMTP = 'Jestli blokuje odchozí SMTP: neověřeno, zeptejte se před objednávkou.';
+const UNVERIFIED_MAIL = 'Přihlášení jménem a heslem přes SMTP a IMAP: neověřeno.';
+
+const categories: { id: string; title: string; intro: string; providers: Provider[] }[] = [
+  {
+    id: 'aplikace',
+    title: 'Hosting aplikace',
+    intro: 'Kde poběží Tabormat s databází. Návody: [vlastní server](/instalace/vps/), [Railway](/instalace/railway/), [Render](/instalace/render/).',
+    providers: [
+      {
+        name: 'Railway',
+        home: 'https://railway.com/',
+        partnerUrl: railway.referralUrl,
+        note: 'Potřebujete plán Pro (20 USD měsíčně, spotřeba za 20 USD v ceně): nižší plány mají odchozí SMTP vypnuté.',
+      },
+      { name: 'Hostinger', home: 'https://www.hostinger.com/', partnerUrl: affiliates.hostinger, note: UNVERIFIED_SMTP },
+      { name: 'Contabo', home: 'https://contabo.com/', partnerUrl: affiliates.contabo, note: UNVERIFIED_SMTP },
+      { name: 'Active24', home: 'https://www.active24.cz/', partnerUrl: affiliates.active24, note: UNVERIFIED_SMTP },
+      { name: 'Websupport', home: 'https://www.websupport.cz/', partnerUrl: affiliates.websupport, note: UNVERIFIED_SMTP },
+      {
+        name: 'Hetzner Cloud',
+        home: 'https://www.hetzner.com/cloud/',
+        neutral: true,
+        note: 'Porty 25 a 465 jsou ve výchozím stavu blokované, 587 je otevřený (Seznam.cz na novém účtu proto nepůjde). Partnerský program Hetzner skončil.',
+      },
+      {
+        name: 'Render',
+        home: 'https://render.com/',
+        neutral: true,
+        note: 'Nejlevnější použitelná sestava vychází zhruba na 15,50 USD měsíčně (služba, disk 10 GB a databáze). Plán Free nestačí.',
+      },
+    ],
+  },
+  {
+    id: 'posta',
+    title: 'E-mail organizace',
+    intro:
+      'Tabormat posílá poštu přes SMTP organizace a stahuje ji ze schránky přes IMAP nebo POP3, vždy jménem a heslem. Podrobnosti: [Pošta](/dokumentace/posta/).',
+    providers: [
+      { name: 'Zoho Mail', home: 'https://www.zoho.com/mail/', partnerUrl: affiliates.zoho, note: UNVERIFIED_MAIL },
+      { name: 'Active24 (e-mail)', home: 'https://www.active24.cz/', partnerUrl: affiliates.active24, note: UNVERIFIED_MAIL },
+      { name: 'Websupport (e-mail)', home: 'https://www.websupport.cz/', partnerUrl: affiliates.websupport, note: UNVERIFIED_MAIL },
+      {
+        name: 'Seznam Email Profi',
+        home: 'https://o-seznam.cz/napoveda/email/mohlo-by-se-hodit/postovni-programy-a-aplikace/',
+        neutral: true,
+        note: 'Funguje: SMTP smtp.seznam.cz:465, IMAP imap.seznam.cz:993; s dvoufázovým ověřením „Heslo pro aplikace“.',
+      },
+      {
+        name: 'Gmail a Google Workspace',
+        home: 'https://support.google.com/accounts/answer/185833',
+        neutral: true,
+        note: 'Jen s heslem aplikace, které vyžaduje dvoufázové ověření. Změna hesla účtu hesla aplikací zruší.',
+      },
+    ],
+  },
+  {
+    id: 'domena',
+    title: 'Doména',
+    intro: 'Vlastní server potřebuje doménu, jejíž záznam A míří na server. Na Railway a Renderu je vlastní doména volitelná.',
+    providers: [
+      { name: 'Active24', home: 'https://www.active24.cz/', partnerUrl: affiliates.active24, note: 'Registrace domén.' },
+      { name: 'Websupport', home: 'https://www.websupport.cz/', partnerUrl: affiliates.websupport, note: 'Registrace domén.' },
+      { name: 'WEDOS', home: 'https://www.wedos.com/', partnerUrl: affiliates.wedos, note: 'Registrace domén.' },
+      {
+        name: 'Registrátoři CZ.NIC',
+        home: 'https://www.nic.cz/whois/registrars/',
+        neutral: true,
+        note: 'Seznam všech registrátorů domén .cz, vyberte si kteréhokoli.',
+      },
+    ],
+  },
+];
+
+// Inline Markdown links of the intros ([text](href)) to HTML; the texts above are fixed, not user input.
+const linkify = (text: string) => text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+---
+
+{
+  categories.map((category) => (
+    <section aria-labelledby={category.id}>
+      <h2 id={category.id}>{category.title}</h2>
+      <p set:html={linkify(category.intro)} />
+      <ul class="tm-providers">
+        {category.providers.map((p) => (
+          <li>
+            <a href={p.partnerUrl || p.home} rel={p.partnerUrl ? 'sponsored noopener' : 'noopener'}>
+              {p.name}
+            </a>
+            {p.partnerUrl && <span class="tm-partner">partnerský odkaz</span>}
+            {p.neutral && <span class="tm-partner">bez provize</span>}
+            <br />
+            <span class="tm-note">{p.note}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
+}
+
+<style>
+  .tm-providers {
+    list-style: none;
+    padding: 0;
+  }
+  .tm-providers li {
+    margin-bottom: 0.75rem;
+  }
+</style>

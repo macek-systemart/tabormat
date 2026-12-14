@@ -1,0 +1,64 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+
+@* "Čeká na doplnění" takes an optional message for the parent (e-mail and the application detail, where the parent
+   completes and resubmits, B-056); the page changes the status. The organizer sees it in the header (B-100). *@
+<Modal Title="Vyžádat doplnění"
+       IsOpen="@IsOpen"
+       IsOpenChanged="IsOpenChanged"
+       Size="Modal.ModalSize.Md">
+    <ChildContent>
+        <div class="space-y-4">
+            <p class="text-text-secondary">Volitelně uveďte, co je třeba doplnit. Zprávu pošleme rodiči e-mailem a uvidí ji i v detailu přihlášky, kde přihlášku doplní a znovu odešle.</p>
+            <Textarea Label="Zpráva pro rodiče"
+                      Value="@Message"
+                      ValueChanged="MessageChanged"
+                      MaxLength="1000"
+                      Placeholder="Např. Chybí potvrzení od lékaře, nahrávejte prosím ve formátu PDF..." />
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button"
+                    class="px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    @onclick="OnCancel">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                    disabled="@IsChangingStatus"
+                    @onclick="OnConfirm"
+                    data-completion-confirm>
+                @if (IsChangingStatus)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm mr-1" aria-hidden="true">progress_activity</span>
+                }
+                Potvrdit
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>The close button, Escape or the backdrop (false).</summary>
+    [Parameter]
+    public EventCallback<bool> IsOpenChanged { get; set; }
+
+    [Parameter]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string?> MessageChanged { get; set; }
+
+    [Parameter]
+    public bool IsChangingStatus { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+}

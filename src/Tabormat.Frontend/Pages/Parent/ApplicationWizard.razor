@@ -1,0 +1,753 @@
+@page "/parent/camps/{CampId:guid}/apply"
+@* D-058: a parent signed in when the page opens gets the wizard in the AppShell, a visitor the public layout, which stays
+   when the visitor signs in or registers inside the wizard (CampPageLayout); the steps do not depend on the layout. *@
+@layout CampPageLayout
+@implements IDisposable
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Parent.ApplicationWizard
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject TimeProvider TimeProvider
+
+@* The application wizard: the page keeps the frame (states, layout, stepper), the sign-in and loading flow, the step
+   navigation and the submission; the steps and what the wizard loaded live in Components/Parent/ApplicationWizard, the
+   rules in Store/ApplicationWizard (ApplicationWizardValidator). With ?completion= it completes a submitted application
+   the organizer returned ("Doplnit přihlášku", B-056): the same steps over what the application holds, resubmitted. *@
+
+<AppPageTitle Text="@WizardTitle" />
+
+<WizardLeaveGuard Wizard="_wizard" IsFillingIn="@(_isAuthenticatedParent && _submitResponse is null)" />
+
+@if (_wizard.IsLoading)
+{
+    <div class="space-y-6">
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+    </div>
+}
+else if (!string.IsNullOrEmpty(_wizard.LoadError))
+{
+    <section class="max-w-2xl mx-auto py-8 space-y-2" data-wizard-load-error>
+        @if (_wizard.LoadErrorRetryable)
+        {
+            <ErrorState Message="@_wizard.LoadError" IsNetworkError="_wizard.LoadErrorIsNetwork" OnRetry="RetryLoadAsync" />
+        }
+        else
+        {
+            <ErrorState Message="@_wizard.LoadError" />
+        }
+        <div class="flex justify-center">
+            @if (CompletionId is { } completionId)
+            {
+                <a href="@ApplicationDetailUrl(completionId)" class="inline-flex items-center gap-2 h-11 px-4 rounded-lg text-sm font-semibold text-link hover:underline" data-back-to-application>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+                    Zpět na detail přihlášky
+                </a>
+            }
+            else
+            {
+                <a href="@CampDetailUrl" class="inline-flex items-center gap-2 h-11 px-4 rounded-lg text-sm font-semibold text-link hover:underline" data-back-to-camp>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+                    Zpět na detail @_wizard.EventGenitive
+                </a>
+            }
+        </div>
+    </section>
+}
+else if (_submitResponse is null && !_wizard.IsCompletion && _wizard.Camp is { } camp
+         && (!camp.IsRegistrationOpen || WaitlistRules.RefusesApplicationsWhenFull(camp.IsFull, camp.AllowWaitlist)))
+{
+    @* Registration is closed or every place is taken and the event keeps no waitlist: the server would reject the
+       application, so do not let the parent fill it in first (D-046, D-128). A completed application already holds its
+       place and goes back even after the registration closed. *@
+    var campIsFull = camp.IsRegistrationOpen && camp.IsFull;
+    <section class="max-w-2xl mx-auto py-8" data-registration-closed data-camp-full="@(campIsFull ? "true" : null)">
+        <div class="bg-bg-card rounded-xl border border-border p-8 text-center space-y-4 shadow-sm">
+            <span class="material-symbols-outlined text-text-muted text-5xl" aria-hidden="true">event_busy</span>
+            <h1 class="text-2xl font-black tracking-[-0.033em] text-text-primary">@(campIsFull ? "Kapacita je naplněna" : "Přihlášky jsou uzavřené")</h1>
+            <p class="text-text-secondary">
+                @if (campIsFull)
+                {
+                    <span>Na @_wizard.EventAccusative <span class="font-semibold text-text-primary">@camp.Name</span> už nejsou volná místa, přihlášku proto nelze podat.</span>
+                }
+                else
+                {
+                    <span>Na @_wizard.EventAccusative <span class="font-semibold text-text-primary">@camp.Name</span> se teď nelze přihlásit.</span>
+                }
+            </p>
+            <div class="flex flex-wrap justify-center gap-3 pt-2">
+                <a href="@CampDetailUrl"
+                   class="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-bg-input transition-colors"
+                   data-back-to-camp>
+                    Detail @_wizard.EventGenitive
+                </a>
+                <a href="@CatalogUrl"
+                   class="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all"
+                   data-back-to-catalog>
+                    Zpět do katalogu
+                </a>
+            </div>
+        </div>
+    </section>
+}
+else if (_submitResponse is not null)
+{
+    <WizardSubmitSuccess Wizard="_wizard"
+                         Response="_submitResponse"
+                         IsCompletion="_wizard.IsCompletion"
+                         Email="@AuthState.Value.Email"
+                         HasMissingDocuments="@_wizard.HasMissingDocuments(WizardState.Value)" />
+}
+else if (!_isAuthenticatedParent)
+{
+    <WizardLayout Title="@WizardTitle"
+                  Steps="_wizard.Steps.WithAuth"
+                  CurrentStep="0"
+                  NextDisabled="true"
+                  ShowActions="false"
+                  OnNext="HandleNext"
+                  OnBack="HandleBack"
+                  OnStepClick="HandleStepClick">
+        <SidebarFooter>
+            <WizardSelectedCamp Wizard="_wizard" />
+        </SidebarFooter>
+        <ChildContent>
+            <WizardSelectedCamp Wizard="_wizard" Mobile="true" />
+            <WizardAuthStep SessionExpired="@(_sessionEndedUserId is not null)"
+                            InitialEmail="@_parentEmail"
+                            OnRegistered="HandleRegistered" />
+        </ChildContent>
+    </WizardLayout>
+}
+else
+{
+    <WizardLayout Title="@WizardTitle"
+                  Steps="_wizard.Steps.Active"
+                  CurrentStep="_wizard.Steps.ToVisual(WizardState.Value.CurrentStep)"
+                  NextDisabled="@IsNextDisabled"
+                  OnNext="HandleNext"
+                  OnBack="HandleBack"
+                  OnStepClick="HandleStepClick">
+        <ActionsStart>
+            <a href="@(_wizard.Completion is { } completion ? ApplicationDetailUrl(completion.ApplicationId) : CampDetailUrl)"
+               class="inline-flex items-center h-12 px-2 sm:px-3 rounded-lg text-sm font-semibold text-text-secondary hover:text-text-primary hover:underline"
+               data-wizard-cancel>
+                Zrušit
+            </a>
+        </ActionsStart>
+        <SidebarFooter>
+            <WizardSelectedCamp Wizard="_wizard" />
+        </SidebarFooter>
+
+        <ChildContent>
+            <WizardSelectedCamp Wizard="_wizard" Mobile="true" />
+            @* Completing: the organizer's message stays in view on every step (the first step has the full request). *@
+            @if (_wizard.Completion is { } reminder && WizardState.Value.CurrentStep != ApplicationWizardSteps.ChildInfo
+                 && !string.IsNullOrWhiteSpace(reminder.CompletionMessage))
+            {
+                <div class="mb-6">
+                    <WizardCompletionRequest Application="reminder" Compact="true" />
+                </div>
+            }
+            @* A full event with a waitlist (D-128): said where the parent starts and where they send it. *@
+            @if (_wizard is { IsCompletion: false, Camp.IsFull: true }
+                 && WizardState.Value.CurrentStep is ApplicationWizardSteps.ChildInfo or ApplicationWizardSteps.Review)
+            {
+                <div class="mb-6" data-waitlist-notice>
+                    <Alert Variant="Alert.AlertVariant.Info"
+                           Title="Přihláška půjde na čekací listinu"
+                           Message="Všechna místa jsou obsazená, nebo na volná čekají dřívější náhradníci. Přihláška se zařadí jako náhradník a místo nedrží, pořadatel vám ho nabídne e-mailem, jakmile bude moct." />
+                </div>
+            }
+            @if (WizardState.Value.CurrentStep == ApplicationWizardSteps.ChildInfo)
+            {
+                @* B-081: right after the registration the wizard goes on with the first step; the confirmation sits on
+                   top of it until the parent moves on. *@
+                @if (_showRegistrationSuccess)
+                {
+                    <WizardRegistrationSuccess Email="@AuthState.Value.Email" Wizard="_wizard" />
+                }
+                @if (_wizard.Completion is { } completionRequest)
+                {
+                    <div class="mb-6">
+                        <WizardCompletionRequest Application="completionRequest" />
+                    </div>
+                }
+                else if (_restoredDraftId is not null)
+                {
+                    <div class="mb-6">
+                        <WizardRestoredDraft IsStartingOver="_isStartingOver" OnStartOver="OpenStartOverConfirmation" />
+                    </div>
+                }
+                <WizardChildStep Wizard="_wizard" OnFieldChange="DispatchFieldChange" />
+            }
+            else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Guardians)
+            {
+                <WizardGuardiansStep Wizard="_wizard" OnFieldChange="DispatchFieldChange" />
+            }
+            else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.CustomFields)
+            {
+                <WizardCustomFieldsStep Wizard="_wizard"
+                                        OnFieldChange="DispatchFieldChange"
+                                        OnFieldFilesSelected="HandleCustomFieldFilesSelectedAsync"
+                                        OnReload="() => _wizard.LoadCustomFieldsAsync(CampId)" />
+            }
+            else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Consents)
+            {
+                <WizardConsentsStep Wizard="_wizard" OnFieldChange="DispatchFieldChange" />
+            }
+            else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Documents)
+            {
+                <WizardDocumentsStep Wizard="_wizard"
+                                     OnDocumentFilesSelected="HandleDocumentFilesSelectedAsync"
+                                     OnReuseDocument="HandleReuseDocumentAsync"
+                                     OnLoadOffers="LoadReusableOffersAsync"
+                                     OnRemoveDocument="HandleRemoveDocumentAsync"
+                                     OnSkip="HandleSkipDocuments"
+                                     OnReload="() => _wizard.LoadRequiredDocumentsAsync(CampId)" />
+            }
+            else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Logistics && _logisticsApplicationId is { } logisticsApplicationId)
+            {
+                <WizardLogisticsStep @ref="_logisticsStep" ApplicationId="@logisticsApplicationId" CampId="@CampId" />
+            }
+            else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Review)
+            {
+                <WizardReviewStep Wizard="_wizard"
+                                  IsSubmitting="_isSubmitting"
+                                  SubmitError="@_submitError"
+                                  OnEditStep="NavigateToStep" />
+            }
+            else
+            {
+                <section class="space-y-4" data-step-placeholder>
+                    <h2 class="text-2xl font-bold text-text-primary">Krok @(WizardState.Value.CurrentStep + 1): @ApplicationWizardSteps.Title(WizardState.Value.CurrentStep)</h2>
+                    <div class="bg-bg-card rounded-xl border border-border p-6">
+                        <p class="text-text-secondary">Obsah tohoto kroku není dostupný.</p>
+                    </div>
+                </section>
+            }
+        </ChildContent>
+    </WizardLayout>
+
+    <ConfirmDialog IsOpen="@_isSubmitConfirmationOpen"
+                   IsOpenChanged="OnSubmitConfirmationChanged"
+                   Title="@(_wizard.IsCompletion ? "Odeslat doplněnou přihlášku" : "Odeslat přihlášku")"
+                   Message="@(_wizard.IsCompletion
+                       ? "Doplněnou přihlášku pošleme pořadateli, který ji znovu posoudí."
+                       : "Opravdu chcete odeslat přihlášku? Po odeslání začne pořadatel přihlášku zpracovávat.")"
+                   ConfirmText="@(_wizard.IsCompletion ? "Odeslat doplněnou přihlášku" : "Odeslat přihlášku")"
+                   CancelText="Zrušit"
+                   OnConfirm="SubmitApplicationAsync"
+                   OnCancel="CloseSubmitConfirmation" />
+
+    <ConfirmDialog IsOpen="@_isStartOverConfirmationOpen"
+                   IsOpenChanged="OnStartOverConfirmationChanged"
+                   Title="Začít znovu?"
+                   Message="Rozpracovaná přihláška se smaže i s nahranými dokumenty a průvodce začne od prvního kroku."
+                   ConfirmText="Smazat a začít znovu"
+                   CancelText="Ponechat"
+                   Danger="true"
+                   OnConfirm="StartOverAsync"
+                   OnCancel="CloseStartOverConfirmation" />
+}
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>B-023: the unsent draft to continue ("Pokračovat v přihlášce" in its detail); without it the newest one.</summary>
+    [SupplyParameterFromQuery(Name = "draft")]
+    public Guid? DraftId { get; set; }
+
+    /// <summary>
+    /// B-056: the submitted application to complete and resubmit ("Doplnit přihlášku" in its detail); it wins over
+    /// <see cref="DraftId"/>.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "completion")]
+    public Guid? CompletionId { get; set; }
+
+    // The camp, what was loaded for it and the files picked in the steps; the steps get it as a parameter.
+    private ApplicationWizardContext _wizard = null!;
+    private bool _isSubmitConfirmationOpen;
+    private bool _isSubmitting;
+    private string? _submitError;
+    private SubmitApplicationResponse? _submitResponse;
+
+    private bool _isAuthenticatedParent;
+    private Guid? _parentUserId;
+    private string? _parentEmail;
+    // Set when the session ended while the parent was filling in the form; cleared once someone signs in again.
+    private Guid? _sessionEndedUserId;
+    // The auth step is signing in the parent it has just registered; that sign-in shows the registration success.
+    private bool _autoLoginAfterRegistration;
+    private bool _showRegistrationSuccess;
+
+    // B-023: the parent's unsent draft the wizard continues (restored into the store), and "Začít znovu".
+    private Guid? _restoredDraftId;
+    private bool _isStartOverConfirmationOpen;
+    private bool _isStartingOver;
+
+    private StateChangeListener? _authListener;
+
+    protected override void OnInitialized()
+    {
+        _wizard = new ApplicationWizardContext(ApiClient, Dispatcher);
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthStateChangedAsync);
+        if (AuthState.Value.ErrorMessage is not null) Dispatcher.Dispatch(new ClearAuthErrorAction());
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        CheckAuthState();
+        // A fresh store; a signed-in parent's unsent draft of the camp is then restored into it (LoadContextAsync, B-023).
+        Dispatcher.Dispatch(new ResetApplicationWizardAction());
+
+        if (_isAuthenticatedParent)
+        {
+            await LoadContextAsync();
+        }
+        else
+        {
+            await _wizard.LoadCampAsync(CampId);
+        }
+    }
+
+    private void CheckAuthState()
+    {
+        var state = AuthState.Value;
+        _isAuthenticatedParent = state.IsAuthenticated &&
+            string.Equals(state.Role, "Parent", StringComparison.OrdinalIgnoreCase);
+        if (_isAuthenticatedParent)
+        {
+            _parentUserId = state.UserId;
+            _parentEmail = state.Email;
+        }
+    }
+
+    private async Task OnAuthStateChangedAsync()
+    {
+        var state = AuthState.Value;
+
+        // The sign-in after a registration failed: the auth step falls back to its login tab.
+        if (_autoLoginAfterRegistration && !state.IsLoading && state.ErrorMessage != null)
+        {
+            _autoLoginAfterRegistration = false;
+        }
+
+        // The session ended while the parent was filling in the form (the server rejected the refresh token): show the
+        // login step again (with the parent's e-mail) and keep the draft, so the parent can sign back in and continue.
+        if (!state.IsAuthenticated && _isAuthenticatedParent)
+        {
+            _isAuthenticatedParent = false;
+            _sessionEndedUserId = _parentUserId;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        // Handle login success
+        if (state.IsAuthenticated)
+        {
+            var sessionEndedUserId = _sessionEndedUserId;
+            _sessionEndedUserId = null;
+            var wasAuthenticatedParent = _isAuthenticatedParent;
+            var previousParentUserId = _parentUserId;
+            CheckAuthState();
+            if (wasAuthenticatedParent && _isAuthenticatedParent && state.UserId == previousParentUserId)
+            {
+                // No sign-in happened (e.g. the auth store finished initializing after a direct open): the context is
+                // already loaded or loading – loading it again would run two loads at once.
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
+            if (sessionEndedUserId is not null)
+            {
+                if (_isAuthenticatedParent && state.UserId == sessionEndedUserId)
+                {
+                    // The same parent signed back in: the draft and the loaded camp context are still valid.
+                    await InvokeAsync(StateHasChanged);
+                    return;
+                }
+
+                // Another account must not see (or submit) the previous parent's child data.
+                Dispatcher.Dispatch(new ResetApplicationWizardAction());
+            }
+
+            if (_isAuthenticatedParent)
+            {
+                if (_autoLoginAfterRegistration)
+                {
+                    // Show registration success confirmation
+                    _autoLoginAfterRegistration = false;
+                    _showRegistrationSuccess = true;
+                }
+
+                await InvokeAsync(async () =>
+                {
+                    await LoadContextAsync();
+                    StateHasChanged();
+                });
+            }
+            else
+            {
+                // Authenticated but not Parent role
+                await InvokeAsync(() =>
+                {
+                    _wizard.RefuseRole();
+                    StateHasChanged();
+                });
+            }
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleRegistered() => _autoLoginAfterRegistration = true;
+
+    private string CampDetailUrl => $"/parent/camps/{CampId}";
+
+    private static string ApplicationDetailUrl(Guid applicationId) => $"/parent/applications/{applicationId}";
+
+    private string WizardTitle => CompletionId is not null
+        ? $"Doplnění přihlášky na {_wizard.EventAccusative}"
+        : $"Přihláška na {_wizard.EventAccusative}";
+
+    // The parent catalog admits only parents and admins; a visitor (or an organizer) goes back to the public one, not
+    // to the login page.
+    private string CatalogUrl => AuthState.Value.IsAuthenticated
+        && (string.Equals(AuthState.Value.Role, "Parent", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(AuthState.Value.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+        ? "/parent/camps"
+        : "/";
+
+    private Task RetryLoadAsync() => _isAuthenticatedParent ? LoadContextAsync() : _wizard.LoadCampAsync(CampId);
+
+    private async Task LoadContextAsync()
+    {
+        _submitError = null;
+        _submitResponse = null;
+        _isSubmitting = false;
+        _isSubmitConfirmationOpen = false;
+        _restoredDraftId = null;
+        await _wizard.LoadAsync(CampId, () => AuthState.Value.Email);
+
+        // B-056: complete the submitted application the organizer returned; whatever goes wrong is a load error, never an
+        // empty wizard (that would send a second application of the same child).
+        if (CompletionId is { } completionId)
+        {
+            if (_wizard.LoadError is null && await _wizard.LoadCompletionAsync(CampId, completionId) is { } application)
+            {
+                Dispatcher.Dispatch(new RestoreApplicationWizardDraftAction(
+                    ApplicationWizardDraft.Restore(WizardState.Value, application, _wizard.CustomFields)));
+            }
+
+            return;
+        }
+
+        // B-023: continue the parent's unsent draft of the camp instead of starting another one. Only where the wizard is
+        // shown: a closed or full camp offers no form to fill in.
+        if (_wizard.LoadError is null && _wizard.Camp is { IsRegistrationOpen: true } openCamp
+            && !WaitlistRules.RefusesApplicationsWhenFull(openCamp.IsFull, openCamp.AllowWaitlist)
+            && await _wizard.LoadDraftAsync(CampId, DraftId) is { } draft)
+        {
+            Dispatcher.Dispatch(new RestoreApplicationWizardDraftAction(
+                ApplicationWizardDraft.Restore(WizardState.Value, draft, _wizard.CustomFields)));
+            _restoredDraftId = draft.ApplicationId;
+        }
+    }
+
+    private void OpenStartOverConfirmation() => _isStartOverConfirmationOpen = true;
+
+    private void OnStartOverConfirmationChanged(bool isOpen) => _isStartOverConfirmationOpen = isOpen;
+
+    private void CloseStartOverConfirmation() => _isStartOverConfirmationOpen = false;
+
+    // "Začít znovu" (B-023): the restored draft is deleted with its documents and files, so it neither comes back on the
+    // next visit nor counts towards the limit of open drafts; the wizard starts empty at the first step.
+    private async Task StartOverAsync()
+    {
+        _isStartOverConfirmationOpen = false;
+        if (_restoredDraftId is not { } draftId || _isStartingOver)
+        {
+            return;
+        }
+
+        _isStartingOver = true;
+        try
+        {
+            await ApiClient.DeleteDraftAsync(draftId);
+            ForgetRestoredDraft();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // The draft is already gone (deleted or sent from another tab): there is nothing to delete, start over.
+            ForgetRestoredDraft();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApplicationWizardContext.FailureMessage(ex, "Rozpracovanou přihlášku se nepodařilo smazat."));
+        }
+        finally
+        {
+            _isStartingOver = false;
+        }
+    }
+
+    private void ForgetRestoredDraft()
+    {
+        _restoredDraftId = null;
+        _wizard.ForgetDraftFiles();
+        Dispatcher.Dispatch(new StartApplicationWizardOverAction());
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+
+    private Task HandleCustomFieldFilesSelectedAsync((CustomFieldResponse CustomField, IReadOnlyList<IBrowserFile> Files) selection)
+        => _wizard.BufferCustomFieldFileAsync(selection.CustomField, selection.Files, DispatchFieldChange);
+
+    private Task HandleDocumentFilesSelectedAsync((Guid RequiredDocumentId, IReadOnlyList<IBrowserFile> Files) selection)
+        => _wizard.UploadDocumentAsync(selection.RequiredDocumentId, selection.Files, EnsureDraftApplicationIdAsync, document =>
+        {
+            DispatchFieldChange(new SetApplicationWizardUploadedDocumentAction(document));
+            // B-147: no toast — it outlived the step into "Kontrola" and the success screen. The card says "Nahráno: …"
+            // and the step's status region announces it.
+            _wizard.AnnounceUploadedDocument(selection.RequiredDocumentId, document.FileName);
+        });
+
+    // D-140: the documents of the parent's earlier applications that fit this event, asked when the documents step is shown.
+    private Task LoadReusableOffersAsync()
+        => _wizard.LoadReusableDocumentsAsync(CampId, WizardState.Value.DraftApplicationId ?? _wizard.Completion?.ApplicationId, WizardState.Value);
+
+    private Task HandleReuseDocumentAsync((Guid RequiredDocumentId, ReusableDocumentResponse Offer) selection)
+        => _wizard.ReuseDocumentAsync(selection.RequiredDocumentId, selection.Offer, WizardState.Value, EnsureDraftApplicationIdAsync, document =>
+        {
+            DispatchFieldChange(new SetApplicationWizardUploadedDocumentAction(document));
+            _wizard.AnnounceUploadedDocument(selection.RequiredDocumentId, document.FileName);
+        });
+
+    // B-066: the uploaded file leaves the unsent draft (and the server); a required document is then missing again.
+    private Task HandleRemoveDocumentAsync(Guid requiredDocumentId)
+    {
+        var state = WizardState.Value;
+        if (state.DraftApplicationId is not { } applicationId
+            || !state.UploadedDocuments.TryGetValue(requiredDocumentId, out var uploaded))
+        {
+            return Task.CompletedTask;
+        }
+
+        return _wizard.RemoveDocumentAsync(requiredDocumentId, applicationId, uploaded.DocumentId,
+            () => DispatchFieldChange(new RemoveApplicationWizardUploadedDocumentAction(requiredDocumentId)));
+    }
+
+    private async Task<Guid?> EnsureDraftApplicationIdAsync()
+    {
+        // Completing a submitted application, a document goes into that application, never into a new draft (B-056).
+        if (_wizard.Completion is { } completion)
+        {
+            return completion.ApplicationId;
+        }
+
+        if (WizardState.Value.DraftApplicationId.HasValue)
+        {
+            return WizardState.Value.DraftApplicationId.Value;
+        }
+
+        try
+        {
+            var response = await ApiClient.CreateApplicationAsync(CampId);
+            Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(response.ApplicationId));
+            return response.ApplicationId;
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApplicationWizardContext.FailureMessage(ex, "Nepodařilo se vytvořit koncept přihlášky."));
+        }
+
+        return null;
+    }
+
+    // The errors of the current step shown since the last rejected "Další"; a field change refreshes only those.
+    private readonly ApplicationWizardStepErrors _stepErrors = new();
+
+    private void ShowStepErrors(Dictionary<string, string> errors)
+        => Dispatcher.Dispatch(new SetApplicationWizardValidationErrorsAction(_stepErrors.Reject(errors)));
+
+    private Dictionary<string, string> ValidateStep(int step)
+        => _wizard.Validate(step, WizardState.Value, CalendarDate.TodayDate(TimeProvider));
+
+    /// <summary>A field of the current step changed: drop the errors it no longer has (<see cref="ApplicationWizardStepErrors"/>).</summary>
+    private void DispatchFieldChange(object action)
+    {
+        Dispatcher.Dispatch(action);
+        var updated = _stepErrors.Refresh(WizardState.Value.ValidationErrors, () => ValidateStep(WizardState.Value.CurrentStep));
+        if (updated is not null)
+        {
+            Dispatcher.Dispatch(new SetApplicationWizardValidationErrorsAction(updated));
+        }
+    }
+
+    private void HandleSkipDocuments()
+    {
+        // Only optional documents can be postponed: the server rejects a submission without the ones required for it.
+        var errors = ValidateStep(ApplicationWizardSteps.Documents);
+        if (errors.Count > 0)
+        {
+            ShowStepErrors(errors);
+            return;
+        }
+
+        Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
+        Dispatcher.Dispatch(new SetApplicationWizardStepAction(_wizard.Steps.Next(ApplicationWizardSteps.Documents)));
+    }
+
+    // The step of the transport (D-145) has its own save and needs the draft on the server, so moving into it creates the draft and moving out of it saves the step.
+    private Guid? _logisticsApplicationId;
+    private WizardLogisticsStep? _logisticsStep;
+
+    private async Task HandleNext()
+    {
+        if (_isSubmitting) return;
+
+        var currentStep = WizardState.Value.CurrentStep;
+        if (currentStep == ApplicationWizardSteps.Review)
+        {
+            _submitError = null;
+            _isSubmitConfirmationOpen = true;
+            return;
+        }
+
+        var errors = ValidateStep(currentStep);
+        if (errors.Count > 0)
+        {
+            ShowStepErrors(errors);
+            return;
+        }
+
+        if (currentStep == ApplicationWizardSteps.Logistics && _logisticsStep is not null && !await _logisticsStep.SaveAsync())
+        {
+            return;
+        }
+
+        var nextStep = _wizard.Steps.Next(currentStep);
+        if (nextStep == ApplicationWizardSteps.Logistics)
+        {
+            _logisticsApplicationId = await EnsureDraftApplicationIdAsync();
+            if (_logisticsApplicationId is null)
+            {
+                return;
+            }
+        }
+
+        Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
+        Dispatcher.Dispatch(new SetApplicationWizardStepAction(nextStep));
+        // The registration confirmation (B-081) has done its job once the parent moves on.
+        _showRegistrationSuccess = false;
+    }
+
+    private void HandleBack()
+    {
+        if (_isSubmitting) return;
+
+        Dispatcher.Dispatch(new SetApplicationWizardStepAction(_wizard.Steps.Previous(WizardState.Value.CurrentStep)));
+    }
+
+    private void HandleStepClick(int visualStepIndex)
+    {
+        if (_isSubmitting) return;
+
+        var logicalStep = _wizard.Steps.ToLogical(visualStepIndex);
+        if (logicalStep < WizardState.Value.CurrentStep)
+        {
+            Dispatcher.Dispatch(new SetApplicationWizardStepAction(logicalStep));
+        }
+    }
+
+    private void NavigateToStep(int logicalStepIndex)
+    {
+        if (_isSubmitting) return;
+
+        if (logicalStepIndex >= ApplicationWizardSteps.ChildInfo && logicalStepIndex < ApplicationWizardSteps.Review)
+        {
+            _submitError = null;
+            Dispatcher.Dispatch(new SetApplicationWizardStepAction(logicalStepIndex));
+        }
+    }
+
+    private bool IsNextDisabled =>
+        // Missing consents do not disable "Další": like the other steps it validates on click and says what is missing.
+        (WizardState.Value.CurrentStep == ApplicationWizardSteps.Documents
+            && (_wizard.UploadingDocumentIds.Count > 0 || _wizard.RemovingDocumentIds.Count > 0))
+        || (WizardState.Value.CurrentStep == ApplicationWizardSteps.CustomFields && _wizard.UploadingCustomFieldIds.Count > 0)
+        || _isSubmitting;
+
+    private void OnSubmitConfirmationChanged(bool isOpen) => _isSubmitConfirmationOpen = isOpen;
+
+    private void CloseSubmitConfirmation() => _isSubmitConfirmationOpen = false;
+
+    private async Task SubmitApplicationAsync()
+    {
+        if (_isSubmitting) return;
+
+        _submitError = null;
+        _isSubmitting = true;
+
+        try
+        {
+            Guid applicationId;
+            if (_wizard.Completion is { } completion)
+            {
+                // B-056: the completed application is resubmitted; a new one is never started for it.
+                applicationId = completion.ApplicationId;
+            }
+            else if (WizardState.Value.DraftApplicationId.HasValue)
+            {
+                applicationId = WizardState.Value.DraftApplicationId.Value;
+            }
+            else
+            {
+                var createResponse = await ApiClient.CreateApplicationAsync(CampId);
+                applicationId = createResponse.ApplicationId;
+                Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(applicationId));
+            }
+
+            await ApiClient.UpsertChildInfoAsync(applicationId, ApplicationWizardRequests.ChildInfo(WizardState.Value));
+            await ApiClient.UpsertGuardiansAsync(applicationId, ApplicationWizardRequests.Guardians(WizardState.Value));
+            await ApiClient.UpsertConsentsAsync(applicationId, ApplicationWizardRequests.Consents(WizardState.Value, _wizard.Camp));
+
+            await _wizard.UploadCustomFieldFilesAsync(applicationId);
+            await ApiClient.UpdateCustomFieldValuesAsync(applicationId,
+                ApplicationWizardRequests.CustomFieldValues(WizardState.Value, _wizard.CustomFields));
+
+            _submitResponse = await ApiClient.SubmitApplicationAsync(applicationId);
+        }
+        catch (Exception ex)
+        {
+            _submitError = ex switch
+            {
+                ApiException => _wizard.SubmitErrorMessage(ApiServerError.TryGetMessage(ex)),
+                HttpRequestException => ApiServerError.ConnectionFailed,
+                IOException => "Nepodařilo se nahrát některý ze souborů vlastních polí.",
+                _ => ApiServerError.Unexpected
+            };
+            NotificationService.ShowError(_submitError);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

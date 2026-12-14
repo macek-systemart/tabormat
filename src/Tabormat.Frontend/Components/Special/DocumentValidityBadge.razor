@@ -1,0 +1,30 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@* What the organizer has to know about an uploaded document before he approves it (D-138): its validity ends before the end
+   of the event, the date the type asks for is missing, or he accepted it anyway. Nothing for a valid document or a type
+   without a validity, so a list shows the badge only where there is something to decide. *@
+@if (Validity == DocumentValidityState.Expired && !AcceptedAnyway)
+{
+    <span data-document-validity="expired"><Badge Text="Neplatný" Variant="Badge.BadgeVariant.Error" Size="Badge.BadgeSize.Sm" /></span>
+}
+else if (DateMissing)
+{
+    <span data-document-validity="date-missing"><Badge Text="Chybí datum vystavení" Variant="Badge.BadgeVariant.Warning" Size="Badge.BadgeSize.Sm" /></span>
+}
+else if (AcceptedAnyway)
+{
+    <span data-document-validity="accepted-anyway"><Badge Text="Přijato i přes platnost" Variant="Badge.BadgeVariant.Info" Size="Badge.BadgeSize.Sm" /></span>
+}
+
+@code {
+    [Parameter]
+    public DocumentValidityState Validity { get; set; }
+
+    /// <summary>The organizer accepted the document although its validity ends before the end of the event.</summary>
+    [Parameter]
+    public bool AcceptedAnyway { get; set; }
+
+    /// <summary>The type asks for the issue date and the document has none.</summary>
+    [Parameter]
+    public bool DateMissing { get; set; }
+}

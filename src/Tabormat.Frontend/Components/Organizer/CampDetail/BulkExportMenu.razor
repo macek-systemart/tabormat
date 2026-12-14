@@ -1,0 +1,107 @@
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* "Export" of the floating bar: CSV, Excel and PDF forms of the selected participants. IsExporting is shared with the
+   export above the table, so neither starts a second download. *@
+<div class="relative" @onfocusout="HandleDropdownFocusOut">
+    <button type="button"
+            class="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold bg-primary text-on-primary hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20"
+            disabled="@IsExporting"
+            data-bulk-export-toggle="true"
+            @onclick="ToggleDropdown">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">ios_share</span>
+        @(IsExporting ? "Exportování..." : "Export")
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">@(_showDropdown ? "expand_less" : "expand_more")</span>
+    </button>
+    @if (_showDropdown)
+    {
+        <div style="position:absolute; bottom:100%; right:0" class="mb-1 w-52 rounded-lg bg-bg-card border border-border shadow-lg z-50" data-bulk-export-dropdown="true">
+            <button type="button"
+                    class="flex items-center w-full px-4 py-2 text-sm text-text-primary hover:bg-bg-page dark:hover:bg-white/5 rounded-t-lg"
+                    data-bulk-export-csv="true"
+                    @onclick="HandleExportCsv">
+                <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">description</span>
+                Export CSV (vybraní)
+            </button>
+            <button type="button"
+                    class="flex items-center w-full px-4 py-2 text-sm text-text-primary hover:bg-bg-page dark:hover:bg-white/5"
+                    data-bulk-export-excel="true"
+                    @onclick="HandleExportExcel">
+                <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">table_chart</span>
+                Export Excel (vybraní)
+            </button>
+            <button type="button"
+                    class="flex items-center w-full px-4 py-2 text-sm text-text-primary hover:bg-bg-page dark:hover:bg-white/5 rounded-b-lg"
+                    data-bulk-export-pdf="true"
+                    @onclick="HandleExportPdf">
+                <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">picture_as_pdf</span>
+                Export PDF přihlášek
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyCollection<Guid> SelectedIds { get; set; } = Array.Empty<Guid>();
+
+    [Parameter]
+    public bool IsExporting { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsExportingChanged { get; set; }
+
+    private bool _showDropdown;
+
+    private void ToggleDropdown()
+    {
+        _showDropdown = !_showDropdown;
+    }
+
+    private async Task HandleDropdownFocusOut()
+    {
+        await Task.Delay(200);
+        _showDropdown = false;
+    }
+
+    private Task HandleExportCsv() =>
+        ExportSelected("export-selected", "participants.csv", "CSV export vybraných účastníků byl úspěšně stažen.");
+
+    private Task HandleExportExcel() =>
+        ExportSelected("export-selected-excel", "participants.xlsx", "Excel export vybraných účastníků byl úspěšně stažen.");
+
+    private Task HandleExportPdf() =>
+        ExportSelected("export-print-forms", "prihlasky.zip", "PDF přihlášek bylo úspěšně exportováno.");
+
+    private async Task ExportSelected(string endpoint, string fallbackFileName, string successMessage)
+    {
+        _showDropdown = false;
+        if (SelectedIds.Count == 0) return;
+
+        await IsExportingChanged.InvokeAsync(true);
+        try
+        {
+            var ids = SelectedIds.ToList();
+            await FileDownloadService.DownloadFilePostAsync(
+                $"api/camps/{CampId}/participants/{endpoint}",
+                new ExportPrintFormsRequest { ApplicationIds = ids },
+                fallbackFileName);
+            NotificationService.ShowSuccess(successMessage);
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            await IsExportingChanged.InvokeAsync(false);
+        }
+    }
+}

@@ -1,0 +1,175 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Faktura a platby: the invoice of the application, its payments (D-053: what is paid and what is still due), the PDF
+   and how to pay (InvoicePaymentInstructions), from what the page loaded. *@
+<section class="space-y-4" data-tab-content="invoice">
+    @if (Application.Invoice is null && IsFreeEvent)
+    {
+        @* D-052: nobody pays for a free event, so there is no invoice to wait for. *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-free-event-invoice>
+            <EmptyState Icon="money_off"
+                        Title="@($"{EventTypeLabelService.GetNameCapitalized(EventType, CzechCase.Nominative)} je zdarma")"
+                        Description="Nic neplatíte, faktura se proto nevystavuje." />
+        </div>
+    }
+    else if (Application.Invoice is null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="receipt_long" Title="Faktura zatím není vystavena" Description="Po vystavení faktury se zde zobrazí podrobnosti a možnost stažení." />
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-xl font-bold text-text-primary">Faktura a platby</h2>
+                @{
+                    var invoiceStatus = Application.Invoice.Status;
+                }
+                <StatusPill InvoiceStatus="@invoiceStatus" DotIndicator="true" />
+            </div>
+
+            @* While something is due, how to pay is what the parent came for („Platební údaje“ in the header opens this
+               tab): it goes first, the invoice details and the payments follow. *@
+            @if (!IsFreeEvent)
+            {
+                <InvoicePaymentInstructions Invoice="@InvoiceDetail" QrCodeDataUrl="@QrCodeDataUrl" QrCodeUnavailable="@QrCodeUnavailable" />
+            }
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ParentInfoRow Label="Číslo faktury" Value="@Application.Invoice.InvoiceNumber" />
+                <ParentInfoRow Label="Částka" Value="@Money.FormatExact(Application.Invoice.Amount, Application.Invoice.Currency)" />
+                <ParentInfoRow Label="Splatnost" Value="@(Application.Invoice.DueDate.ToString("dd.MM.yyyy"))" />
+                <ParentInfoRow Label="Variabilní symbol" Value="@InvoiceDetail?.VariableSymbol" />
+                @if (ShowsPaidAndDue)
+                {
+                    <div data-invoice-paid>
+                        <ParentInfoRow Label="Uhrazeno" Value="@Money.FormatExact(Application.Invoice.PaidAmount, Application.Invoice.Currency)" />
+                    </div>
+                    <div data-invoice-remaining>
+                        <ParentInfoRow Label="Zbývá uhradit" Value="@Money.FormatExact(Application.Invoice.AmountDue, Application.Invoice.Currency)" />
+                    </div>
+                }
+            </div>
+
+            @if (Application.Invoice.Payments.Count > 0)
+            {
+                <div data-invoice-payments>
+                    <p class="text-sm font-medium text-text-secondary mb-2">Přijaté platby</p>
+                    <ul class="divide-y divide-border rounded-lg border border-border">
+                        @foreach (var payment in Application.Invoice.Payments)
+                        {
+                            var refunded = payment.Status == PaymentStatus.Refunded;
+                            <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm" data-invoice-payment>
+                                <span class="text-text-secondary">@PragueTime.FormatDate(payment.PaidAt ?? payment.CreatedAt)</span>
+                                <span class="font-medium @(refunded ? "text-text-muted line-through" : "text-text-primary")">@Money.FormatExact(payment.Amount, payment.Currency)</span>
+                                @if (refunded)
+                                {
+                                    <span class="text-text-muted">vráceno@(payment.RefundedAt is { } refundedAt ? $" {PragueTime.FormatDate(refundedAt)}" : "")</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <div class="flex flex-wrap items-center gap-3">
+                @* The payment of an invoice from before D-053, which has no payment list. *@
+                @if (Application.Payment is not null && Application.Invoice.Payments.Count == 0)
+                {
+                    @* A paid invoice already says "Uhrazeno" next to the heading; the payment pill would repeat it. *@
+                    @if (!(Application.Payment.Status == PaymentStatus.Paid && invoiceStatus == InvoiceStatus.Paid))
+                    {
+                        <StatusPill PaymentStatus="@Application.Payment.Status" DotIndicator="true" />
+                    }
+                    @if (Application.Payment.PaidAt.HasValue)
+                    {
+                        <p class="text-sm text-text-secondary">Zaplaceno @PragueTime.FormatDate(Application.Payment.PaidAt.Value)</p>
+                    }
+                }
+
+                <button @onclick="HandleDownloadInvoice"
+                        disabled="@_isDownloadingInvoice"
+                        class="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-colors disabled:opacity-50"
+                        data-download-invoice>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                    @(_isDownloadingInvoice ? "Stahování…" : "Stáhnout fakturu")
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(InvoiceLoadError))
+        {
+            <Alert Variant="Alert.AlertVariant.Warning" Message="@InvoiceLoadError" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = default!;
+
+    /// <summary>The camp costs nothing (D-052): without an invoice the tab says so instead of "not issued yet".</summary>
+    [Parameter]
+    public bool IsFreeEvent { get; set; }
+
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    [Parameter]
+    public InvoiceDetailResponse? InvoiceDetail { get; set; }
+
+    [Parameter]
+    public string? InvoiceLoadError { get; set; }
+
+    [Parameter]
+    public string? QrCodeDataUrl { get; set; }
+
+    [Parameter]
+    public bool QrCodeUnavailable { get; set; }
+
+    /// <summary>Something is paid but not all of it (D-053); a paid invoice says "Uhrazeno" in its status.</summary>
+    private bool ShowsPaidAndDue =>
+        Application.Invoice is { } invoice && invoice.PaidAmount > 0 && invoice.AmountDue > 0
+        && invoice.Status is not (InvoiceStatus.Paid or InvoiceStatus.Cancelled);
+
+    private bool _isDownloadingInvoice;
+
+    private async Task HandleDownloadInvoice()
+    {
+        var invoiceId = InvoiceDetail?.Id ?? Application.Invoice?.Id;
+        if (invoiceId is null)
+        {
+            return;
+        }
+
+        _isDownloadingInvoice = true;
+
+        try
+        {
+            var invoiceNumber = InvoiceDetail?.InvoiceNumber ?? Application.Invoice?.InvoiceNumber;
+            var fileName = !string.IsNullOrWhiteSpace(invoiceNumber)
+                ? $"faktura-{invoiceNumber}.pdf"
+                : $"faktura-{invoiceId:N}.pdf";
+
+            await FileDownloadService.DownloadFileAsync(
+                $"api/Invoices/{invoiceId}/file",
+                fileName);
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isDownloadingInvoice = false;
+        }
+    }
+}

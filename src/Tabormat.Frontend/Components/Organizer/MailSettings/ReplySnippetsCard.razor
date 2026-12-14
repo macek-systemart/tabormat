@@ -1,0 +1,378 @@
+@using Tabormat.Frontend.Components.Ai
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The quick replies of the organizer (D-125; the API is api/organizers/{id}/reply-snippets): texts with variables ({{childName}}, {{missingItems}}, ...) he puts into an answer from the mailbox, into
+   a bulk e-mail or into the draft of an AI assistant, and edits before he sends. Nothing here is sent: a reply reaches a parent only when the organizer inserts it into a message and sends that.
+   The platform suggests a set (analysis of what organizers write most often); it is not created for him, "Přidat" makes a suggestion his own. A reply that an AI assistant wrote or changed says so
+   ("vytvořil AI asistent") until a person saves it. The editor names a variable that nobody fills in, so it is not sent as written. Loads its own data (D-063) and keeps its own state (D-084);
+   the order is kept with buttons (no drag and drop: a keyboard and a phone reach it too). *@
+@if (_isLoading)
+{
+    <section class="@CardClass" data-reply-snippets-skeleton>
+        <div class="space-y-1">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-56" Height="h-7" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Height="h-15 sm:h-10" />
+        </div>
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-reply-snippets-card="error">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Rychlé odpovědi</h2>
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+else if (_list is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-reply-snippets-card>
+        <div class="space-y-1">
+            <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Rychlé odpovědi</h2>
+            <p class="text-sm text-text-secondary">
+                Hotové texty, které vložíte do odpovědi ze schránky, do hromadného e-mailu nebo do konceptu od AI asistenta a před odesláním upravíte.
+                Do textu můžete vložit proměnné, které se doplní z přihlášky: @string.Join(", ", ReplyVariables.Names.Select(n => "{{" + n + "}}")).
+            </p>
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="text-sm text-status-error-text font-medium" role="alert" data-reply-snippets-error>@_error</p>
+        }
+
+        @if (_list.Items.Count == 0 && !_editing)
+        {
+            <p class="text-sm text-text-secondary" data-reply-snippets-empty>Zatím nemáte žádnou rychlou odpověď. Přidejte si některou z navrhovaných níže, nebo napište vlastní.</p>
+        }
+
+        @if (_list.Items.Count > 0)
+        {
+            <ul class="space-y-3" data-reply-snippets-list>
+                @foreach (var (snippet, index) in _list.Items.Select((s, i) => (s, i)))
+                {
+                    <li class="rounded-xl border border-border bg-bg-page p-4 space-y-2" data-reply-snippet="@snippet.Id">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="min-w-0 space-y-1">
+                                <h3 class="font-bold text-text-primary break-words" data-reply-snippet-name>@snippet.Name</h3>
+                                @if (snippet.AiClientName is not null)
+                                {
+                                    <p class="text-xs text-text-secondary" data-reply-snippet-ai>
+                                        <span class="material-symbols-outlined align-middle text-[14px]" aria-hidden="true">smart_toy</span>
+                                        vytvořil AI asistent (@AiConsent.ShortName(snippet.AiClientName))
+                                    </p>
+                                }
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" class="@IconButtonClass" aria-label="@($"Posunout {snippet.Name} nahoru")" disabled="@(index == 0 || _isBusy)" data-reply-snippet-up @onclick="() => MoveAsync(index, -1)">
+                                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_upward</span>
+                                </button>
+                                <button type="button" class="@IconButtonClass" aria-label="@($"Posunout {snippet.Name} dolů")" disabled="@(index == _list.Items.Count - 1 || _isBusy)" data-reply-snippet-down @onclick="() => MoveAsync(index, 1)">
+                                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_downward</span>
+                                </button>
+                            </div>
+                        </div>
+                        <p class="text-sm text-text-primary whitespace-pre-wrap break-words line-clamp-4" data-reply-snippet-body>@snippet.Body</p>
+                        @foreach (var warning in snippet.Warnings)
+                        {
+                            <p class="text-sm text-status-warning-text font-medium" role="note" data-reply-snippet-warning="@warning.Code">@warning.Message</p>
+                        }
+                        @if (snippet.UnknownVariables.Count > 0)
+                        {
+                            <p class="text-sm text-status-warning-text font-medium" role="note" data-reply-snippet-unknown>
+                                Text obsahuje @string.Join(", ", snippet.UnknownVariables.Select(n => "{{" + n + "}}")), co nikdo nevyplní.
+                            </p>
+                        }
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" class="@SecondaryButtonClass" disabled="@_isBusy" data-reply-snippet-edit @onclick="() => StartEdit(snippet)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                                Upravit
+                            </button>
+                            <button type="button" class="@SecondaryButtonClass" disabled="@_isBusy" data-reply-snippet-delete @onclick="() => AskDelete(snippet)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                                Smazat
+                            </button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (_editing)
+        {
+            <div class="rounded-xl border border-border-input bg-bg-card p-4 space-y-3" role="group" aria-labelledby="@_formTitleId" data-reply-snippet-form>
+                <h3 id="@_formTitleId" class="font-bold text-text-primary">@(_editingId is null ? "Nová rychlá odpověď" : "Úprava rychlé odpovědi")</h3>
+                <TextInput Label="Název"
+                           Value="@_name"
+                           ValueChanged="v => { _name = v ?? string.Empty; _nameError = null; }"
+                           MaxLength="100"
+                           Required="true"
+                           ErrorMessage="@_nameError" />
+                <Textarea @key="_bodyVersion"
+                          Label="Text"
+                          Value="@_body"
+                          ValueChanged="v => { _body = v ?? string.Empty; _bodyError = null; }"
+                          MaxLength="10000"
+                          Rows="8"
+                          Required="true"
+                          ErrorMessage="@_bodyError" />
+                <div class="space-y-1.5">
+                    <p class="text-xs font-semibold text-text-secondary">Vložit proměnnou</p>
+                    <ul class="flex flex-wrap gap-2" data-reply-snippet-variables>
+                        @foreach (var name in ReplyVariables.Names)
+                        {
+                            <li>
+                                <button type="button"
+                                        class="inline-flex items-center min-h-11 px-3 rounded-full border border-border bg-bg-input text-sm font-mono text-text-primary hover:bg-bg-page transition-colors"
+                                        data-reply-snippet-variable="@name"
+                                        @onclick="() => InsertVariable(name)">@("{{" + name + "}}")</button>
+                            </li>
+                        }
+                    </ul>
+                </div>
+                @if (ReplyVariables.Unknown(_body) is { Count: > 0 } unknown)
+                {
+                    <p class="text-sm text-status-warning-text font-medium" role="note" data-reply-snippet-form-unknown>
+                        Text obsahuje @string.Join(", ", unknown.Select(n => "{{" + n + "}}")), co nikdo nevyplní: příjemce to přečte tak, jak to je napsané.
+                    </p>
+                }
+                <div class="flex flex-wrap gap-3">
+                    <button type="button" class="@PrimaryButtonClass" disabled="@_isBusy" data-reply-snippet-save @onclick="SaveAsync">
+                        @(_isBusy ? "Ukládání..." : "Uložit")
+                    </button>
+                    <button type="button" class="@SecondaryButtonClass" disabled="@_isBusy" data-reply-snippet-cancel @onclick="CancelEdit">Zrušit</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div>
+                <button type="button" class="@SecondaryButtonClass" disabled="@(_isBusy || _list.Items.Count >= _list.MaxCount)" data-reply-snippet-add @onclick="StartCreate">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                    Přidat vlastní odpověď
+                </button>
+                @if (_list.Items.Count >= _list.MaxCount)
+                {
+                    <p class="mt-2 text-xs text-text-muted" data-reply-snippets-full>Máte @CzechPlural.Format(_list.MaxCount, "rychlou odpověď", "rychlé odpovědi", "rychlých odpovědí"), víc jich být nemůže.</p>
+                }
+            </div>
+        }
+
+        @if (_list.Suggested.Count > 0)
+        {
+            <div class="space-y-3 border-t border-border pt-4" data-reply-snippets-suggested>
+                <div class="space-y-1">
+                    <h3 class="font-bold text-text-primary">Navrhované</h3>
+                    <p class="text-sm text-text-secondary">Tyhle odpovědi používá většina pořadatelů. Přidáním se stanou vašimi a můžete je upravit.</p>
+                </div>
+                <ul class="space-y-3">
+                    @foreach (var suggestion in _list.Suggested)
+                    {
+                        <li class="rounded-xl border border-dashed border-border p-4 space-y-2" data-reply-snippet-suggestion="@suggestion.Key">
+                            <h4 class="font-semibold text-text-primary">@suggestion.Name</h4>
+                            <p class="text-sm text-text-secondary whitespace-pre-wrap break-words line-clamp-3">@suggestion.Body</p>
+                            <button type="button"
+                                    class="@SecondaryButtonClass"
+                                    disabled="@(_isBusy || _list.Items.Count >= _list.MaxCount)"
+                                    data-reply-snippet-suggestion-add
+                                    @onclick="() => AddSuggestionAsync(suggestion)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                                Přidat
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </section>
+}
+
+<ConfirmDialog IsOpen="@_confirmDelete"
+               IsOpenChanged="@((bool open) => _confirmDelete = open)"
+               Title="Smazat rychlou odpověď?"
+               Message="@($"Odpověď „{_deleting?.Name}“ se smaže a nepůjde vrátit. Už odeslané zprávy se nezmění.")"
+               ConfirmText="Smazat"
+               Danger="true"
+               OnConfirm="DeleteAsync" />
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+    private const string IconButtonClass = "h-11 w-11 flex items-center justify-center rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-input transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+    private const string SecondaryButtonClass = "inline-flex items-center justify-center gap-2 px-4 py-2 min-h-11 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+    private const string PrimaryButtonClass = "inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private readonly string _titleId = $"reply-snippets-title-{Guid.NewGuid():N}";
+    private readonly string _formTitleId = $"reply-snippet-form-title-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    private ReplySnippetListResponse? _list;
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private string? _error;
+    private bool _isBusy;
+
+    private bool _editing;
+    private Guid? _editingId;
+    private string _name = string.Empty;
+    private string _body = string.Empty;
+    // The text area shows its content only until a person types into it, so a text set from here (a variable, another reply) needs a new element to show.
+    private int _bodyVersion;
+    private string? _nameError;
+    private string? _bodyError;
+    // The dialog closes itself before it calls OnConfirm, so the reply to delete is kept apart from whether the dialog is open.
+    private ReplySnippetResponse? _deleting;
+    private bool _confirmDelete;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_isLoading && _list is null && OrganizerId != Guid.Empty)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            _list = await ApiClient.GetReplySnippetsAsync(OrganizerId);
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Rychlé odpovědi se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void StartCreate()
+    {
+        _editing = true;
+        _editingId = null;
+        _name = string.Empty;
+        _body = string.Empty;
+        _bodyVersion++;
+        _nameError = _bodyError = _error = null;
+    }
+
+    private void StartEdit(ReplySnippetResponse snippet)
+    {
+        _editing = true;
+        _editingId = snippet.Id;
+        _name = snippet.Name;
+        _body = snippet.Body;
+        _bodyVersion++;
+        _nameError = _bodyError = _error = null;
+    }
+
+    private void CancelEdit()
+    {
+        _editing = false;
+        _editingId = null;
+        _error = null;
+    }
+
+    private void InsertVariable(string name)
+    {
+        _body = string.IsNullOrEmpty(_body) ? "{{" + name + "}}" : _body + " {{" + name + "}}";
+        _bodyVersion++;
+    }
+
+    private async Task SaveAsync()
+    {
+        _nameError = string.IsNullOrWhiteSpace(_name) ? "Zadejte název." : null;
+        _bodyError = string.IsNullOrWhiteSpace(_body) ? "Napište text odpovědi." : null;
+        if (_nameError is not null || _bodyError is not null)
+        {
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            var request = new SaveReplySnippetRequest { Name = _name.Trim(), Body = _body };
+            if (_editingId is { } id)
+            {
+                await ApiClient.UpdateReplySnippetAsync(OrganizerId, id, request);
+                NotificationService.ShowSuccess("Rychlá odpověď je uložená.");
+            }
+            else
+            {
+                await ApiClient.CreateReplySnippetAsync(OrganizerId, request);
+                NotificationService.ShowSuccess("Rychlá odpověď je přidaná.");
+            }
+
+            _editing = false;
+            _editingId = null;
+            _list = await ApiClient.GetReplySnippetsAsync(OrganizerId);
+        }, "Rychlou odpověď se nepodařilo uložit.");
+    }
+
+    private Task AddSuggestionAsync(SuggestedReplySnippetResponse suggestion) => RunAsync(async () =>
+    {
+        await ApiClient.CreateReplySnippetAsync(OrganizerId, new SaveReplySnippetRequest { Name = suggestion.Name, Body = suggestion.Body });
+        NotificationService.ShowSuccess("Rychlá odpověď je přidaná.");
+        _list = await ApiClient.GetReplySnippetsAsync(OrganizerId);
+    }, "Rychlou odpověď se nepodařilo přidat.");
+
+    private void AskDelete(ReplySnippetResponse snippet)
+    {
+        _deleting = snippet;
+        _confirmDelete = true;
+    }
+
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        if (_deleting is not { } snippet)
+        {
+            return;
+        }
+
+        _deleting = null;
+        await ApiClient.DeleteReplySnippetAsync(OrganizerId, snippet.Id);
+        NotificationService.ShowSuccess("Rychlá odpověď je smazaná.");
+        _list = await ApiClient.GetReplySnippetsAsync(OrganizerId);
+    }, "Rychlou odpověď se nepodařilo smazat.");
+
+    private Task MoveAsync(int index, int direction) => RunAsync(async () =>
+    {
+        var ids = _list!.Items.Select(i => i.Id).ToList();
+        var target = index + direction;
+        if (target < 0 || target >= ids.Count)
+        {
+            return;
+        }
+
+        (ids[index], ids[target]) = (ids[target], ids[index]);
+        _list = await ApiClient.ReorderReplySnippetsAsync(OrganizerId, new ReorderReplySnippetsRequest { Ids = ids });
+    }, "Pořadí se nepodařilo změnit.");
+
+    private async Task RunAsync(Func<Task> action, string failure)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, failure).Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

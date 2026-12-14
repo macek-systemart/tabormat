@@ -1,0 +1,73 @@
+---
+title: Railway
+description: Tabormat na platformě Railway – šablona s databází a svazkem, plán Pro kvůli poště, Auto Updates.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import InstallButtons from '../../../components/InstallButtons.astro';
+import raw from '../../../data/support.json';
+
+export const hasTemplate = raw.railway.template_code !== '';
+
+[Railway](https://railway.com/) spustí Tabormat z hotového image bez vlastního serveru. Šablona obsahuje službu
+`Tabormat` z image `ghcr.io/macek-systemart/tabormat`, databázi PostgreSQL 17 a svazek `/data`. Údaje o Railway pocházejí
+z jeho dokumentace ověřené 11. 12. 2026.
+
+<Aside type="caution" title="Potřebujete plán Pro">
+  Plány Free, Trial a Hobby mají odchozí SMTP vypnuté, je jen od plánu Pro
+  ([Outbound Networking](https://docs.railway.com/reference/outbound-networking)). Tabormat posílá poštu jen přes SMTP,
+  takže na nižším plánu selže už ověření pošty v průvodci prvním spuštěním. Pro stojí 20 USD měsíčně a obsahuje
+  spotřebu za 20 USD ([Pricing](https://railway.com/pricing)). Po přechodu na Pro je potřeba službu znovu nasadit.
+</Aside>
+
+{hasTemplate ? (
+  <InstallButtons targets={['railway']} />
+) : (
+  <p>
+    Šablona Tabormatu zatím není na Railway zveřejněná. Do té doby službu složíte ručně podle
+    <a href="https://github.com/macek-systemart/tabormat/blob/main/deploy/railway/README.md"> návodu v repozitáři</a>.
+  </p>
+)}
+
+## Po nasazení
+
+<Steps>
+
+1. Otevřete veřejnou adresu služby `Tabormat` a v ní cestu `/setup`.
+2. Zadejte setup token z proměnné `Setup__Token` (Variables služby `Tabormat`). Když proměnnou smažete, aplikace token
+   vygeneruje a vypíše ho do logu nasazení.
+3. Průvodce založí organizaci a vlastníka a ověří odesílání pošty, viz [První spuštění](/dokumentace/prvni-spusteni/).
+4. Zapněte zálohy databáze (funkce Backups u služby Postgres) a uložte si hodnotu `MailSecrets__Key` mimo Railway. Bez ní
+   po obnově nepůjdou přečíst uložená hesla k poště.
+
+</Steps>
+
+## Co šablona nastavuje
+
+| Proměnná služby `Tabormat` | Hodnota | Proč |
+|---|---|---|
+| `DATABASE_URL` | odkaz na `DATABASE_URL` služby Postgres | připojení k databázi |
+| `Setup__Token` | vygenerovaný | token průvodce prvním spuštěním |
+| `JwtSettings__SecretKey` | vygenerovaný | podpisový klíč přihlášení |
+| `MailSecrets__Key` | vygenerovaný (base64, 32 bajtů) | klíč k uloženým heslům pošty |
+| `PORT` | `8080` | port, na kterém image poslouchá |
+| `RAILWAY_RUN_UID` | `0` | aby aplikace mohla zapisovat do svazku |
+| `ForwardedHeaders__KnownNetworks__0` a `__1` | `0.0.0.0/0`, `::/0` | adresa návštěvníka za proxy Railway (limit pokusů o přihlášení) |
+
+- **Vlastní doména:** aplikace bere adresu z proměnné `RAILWAY_PUBLIC_DOMAIN`. U vlastní domény nastavte
+  `Frontend__BaseUrl` a `PublicUrls__Api` na `https://vase-domena.cz`.
+- **Svazek `/data`:** jeden na službu, bez replik, při novém nasazení krátký výpadek, nejde zmenšit
+  ([Volumes](https://docs.railway.com/reference/volumes)).
+- **Databáze musí být PostgreSQL 17.** Zálohy z aplikace používají `pg_dump` 17, který starší nebo stejnou verzi serveru
+  zvládne, novější ne. Šablona proto používá image `ghcr.io/railwayapp-templates/postgres-ssl:17`.
+
+## Aktualizace
+
+Railway umí službu z image sám aktualizovat
+([Image Auto Updates](https://docs.railway.com/deployments/image-auto-updates)). Šablona používá plnou verzi (např.
+`1.0.0`) a volbu „minor + patch“, novou hlavní verzi aktualizujte ručně podle poznámek k vydání. Aktualizace probíhá
+v okně údržby v UTC a nová verze se může objevit až za několik hodin. Na plánu Pro Railway před aktualizací zálohuje
+svazky služby. Víc v [Aktualizacích](/dokumentace/aktualizace/).
+
+Podrobný návod včetně založení šablony je v
+[`deploy/railway/README.md`](https://github.com/macek-systemart/tabormat/blob/main/deploy/railway/README.md).

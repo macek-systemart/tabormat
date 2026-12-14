@@ -1,0 +1,190 @@
+@page "/organizer/applications"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Tabormat.Frontend.Components.Organizer.Overview.OverviewListPage<OrganizerApplicationListItemResponse>
+
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.ApplicationNavigation
+
+@* The organizer's applications across all his camps (B-032). The default shows what waits for a decision or for the
+   parent (Nová, Čeká na doplnění); the dashboard tile "Nové přihlášky" links here with ?status=New. *@
+
+<AppPageTitle Text="Přihlášky" />
+
+<div class="space-y-6">
+    <div>
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Přihlášky</h1>
+        <p class="text-sm text-text-muted mt-1">@($"Odeslané přihlášky ze všech vašich {EventTypeLabelService.GetPluralName(ContextEventType, CzechCase.Genitive)}")</p>
+    </div>
+
+    <OverviewFilterBar Camps="@Camps"
+                       EventType="@ContextEventType"
+                       CampId="@CampId"
+                       OnCampChanged="OnCampChanged"
+                       SortOptions="@SortOptions"
+                       Sort="@Sort"
+                       OnSortChanged="OnSortChanged"
+                       HasActiveFilters="@HasActiveFilters"
+                       OnClear="ClearFilters">
+        <div class="relative w-full sm:w-auto">
+            <select class="@OverviewFilterBar.SelectClass"
+                    aria-label="Filtr stavu přihlášky"
+                    value="@(_status ?? string.Empty)"
+                    data-overview-status-filter
+                    @onchange="OnStatusChanged">
+                <option value="">Stav: Nové a čekající na doplnění</option>
+                @foreach (var status in Enum.GetValues<ApplicationStatus>())
+                {
+                    <option value="@status">Stav: @CzechLabels.ForApplicationStatus(status)</option>
+                }
+                <option value="@AllStatuses">Stav: Všechny</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+            </div>
+        </div>
+    </OverviewFilterBar>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <ErrorState Message="@ErrorMessage" IsNetworkError="IsNetworkError" OnRetry="RetryAsync" />
+    }
+    else if (IsLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (Items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-overview-empty>
+            @if (HasActiveFilters)
+            {
+                <EmptyState Icon="filter_alt_off"
+                            Title="Žádné přihlášky"
+                            Description="Žádné přihlášky neodpovídají zadaným filtrům." />
+            }
+            else
+            {
+                <EmptyState Icon="inbox"
+                            Title="Nic nečeká na vyřízení"
+                            Description="@($"Nové přihlášky a přihlášky čekající na doplnění ze všech vašich {EventTypeLabelService.GetPluralName(ContextEventType, CzechCase.Genitive)} se objeví tady.")" />
+            }
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+            <table class="w-full text-left text-sm" data-overview-table="applications">
+                <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                    <tr>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                        <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@EventTypeLabelService.GetNameCapitalized(ContextEventType, CzechCase.Nominative)</th>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Stav</th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Odesláno</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                    @foreach (var item in Items)
+                    {
+                        var row = item;
+                        <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
+                            data-application-id="@row.ApplicationId"
+                            @onclick="() => OpenDetail(DetailUrl(row))">
+                            <td class="px-4 py-4">
+                                <a href="@DetailUrl(row)"
+                                   class="font-bold text-text-primary hover:underline focus-visible:underline"
+                                   data-row-link
+                                   @onclick="RememberOrder"
+                                   @onclick:stopPropagation="true">@ChildName(row.ChildFirstName, row.ChildLastName)</a>
+                                <div class="md:hidden text-xs text-text-muted mt-0.5 break-words" data-row-camp>@row.CampName</div>
+                            </td>
+                            <td class="hidden md:table-cell px-4 py-4 text-text-secondary break-words" data-row-camp>@row.CampName</td>
+                            <td class="px-4 py-4">
+                                <StatusPill ApplicationStatus="@row.Status" DotIndicator="true" />
+                            </td>
+                            <td class="hidden sm:table-cell px-4 py-4 text-text-secondary text-right tabular-nums whitespace-nowrap">
+                                @(PragueTime.FormatDate(row.SubmittedAt) ?? "—")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (TotalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@CurrentPage"
+                                TotalPages="@TotalPages"
+                                TotalItems="@TotalCount"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The query value of "every status" (the default without a status is New + PendingCompletion).</summary>
+    public const string AllStatuses = "all";
+
+    /// <summary>The statuses shown without a status filter: what waits for the organizer or for the parent.</summary>
+    public const string DefaultStatuses = "New,PendingCompletion";
+
+    [SupplyParameterFromQuery(Name = "status")]
+    public string? StatusQuery { get; set; }
+
+    private string? _status;
+
+    private IReadOnlyList<OverviewFilterBar.SortOption> SortOptions =>
+    [
+        new(null, "Řazení: Nejnovější"),
+        new("submittedAt", "Řazení: Nejstarší"),
+        new("camp", $"Řazení: Podle {EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)}"),
+    ];
+
+    protected override string LoadErrorMessage => "Nepodařilo se načíst přihlášky.";
+
+    protected override bool HasActiveFilters => base.HasActiveFilters || _status is not null;
+
+    protected override string OwnQuery => StatusQuery ?? string.Empty;
+
+    // An unknown value (also a number, which Enum.TryParse would take) is the default; a status name in its canonical
+    // spelling, so the select shows it.
+    protected override void ReadOwnQuery() =>
+        _status = string.Equals(StatusQuery, AllStatuses, StringComparison.OrdinalIgnoreCase)
+            ? AllStatuses
+            : Enum.GetNames<ApplicationStatus>().FirstOrDefault(name => string.Equals(name, StatusQuery, StringComparison.OrdinalIgnoreCase));
+
+    protected override void WriteOwnQuery(IDictionary<string, object?> query) => query["status"] = _status;
+
+    protected override void ClearOwnFilters() => _status = null;
+
+    protected override string NavigationLabel => "Přihlášky";
+
+    protected override ApplicationNavigationItem NavigationItemOf(OrganizerApplicationListItemResponse item) => new(item.CampId, item.ApplicationId);
+
+    protected override async Task<PaginatedResponse<OrganizerApplicationListItemResponse>> FetchAsync(Guid organizerId) =>
+        await ApiClient.GetOrganizerApplicationsAsync(
+            organizerId,
+            status: _status switch { null => DefaultStatuses, AllStatuses => null!, var single => single },
+            campId: CampId,
+            page: CurrentPage,
+            pageSize: PageSize,
+            sortBy: Sort!);
+
+    private void OnStatusChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        _status = string.IsNullOrEmpty(value) ? null : value;
+        ResetPage();
+        NavigateToFilters();
+    }
+
+    private static string DetailUrl(OrganizerApplicationListItemResponse row) =>
+        ApplicationDetailLink.For(row.CampId, row.ApplicationId);
+
+    private static string ChildName(string? firstName, string? lastName) =>
+        $"{firstName} {lastName}".Trim() is { Length: > 0 } name ? name : "—";
+}

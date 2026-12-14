@@ -1,0 +1,100 @@
+@namespace Tabormat.Frontend.Components.Data
+
+@* From sm up a 160 px tile (icon above, big number below, decorative circle). Below sm the same markup is a compact
+   row – icon, number and title, badge at the end – so three or four metrics do not fill a phone's whole first screen
+   and a two-line title is not cut by the fixed height. The top row dissolves (contents) into the card's flex row. *@
+<div class="bg-bg-card rounded-xl p-4 sm:p-6 border border-border shadow-sm flex items-center gap-4 sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 sm:h-40 relative overflow-hidden group">
+    @* Decorative circle *@
+    <div class="hidden sm:block absolute -right-4 -top-4 @CircleBgClass h-28 w-28 rounded-full group-hover:scale-110 transition-transform" aria-hidden="true"></div>
+
+    @* Top row: icon + optional badge *@
+    <div class="contents sm:relative sm:z-10 sm:flex sm:items-start sm:justify-between">
+        <div class="shrink-0 p-2 @IconBgClass rounded-lg @IconColorClass" data-stat-icon>
+            <span class="material-symbols-outlined text-2xl" aria-hidden="true">@Icon</span>
+        </div>
+        @if (!string.IsNullOrEmpty(Badge))
+        {
+            <span class="order-last sm:order-none shrink-0 @BadgeClasses text-xs font-semibold px-2 py-1 rounded-full" data-stat-badge>@Badge</span>
+        }
+    </div>
+
+    @* Bottom row: value + title *@
+    <div class="relative z-10 flex-1 min-w-0 sm:flex-none">
+        <p class="text-4xl max-sm:text-2xl max-sm:leading-tight font-bold text-text-primary sm:mt-4 break-words" data-stat-value>@Value</p>
+        <p class="text-sm text-text-muted font-medium" data-stat-title>@Title</p>
+    </div>
+
+    @* A tile that is a link says so without hover (phones): an arrow at the end of the row, bottom right of the tile. *@
+    @if (ShowsLinkArrow)
+    {
+        <span class="material-symbols-outlined order-last shrink-0 text-[20px] text-text-muted group-hover:text-text-primary group-hover:translate-x-0.5 transition-transform sm:absolute sm:z-10 sm:right-4 sm:bottom-4" aria-hidden="true" data-stat-link-arrow>arrow_forward</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = string.Empty;
+
+    [Parameter]
+    public StatCardColor IconColor { get; set; } = StatCardColor.Primary;
+
+    [Parameter]
+    public string? Badge { get; set; }
+
+    [Parameter]
+    public StatCardColor BadgeColor { get; set; } = StatCardColor.Primary;
+
+    /// <summary>The tile is wrapped in a link (it opens the list it counts): show an arrow, decorative.</summary>
+    [Parameter]
+    public bool ShowsLinkArrow { get; set; }
+
+    private string CircleBgClass => IconColor switch
+    {
+        StatCardColor.Primary => "bg-primary/10",
+        StatCardColor.Orange => "bg-orange-500/10",
+        StatCardColor.Red => "bg-red-500/10",
+        StatCardColor.Blue => "bg-blue-500/10",
+        _ => "bg-primary/10"
+    };
+
+    private string IconBgClass => IconColor switch
+    {
+        StatCardColor.Primary => "bg-primary/20",
+        StatCardColor.Orange => "bg-orange-500/20",
+        StatCardColor.Red => "bg-red-500/20",
+        StatCardColor.Blue => "bg-blue-500/20",
+        _ => "bg-primary/20"
+    };
+
+    private string IconColorClass => IconColor switch
+    {
+        StatCardColor.Primary => "text-primary-strong",
+        StatCardColor.Orange => "text-orange-600 dark:text-orange-400",
+        StatCardColor.Red => "text-red-600 dark:text-red-400",
+        StatCardColor.Blue => "text-blue-600 dark:text-blue-400",
+        _ => "text-primary-strong"
+    };
+
+    private string BadgeClasses => BadgeColor switch
+    {
+        StatCardColor.Primary => "bg-status-success-bg text-status-success-text",
+        StatCardColor.Orange => "bg-status-warning-bg text-status-warning-text",
+        StatCardColor.Red => "bg-status-error-bg text-status-error-text",
+        StatCardColor.Blue => "bg-status-info-bg text-status-info-text",
+        _ => "bg-status-success-bg text-status-success-text"
+    };
+
+    public enum StatCardColor
+    {
+        Primary,
+        Orange,
+        Red,
+        Blue
+    }
+}

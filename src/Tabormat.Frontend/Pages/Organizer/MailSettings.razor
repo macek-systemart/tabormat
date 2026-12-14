@@ -1,0 +1,655 @@
+@page "/organizer/mail-settings"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Organizer.MailSettings
+@using Tabormat.Frontend.Store.Auth
+@using Fluxor
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IState<AuthState> AuthState
+@inject IJSRuntime JS
+@inject NavigationManager PageNavigation
+@inject IInstanceFeatures Features
+@implements IDisposable
+
+<AppPageTitle Text="Nastavení pošty" />
+
+@* The mail settings of the organizer (D-097): how the e-mails to parents are sent (the organizer's own SMTP server, otherwise the
+   one of the instance) and where the replies go. The data is the page's own (D-063, D-084): it loads once the
+   organizer is known and every card saves by itself. The server's password is never shown, only that one is stored. *@
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">Nastavení pošty</span>
+    </div>
+
+    <McpProposals Compact="true" Kind="organizer_email_signature" Title="Návrh AI asistenta: podpis e-mailů" OnApplied="ReloadAfterProposal" />
+
+    <div class="space-y-1">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Nastavení pošty</h1>
+        <p class="text-sm text-text-muted">Odkud odcházejí vaše e-maily rodičům a kam rodiče odpovídají.</p>
+    </div>
+
+    @if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_isLoading || _settings is null)
+    {
+        <div class="max-w-3xl bg-bg-card rounded-xl border border-border shadow-sm p-6" data-mail-settings-loading>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="4" />
+        </div>
+    }
+    else
+    {
+        <div class="max-w-3xl space-y-6" data-mail-settings-column>
+            @if (_isDemo)
+            {
+                @* The public demo: the settings are shown, nothing changes, and the e-mails stay in the demo. *@
+                <div class="flex items-start gap-2 rounded-lg bg-status-info-bg text-status-info-text px-4 py-3 text-sm" data-demo-notice>
+                    <span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0" aria-hidden="true">info</span>
+                    <p>
+                        @DemoTexts.MailSettings V ukázce se e-maily neodesílají, najdete je v
+                        <a href="@Tabormat.Frontend.Pages.Demo.DemoMail.Href" class="underline font-semibold" data-demo-mail-link>Odeslané poště (ukázka)</a>.
+                    </p>
+                </div>
+            }
+
+            <OwnSmtpFailureBanner Settings="_settings" Announce="_announceFailure" />
+
+            @* Whether the mail comes and goes: the counts of the mailbox, the processing of the incoming mail and the e-mails to parents that did not go out. *@
+            <MailStatusCard OrganizerId="OrganizerId" />
+
+            <section class="@CardClass" aria-labelledby="mail-sending-title" data-mail-sending-card @ref="_sendingCard">
+                <div class="space-y-1">
+                    <h2 id="mail-sending-title" class="text-lg font-bold text-text-primary">Odesílání e-mailů</h2>
+                    <p class="text-sm text-text-secondary">Odkud odcházejí e-maily rodičům: přihlášky, dokumenty, faktury a hromadné zprávy.</p>
+                </div>
+
+                @if (!_settings.OwnSmtpAvailable)
+                {
+                    <p class="flex items-start gap-2 rounded-lg bg-status-info-bg text-status-info-text px-3 py-2 text-sm" data-own-smtp-unavailable>
+                        <span class="material-symbols-outlined text-[18px] mt-0.5" aria-hidden="true">info</span>
+                        <span>Vlastní SMTP server teď na této instalaci Tabormatu nejde používat (chybí klíč k ukládání hesel).</span>
+                    </p>
+                }
+
+                @* What happens without an own server of the organizer: the e-mails go through the SMTP server of the instance, and where there is none they wait.
+                   Without the key the own server cannot be set here, so the text does not send the organizer to it. *@
+                <p class="text-sm text-text-secondary" data-mail-sending-without-own>@SendingWithoutOwnText</p>
+
+                @if (_settings.OwnSmtpAvailable)
+                {
+                    <div class="space-y-5" data-own-smtp-form>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                            <div class="sm:col-span-2">
+                                <TextInput Label="Server (SMTP)"
+                                           Placeholder="smtp.vase-domena.cz"
+                                           Value="@_host"
+                                           ValueChanged="@((string? v) => _host = v ?? string.Empty)"
+                                           HelperText="Nechte prázdné, pokud vlastní server nepoužíváte."
+                                           Disabled="SendingDisabled"
+                                           MaxLength="253"
+                                           Autocomplete="off"
+                                           ErrorMessage="@FieldError("Host")" />
+                            </div>
+                            <TextInput Label="Port"
+                                       Placeholder="587"
+                                       Value="@_port"
+                                       ValueChanged="@((string? v) => _port = v ?? string.Empty)"
+                                       Type="text"
+                                       InputMode="numeric"
+                                       Required="@OwnSelected"
+                                       Disabled="SendingDisabled"
+                                       MaxLength="5"
+                                       Autocomplete="off"
+                                       ErrorMessage="@FieldError("Port")" />
+                        </div>
+
+                        @* The select has no switch of its own: on the demo the fieldset disables it. *@
+                        <fieldset class="space-y-1.5 min-w-0" disabled="@_isDemo">
+                            <Select Label="Zabezpečení"
+                                    Value="@_security.ToString()"
+                                    ValueChanged="@((string? v) => _security = Enum.Parse<OwnSmtpSecurity>(v ?? nameof(OwnSmtpSecurity.StartTls)))"
+                                    Options="@SecurityOptions" />
+                            <p class="text-xs text-text-muted font-medium">Obvykle SSL/TLS pro port 465 a STARTTLS pro port 587. Nešifrované spojení Tabormat nepoužívá.</p>
+                        </fieldset>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <TextInput Label="Uživatelské jméno"
+                                       Placeholder="Obvykle adresa vaší schránky"
+                                       Value="@_username"
+                                       ValueChanged="@((string? v) => _username = v ?? string.Empty)"
+                                       Disabled="SendingDisabled"
+                                       MaxLength="256"
+                                       Autocomplete="off"
+                                       ErrorMessage="@FieldError("Username")" />
+                            <TextInput Label="Heslo"
+                                       Type="password"
+                                       Value="@_password"
+                                       ValueChanged="@((string? v) => _password = v ?? string.Empty)"
+                                       Disabled="SendingDisabled"
+                                       MaxLength="256"
+                                       Autocomplete="new-password"
+                                       HelperText="@PasswordHelper"
+                                       ErrorMessage="@FieldError("Password")" />
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <TextInput Label="Adresa odesílatele"
+                                       Placeholder="tabor@vase-domena.cz"
+                                       Type="email"
+                                       Value="@_fromEmail"
+                                       ValueChanged="@((string? v) => _fromEmail = v ?? string.Empty)"
+                                       Required="@OwnSelected"
+                                       Disabled="SendingDisabled"
+                                       MaxLength="254"
+                                       HelperText="Adresa na vašem serveru, ze které e-maily odejdou."
+                                       ErrorMessage="@FieldError("OwnFromEmail")" />
+                            <TextInput Label="Jméno odesílatele"
+                                       Placeholder="Název vaší organizace"
+                                       Value="@_fromName"
+                                       ValueChanged="@((string? v) => _fromName = v ?? string.Empty)"
+                                       Disabled="SendingDisabled"
+                                       MaxLength="120"
+                                       HelperText="Nepovinné. Bez něj se použije název vaší organizace."
+                                       ErrorMessage="@FieldError("OwnFromName")" />
+                        </div>
+
+                        <p class="text-sm text-text-secondary" data-own-smtp-state="@(_settings.VerifiedAt is null ? "unverified" : "verified")">
+                            @if (_settings.VerifiedAt is { } verifiedAt)
+                            {
+                                <span>Ověřeno @PragueTime.FormatDateTime(verifiedAt). E-maily rodičům odcházejí přes váš server.</span>
+                            }
+                            else if (string.IsNullOrWhiteSpace(_settings.Host))
+                            {
+                                <span>Vlastní server není nastavený.</span>
+                            }
+                            else
+                            {
+                                <span>Zatím neověřeno, server se nepoužívá. Test pošle zkušební e-mail na váš kontaktní e-mail.</span>
+                            }
+                        </p>
+
+                        @* The result of a test that has just failed, where the organizer pressed the button: the banner at the top of the
+                           page is out of view by then. The banner is what a screen reader reads out, so this one is not an alert. *@
+                        @if (_announceFailure && _settings.LastFailureAt is not null)
+                        {
+                            var failure = OwnSmtpFailureText.For(_settings.LastFailureCategory);
+                            <div @ref="_testFailureResult" class="flex items-start gap-2 rounded-lg bg-status-error-bg text-status-error-text px-3 py-2 text-sm" data-own-smtp-test-result="failure">
+                                <span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0" aria-hidden="true">error</span>
+                                <p><span class="font-semibold">@(failure.Title).</span> @failure.Advice</p>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (_sendingError is not null)
+                {
+                    <p class="text-sm text-status-error-text font-medium" role="alert" data-mail-sending-error>@_sendingError</p>
+                }
+
+                @if (_settings.OwnSmtpAvailable)
+                {
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled="@SendingDisabled"
+                            data-mail-sending-save
+                            @ref="_sendingSaveButton"
+                            @onclick="SaveSendingAsync">
+                        @if (_isTesting)
+                        {
+                            <span class="animate-spin material-symbols-outlined text-[16px]" aria-hidden="true">progress_activity</span>
+                            <span>Testuji spojení...</span>
+                        }
+                        else if (_isSavingSending)
+                        {
+                            <span>Ukládání...</span>
+                        }
+                        else
+                        {
+                            <span>@(OwnSelected ? "Otestovat a uložit" : "Uložit")</span>
+                        }
+                    </button>
+                    @* Beside the button also on a phone (it wraps into two lines rather than under the button), so the card does not grow
+                       and shrink with the test; the live region stays in the page, so its text is read out when the test starts. *@
+                    <p class="min-w-0 flex-1 basis-24 text-sm text-text-secondary" role="status">
+                        @if (_isTesting)
+                        {
+                            <span data-own-smtp-testing>Test může trvat až 45 sekund.</span>
+                        }
+                    </p>
+                </div>
+                }
+            </section>
+
+            <section class="@CardClass" aria-labelledby="mail-replies-title" data-mail-replies-card>
+                <div class="space-y-1">
+                    <h2 id="mail-replies-title" class="text-lg font-bold text-text-primary">Odpovědi rodičů</h2>
+                    <p class="text-sm text-text-secondary">Kam půjdou odpovědi, když rodič na váš e-mail odpoví. Odpovědi, které Tabormat stáhne z vaší schránky, najdete v <a href="/organizer/inbox" class="text-link underline" data-mail-replies-inbox-link>poště</a>.</p>
+                </div>
+
+                <fieldset class="space-y-1" disabled="@(_isSavingReplies || _isDemo)" data-reply-mode>
+                    <legend class="text-sm font-semibold text-text-primary mb-1">Odpovědi půjdou</legend>
+                    <div class="flex items-start gap-3 min-h-11">
+                        <input type="radio" id="@_replyContactId" name="@_replyGroup"
+                               class="@RadioClass"
+                               checked="@(_replyMode == MailReplyMode.ContactEmail)"
+                               @onchange="() => _replyMode = MailReplyMode.ContactEmail"
+                               data-reply-mode-option="ContactEmail" />
+                        <label for="@_replyContactId" class="flex-1 cursor-pointer py-2">
+                            <span class="block text-sm font-medium text-text-primary">Na kontaktní e-mail</span>
+                            <span class="block text-sm text-text-secondary">Odpovědi půjdou na kontaktní e-mail vaší organizace.</span>
+                        </label>
+                    </div>
+                    <div class="flex items-start gap-3 min-h-11">
+                        <input type="radio" id="@_replyOwnId" name="@_replyGroup"
+                               class="@RadioClass"
+                               checked="@(_replyMode == MailReplyMode.OwnMailbox)"
+                               @onchange="() => _replyMode = MailReplyMode.OwnMailbox"
+                               data-reply-mode-option="OwnMailbox" />
+                        <label for="@_replyOwnId" class="flex-1 cursor-pointer py-2">
+                            <span class="block text-sm font-medium text-text-primary">Do mé schránky</span>
+                            @* Without a saved sender address of the own server the own mailbox is the contact e-mail (the server falls back to it), so
+                               the option says so instead of naming the same address as a second choice. *@
+                            @if (string.IsNullOrWhiteSpace(_settings.OwnFromEmail))
+                            {
+                                <span class="block text-sm text-text-secondary wrap-anywhere" data-own-mailbox-fallback>Na adresu odesílatele vašeho SMTP serveru. @(_settings.OwnSmtpAvailable ? "Dokud ji v Odesílání e-mailů nenastavíte, půjdou" : "Vlastní server tu teď nastavit nejde, proto půjdou") odpovědi na kontaktní e-mail <span data-own-mailbox-address>@_settings.OwnMailboxAddress</span>.</span>
+                            }
+                            else
+                            {
+                                <span class="block text-sm text-text-secondary wrap-anywhere">Odpovědi půjdou přímo na <span data-own-mailbox-address>@_settings.OwnMailboxAddress</span>.</span>
+                            }
+                        </label>
+                    </div>
+                </fieldset>
+
+                @if (_repliesError is not null)
+                {
+                    <p class="text-sm text-status-error-text font-medium" role="alert" data-mail-replies-error>@_repliesError</p>
+                }
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled="@(_isSavingReplies || _isDemo)"
+                            data-mail-replies-save
+                            @ref="_repliesSaveButton"
+                            @onclick="SaveRepliesAsync">
+                        @(_isSavingReplies ? "Ukládání..." : "Uložit odpovědi")
+                    </button>
+                </div>
+            </section>
+
+            @* The signature under the e-mails to parents and the block of the event above it (D-107): its own card, load and save. *@
+            <SignatureCard OrganizerId="OrganizerId" />
+
+            @* The quick replies (D-125): texts with variables for an answer, a bulk e-mail and the drafts of an assistant. Its own card, load and save. *@
+            <ReplySnippetsCard OrganizerId="OrganizerId" />
+
+            @* Mail from the organizer's own mailbox into the mail of the application (E5, D-100): the download of a mailbox. It loads its own data. *@
+            <OrganizerMailboxCard OrganizerId="OrganizerId" ReadOnly="_isDemo" />
+
+            <NewMailNotificationCard OrganizerId="OrganizerId" Settings="_settings" OnSaved="OnNotificationSaved" ReadOnly="_isDemo" />
+
+            <ChangeNotificationCard OrganizerId="OrganizerId" Settings="_settings" OnSaved="OnNotificationSaved" ReadOnly="_isDemo" />
+        </div>
+    }
+</div>
+
+@code {
+    // A proposal that changed the data of this page: the page loads it again (the data of this page is its own, D-063).
+    private void ReloadAfterProposal() => PageNavigation.NavigateTo(PageNavigation.Uri, forceLoad: true);
+
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private const string RadioClass =
+        "mt-3 h-4 w-4 shrink-0 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 focus:ring-2 focus:ring-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+
+    /// <summary>The window of the limiter says "wait a few minutes"; the number of tests is the server's business.</summary>
+    private const string TestRateLimited = "Test spojení jste spustili příliš často. Zkuste to znovu za několik minut.";
+
+    private static readonly List<Select.SelectOption> SecurityOptions =
+    [
+        new(nameof(OwnSmtpSecurity.SslOnConnect), "SSL/TLS (port 465)"),
+        new(nameof(OwnSmtpSecurity.StartTls), "STARTTLS (port 587)"),
+    ];
+
+    private readonly string _replyGroup = $"mail-reply-mode-{Guid.NewGuid():N}";
+    private readonly string _replyContactId = $"mail-reply-contact-{Guid.NewGuid():N}";
+    private readonly string _replyOwnId = $"mail-reply-own-{Guid.NewGuid():N}";
+
+    private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
+
+    // What the server has: the saved settings. The form fields below are what the organizer is typing.
+    private MailSettingsResponse? _settings;
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private bool _dataLoaded;
+    private StateChangeListener? _authListener;
+
+    private string _host = string.Empty;
+    private string _port = string.Empty;
+    private OwnSmtpSecurity _security = OwnSmtpSecurity.StartTls;
+    private string _username = string.Empty;
+    private string _password = string.Empty;
+    private string _fromEmail = string.Empty;
+    private string _fromName = string.Empty;
+    private MailReplyMode _replyMode;
+
+    private bool _isSavingSending;
+    private bool _isTesting;
+    private bool _isSavingReplies;
+    private string? _sendingError;
+    private string? _repliesError;
+    private Dictionary<string, string> _fieldErrors = new();
+
+    // A test that has just failed is read out at once; the same banner on a later visit is a standing note.
+    private bool _announceFailure;
+
+    // Focus after a save (the button is disabled while it runs, which drops the focus to the page) and after a refused one.
+    private ElementReference _sendingCard;
+    private ElementReference _sendingSaveButton;
+    private ElementReference _repliesSaveButton;
+    private ElementReference? _restoreFocusTo;
+    private ElementReference _testFailureResult;
+    private bool _revealFailurePending;
+    private bool _focusInvalidPending;
+
+    private bool IsBusy => _isSavingSending || _isTesting;
+
+    // The public demo changes no mail setting (the API refuses it, phase 6): every card stays, disabled; the signature and the quick replies stay open.
+    private bool _isDemo;
+
+    private bool SendingDisabled => IsBusy || _isDemo;
+
+    // A filled host is the own server of the organizer (the server clears it when the host is empty).
+    private bool OwnSelected => _settings?.OwnSmtpAvailable == true && !string.IsNullOrWhiteSpace(_host);
+
+    // How the e-mails go out without an own server; an own server is offered only where it can be set (the key of the instance).
+    private string SendingWithoutOwnText => (_settings!.MailNotConfigured, _settings.OwnSmtpAvailable) switch
+    {
+        (true, true) => "Bez vlastního SMTP serveru e-maily rodičům počkají, dokud ho nenastavíte: tato instalace Tabormatu žádný vlastní SMTP server nemá.",
+        (true, false) => "E-maily rodičům počkají: tato instalace Tabormatu žádný vlastní SMTP server nemá. Odejdou, až poštu nastaví ten, kdo instalaci spravuje.",
+        (false, true) => "Bez vlastního SMTP serveru e-maily rodičům odcházejí přes SMTP server této instalace Tabormatu. Vlastní server použijte, aby e-maily odcházely z vaší adresy.",
+        (false, false) => "E-maily rodičům odcházejí přes SMTP server této instalace Tabormatu."
+    };
+
+    private string PasswordHelper => _settings?.HasPassword == true
+        ? "Heslo je uložené. Nechte prázdné, pokud ho neměníte; po změně serveru, portu, zabezpečení nebo uživatele ho zadejte znovu."
+        : "Uloží se zašifrované a nikdy se nezobrazí. Nechte prázdné, pokud server přihlášení nechce.";
+
+    private string? FieldError(string key) => _fieldErrors.GetValueOrDefault(key);
+
+    // The page loads once the organizer is known (a session restored after the page opened).
+    protected override void OnInitialized() =>
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, TryLoadAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await TryLoadAsync();
+        }
+
+        if (_focusInvalidPending)
+        {
+            // A refused save puts the focus on the first field to fix (it may be above the view), like the other forms.
+            _focusInvalidPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _sendingCard);
+        }
+        else if (_restoreFocusTo is { } button && !IsBusy && !_isSavingReplies)
+        {
+            // Once the save has ended: while it runs, the button is still disabled and cannot take the focus.
+            _restoreFocusTo = null;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", button);
+            if (_revealFailurePending)
+            {
+                // The result of a failed test stands right above the button. Content that loads below (or above) may move
+                // the page while the test runs, so the result is brought into view with the button right under it.
+                _revealFailurePending = false;
+                await JS.InvokeVoidAsync("Tabormat.revealCenter", _testFailureResult);
+            }
+        }
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+
+    private async Task TryLoadAsync()
+    {
+        if (_dataLoaded) return;
+
+        var organizerId = AuthState.Value.OrganizerId;
+        if (!organizerId.HasValue || organizerId == Guid.Empty)
+            return;
+
+        _dataLoaded = true;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            _isDemo = (await Features.GetAsync()).Demo is not null;
+            _settings = await ApiClient.GetOrganizerMailSettingsAsync(OrganizerId);
+            ResetForm();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nastavení pošty se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // The form shows the saved settings. Without the key the own server is not offered.
+    private void ResetForm()
+    {
+        var settings = _settings!;
+        _host = settings.Host ?? string.Empty;
+        _port = settings.Port?.ToString() ?? string.Empty;
+        _security = settings.Security;
+        _username = settings.Username ?? string.Empty;
+        _password = string.Empty;
+        _fromEmail = settings.OwnFromEmail ?? string.Empty;
+        _fromName = settings.OwnFromName ?? string.Empty;
+        _replyMode = settings.ReplyMode;
+        _fieldErrors = new();
+    }
+
+    private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// The request of the sending card: an empty host means no own server (the server then keeps nothing of it but the sender address), the reply
+    /// mode is the saved one (the replies card saves by itself).
+    /// </summary>
+    private UpdateMailSettingsRequest SendingRequest(int? port) => new()
+    {
+        Host = NullIfEmpty(_host),
+        Port = OwnSelected ? port : null,
+        Security = _security,
+        Username = OwnSelected ? NullIfEmpty(_username) : null,
+        Password = OwnSelected && !string.IsNullOrEmpty(_password) ? _password : null,
+        OwnFromEmail = NullIfEmpty(_fromEmail),
+        OwnFromName = NullIfEmpty(_fromName),
+        ReplyMode = _settings!.ReplyMode
+    };
+
+    // The same checks as the server's, so a typo is said at the field without a request.
+    private bool ValidateSending(out int? port)
+    {
+        _fieldErrors = new();
+        port = null;
+        if (!OwnSelected)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(_host))
+        {
+            _fieldErrors["Host"] = "Vyplňte adresu serveru.";
+        }
+
+        if (!int.TryParse(_port.Trim(), out var parsed) || parsed is < 1 or > 65535)
+        {
+            _fieldErrors["Port"] = "Port musí být číslo od 1 do 65535.";
+        }
+        else
+        {
+            port = parsed;
+        }
+
+        if (string.IsNullOrWhiteSpace(_fromEmail))
+        {
+            _fieldErrors["OwnFromEmail"] = "Vyplňte e-mailovou adresu odesílatele na vašem serveru.";
+        }
+        else if (!ContactRules.IsValidEmail(_fromEmail.Trim()))
+        {
+            _fieldErrors["OwnFromEmail"] = "E-mailová adresa odesílatele nemá platný tvar.";
+        }
+
+        return _fieldErrors.Count == 0;
+    }
+
+    private async Task SaveSendingAsync()
+    {
+        if (_isDemo) return;
+        _sendingError = null;
+        _announceFailure = false;
+        if (!ValidateSending(out var port))
+        {
+            _focusInvalidPending = true;
+            return;
+        }
+
+        var own = OwnSelected;
+        _isSavingSending = true;
+        _restoreFocusTo = _sendingSaveButton;
+        try
+        {
+            _settings = await ApiClient.UpdateOrganizerMailSettingsAsync(OrganizerId, SendingRequest(port));
+            // The password is on the server now (or was not changed); it is not kept in the browser.
+            _password = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            _sendingError = ApiServerError.Describe(ex, "Nastavení odesílání se nepodařilo uložit.").Message;
+            return;
+        }
+        finally
+        {
+            _isSavingSending = false;
+        }
+
+        if (!own)
+        {
+            ResetForm();
+            if (_settings.MailNotConfigured)
+            {
+                // Saved, but nothing goes out on an instance without an SMTP server of its own when the organizer has none either (the banner says the same).
+                NotificationService.ShowWarning("Uloženo. Tato instalace Tabormatu ale nemá SMTP server, e-maily rodičům počkají, dokud nenastavíte vlastní.");
+            }
+            else
+            {
+                NotificationService.ShowSuccess("E-maily rodičům budou odcházet přes SMTP server této instalace.");
+            }
+
+            return;
+        }
+
+        await TestAsync();
+    }
+
+    // The test works on what is saved (the details just saved), so "Otestovat a uložit" is the save and then the test.
+    private async Task TestAsync()
+    {
+        _isTesting = true;
+        StateHasChanged();
+        try
+        {
+            var result = await ApiClient.TestOrganizerSmtpAsync(OrganizerId);
+            if (result.Success)
+            {
+                _settings!.VerifiedAt = result.VerifiedAt;
+                _settings.LastFailureAt = null;
+                _settings.LastFailureCategory = null;
+                _settings.OwnSmtpActive = true;
+                // A server in use is a way out for the e-mails: the mail is set up and the waiting ones go out (as the server answers on a reload).
+                _settings.MailNotConfigured = false;
+                _settings.WaitingEmailCount = 0;
+                NotificationService.ShowSuccess("Server je ověřený. E-maily rodičům teď odcházejí přes váš server.");
+            }
+            else
+            {
+                // The server records the failure; the banner shows what to do about it (the category, never a text of the server). The
+                // verification stays as saved: the server keeps that of unchanged details and goes on using the server (the save above
+                // has already taken it away from changed ones).
+                _settings!.LastFailureAt = DateTime.UtcNow;
+                _settings.LastFailureCategory = result.Category;
+                _announceFailure = true;
+                _revealFailurePending = true;
+            }
+        }
+        catch (ApiException ex) when (ex.StatusCode == 429)
+        {
+            _sendingError = TestRateLimited;
+        }
+        catch (Exception ex)
+        {
+            _sendingError = ApiServerError.Describe(ex, "Test vlastního serveru se nepodařilo dokončit.").Message;
+        }
+        finally
+        {
+            _isTesting = false;
+        }
+    }
+
+    // The card of the notice about new mail saves by itself; the page keeps what the server answered for the other cards.
+    private void OnNotificationSaved(MailSettingsResponse saved) => _settings = saved;
+
+    private async Task SaveRepliesAsync()
+    {
+        if (_isDemo) return;
+        _repliesError = null;
+        _isSavingReplies = true;
+        _restoreFocusTo = _repliesSaveButton;
+        try
+        {
+            var settings = _settings!;
+            // The sending side is what is saved, not what is being typed above.
+            var request = new UpdateMailSettingsRequest
+            {
+                Host = settings.Host,
+                Port = settings.Port,
+                Security = settings.Security,
+                Username = settings.Username,
+                OwnFromEmail = settings.OwnFromEmail,
+                OwnFromName = settings.OwnFromName,
+                ReplyMode = _replyMode
+            };
+            _settings = await ApiClient.UpdateOrganizerMailSettingsAsync(OrganizerId, request);
+            NotificationService.ShowSuccess("Nastavení odpovědí bylo uloženo.");
+        }
+        catch (Exception ex)
+        {
+            _repliesError = ApiServerError.Describe(ex, "Nastavení odpovědí se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSavingReplies = false;
+        }
+    }
+}

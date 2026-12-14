@@ -1,0 +1,394 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+@inject TimeProvider TimeProvider
+
+@* Dokumenty: each required document with its state (not uploaded / waiting / approved / rejected), the upload and the
+   download, then the "Další soubory" the organizer saved. The page loads the documents (the header's next step and the
+   history read them too) and reloads them after an upload. *@
+<section class="space-y-4" data-tab-content="documents">
+    @if (IsLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(LoadError))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@LoadError" />
+    }
+    else if (RequiredDocuments.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="description" Title="Žádné požadované dokumenty" Description="Pořadatel zatím nenastavil žádné dokumenty k nahrání." />
+        </div>
+    }
+    else
+    {
+        <div class="space-y-4">
+            @* Required documents first; each shows one state (not uploaded / waiting / approved / rejected). *@
+            @foreach (var requiredDocument in RequiredDocuments
+                         .OrderByDescending(d => d.SubmissionRequired)
+                         .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var latestDocument = ParentApplicationFormat.LatestDocument(Documents, requiredDocument.Id);
+                var isRejected = latestDocument is not null && latestDocument.Status == ApplicationDocumentStatus.Rejected;
+                // A document whose validity ends before the end of the event is replaced by a newer one without a rejection (D-138).
+                var isInvalid = latestDocument is not null && ParentApplicationFormat.IsInvalid(latestDocument);
+                var canUpload = IsUploadableStatus && (latestDocument is null || isRejected || isInvalid);
+                var acceptedFileTypes = GetAcceptedFileTypes(requiredDocument);
+
+                <article class="bg-bg-card rounded-xl border border-border shadow-sm p-5 space-y-4"
+                         data-required-document-id="@requiredDocument.Id">
+                    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="text-base font-bold text-text-primary">@requiredDocument.Name</h3>
+                                @if (requiredDocument.SubmissionRequired)
+                                {
+                                    <Badge Text="Povinný" Variant="Badge.BadgeVariant.Warning" />
+                                }
+                                else
+                                {
+                                    <Badge Text="Volitelný" Variant="Badge.BadgeVariant.Neutral" />
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(requiredDocument.Description))
+                            {
+                                <p class="text-sm text-text-secondary">@requiredDocument.Description</p>
+                            }
+                            @* The allowed types and the size limit are in the drop zone below, the only place they matter. *@
+                        </div>
+                        <div class="shrink-0">
+                            @if (latestDocument is null)
+                            {
+                                <span data-doc-not-uploaded><Badge Text="Nenahrán" Variant="Badge.BadgeVariant.Neutral" /></span>
+                            }
+                            else if (isRejected)
+                            {
+                                @* Rejected counts as not uploaded (the parent uploads again), and says why. *@
+                                <span data-doc-not-uploaded><StatusPill DocumentStatus="ApplicationDocumentStatus.Rejected" DotIndicator="true" /></span>
+                            }
+                            else if (isInvalid)
+                            {
+                                @* Counts as not uploaded (the parent uploads a newer one), and says why below. *@
+                                <span data-doc-not-uploaded data-doc-invalid><Badge Text="Neplatný" Variant="Badge.BadgeVariant.Error" /></span>
+                            }
+                            else
+                            {
+                                <span data-doc-uploaded><StatusPill DocumentStatus="@latestDocument.Status" DotIndicator="true" /></span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (latestDocument is not null)
+                    {
+                        <div class="space-y-1">
+                            <p class="text-sm text-text-primary">
+                                <span class="font-medium break-all">@latestDocument.FileName</span>
+                                <span class="text-xs text-text-muted"> · nahráno @PragueTime.FormatDateTime(latestDocument.UploadedAt)</span>
+                                @* B-120: a 44 px target on a phone (it was 16 px tall), as small as the text from sm up. *@
+                                <button @onclick="() => HandleDownloadDocument(latestDocument.Id, latestDocument.FileName)"
+                                        class="ml-1 inline-flex items-center min-h-11 sm:min-h-0 align-middle text-xs font-medium text-link hover:underline"
+                                        data-download-document>
+                                    Stáhnout
+                                </button>
+                            </p>
+                            @if (!string.IsNullOrWhiteSpace(latestDocument.ReviewComment))
+                            {
+                                <p class="text-sm text-status-error-text">@latestDocument.ReviewComment</p>
+                            }
+                            @if (isInvalid)
+                            {
+                                <p class="text-sm text-status-error-text" data-document-invalid-reason>
+                                    @latestDocument.ValidityDetail Nahrajte novější dokument.
+                                </p>
+                            }
+                            else if (latestDocument.ValidityAcceptedAnyway)
+                            {
+                                <p class="text-sm text-text-secondary" data-document-accepted-anyway>Pořadatel dokument přijal i přes platnost, která končí před koncem akce.</p>
+                            }
+                            else if (latestDocument.Validity == DocumentValidityState.DateMissing)
+                            {
+                                <p class="text-sm text-text-secondary" data-document-date-missing>Datum vystavení doplní pořadatel při kontrole dokumentu.</p>
+                            }
+                            else if (latestDocument.IssuedOn is not null)
+                            {
+                                <p class="text-xs text-text-muted" data-document-issued-on>
+                                    Vystaveno @ParentApplicationFormat.FormatDay(latestDocument.IssuedOn)@(latestDocument.ValidUntil is { } until ? $", platí do {ParentApplicationFormat.FormatDay(until)}" : "")
+                                </p>
+                            }
+                            @if (requiredDocument.RequiresOriginal)
+                            {
+                                <p class="text-xs text-text-muted" data-document-original>@OriginalText(latestDocument)</p>
+                            }
+                        </div>
+                    }
+                    else if (requiredDocument.RequiresOriginal)
+                    {
+                        <p class="text-xs text-text-muted" data-document-original>Pořadatel k dokumentu vyžaduje i originál, předloží se při nástupu.</p>
+                    }
+
+                    @if (canUpload && OfferFor(requiredDocument.Id) is { } offer)
+                    {
+                        @* A document of the same child from an earlier application that is valid for this event (D-140). *@
+                        <ReusableDocumentOffer Offer="offer"
+                                               IsBusy="@_reusingRequiredDocumentIds.Contains(requiredDocument.Id)"
+                                               Error="@ReuseError(requiredDocument.Id)"
+                                               OnUse="@(chosen => HandleReuseAsync(requiredDocument.Id, chosen))" />
+                    }
+
+                    @if (canUpload && requiredDocument.RequiresIssueDate)
+                    {
+                        @* The document has to be valid on the last day of the event, so the type with a validity asks for the date of issue before the file (D-138). *@
+                        <div data-issue-date-required-document-id="@requiredDocument.Id">
+                            <DatePicker Label="Datum vystavení dokumentu"
+                                        Required="true"
+                                        Max="@CalendarDate.TodayDate(TimeProvider)"
+                                        Value="@IssueDate(requiredDocument.Id)"
+                                        ValueChanged="@(day => SetIssueDate(requiredDocument.Id, day))"
+                                        HelperText="@IssueDateHelp(requiredDocument)" />
+                        </div>
+                    }
+
+                    @if (canUpload && (!requiredDocument.RequiresIssueDate || IssueDate(requiredDocument.Id) is not null))
+                    {
+                        <div data-upload-required-document-id="@requiredDocument.Id">
+                            <FileUpload Label="@(latestDocument is null ? "Nahrát dokument" : "Nahrát znovu")"
+                                        AcceptedFileTypes="@acceptedFileTypes"
+                                        MaxFileSizeMB="20"
+                                        ErrorMessage="@GetDocumentUploadError(requiredDocument.Id)"
+                                        OnFilesSelected="@((IReadOnlyList<IBrowserFile> files) => HandleDocumentFilesSelectedAsync(requiredDocument.Id, files))" />
+                            @if (_uploadingRequiredDocumentIds.Contains(requiredDocument.Id))
+                            {
+                                <p class="text-xs text-text-muted mt-2">Nahrávání dokumentu...</p>
+                            }
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+
+    @* The files the organizer saved to the application (D-098) and the ones the parent adds (B-290); loads and fails apart from the documents. *@
+    <ParentApplicationFilesSection ApplicationId="@ApplicationId" CanAdd="@CanAddFiles" />
+</section>
+
+@code {
+    /// <summary>The application of the page's route (the upload and download address).</summary>
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<RequiredDocumentResponse> RequiredDocuments { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ApplicationDocumentListItemResponse> Documents { get; set; } = [];
+
+    [Parameter]
+    public bool IsLoading { get; set; }
+
+    [Parameter]
+    public string? LoadError { get; set; }
+
+    /// <summary>
+    /// A document was uploaded: the page reloads the documents and renders (header, history, this tab). Not an
+    /// EventCallback: the page renders once at the end (D-063).
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<Task> OnUploaded { get; set; } = () => Task.CompletedTask;
+
+    private readonly HashSet<Guid> _uploadingRequiredDocumentIds = [];
+    private readonly HashSet<Guid> _reusingRequiredDocumentIds = [];
+    private readonly Dictionary<Guid, string> _reuseErrors = [];
+
+    // The documents of earlier applications that fit this application's required documents (D-140); loaded once per application, a failure only means no offers.
+    private IReadOnlyList<ReusableDocumentResponse> _offers = [];
+    private Guid? _offersLoadedFor;
+    private readonly Dictionary<Guid, string> _documentUploadErrors = [];
+    private readonly Dictionary<Guid, DateOnly> _issueDates = [];
+
+    private bool IsUploadableStatus =>
+        Application.Status is ApplicationStatus.New or ApplicationStatus.PendingCompletion or ApplicationStatus.Approved or ApplicationStatus.Waitlisted;
+
+    // The server's rule (ApplicationFileService.AddByParentAsync): a submitted application that is neither cancelled nor rejected.
+    private bool CanAddFiles => IsUploadableStatus && Application.SubmittedAt is not null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsLoading || !IsUploadableStatus || _offersLoadedFor == ApplicationId)
+        {
+            return;
+        }
+
+        _offersLoadedFor = ApplicationId;
+        try
+        {
+            _offers = (await ApiClient.GetReusableDocumentsOfApplicationAsync(ApplicationId))?.ToList() ?? [];
+        }
+        catch (Exception)
+        {
+            // The offer is a convenience: the upload below works without it.
+            _offers = [];
+        }
+    }
+
+    private ReusableDocumentResponse? OfferFor(Guid requiredDocumentId) => _offers.FirstOrDefault(o => o.RequiredDocumentId == requiredDocumentId);
+
+    private string? ReuseError(Guid requiredDocumentId) => _reuseErrors.TryGetValue(requiredDocumentId, out var error) ? error : null;
+
+    private async Task HandleReuseAsync(Guid requiredDocumentId, ReusableDocumentResponse offer)
+    {
+        _reuseErrors.Remove(requiredDocumentId);
+        _reusingRequiredDocumentIds.Add(requiredDocumentId);
+
+        try
+        {
+            await ApiClient.ReuseDocumentAsync(ApplicationId, requiredDocumentId, new ReuseDocumentRequest { SourceDocumentId = offer.SourceDocumentId });
+            await OnUploaded();
+            NotificationService.ShowSuccess("Dokument byl použit a čeká na kontrolu pořadatelem.");
+        }
+        catch (Exception ex)
+        {
+            _reuseErrors[requiredDocumentId] = ApiServerError.Describe(ex, "Dokument se nepodařilo použít.").Message;
+        }
+        finally
+        {
+            _reusingRequiredDocumentIds.Remove(requiredDocumentId);
+        }
+    }
+
+    private async Task HandleDocumentFilesSelectedAsync(Guid requiredDocumentId, IReadOnlyList<IBrowserFile> files)
+    {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        _documentUploadErrors.Remove(requiredDocumentId);
+        _uploadingRequiredDocumentIds.Add(requiredDocumentId);
+
+        try
+        {
+            var requiredDocument = RequiredDocuments.FirstOrDefault(document => document.Id == requiredDocumentId);
+            if (requiredDocument is null)
+            {
+                _documentUploadErrors[requiredDocumentId] = "Požadovaný dokument nebyl nalezen.";
+                return;
+            }
+
+            DateTimeOffset? issuedOn = null;
+            if (requiredDocument.RequiresIssueDate)
+            {
+                if (!_issueDates.TryGetValue(requiredDocumentId, out var issueDay))
+                {
+                    _documentUploadErrors[requiredDocumentId] = "Nejdřív zadejte datum vystavení dokumentu.";
+                    return;
+                }
+
+                issuedOn = CalendarDate.ForQuery(issueDay);
+            }
+
+            var selectedFile = files[0];
+            using var stream = selectedFile.OpenReadStream(20 * 1024L * 1024L);
+            using var fileParameter = new FileParameter(stream, selectedFile.Name, selectedFile.ContentType);
+
+            await ApiClient.UploadDocumentAsync(ApplicationId, issuedOn: issuedOn, requiredDocumentId: requiredDocumentId, file: fileParameter);
+            _issueDates.Remove(requiredDocumentId);
+            await OnUploaded();
+            NotificationService.ShowSuccess("Dokument byl úspěšně nahrán.");
+        }
+        catch (ApiException ex)
+        {
+            // A declared status brings ProblemDetails, any other the raw body (the 413 of the public demo): the server's reason either way.
+            _documentUploadErrors[requiredDocumentId] = ApiServerError.MessageOr(ex, "Nahrání dokumentu se nezdařilo.");
+        }
+        catch (HttpRequestException)
+        {
+            _documentUploadErrors[requiredDocumentId] = ApiServerError.ConnectionFailed;
+        }
+        catch (IOException)
+        {
+            _documentUploadErrors[requiredDocumentId] = "Soubor překračuje maximální povolenou velikost.";
+        }
+        catch (Exception)
+        {
+            _documentUploadErrors[requiredDocumentId] = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _uploadingRequiredDocumentIds.Remove(requiredDocumentId);
+        }
+    }
+
+    private DateOnly? IssueDate(Guid requiredDocumentId)
+        => _issueDates.TryGetValue(requiredDocumentId, out var day) ? day : null;
+
+    private void SetIssueDate(Guid requiredDocumentId, DateOnly? day)
+    {
+        if (day is { } value)
+        {
+            _issueDates[requiredDocumentId] = value;
+        }
+        else
+        {
+            _issueDates.Remove(requiredDocumentId);
+        }
+    }
+
+    private static string IssueDateHelp(RequiredDocumentResponse requiredDocument) => requiredDocument.ValidityMonths is { } months
+        ? $"Dokument musí platit do konce akce. Platnost počítáme {PluralForms.Months(months)} od data vystavení. Soubor nahrajete po zadání data."
+        : "Soubor nahrajete po zadání data.";
+
+    // The parent sees where the original is (D-141): it is handed over at the entry and given back after the event.
+    private static string OriginalText(ApplicationDocumentListItemResponse document) => document switch
+    {
+        { OriginalReturnedAt: not null } => $"Originál vrácen {PragueTime.FormatDate(document.OriginalReturnedAt)}.",
+        { OriginalPresentedAt: not null } => $"Originál předložen {PragueTime.FormatDate(document.OriginalPresentedAt)}, vrátí se po akci.",
+        _ => "Pořadatel vyžaduje i originál, předloží se při nástupu.",
+    };
+
+    private string? GetDocumentUploadError(Guid requiredDocumentId)
+    {
+        return _documentUploadErrors.TryGetValue(requiredDocumentId, out var error)
+            ? error
+            : null;
+    }
+
+    private async Task HandleDownloadDocument(Guid documentId, string? fileName)
+    {
+        try
+        {
+            var fallbackName = !string.IsNullOrWhiteSpace(fileName) ? fileName : $"dokument-{documentId:N}";
+            await FileDownloadService.DownloadFileAsync(
+                $"api/Applications/{ApplicationId}/documents/{documentId}/file",
+                fallbackName);
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+    }
+
+    private static string[] GetAcceptedFileTypes(RequiredDocumentResponse requiredDocument)
+    {
+        return (requiredDocument.AllowedFileTypes ?? [])
+            .Where(type => !string.IsNullOrWhiteSpace(type))
+            .Select(type => type.StartsWith('.') ? type : $".{type}")
+            .ToArray();
+    }
+}

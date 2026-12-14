@@ -1,0 +1,2282 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Components.Organizer.InvoiceNumbering
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+@inject HttpClient Http
+@inject TimeProvider TimeProvider
+@inject NavigationManager Navigation
+
+@* The invoices of one camp with every invoice action, single and bulk. The Faktury tab of the camp detail and the page
+   /organizer/camps/{id}/invoices both show this panel and only supply the heading next to the actions. The hooks of
+   the two former copies stay side by side (data-inv-* of the tab, data-* of the page): tests locate by both. *@
+
+@* In-flow content in its own spaced wrapper: the dialogs below are fixed overlays and must not be items of a spaced
+   list (a bottom margin would shorten the backdrop and shift the dialog). *@
+<div class="@ContentSpacing" data-invoice-panel-content>
+@* Heading row *@
+<div class="flex flex-wrap justify-between items-center gap-4">
+    @Heading
+    @* Wraps on narrow screens: the primary action must never end up outside the viewport. On phones it comes first
+       (CSS order, so the markup and its locators stay) and the four others go two to a row, text only (their icons
+       hidden below sm), instead of a wall of five full-width rows above the first invoice. A free event has no
+       invoices to issue or send (D-052), so it gets no actions. *@
+    @if (!IsFreeEvent)
+    {
+    <div class="flex flex-wrap gap-3 w-full sm:w-auto" data-invoice-actions data-inv-actions>
+        <button type="button"
+                class="inline-flex grow sm:grow-0 items-center justify-center gap-2 h-11 sm:h-10 px-4 sm:px-5 rounded-lg whitespace-nowrap border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                title="Hromadné odeslání faktur e-mailem"
+                @onclick="OpenBulkSendModal"
+                disabled="@_isProcessing"
+                data-bulk-send-open="true">
+            <span class="material-symbols-outlined text-[18px] max-sm:hidden!" aria-hidden="true">forward_to_inbox</span>
+            Hromadné odeslání
+        </button>
+        <button type="button"
+                class="inline-flex grow sm:grow-0 items-center justify-center gap-2 h-11 sm:h-10 px-4 sm:px-5 rounded-lg whitespace-nowrap border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                title="Hromadné nahrání faktur"
+                @onclick="OpenBulkUploadModal"
+                disabled="@_isProcessing"
+                data-inv-bulk-upload-btn>
+            <span class="material-symbols-outlined text-[18px] max-sm:hidden!" aria-hidden="true">drive_folder_upload</span>
+            Hromadné nahrání
+        </button>
+        <button type="button"
+                class="inline-flex grow sm:grow-0 items-center justify-center gap-2 h-11 sm:h-10 px-4 sm:px-5 rounded-lg whitespace-nowrap border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                title="Hromadné generování faktur"
+                @onclick="OpenBulkGenerateModal"
+                disabled="@_isProcessing"
+                data-bulk-generate-open="true">
+            <span class="material-symbols-outlined text-[18px] max-sm:hidden!" aria-hidden="true">receipt_long</span>
+            Hromadné generování
+        </button>
+        <button type="button"
+                class="inline-flex grow sm:grow-0 items-center justify-center gap-2 h-11 sm:h-10 px-4 sm:px-5 rounded-lg whitespace-nowrap border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                title="Nahrát fakturu"
+                @onclick="OpenUploadModal"
+                disabled="@_isProcessing"
+                data-inv-upload-btn>
+            <span class="material-symbols-outlined text-[18px] max-sm:hidden!" aria-hidden="true">upload_file</span>
+            Nahrát fakturu
+        </button>
+        <button type="button"
+                class="order-first sm:order-none w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-5 rounded-lg whitespace-nowrap bg-primary text-on-primary text-sm font-medium hover:brightness-95 transition-colors disabled:opacity-50"
+                title="Vygenerovat fakturu"
+                @onclick="OpenGenerateModal"
+                disabled="@_isProcessing"
+                data-inv-generate-btn>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+            Vygenerovat fakturu
+        </button>
+    </div>
+    }
+</div>
+
+@* The number the next invoice gets and the camp's numbering (D-054); a free event issues no invoices (D-052). *@
+@if (!IsFreeEvent)
+{
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-invoice-numbering>
+        <NextInvoiceNumberHint @key="_numberingVersion" CampId="CampId" Kind="NextInvoiceNumberHint.HintKind.Panel" />
+        <button type="button"
+                class="inline-flex items-center gap-1 min-h-11 sm:min-h-0 text-sm font-medium text-link hover:underline"
+                data-invoice-numbering-open
+                @onclick="() => _showNumberingDialog = true">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tag</span>
+            Číslování faktur
+        </button>
+    </div>
+}
+
+@* Error alert *@
+@if (!string.IsNullOrEmpty(_errorMessage))
+{
+    <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadInvoicesAsync" />
+}
+else if (IsFreeEvent && !_isLoading && _allInvoices.Count == 0)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-free-event-invoices>
+        <EmptyState Icon="money_off"
+                    Title="@($"{LabelCap(CzechCase.Nominative)} je zdarma")"
+                    Description="@FreeEventDescription"
+                    ActionText="Upravit cenu"
+                    ActionHref="@($"/organizer/camps/{CampId}/edit")" />
+    </div>
+}
+else
+{
+
+    @if (IsFreeEvent && !_isLoading)
+    {
+        @* Invoices issued before the event became free stay readable (and can be paid or cancelled), not sent. *@
+        <div class="bg-status-info-bg text-status-info-text rounded-xl p-4 flex items-start gap-3 text-sm" role="status" data-free-event-invoices>
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">info</span>
+            @* The way out the text names, as in the empty state ("Upravit cenu"). *@
+            <div class="flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
+                <p class="flex-1">@FreeEventDescription Dříve vystavené faktury zůstávají k nahlédnutí, rodičům se už neposílají.</p>
+                <a href="@($"/organizer/camps/{CampId}/edit")"
+                   class="inline-flex items-center min-h-11 sm:min-h-0 shrink-0 font-semibold underline hover:no-underline">Upravit cenu</a>
+            </div>
+        </div>
+    }
+
+    @* Filter bar *@
+    <div class="flex flex-col md:flex-row flex-wrap items-end md:items-center gap-4 bg-bg-card p-4 rounded-xl shadow-sm border border-border mb-2" data-invoices-filters="true">
+        <div class="flex-1 w-full md:w-auto md:min-w-[16rem]">
+            <SearchInput Placeholder="Hledat podle čísla faktury nebo jména..."
+                         Value="@_searchText"
+                         ValueChanged="OnSearchTextChanged"
+                         OnSearch="OnSearch"
+                         OnClear="OnClearSearch" />
+        </div>
+        <div class="flex gap-3 flex-wrap w-full md:w-auto">
+            <div class="relative">
+                <select class="appearance-none h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr stavu faktury"
+                        value="@_selectedStatus"
+                        data-inv-status-filter="true"
+                        @onchange="OnStatusChanged">
+                    <option value="">Stav: Vše</option>
+                    <option value="Issued">Vystaveno</option>
+                    <option value="Sent">Odesláno</option>
+                    <option value="PartiallyPaid">Částečně uhrazeno</option>
+                    <option value="Paid">Uhrazeno</option>
+                    <option value="Overdue">Po splatnosti</option>
+                    <option value="Cancelled">Stornováno</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            @if (HasActiveFilters)
+            {
+                <button type="button"
+                        class="h-12 w-12 flex items-center justify-center rounded-lg border border-border-input bg-bg-input text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                        title="Vymazat filtry"
+                        aria-label="Vymazat filtry"
+                        @onclick="ClearFilters">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    @* Table *@
+    @if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (FilteredInvoices.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="receipt_long"
+                        Title="Žádné faktury"
+                        Description="@(_allInvoices.Count == 0 ? $"Zatím nebyly vytvořeny žádné faktury pro {EventTypeLabelService.GetDemonstrativeName(EventType, CzechCase.Accusative)}." : "Žádné faktury neodpovídají zadaným filtrům.")" />
+        </div>
+    }
+    else
+    {
+        <div class="w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm whitespace-nowrap" data-invoices-table="true">
+                    <thead class="bg-bg-page border-b border-border">
+                        <tr>
+                            @* Sorted by a click on Číslo, Účastník or Splatnost, kept in the address (?sort=, B-101). *@
+                            <SortableHeader Title="Číslo" Key="number" Sort="_sort" OnSort="OnSort" />
+                            <SortableHeader Title="Účastník" Key="participant" Sort="_sort" OnSort="OnSort" />
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Částka</th>
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Stav</th>
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Uhrazeno</th>
+                            <SortableHeader Title="Splatnost" Key="due" Sort="_sort" OnSort="OnSort" />
+                            <th class="md:sticky md:right-0 bg-bg-page px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col" data-sticky-actions>Akce</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border text-sm">
+                        <Virtualize Items="@PagedInvoices" Context="invoice" OverscanCount="5">
+                        @{
+                            var inv = invoice;
+                        }
+                            <tr class="group hover:bg-bg-page transition-colors" data-invoice-id="@inv.Id">
+                                <td class="px-4 py-4 font-medium text-text-primary">@inv.InvoiceNumber</td>
+                                <td class="px-4 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-8 w-8 rounded-full bg-primary/10 hidden 2xl:flex items-center justify-center text-sm font-bold text-primary-strong shrink-0" data-invoice-initials>
+                                            @GetInitials(inv)
+                                        </div>
+                                        <span class="text-text-primary" data-invoice-participant>@GetFullName(inv)</span>
+                                    </div>
+                                </td>
+                                <td class="px-4 py-4 text-text-primary font-medium">
+                                    @Money.FormatExact(inv.Amount, inv.Currency)
+                                    @* D-053: after a partial payment the row says what is still due. *@
+                                    @if (HasPartialPayment(inv))
+                                    {
+                                        <div class="text-xs font-normal text-text-secondary" data-invoice-remaining>
+                                            zbývá @Money.FormatExact(Remaining(inv), inv.Currency)
+                                        </div>
+                                    }
+                                </td>
+                                <td class="px-4 py-4" data-invoice-status>
+                                    @* The origin note goes under the pill: beside it, it pushed Splatnost under the sticky actions. *@
+                                    <div class="flex flex-col items-start gap-1 [&>[data-invoice-origin]]:ml-0">
+                                        <StatusPill InvoiceStatus="@inv.Status" IsGenerated="@inv.IsGenerated" DotIndicator="true" />
+                                    </div>
+                                </td>
+                                @* The date of the full payment; a partially paid invoice shows the part paid so far (B-196). *@
+                                <td class="px-4 py-4 text-text-secondary" data-invoice-paid>
+                                    @if (HasPartialPayment(inv))
+                                    {
+                                        @Money.FormatExact(inv.PaidAmount, inv.Currency)
+                                    }
+                                    else
+                                    {
+                                        @(PragueTime.FormatDate(inv.PaidAt) ?? "—")
+                                    }
+                                </td>
+                                <td class="px-4 py-4 text-text-secondary">
+                                    @inv.DueDate.ToString("dd.MM.yyyy")
+                                </td>
+                                @* Three actions stay in the row: download, send and record a payment, the everyday work. The others
+                                   (preview, reminder, cancel, refund) are in the ⋯ menu with the same titles (B-103). The cell is
+                                   raised above the next rows' sticky cells while its menu is open. *@
+                                <td class="md:sticky md:right-0 bg-bg-card group-hover:bg-bg-page has-[[role=menu]]:z-30 px-4 py-4 text-right md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.15)]" data-sticky-actions @onclick:stopPropagation="true">
+                                    <div class="flex items-center justify-end gap-1">
+                                        <button type="button"
+                                                class="@RowActionClass"
+                                                title="Stáhnout PDF"
+                                                @onclick="() => HandleDownloadPdf(inv)">
+                                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                                        </button>
+                                        @if (CanSend(inv))
+                                        {
+                                            <button type="button"
+                                                    class="@RowActionClass"
+                                                    title="Odeslat e-mailem"
+                                                    @onclick="() => HandleSendEmail(inv)">
+                                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+                                            </button>
+                                        }
+                                        @if (inv.Status != InvoiceStatus.Cancelled && inv.Status != InvoiceStatus.Paid)
+                                        {
+                                            <button type="button"
+                                                    class="@RowActionClass"
+                                                    title="Zaznamenat platbu"
+                                                    @onclick="() => OpenPaymentModal(inv)">
+                                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">payments</span>
+                                            </button>
+                                        }
+                                        <DropdownMenu Floating="true"
+                                                      Items="@RowMenuItems(inv)"
+                                                      TriggerClass="@RowActionClass"
+                                                      TriggerAttributes="@RowMenuTriggerAttributes"
+                                                      MenuClass="fixed z-50 w-56 bg-bg-card rounded-lg border border-border dark:border-white/10 shadow-lg py-1 text-left"
+                                                      ItemClass="flex items-center gap-2 w-full min-h-11 px-4 py-2 text-sm text-text-primary hover:bg-primary/5 focus:bg-primary/5 transition-colors"
+                                                      data-invoice-menu>
+                                            <TriggerContent>
+                                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">more_horiz</span>
+                                            </TriggerContent>
+                                        </DropdownMenu>
+                                    </div>
+                                </td>
+                            </tr>
+                        </Virtualize>
+                    </tbody>
+                </table>
+            </div>
+
+            @* Pagination *@
+            @if (_totalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@_currentPage"
+                                TotalPages="@_totalPages"
+                                TotalItems="@FilteredInvoices.Count"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+
+} @* end else (no error) *@
+</div>
+
+@* Numbering of the camp's invoices (own series, event code, D-054) *@
+@if (_showNumberingDialog)
+{
+    <CampInvoiceNumberingDialog CampId="CampId" OnClose="() => _showNumberingDialog = false" OnSaved="OnNumberingSaved" />
+}
+
+@* Payment Modal *@
+@if (_showPaymentModal && _selectedInvoice != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title" data-inv-payment-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-md mx-4">
+            <div class="p-6 border-b border-border">
+                <h3 id="payment-modal-title" class="text-lg font-bold text-text-primary">Zaznamenat platbu</h3>
+                <p class="text-sm text-text-muted mt-1">Faktura: @_selectedInvoice.InvoiceNumber</p>
+            </div>
+            <div class="p-6 space-y-4">
+                @* D-053: advances and instalments - any amount up to what is still due; the paid sum decides the state. *@
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm" data-payment-summary>
+                    <dt class="text-text-secondary">Částka faktury</dt>
+                    <dd class="text-right text-text-primary">@Money.FormatExact(_selectedInvoice.Amount, _selectedInvoice.Currency)</dd>
+                    @if (_selectedInvoice.PaidAmount > 0)
+                    {
+                        <dt class="text-text-secondary">Uhrazeno</dt>
+                        <dd class="text-right text-text-primary" data-payment-paid>@Money.FormatExact(_selectedInvoice.PaidAmount, _selectedInvoice.Currency)</dd>
+                    }
+                    <dt class="text-text-secondary font-medium">Zbývá uhradit</dt>
+                    <dd class="text-right text-text-primary font-bold" data-payment-remaining>@Money.FormatExact(Remaining(_selectedInvoice), _selectedInvoice.Currency)</dd>
+                </dl>
+                @if (_selectedInvoice.Payments.Count > 0)
+                {
+                    <div data-payment-history>
+                        <p class="text-sm font-medium text-text-primary mb-1">Zaznamenané platby</p>
+                        <ul class="divide-y divide-border rounded-lg border border-border text-sm">
+                            @foreach (var payment in _selectedInvoice.Payments)
+                            {
+                                var refunded = payment.Status == PaymentStatus.Refunded;
+                                <li class="flex items-center justify-between gap-3 px-3 py-2" data-payment-history-item>
+                                    <span class="text-text-secondary">@(PragueTime.FormatDate(payment.PaidAt ?? payment.CreatedAt))</span>
+                                    <span class="@(refunded ? "text-text-muted line-through" : "text-text-primary")">@Money.FormatExact(payment.Amount, payment.Currency)</span>
+                                    @if (refunded)
+                                    {
+                                        <span class="text-xs text-text-muted">vráceno</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-1" for="inv-payment-amount">Částka (Kč)</label>
+                    <input type="number"
+                           id="inv-payment-amount"
+                           step="0.01"
+                           min="0.01"
+                           max="@((Remaining(_selectedInvoice) + PaymentTolerance).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border @(PaymentExceedsRemaining ? "border-status-error-text" : "border-border-input") text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           aria-describedby="inv-payment-amount-hint"
+                           aria-invalid="@(PaymentExceedsRemaining ? "true" : null)"
+                           @bind="_paymentAmount"
+                           placeholder="Zadejte částku" />
+                    @if (PaymentExceedsRemaining)
+                    {
+                        <p id="inv-payment-amount-hint" class="mt-1 text-sm text-red-600 dark:text-red-400" data-payment-amount-error>
+                            Částka převyšuje zbývající částku @Money.FormatExact(Remaining(_selectedInvoice), _selectedInvoice.Currency).
+                        </p>
+                    }
+                    else
+                    {
+                        <p id="inv-payment-amount-hint" class="mt-1 text-xs text-text-secondary">
+                            Zálohu nebo splátku zadejte nižší částkou, faktura pak bude částečně uhrazená.
+                        </p>
+                    }
+                </div>
+            </div>
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        @onclick="ClosePaymentModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="@DialogButton.Primary"
+                        disabled="@(_paymentAmount <= 0 || PaymentExceedsRemaining || _isProcessing)"
+                        @onclick="HandleRecordPayment">
+                    Zaznamenat platbu
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Cancel Modal *@
+@if (_showCancelModal && _selectedInvoice != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title" data-inv-cancel-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-md mx-4">
+            <div class="p-6 border-b border-border">
+                <h3 id="cancel-modal-title" class="text-lg font-bold text-text-primary">Stornovat fakturu</h3>
+                <p class="text-sm text-text-muted mt-1">Faktura: @_selectedInvoice.InvoiceNumber</p>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-1" for="inv-cancel-reason">Důvod storna (nepovinné)</label>
+                    <textarea id="inv-cancel-reason" class="w-full h-24 px-4 py-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none resize-none"
+                              maxlength="500"
+                              @bind="_cancelReason"
+                              placeholder="Zadejte důvod storna..."></textarea>
+                </div>
+                @* What the parent gets: the server e-mails a cancellation only for an invoice that was sent (InvoiceService). *@
+                <p class="text-sm text-text-secondary" data-cancel-notice data-inv-cancel-notice>
+                    @(_selectedInvoice.Status is InvoiceStatus.Sent or InvoiceStatus.Overdue
+                        ? "Rodič fakturu už dostal, pošleme mu e-mail o stornu."
+                        : "Faktura rodiči ještě nebyla odeslána, e-mail o stornu nepošleme.")
+                </p>
+            </div>
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        @onclick="CloseCancelModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="@DialogButton.Danger"
+                        disabled="@_isProcessing"
+                        @onclick="HandleCancelInvoice">
+                    Stornovat
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Refund Modal *@
+@if (_refundInvoice != null)
+{
+    <RefundPaymentDialog IsOpen="_showRefundModal"
+                         IsOpenChanged="OnRefundModalOpenChanged"
+                         InvoiceId="_refundInvoice.Id"
+                         InvoiceNumber="@_refundInvoice.InvoiceNumber"
+                         AmountText="@Money.FormatExact(_refundInvoice.PaidAmount > 0 ? _refundInvoice.PaidAmount : _refundInvoice.Amount, _refundInvoice.Currency)"
+                         Payments="_refundInvoice.Payments"
+                         InvoiceStatus="@_refundInvoice.Status"
+                         OnRefunded="HandleRefunded" />
+}
+
+@* Preview PDF Modal *@
+@if (_showPreviewModal && _previewInvoice != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title" data-preview-modal="true" data-inv-preview-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-4xl mx-4 flex flex-col" style="max-height: 90vh;">
+            <div class="p-6 border-b border-border flex items-center justify-between">
+                <div>
+                    <h3 id="preview-modal-title" class="text-lg font-bold text-text-primary">Náhled faktury</h3>
+                    <p class="text-sm text-text-muted mt-1">Faktura: @_previewInvoice.InvoiceNumber</p>
+                </div>
+                <button type="button"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        aria-label="Zavřít"
+                        @onclick="ClosePreviewModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="flex-1 overflow-hidden p-6">
+                @if (_previewIsLoading)
+                {
+                    <div class="flex items-center justify-center h-96" data-preview-loading>
+                        <div class="flex flex-col items-center gap-3">
+                            <div class="animate-spin h-8 w-8 border-4 border-primary-strong border-t-transparent rounded-full"></div>
+                            <span class="text-sm text-text-muted">Načítání náhledu...</span>
+                        </div>
+                    </div>
+                }
+                else if (!string.IsNullOrEmpty(_previewError))
+                {
+                    <div class="flex items-center justify-center h-96" data-preview-error>
+                        <div class="flex flex-col items-center gap-3 text-center">
+                            <span class="material-symbols-outlined text-[48px] text-text-muted" aria-hidden="true">error_outline</span>
+                            <p class="text-sm text-text-muted">@_previewError</p>
+                        </div>
+                    </div>
+                }
+                else if (!string.IsNullOrEmpty(_previewDataUrl))
+                {
+                    @* Phones get "Otevřít PDF" instead of a frame they would draw empty (B-104). *@
+                    <PdfPreview DataUrl="@_previewDataUrl"
+                                Title="Náhled faktury PDF"
+                                FrameClass="w-full rounded-lg border border-border"
+                                style="height: 60vh;"
+                                data-preview-iframe />
+                }
+            </div>
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        @onclick="ClosePreviewModal">
+                    Zavřít
+                </button>
+                @* Sent only where the row offers it (a free event's or an overdue invoice is not, D-068, B-172). *@
+                @if (CanSend(_previewInvoice))
+                {
+                    <button type="button"
+                            class="@DialogButton.Primary"
+                            disabled="@_isProcessing"
+                            @onclick="HandlePreviewSendEmail"
+                            data-preview-send-btn>
+                        <span class="inline-flex items-center gap-2">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+                            Odeslat e-mailem
+                        </span>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* Generate Invoice Modal *@
+@if (_showGenerateModal)
+{
+    @* Capped at 90vh with a scrolling body, like the bulk dialogs: with the replace warning the dialog is taller than a
+       768 px or phone viewport, and a centered fixed overlay would cut off its title and its buttons. *@
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="generate-modal-title" data-inv-generate-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] flex flex-col">
+            <div class="p-6 border-b border-border flex items-start justify-between gap-4">
+                <div>
+                    <h3 id="generate-modal-title" class="text-lg font-bold text-text-primary">Vygenerovat fakturu</h3>
+                    @if (GenerateHasParticipants)
+                    {
+                        <p class="text-sm text-text-muted mt-1">Vyberte účastníka pro generování faktury.</p>
+                    }
+                </div>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        data-generate-close="true"
+                        data-inv-generate-close="true"
+                        @onclick="CloseGenerateModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 overflow-y-auto">
+                @if (_participantsLoadError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_participantsLoadError" data-participants-load-error />
+                }
+                @if (!string.IsNullOrEmpty(_generateError))
+                {
+                    <div class="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm" data-generate-error data-inv-generate-error>
+                        @_generateError
+                        @if (_generateBillingError)
+                        {
+                            <a href="/organizer/profile" class="inline-flex items-center gap-1 mt-2 text-sm font-medium text-link hover:underline" data-billing-link data-inv-billing-link>
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
+                                Přejít do profilu pořadatele
+                            </a>
+                        }
+                    </div>
+                }
+                @* Only who can get an invoice is offered: an approved application without a valid invoice, the rule of the
+                   bulk generation (B-029). Replacing an invoice is a cancellation (storno) and a new one, or an upload. *@
+                @if (_generateParticipants.Count == 0)
+                {
+                    @* Not loaded is not "nobody to invoice": the load error above says what happened. *@
+                    @if (_participantsLoadError is null)
+                    {
+                        <p class="text-sm text-text-muted" data-generate-none>Žádná schválená přihláška nečeká na fakturu. Fakturu lze vystavit jen schválené přihlášce, která ještě nemá platnou fakturu.</p>
+                    }
+                }
+                else
+                {
+                    <div>
+                        <label class="block text-sm font-medium text-text-primary mb-1" for="inv-generate-participant">Účastník</label>
+                        <div class="relative">
+                            <select id="inv-generate-participant"
+                                    class="appearance-none w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                                    aria-label="Účastník"
+                                    value="@_selectedGenerateApplicationId?.ToString()"
+                                    @onchange="OnGenerateApplicationChanged">
+                                <option value="">— Vyberte účastníka —</option>
+                                @foreach (var p in _generateParticipants)
+                                {
+                                    <option value="@p.ApplicationId">@p.ChildFirstName @p.ChildLastName</option>
+                                }
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                            </div>
+                        </div>
+                        <p class="mt-1 text-xs text-text-muted" data-generate-rule>Nabízí jen schválené přihlášky bez platné faktury. Fakturu, kterou chcete nahradit, nejdřív stornujte.</p>
+                    </div>
+                }
+                @* Nobody to invoice: no form to fill in and no dead "Vygenerovat", only why and how to close. *@
+                @if (GenerateHasParticipants)
+                {
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-text-primary mb-1" for="inv-generate-issue-date">Datum vystavení</label>
+                            <input type="date"
+                                   id="inv-generate-issue-date"
+                                   aria-label="Datum vystavení"
+                                   class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   @bind="_generateIssueDate"
+                                   data-generate-issue-date
+                                   data-inv-generate-issue-date />
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-text-primary mb-1" for="inv-generate-due-date">Datum splatnosti</label>
+                            <input type="date"
+                                   id="inv-generate-due-date"
+                                   aria-label="Datum splatnosti"
+                                   class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   @bind="_generateDueDate"
+                                   data-generate-due-date
+                                   data-inv-generate-due-date />
+                        </div>
+                    </div>
+                    @* The number follows the template of the series (D-054); no prefix to type here any more (B-134). *@
+                    <NextInvoiceNumberHint CampId="CampId" Year="_generateIssueDate.Year" />
+                    <p class="text-sm text-text-muted">Faktura bude vystavena s údaji z přihlášky a fakturačními údaji pořadatele. Rodiči ji pošlete až v seznamu faktur (Odeslat e-mailem nebo Hromadné odeslání).</p>
+                }
+            </div>
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        @onclick="CloseGenerateModal">
+                    Zrušit
+                </button>
+                @if (GenerateHasParticipants)
+                {
+                    <button type="button"
+                            class="@DialogButton.Primary"
+                            disabled="@(!_selectedGenerateApplicationId.HasValue || _isProcessing)"
+                            @onclick="HandleGenerateInvoice">
+                        Vygenerovat
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* Upload Invoice Modal *@
+@if (_showUploadModal)
+{
+    @* Capped with a scrolling body: file, amount, due date and the replace warning do not fit a 768 px viewport. *@
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title" data-inv-upload-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] flex flex-col">
+            <div class="p-6 border-b border-border flex items-start justify-between gap-4">
+                <div>
+                    <h3 id="upload-modal-title" class="text-lg font-bold text-text-primary">Nahrát fakturu</h3>
+                    <p class="text-sm text-text-muted mt-1">Nahrajte externí fakturu ve formátu PDF.</p>
+                </div>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        data-upload-close="true"
+                        data-inv-upload-close="true"
+                        @onclick="CloseUploadModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 overflow-y-auto">
+                @if (_participantsLoadError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_participantsLoadError" data-participants-load-error />
+                }
+                @if (!string.IsNullOrEmpty(_uploadError))
+                {
+                    <div class="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm" data-upload-error data-inv-upload-error>
+                        @_uploadError
+                    </div>
+                }
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-1" for="inv-upload-participant">Účastník</label>
+                    <div class="relative">
+                        <select id="inv-upload-participant"
+                                class="appearance-none w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                                aria-label="Účastník"
+                                value="@_selectedUploadApplicationId?.ToString()"
+                                @onchange="OnUploadApplicationChanged"
+                                data-upload-participant-select
+                                data-inv-upload-participant-select>
+                            <option value="">— Vyberte účastníka —</option>
+                            @foreach (var p in _availableParticipants)
+                            {
+                                <option value="@p.ApplicationId" disabled="@(NotInvoiceableReason(p) is not null)">@ParticipantOptionLabel(p)</option>
+                            }
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                        </div>
+                    </div>
+                    <p class="mt-1 text-xs text-text-muted">Fakturu lze nahrát jen ke schválené přihlášce.</p>
+                </div>
+                <TmFileDropZone Accept=".pdf"
+                                Multiple="false"
+                                MaxSizeBytes="@(10L * 1024 * 1024)"
+                                OnFilesSelected="OnInvoiceFileSelected"
+                                OnFileRemoved="OnInvoiceFileRemoved"
+                                SelectedFileName="@_selectedInvoiceFile?.Name"
+                                SelectedFileSize="@_selectedInvoiceFile?.Size"
+                                Label="Soubor (PDF)" />
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-1" for="inv-upload-amount">Částka (Kč)</label>
+                    <input type="number"
+                           id="inv-upload-amount"
+                           step="0.01"
+                           min="0.01"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           @bind="_uploadAmount"
+                           placeholder="Zadejte částku"
+                           data-upload-amount
+                           data-inv-upload-amount />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-1" for="inv-upload-due-date">Splatnost</label>
+                    <input type="date"
+                           id="inv-upload-due-date"
+                           aria-label="Splatnost"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           @bind="_uploadDueDate"
+                           data-upload-due-date
+                           data-inv-upload-due-date />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-1" for="inv-upload-variable-symbol">Variabilní symbol (nepovinné)</label>
+                    <input type="text"
+                           id="inv-upload-variable-symbol"
+                           maxlength="20"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           @bind="_uploadVariableSymbol"
+                           placeholder="Např. 2024001"
+                           data-upload-variable-symbol
+                           data-inv-upload-variable-symbol />
+                </div>
+                @if (_uploadHasExistingInvoice)
+                {
+                    <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-sm" data-upload-replace-warning data-inv-upload-replace-warning>
+                        <div class="flex items-start gap-2">
+                            <span class="material-symbols-outlined text-[18px] mt-0.5" aria-hidden="true">warning</span>
+                            <div>
+                                <p class="font-medium">Pro tohoto účastníka již faktura existuje.</p>
+                                <p class="mt-1">Nová faktura nahradí stávající (stávající bude stornována).</p>
+                            </div>
+                        </div>
+                        <label class="flex items-center gap-2 mt-3 cursor-pointer">
+                            <input type="checkbox" checked="@_uploadReplaceConfirmed"
+                                   @onchange="@((ChangeEventArgs e) => _uploadReplaceConfirmed = (bool)(e.Value ?? false))"
+                                   class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                                   data-upload-replace-confirm
+                                   data-inv-upload-replace-confirm />
+                            <span class="text-sm">Rozumím, chci nahradit stávající fakturu</span>
+                        </label>
+                    </div>
+                }
+            </div>
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        @onclick="CloseUploadModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="@DialogButton.Primary"
+                        disabled="@(!CanSubmitUpload || (_uploadHasExistingInvoice && !_uploadReplaceConfirmed))"
+                        @onclick="HandleUploadInvoice">
+                    @(_uploadHasExistingInvoice ? "Nahradit a nahrát" : "Nahrát")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Bulk Upload Modal *@
+@if (_showBulkUploadModal)
+{
+    @* Capped with a scrolling body: the table of picked files grows with every file. *@
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="bulk-upload-modal-title" data-inv-bulk-upload-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-2xl mx-4 max-h-[90vh] flex flex-col">
+            @* A close button in the corner like the other invoice dialogs (the dialog had only "Zrušit" at the bottom). *@
+            <div class="p-6 border-b border-border flex items-start justify-between gap-4">
+                <div>
+                    <h3 id="bulk-upload-modal-title" class="text-lg font-bold text-text-primary">Hromadné nahrání faktur</h3>
+                    <p class="text-sm text-text-muted mt-1">Nahrajte více faktur najednou. Soubory budou přiřazeny účastníkům podle názvu souboru (jméno_příjmení.pdf).</p>
+                </div>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        data-bulk-upload-close="true"
+                        data-inv-bulk-upload-close="true"
+                        @onclick="CloseBulkUploadModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 overflow-y-auto">
+                @if (_participantsLoadError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_participantsLoadError" data-participants-load-error />
+                }
+                @if (!string.IsNullOrEmpty(_bulkUploadError))
+                {
+                    <div class="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm" data-bulk-upload-error data-inv-bulk-upload-error>
+                        @_bulkUploadError
+                    </div>
+                }
+                <TmFileDropZone Accept=".pdf"
+                                Multiple="true"
+                                MaxSizeBytes="@(10L * 1024 * 1024)"
+                                OnFilesSelected="OnBulkFilesSelected"
+                                SelectedFileCount="@_bulkUploadMappings.Count"
+                                Label="Soubory (PDF)"
+                                data-bulk-file-input="true" />
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-text-primary mb-1" for="inv-bulk-upload-amount">Částka (Kč)</label>
+                        <input type="number"
+                               id="inv-bulk-upload-amount"
+                               step="0.01"
+                               min="0.01"
+                               class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               @bind="_bulkUploadDefaultAmount"
+                               placeholder="Zadejte částku"
+                               data-bulk-amount
+                               data-inv-bulk-amount />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-text-primary mb-1" for="inv-bulk-upload-due-date">Splatnost</label>
+                        <input type="date"
+                               id="inv-bulk-upload-due-date"
+                               aria-label="Splatnost"
+                               class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               @bind="_bulkUploadDefaultDueDate"
+                               data-bulk-due-date
+                               data-inv-bulk-due-date />
+                    </div>
+                </div>
+
+                @if (_bulkUploadMappings.Count > 0)
+                {
+                    <div class="border border-border rounded-lg overflow-hidden" data-bulk-preview-table data-inv-bulk-preview-table>
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                                <tr>
+                                    <th class="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted">Soubor</th>
+                                    <th class="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted">Účastník</th>
+                                    <th class="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted">Stav</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-border">
+                                @foreach (var mapping in _bulkUploadMappings)
+                                {
+                                    <tr class="@(mapping.IsMatched ? "bg-green-50 dark:bg-green-900/10" : "bg-red-50 dark:bg-red-900/10")" data-bulk-mapping-row data-inv-bulk-mapping-row>
+                                        <td class="px-4 py-2 text-text-primary text-sm">@mapping.FileName</td>
+                                        <td class="px-4 py-2">
+                                            <select class="appearance-none w-full h-9 pl-3 pr-8 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                                                    aria-label="@($"Účastník pro soubor {mapping.FileName}")"
+                                                    value="@mapping.MatchedApplicationId?.ToString()"
+                                                    @onchange="(e) => OnBulkMappingChanged(mapping, e)"
+                                                    data-bulk-mapping-select
+                                                    data-inv-bulk-mapping-select>
+                                                <option value="">— Nepřiřazeno —</option>
+                                                @foreach (var p in _availableParticipants)
+                                                {
+                                                    <option value="@p.ApplicationId">@p.ChildFirstName @p.ChildLastName</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td class="px-4 py-2">
+                                            @if (mapping.IsMatched)
+                                            {
+                                                <span class="inline-flex items-center gap-1 text-green-700 dark:text-green-400 text-sm font-medium" data-bulk-status-matched data-inv-bulk-status-matched>
+                                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+                                                    Přiřazeno
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="inline-flex items-center gap-1 text-red-600 dark:text-red-400 text-sm font-medium" data-bulk-status-unmatched data-inv-bulk-status-unmatched>
+                                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">error</span>
+                                                    Nepřiřazeno
+                                                </span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-sm text-text-muted">
+                        Přiřazeno: @_bulkUploadMappings.Count(m => m.IsMatched) z @CzechPlural.Format(_bulkUploadMappings.Count, "souboru", "souborů", "souborů")
+                    </p>
+                }
+            </div>
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        @onclick="CloseBulkUploadModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="@DialogButton.Primary"
+                        disabled="@(_bulkUploading || !_bulkUploadMappings.Any(m => m.IsMatched))"
+                        @onclick="HandleBulkUpload"
+                        data-bulk-upload-submit
+                        data-inv-bulk-upload-submit>
+                    @if (_bulkUploading)
+                    {
+                        <span>Nahrávání...</span>
+                    }
+                    else
+                    {
+                        <span>Nahrát (@_bulkUploadMappings.Count(m => m.IsMatched))</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Bulk Generate Modal *@
+@if (_showBulkGenerateModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="bulk-generate-modal-title" data-bulk-generate-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+            @* Header *@
+            <div class="p-6 border-b border-border flex items-center justify-between">
+                <h3 id="bulk-generate-modal-title" class="text-lg font-bold text-text-primary">Hromadné generování faktur</h3>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        data-bulk-generate-close="true"
+                        @onclick="CloseBulkGenerateModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            @* Body *@
+            <div class="p-6 space-y-4 overflow-y-auto">
+                @if (_participantsLoadError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_participantsLoadError" data-participants-load-error />
+                }
+                @if (!string.IsNullOrEmpty(_bulkGenerateError))
+                {
+                    <div data-bulk-generate-error="true">
+                        <Alert Variant="Alert.AlertVariant.Error" Message="@_bulkGenerateError" />
+                    </div>
+                }
+
+                @* Participant selection *@
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-2">Účastníci bez faktury</label>
+                    @if (_bulkGenerateParticipants.Count == 0)
+                    {
+                        @* Not loaded is not "nobody without an invoice": the load error above says what happened. *@
+                        @if (_participantsLoadError is null)
+                        {
+                            <p class="text-sm text-text-muted" data-bulk-generate-empty="true">Žádní účastníci bez faktury.</p>
+                        }
+                    }
+                    else
+                    {
+                        @* px-4 and gap-3 as the rows below: the select-all box sits in the column of the row boxes. *@
+                        <div class="flex items-center gap-3 mb-2 px-4">
+                            <input type="checkbox"
+                                   aria-label="Vybrat vše"
+                                   class="h-4 w-4 rounded border-border text-primary-strong focus:ring-primary"
+                                   checked="@_bulkGenerateAllSelected"
+                                   @onchange="ToggleBulkGenerateSelectAll"
+                                   data-bulk-generate-select-all="true" />
+                            <span class="text-sm text-text-secondary">Vybrat vše (@_bulkGenerateParticipants.Count)</span>
+                        </div>
+                        <div class="max-h-48 overflow-y-auto border border-border rounded-lg divide-y divide-border" data-bulk-generate-list="true">
+                            @foreach (var item in _bulkGenerateParticipants)
+                            {
+                                <label class="flex items-center gap-3 px-4 py-2 hover:bg-bg-input/50 cursor-pointer text-sm">
+                                    <input type="checkbox"
+                                           class="h-4 w-4 rounded border-border text-primary-strong focus:ring-primary"
+                                           checked="@_bulkGenerateSelectedIds.Contains(item.ApplicationId)"
+                                           @onchange="() => ToggleBulkGenerateItem(item.ApplicationId)" />
+                                    <span class="text-text-primary">@item.ChildFirstName @item.ChildLastName</span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @* Date fields *@
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-text-primary mb-1">Datum vystavení</label>
+                        <input type="date"
+                               aria-label="Datum vystavení"
+                               class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               @bind="_bulkGenerateIssueDate"
+                               data-bulk-generate-issue-date="true" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-text-primary mb-1">Datum splatnosti</label>
+                        <input type="date"
+                               aria-label="Datum splatnosti"
+                               class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               @bind="_bulkGenerateDueDate"
+                               data-bulk-generate-due-date="true" />
+                    </div>
+                </div>
+
+                @* The numbers follow the template of the series (D-054); no prefix to type here any more (B-134). *@
+                <NextInvoiceNumberHint CampId="CampId" Year="_bulkGenerateIssueDate.Year" Kind="NextInvoiceNumberHint.HintKind.Bulk" />
+
+                <p class="text-sm text-text-muted">Faktury budou vystaveny s údaji z přihlášek a fakturačními údaji pořadatele. Rodičům je pošlete až v seznamu faktur (Hromadné odeslání).</p>
+            </div>
+            @* Footer *@
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        data-bulk-generate-cancel="true"
+                        @onclick="CloseBulkGenerateModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="@DialogButton.Primary"
+                        disabled="@(_bulkGenerating || _bulkGenerateSelectedIds.Count == 0)"
+                        data-bulk-generate-submit="true"
+                        @onclick="HandleBulkGenerate">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+                    @(_bulkGenerating ? "Generování..." : $"Vygenerovat ({_bulkGenerateSelectedIds.Count})")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Bulk Send Modal *@
+@if (_showBulkSendModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="bulk-send-modal-title" data-bulk-send-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+            @* Header *@
+            <div class="p-6 border-b border-border flex items-center justify-between">
+                <h3 id="bulk-send-modal-title" class="text-lg font-bold text-text-primary">Hromadné odeslání faktur</h3>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        data-bulk-send-close="true"
+                        @onclick="CloseBulkSendModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            @* Body *@
+            <div class="p-6 space-y-4 overflow-y-auto">
+                @if (!string.IsNullOrEmpty(_bulkSendError))
+                {
+                    <div data-bulk-send-error="true">
+                        <Alert Variant="Alert.AlertVariant.Error" Message="@_bulkSendError" />
+                    </div>
+                }
+
+                @* Invoice selection *@
+                <div>
+                    <label class="block text-sm font-medium text-text-primary mb-2">Faktury k odeslání</label>
+                    @if (_bulkSendInvoices.Count == 0)
+                    {
+                        <p class="text-sm text-text-muted" data-bulk-send-empty="true">Žádné faktury k odeslání.</p>
+                    }
+                    else
+                    {
+                        <div class="flex items-center gap-3 mb-2 px-4">
+                            <input type="checkbox"
+                                   aria-label="Vybrat vše"
+                                   class="h-4 w-4 rounded border-border text-primary-strong focus:ring-primary"
+                                   checked="@_bulkSendAllSelected"
+                                   @onchange="ToggleBulkSendSelectAll"
+                                   data-bulk-send-select-all="true" />
+                            <span class="text-sm text-text-secondary">Vybrat vše (@_bulkSendInvoices.Count)</span>
+                        </div>
+                        <div class="max-h-64 overflow-y-auto border border-border rounded-lg divide-y divide-border" data-bulk-send-list="true">
+                            @foreach (var inv in _bulkSendInvoices)
+                            {
+                                <label class="flex items-center gap-3 px-4 py-2 hover:bg-bg-input/50 cursor-pointer text-sm">
+                                    <input type="checkbox"
+                                           class="h-4 w-4 rounded border-border text-primary-strong focus:ring-primary"
+                                           checked="@_bulkSendSelectedIds.Contains(inv.Id)"
+                                           @onchange="() => ToggleBulkSendItem(inv.Id)" />
+                                    <div class="flex-1 flex items-center justify-between">
+                                        <span class="text-text-primary">@inv.InvoiceNumber — @GetFullName(inv)</span>
+                                        <span class="text-text-muted text-xs">@(CzechLabels.ForInvoiceStatus(inv.Status))</span>
+                                    </div>
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <p class="text-sm text-text-muted" data-bulk-send-hint>Vybrané jsou faktury, které rodiče ještě nedostali. Fakturu ve stavu „Odesláno“ pošlete znovu, jen když ji zaškrtnete.</p>
+            </div>
+            @* Footer *@
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="@DialogButton.Secondary"
+                        data-bulk-send-cancel="true"
+                        @onclick="CloseBulkSendModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="@DialogButton.Primary"
+                        disabled="@(_bulkSending || _bulkSendSelectedIds.Count == 0)"
+                        data-bulk-send-submit="true"
+                        @onclick="HandleBulkSend">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">forward_to_inbox</span>
+                    @(_bulkSending ? "Odesílání..." : $"Odeslat ({_bulkSendSelectedIds.Count})")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Vertical spacing of the panel's in-flow content (the host page uses its own page rhythm).</summary>
+    [Parameter] public string ContentSpacing { get; set; } = "space-y-4";
+
+    private const int PageSize = 100;
+
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>Type of the event, for the wording of the empty state ("pro tento tábor").</summary>
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    /// <summary>The host's heading, shown in one row with the invoice actions.</summary>
+    [Parameter]
+    public RenderFragment? Heading { get; set; }
+
+    /// <summary>
+    /// The event costs 0 Kč (<see cref="Tabormat.Shared.FreeEvent"/>): parents get no invoices (D-052), so the panel offers
+    /// no action that issues or sends one and says why; invoices issued earlier are still listed.
+    /// </summary>
+    [Parameter]
+    public bool IsFreeEvent { get; set; }
+
+    private string Label(CzechCase c) => EventTypeLabelService.GetName(EventType, c);
+    private string LabelCap(CzechCase c) => EventTypeLabelService.GetNameCapitalized(EventType, c);
+
+    private string FreeEventDescription =>
+        $"U {Label(CzechCase.Genitive)} s cenou 0 Kč se rodičům faktury nevystavují. Pokud chcete fakturovat, nastavte cenu v úpravě {Label(CzechCase.Genitive)}.";
+
+    private List<CampInvoiceListItemResponse> _allInvoices = new();
+    private bool _isLoading = true;
+    private bool _isProcessing;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+
+    // Filters
+    private string? _searchText;
+    private string? _selectedStatus;
+    private int _currentPage = 1;
+
+    // The order of the table (B-101), from and to ?sort= in the address.
+    private static readonly string[] SortKeys = ["number", "participant", "due"];
+    private TableSort _sort;
+
+    // Payment modal
+    private bool _showPaymentModal;
+    private CampInvoiceListItemResponse? _selectedInvoice;
+    private decimal _paymentAmount;
+
+    // Cancel modal
+    private bool _showCancelModal;
+    private bool _showRefundModal;
+    private CampInvoiceListItemResponse? _refundInvoice;
+    private string? _cancelReason;
+
+    // Preview modal
+    private bool _showPreviewModal;
+    private CampInvoiceListItemResponse? _previewInvoice;
+    private string? _previewDataUrl;
+    private bool _previewIsLoading;
+    private string? _previewError;
+
+    // Generate modal
+    private bool _showGenerateModal;
+    private Guid? _selectedGenerateApplicationId;
+    private string? _generateError;
+    private bool _generateBillingError;
+    private List<ParticipantListItemResponse> _availableParticipants = new();
+    // The participants the generate dialog offers: who can get an invoice (IsInvoiceable).
+    private List<ParticipantListItemResponse> _generateParticipants = new();
+    private bool GenerateHasParticipants => _generateParticipants.Count > 0;
+    // The participants of the open dialog (generate, upload, bulk generate, bulk upload) did not load (A21). Apart from
+    // the dialog's own error, which picking a file or submitting clears.
+    private string? _participantsLoadError;
+    // Invoice dates are set from TimeProvider whenever a modal opens.
+    private DateTime _generateIssueDate;
+    private DateTime _generateDueDate;
+
+    // Upload modal
+    private bool _showUploadModal;
+    private Guid? _selectedUploadApplicationId;
+    private Microsoft.AspNetCore.Components.Forms.IBrowserFile? _selectedInvoiceFile;
+    private decimal _uploadAmount;
+    private DateTime _uploadDueDate;
+    private string? _uploadVariableSymbol;
+    private string? _uploadError;
+    private bool _uploadHasExistingInvoice;
+    private bool _uploadReplaceConfirmed;
+
+    // Bulk generate modal
+    private bool _showBulkGenerateModal;
+    private bool _bulkGenerating;
+    private string? _bulkGenerateError;
+    private List<ParticipantListItemResponse> _bulkGenerateParticipants = new();
+    private HashSet<Guid> _bulkGenerateSelectedIds = new();
+    private bool _bulkGenerateAllSelected;
+    private DateTime _bulkGenerateIssueDate;
+    private DateTime _bulkGenerateDueDate;
+
+    // Bulk upload modal
+    private bool _showBulkUploadModal;
+    private bool _bulkUploading;
+    private string? _bulkUploadError;
+    private List<BulkUploadFileMapping> _bulkUploadMappings = new();
+    private decimal _bulkUploadDefaultAmount;
+    private DateTime _bulkUploadDefaultDueDate;
+
+    // Bulk send modal
+    // Numbering dialog (D-054); the version re-creates the next-number hint after a save.
+    private bool _showNumberingDialog;
+    private int _numberingVersion;
+
+    private void OnNumberingSaved()
+    {
+        _showNumberingDialog = false;
+        _numberingVersion++;
+    }
+
+    private bool _showBulkSendModal;
+    private bool _bulkSending;
+    private string? _bulkSendError;
+    private List<CampInvoiceListItemResponse> _bulkSendInvoices = new();
+    private HashSet<Guid> _bulkSendSelectedIds = new();
+    private bool _bulkSendAllSelected;
+
+    private class BulkUploadFileMapping
+    {
+        public Microsoft.AspNetCore.Components.Forms.IBrowserFile File { get; set; } = null!;
+        public string FileName { get; set; } = string.Empty;
+        public Guid? MatchedApplicationId { get; set; }
+        public string? MatchedName { get; set; }
+        public bool IsMatched => MatchedApplicationId.HasValue;
+    }
+
+    private bool CanSubmitUpload =>
+        _selectedUploadApplicationId.HasValue &&
+        _selectedInvoiceFile != null &&
+        _uploadAmount > 0 &&
+        !_isProcessing;
+
+    private bool HasActiveInvoiceForApplication(Guid applicationId) =>
+        _allInvoices.Any(i => i.ApplicationId == applicationId && i.Status is not InvoiceStatus.Cancelled);
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        !string.IsNullOrEmpty(_selectedStatus);
+
+    private List<CampInvoiceListItemResponse> FilteredInvoices
+    {
+        get
+        {
+            var result = _allInvoices.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                // Case, diacritics and surrounding spaces do not matter (D-047): "novak" finds "Novák".
+                var search = _searchText;
+                result = result.Where(i =>
+                    Tabormat.Shared.SearchText.Contains(i.InvoiceNumber, search) ||
+                    Tabormat.Shared.SearchText.Contains(i.ChildFirstName, search) ||
+                    Tabormat.Shared.SearchText.Contains(i.ChildLastName, search));
+            }
+
+            if (!string.IsNullOrEmpty(_selectedStatus))
+            {
+                result = result.Where(i => i.Status.ToString() == _selectedStatus);
+            }
+
+            return Sorted(result).ToList();
+        }
+    }
+
+    private int _totalPages => Math.Max(1, (int)Math.Ceiling((double)FilteredInvoices.Count / PageSize));
+
+    private List<CampInvoiceListItemResponse> PagedInvoices =>
+        FilteredInvoices
+            .Skip((_currentPage - 1) * PageSize)
+            .Take(PageSize)
+            .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sort = TableSort.FromUri(Navigation, SortKeys);
+        await LoadInvoicesAsync();
+    }
+
+    private void OnSort(string key)
+    {
+        _sort = _sort.Toggle(key);
+        _currentPage = 1;
+        _sort.WriteTo(Navigation);
+    }
+
+    // Numbers as text (a series pads them to one length), the participant by surname then first name in Czech order.
+    private IEnumerable<CampInvoiceListItemResponse> Sorted(IEnumerable<CampInvoiceListItemResponse> rows) => _sort.Key switch
+    {
+        "number" => _sort.Order(rows, i => i.InvoiceNumber, StringComparer.OrdinalIgnoreCase),
+        "participant" => _sort.Order(rows, i => $"{i.ChildLastName} {i.ChildFirstName}".Trim(), TableSort.Czech),
+        "due" => _sort.Order(rows, i => (DateTime?)i.DueDate),
+        _ => rows,
+    };
+
+    private async Task LoadInvoicesAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            _allInvoices = await ApiClient.GetAllCampInvoicesAsync(CampId);
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst seznam faktur.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // === Search & Filters ===
+
+    private void OnSearchTextChanged(string? value)
+    {
+        _searchText = value;
+    }
+
+    private void OnSearch(string? value)
+    {
+        _searchText = value;
+        _currentPage = 1;
+        StateHasChanged();
+    }
+
+    private void OnClearSearch()
+    {
+        _searchText = null;
+        _currentPage = 1;
+        StateHasChanged();
+    }
+
+    private void OnStatusChanged(ChangeEventArgs e)
+    {
+        _selectedStatus = e.Value?.ToString();
+        _currentPage = 1;
+    }
+
+    private void ClearFilters()
+    {
+        _searchText = null;
+        _selectedStatus = null;
+        _currentPage = 1;
+    }
+
+    // === Pagination ===
+
+    private void OnPageChanged(int page)
+    {
+        _currentPage = page;
+    }
+
+    // === Actions ===
+
+    private async Task HandleDownloadPdf(CampInvoiceListItemResponse invoice)
+    {
+        try
+        {
+            await FileDownloadService.DownloadFileAsync(
+                $"api/Invoices/{invoice.Id}/file",
+                $"faktura-{invoice.InvoiceNumber ?? invoice.Id.ToString("N")}.pdf");
+            NotificationService.ShowSuccess("PDF bylo staženo.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+    }
+
+    private async Task HandleSendEmail(CampInvoiceListItemResponse invoice)
+    {
+        try
+        {
+            var result = await ApiClient.SendInvoiceAsync(invoice.Id);
+            invoice.Status = result.Status;
+            NotificationService.ShowSuccess("Faktura byla odeslána e-mailem.");
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Odeslání faktury se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Odeslání faktury se nezdařilo.");
+        }
+    }
+
+    private async Task HandleSendReminder(CampInvoiceListItemResponse invoice)
+    {
+        try
+        {
+            await ApiClient.SendReminderAsync(invoice.Id);
+            NotificationService.ShowSuccess("Upomínka byla odeslána.");
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Odeslání upomínky se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Odeslání upomínky se nezdařilo.");
+        }
+    }
+
+    // === Preview modal ===
+
+    private async Task OpenPreviewModal(CampInvoiceListItemResponse invoice)
+    {
+        _previewInvoice = invoice;
+        _previewDataUrl = null;
+        _previewError = null;
+        _previewIsLoading = true;
+        _showPreviewModal = true;
+        StateHasChanged();
+
+        try
+        {
+            // Raw HttpClient: the invoice PDF is a binary blob shown in the preview (not JSON).
+            var response = await Http.GetAsync($"api/Invoices/{invoice.Id}/file");
+            if (!response.IsSuccessStatusCode)
+            {
+                _previewError = "Nepodařilo se načíst náhled faktury.";
+                return;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            var base64 = Convert.ToBase64String(bytes);
+            _previewDataUrl = $"data:application/pdf;base64,{base64}";
+        }
+        catch (HttpRequestException)
+        {
+            _previewError = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _previewError = "Nepodařilo se načíst náhled faktury.";
+        }
+        finally
+        {
+            _previewIsLoading = false;
+        }
+    }
+
+    private void ClosePreviewModal()
+    {
+        _showPreviewModal = false;
+        _previewInvoice = null;
+        _previewDataUrl = null;
+        _previewError = null;
+    }
+
+    private async Task HandlePreviewSendEmail()
+    {
+        if (_previewInvoice == null) return;
+
+        _isProcessing = true;
+        try
+        {
+            var result = await ApiClient.SendInvoiceAsync(_previewInvoice.Id);
+            _previewInvoice.Status = result.Status;
+            NotificationService.ShowSuccess("Faktura byla odeslána e-mailem.");
+            ClosePreviewModal();
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Odeslání faktury se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Odeslání faktury se nezdařilo.");
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    // === Payment modal ===
+
+    /// <summary>The server's tolerance for the last payment (InvoicePaymentState, D-017).</summary>
+    private const decimal PaymentTolerance = 1m;
+
+    /// <summary>What is still due on the invoice: its amount minus the paid payments (D-053).</summary>
+    private static decimal Remaining(CampInvoiceListItemResponse invoice) => Math.Max(0m, invoice.Amount - invoice.PaidAmount);
+
+    /// <summary>A payment is recorded on the invoice (InvoicePaymentState.HasPayment): it can be refunded, not cancelled.</summary>
+    private static bool HasPayment(CampInvoiceListItemResponse invoice) =>
+        invoice.Status is InvoiceStatus.Paid or InvoiceStatus.PartiallyPaid || invoice.PaidAmount > 0;
+
+    /// <summary>Paid in part and something still due: the row says how much.</summary>
+    private static bool HasPartialPayment(CampInvoiceListItemResponse invoice) =>
+        invoice.Status != InvoiceStatus.Paid && invoice.Status != InvoiceStatus.Cancelled && invoice.PaidAmount > 0 && Remaining(invoice) > 0;
+
+    private bool PaymentExceedsRemaining =>
+        _selectedInvoice is not null && _paymentAmount > Remaining(_selectedInvoice) + PaymentTolerance;
+
+    private void OpenPaymentModal(CampInvoiceListItemResponse invoice)
+    {
+        _selectedInvoice = invoice;
+        _paymentAmount = Remaining(invoice);
+        _showPaymentModal = true;
+    }
+
+    private void ClosePaymentModal()
+    {
+        _showPaymentModal = false;
+        _selectedInvoice = null;
+        _paymentAmount = 0;
+    }
+
+    private async Task HandleRecordPayment()
+    {
+        if (_selectedInvoice == null || _paymentAmount <= 0 || PaymentExceedsRemaining) return;
+
+        _isProcessing = true;
+        try
+        {
+            var request = new RecordPaymentRequest { Amount = _paymentAmount };
+            var result = await ApiClient.RecordPaymentAsync(_selectedInvoice.Id, request);
+            // The row follows the invoice after the payment (D-053: partially paid or paid), without a reload.
+            _selectedInvoice.Status = result.InvoiceStatus;
+            _selectedInvoice.PaidAt = result.InvoicePaidAt;
+            _selectedInvoice.PaidAmount = result.InvoicePaidAmount;
+            _selectedInvoice.AmountDue = result.InvoiceAmountDue;
+            _selectedInvoice.Payments.Add(new InvoicePaymentResponse
+            {
+                Id = result.PaymentId,
+                Amount = result.Amount,
+                Currency = result.Currency,
+                Status = result.Status,
+                PaidAt = result.PaidAt,
+                CreatedAt = result.CreatedAt
+            });
+            NotificationService.ShowSuccess("Platba byla zaznamenána.");
+            ClosePaymentModal();
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Zaznamenání platby se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Zaznamenání platby se nezdařilo.");
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    // === Refund modal ===
+
+    private void OpenRefundModal(CampInvoiceListItemResponse invoice)
+    {
+        _refundInvoice = invoice;
+        _showRefundModal = true;
+    }
+
+    private void OnRefundModalOpenChanged(bool isOpen)
+    {
+        _showRefundModal = isOpen;
+        if (!isOpen)
+        {
+            _refundInvoice = null;
+        }
+    }
+
+    // The refund returns the payment, not the invoice: reload to show the invoice's new state (D-053: recomputed).
+    private Task HandleRefunded(RefundPaymentResponse _) => LoadInvoicesAsync();
+
+    // === Cancel modal ===
+
+    private void OpenCancelModal(CampInvoiceListItemResponse invoice)
+    {
+        _selectedInvoice = invoice;
+        _cancelReason = null;
+        _showCancelModal = true;
+    }
+
+    private void CloseCancelModal()
+    {
+        _showCancelModal = false;
+        _selectedInvoice = null;
+        _cancelReason = null;
+    }
+
+    private async Task HandleCancelInvoice()
+    {
+        if (_selectedInvoice == null) return;
+
+        _isProcessing = true;
+        try
+        {
+            var request = new CancelInvoiceRequest { CancelReason = _cancelReason };
+            var result = await ApiClient.CancelInvoiceAsync(_selectedInvoice.Id, request);
+            _selectedInvoice.Status = result.Status;
+            NotificationService.ShowSuccess("Faktura byla stornována.");
+            CloseCancelModal();
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Stornování faktury se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Stornování faktury se nezdařilo.");
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    // === Generate modal ===
+
+    // Who can get an invoice, in the generate dialog and in the bulk generation alike (B-029): an approved application
+    // without a valid invoice. A cancelled invoice does not block a new one (the server checks only active invoices).
+    private bool IsInvoiceable(ParticipantListItemResponse p) =>
+        p.Status == ApplicationStatus.Approved && !HasActiveInvoiceForApplication(p.ApplicationId);
+
+    // Only an approved application can get an uploaded invoice (InvoiceService): the others stay in the upload list,
+    // disabled with their status, instead of failing on the server after the organizer filled in the dialog.
+    private static string? NotInvoiceableReason(ParticipantListItemResponse p) => p.Status switch
+    {
+        ApplicationStatus.Approved => null,
+        ApplicationStatus.New => "nová",
+        ApplicationStatus.PendingCompletion => "čeká na doplnění",
+        ApplicationStatus.Waitlisted => "náhradník",
+        ApplicationStatus.Rejected => "zamítnutá",
+        ApplicationStatus.Cancelled => "zrušená",
+        _ => "neschválená"
+    };
+
+    private static string ParticipantOptionLabel(ParticipantListItemResponse p) =>
+        $"{p.ChildFirstName} {p.ChildLastName}" + (NotInvoiceableReason(p) is { } reason ? $" ({reason})" : "");
+
+    private async Task OpenGenerateModal()
+    {
+        _selectedGenerateApplicationId = null;
+        _generateError = null;
+        _generateBillingError = false;
+        _generateIssueDate = CalendarDate.Today(TimeProvider);
+        _generateDueDate = CalendarDate.Today(TimeProvider).AddDays(14);
+        _generateParticipants = (await LoadDialogParticipantsAsync()).Where(IsInvoiceable).ToList();
+        _showGenerateModal = true;
+    }
+
+    // The participants a dialog offers. A failed load would leave an empty list that reads as "nobody to invoice"
+    // (A21): the dialog shows _participantsLoadError instead.
+    private async Task<List<ParticipantListItemResponse>> LoadDialogParticipantsAsync()
+    {
+        _participantsLoadError = null;
+        try
+        {
+            return await ApiClient.GetAllParticipantsAsync(CampId);
+        }
+        catch (Exception ex)
+        {
+            _participantsLoadError = ApiServerError.Describe(ex, "Nepodařilo se načíst seznam účastníků.").Message;
+            return new();
+        }
+    }
+
+    private void CloseGenerateModal()
+    {
+        _showGenerateModal = false;
+        _selectedGenerateApplicationId = null;
+        _generateError = null;
+        _generateBillingError = false;
+        _generateIssueDate = CalendarDate.Today(TimeProvider);
+        _generateDueDate = CalendarDate.Today(TimeProvider).AddDays(14);
+    }
+
+    // === Bulk Generate ===
+
+    private async Task OpenBulkGenerateModal()
+    {
+        _bulkGenerateError = null;
+        _bulkGenerateIssueDate = CalendarDate.Today(TimeProvider);
+        _bulkGenerateDueDate = CalendarDate.Today(TimeProvider).AddDays(14);
+
+        _bulkGenerateParticipants = (await LoadDialogParticipantsAsync()).Where(IsInvoiceable).ToList();
+        // The usual intent is "everyone who has no invoice yet": all offered participants start selected (B-130).
+        _bulkGenerateSelectedIds = _bulkGenerateParticipants.Select(p => p.ApplicationId).ToHashSet();
+        _bulkGenerateAllSelected = _bulkGenerateSelectedIds.Count > 0;
+
+        _showBulkGenerateModal = true;
+    }
+
+    private void CloseBulkGenerateModal()
+    {
+        _showBulkGenerateModal = false;
+        _bulkGenerateError = null;
+    }
+
+    // The box says what it does: checked selects all, unchecked clears (not a toggle of the previous state).
+    private void ToggleBulkGenerateSelectAll(ChangeEventArgs e)
+    {
+        var selectAll = e.Value is bool on ? on : !_bulkGenerateAllSelected;
+        _bulkGenerateSelectedIds = selectAll ? _bulkGenerateParticipants.Select(p => p.ApplicationId).ToHashSet() : new();
+        _bulkGenerateAllSelected = selectAll && _bulkGenerateSelectedIds.Count > 0;
+    }
+
+    private void ToggleBulkGenerateItem(Guid applicationId)
+    {
+        if (!_bulkGenerateSelectedIds.Remove(applicationId))
+            _bulkGenerateSelectedIds.Add(applicationId);
+
+        _bulkGenerateAllSelected = _bulkGenerateSelectedIds.Count == _bulkGenerateParticipants.Count && _bulkGenerateParticipants.Count > 0;
+    }
+
+    private async Task HandleBulkGenerate()
+    {
+        if (_bulkGenerateSelectedIds.Count == 0) return;
+
+        _bulkGenerating = true;
+        _bulkGenerateError = null;
+        try
+        {
+            var request = new BulkGenerateInvoiceRequest
+            {
+                ApplicationIds = _bulkGenerateSelectedIds.ToList(),
+                IssueDate = CalendarDate.Of(_bulkGenerateIssueDate),
+                DueDate = CalendarDate.Of(_bulkGenerateDueDate),
+            };
+
+            var result = await ApiClient.BulkGenerateInvoicesAsync(CampId, request);
+
+            _showBulkGenerateModal = false;
+            if (result.FailureCount == 0)
+                NotificationService.ShowSuccess(InvoiceBatchText.Result("vystaven", result.SuccessCount, 0));
+            else
+                NotificationService.ShowWarning(InvoiceBatchText.Result("vystaven", result.SuccessCount, result.FailureCount));
+
+            _numberingVersion++; // the next number moved on
+            await LoadInvoicesAsync();
+        }
+        catch (ApiException ex)
+        {
+            _bulkGenerateError = ApiServerError.TryGetMessage(ex) ?? "Hromadné generování se nezdařilo.";
+        }
+        catch (HttpRequestException)
+        {
+            _bulkGenerateError = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _bulkGenerateError = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _bulkGenerating = false;
+        }
+    }
+
+    // === Bulk Send ===
+
+    private void OpenBulkSendModal()
+    {
+        _bulkSendError = null;
+
+        // Invoices that can be sent: Draft, Issued, or Sent (re-send). Those the parents have not got yet come first and
+        // start selected, the usual intent (B-130); an invoice sent before goes again only when ticked on purpose.
+        _bulkSendInvoices = _allInvoices
+            .Where(i => i.Status is InvoiceStatus.Draft or InvoiceStatus.Issued or InvoiceStatus.Sent)
+            .OrderBy(i => i.Status == InvoiceStatus.Sent)
+            .ToList();
+        _bulkSendSelectedIds = _bulkSendInvoices.Where(i => i.Status != InvoiceStatus.Sent).Select(i => i.Id).ToHashSet();
+        _bulkSendAllSelected = _bulkSendSelectedIds.Count == _bulkSendInvoices.Count && _bulkSendInvoices.Count > 0;
+
+        _showBulkSendModal = true;
+    }
+
+    private void CloseBulkSendModal()
+    {
+        _showBulkSendModal = false;
+        _bulkSendError = null;
+    }
+
+    private void ToggleBulkSendSelectAll(ChangeEventArgs e)
+    {
+        var selectAll = e.Value is bool on ? on : !_bulkSendAllSelected;
+        _bulkSendSelectedIds = selectAll ? _bulkSendInvoices.Select(i => i.Id).ToHashSet() : new();
+        _bulkSendAllSelected = selectAll && _bulkSendSelectedIds.Count > 0;
+    }
+
+    private void ToggleBulkSendItem(Guid invoiceId)
+    {
+        if (!_bulkSendSelectedIds.Remove(invoiceId))
+            _bulkSendSelectedIds.Add(invoiceId);
+
+        _bulkSendAllSelected = _bulkSendSelectedIds.Count == _bulkSendInvoices.Count && _bulkSendInvoices.Count > 0;
+    }
+
+    private async Task HandleBulkSend()
+    {
+        if (_bulkSendSelectedIds.Count == 0) return;
+
+        _bulkSending = true;
+        _bulkSendError = null;
+        try
+        {
+            var request = new BulkSendInvoiceRequest
+            {
+                InvoiceIds = _bulkSendSelectedIds.ToList()
+            };
+
+            var result = await ApiClient.BulkSendInvoicesAsync(request);
+
+            _showBulkSendModal = false;
+            if (result.FailureCount == 0)
+                NotificationService.ShowSuccess(InvoiceBatchText.Result("odeslán", result.SuccessCount, 0));
+            else
+                NotificationService.ShowWarning(InvoiceBatchText.Result("odeslán", result.SuccessCount, result.FailureCount));
+
+            await LoadInvoicesAsync();
+        }
+        catch (ApiException ex)
+        {
+            // The server refused the batch (e.g. an invoice of a free event, D-068): its reason, not "cannot connect".
+            _bulkSendError = ApiServerError.MessageWithValidationOr(ex, "Hromadné odeslání faktur se nezdařilo.");
+        }
+        catch (HttpRequestException)
+        {
+            _bulkSendError = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _bulkSendError = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _bulkSending = false;
+        }
+    }
+
+    private void OnGenerateApplicationChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        _selectedGenerateApplicationId = Guid.TryParse(val, out var id) ? id : null;
+    }
+
+    private async Task HandleGenerateInvoice()
+    {
+        if (!_selectedGenerateApplicationId.HasValue)
+        {
+            _generateError = "Vyberte účastníka.";
+            return;
+        }
+
+        _isProcessing = true;
+        _generateError = null;
+        _generateBillingError = false;
+        try
+        {
+            var request = new GenerateInvoiceRequest
+            {
+                IssueDate = CalendarDate.Of(_generateIssueDate),
+                DueDate = CalendarDate.Of(_generateDueDate),
+            };
+            var response = await ApiClient.GenerateInvoiceAsync(_selectedGenerateApplicationId.Value, request);
+            NotificationService.ShowSuccess($"Faktura {response.InvoiceNumber} byla vystavena.");
+            CloseGenerateModal();
+            _numberingVersion++; // the next number moved on
+            await LoadInvoicesAsync();
+        }
+        catch (ApiException ex)
+        {
+            var apiError = ApiServerError.TryGetMessage(ex);
+            if (apiError != null && apiError.StartsWith("MISSING_BILLING_DETAILS:"))
+            {
+                _generateError = apiError.Substring("MISSING_BILLING_DETAILS: ".Length);
+                _generateBillingError = true;
+            }
+            else if (ex.StatusCode == 409)
+            {
+                // The dialog offers only participants without a valid invoice, so one was issued in the meantime (another
+                // tab, an upload); the server says so.
+                _generateError = apiError ?? "Pro tuto přihlášku již faktura existuje.";
+            }
+            else
+            {
+                _generateError = apiError ?? "Generování faktury se nezdařilo.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            _generateError = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _generateError = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    // === Upload modal ===
+
+    private async Task OpenUploadModal()
+    {
+        _selectedUploadApplicationId = null;
+        _selectedInvoiceFile = null;
+        _uploadAmount = 0;
+        _uploadDueDate = CalendarDate.Today(TimeProvider).AddDays(14);
+        _uploadVariableSymbol = null;
+        _uploadError = null;
+        _uploadHasExistingInvoice = false;
+        _uploadReplaceConfirmed = false;
+        _availableParticipants = await LoadDialogParticipantsAsync();
+        _showUploadModal = true;
+    }
+
+    private void CloseUploadModal()
+    {
+        _showUploadModal = false;
+        _selectedUploadApplicationId = null;
+        _selectedInvoiceFile = null;
+        _uploadAmount = 0;
+        _uploadDueDate = CalendarDate.Today(TimeProvider).AddDays(14);
+        _uploadVariableSymbol = null;
+        _uploadError = null;
+        _uploadHasExistingInvoice = false;
+        _uploadReplaceConfirmed = false;
+    }
+
+    private void OnUploadApplicationChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        _selectedUploadApplicationId = Guid.TryParse(val, out var id) ? id : null;
+        _uploadHasExistingInvoice = _selectedUploadApplicationId.HasValue && HasActiveInvoiceForApplication(_selectedUploadApplicationId.Value);
+        _uploadReplaceConfirmed = false;
+    }
+
+    private void OnInvoiceFileSelected(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+
+        if (!file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            _uploadError = "Povolený formát je pouze PDF.";
+            _selectedInvoiceFile = null;
+            return;
+        }
+
+        if (file.Size > 10 * 1024 * 1024) // 10 MB
+        {
+            _uploadError = "Maximální velikost souboru je 10 MB.";
+            _selectedInvoiceFile = null;
+            return;
+        }
+
+        _uploadError = null;
+        _selectedInvoiceFile = file;
+    }
+
+    private void OnInvoiceFileRemoved()
+    {
+        _selectedInvoiceFile = null;
+        _uploadError = null;
+    }
+
+    private async Task HandleUploadInvoice()
+    {
+        if (!_selectedUploadApplicationId.HasValue)
+        {
+            _uploadError = "Vyberte účastníka.";
+            return;
+        }
+
+        if (_selectedInvoiceFile == null)
+        {
+            _uploadError = "Vyberte soubor PDF.";
+            return;
+        }
+
+        if (_uploadAmount <= 0)
+        {
+            _uploadError = "Částka musí být větší než 0.";
+            return;
+        }
+
+        _isProcessing = true;
+        _uploadError = null;
+        try
+        {
+            using var stream = _selectedInvoiceFile.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            var fileParam = new FileParameter(stream, _selectedInvoiceFile.Name, _selectedInvoiceFile.ContentType);
+            var response = await ApiClient.UploadInvoiceWithFileAsync(
+                _selectedUploadApplicationId.Value,
+                fileParam,
+                _uploadAmount,
+                _uploadDueDate,
+                string.IsNullOrWhiteSpace(_uploadVariableSymbol) ? null : _uploadVariableSymbol,
+                replace: _uploadHasExistingInvoice && _uploadReplaceConfirmed);
+            NotificationService.ShowSuccess($"Faktura {response.InvoiceNumber} byla vystavena.");
+            CloseUploadModal();
+            await LoadInvoicesAsync();
+        }
+        catch (ApiException ex)
+        {
+            _uploadError = ApiServerError.TryGetMessage(ex) ?? "Nahrání faktury se nezdařilo.";
+        }
+        catch (HttpRequestException)
+        {
+            _uploadError = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _uploadError = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    // === Bulk upload modal ===
+
+    private void OpenBulkUploadModal()
+    {
+        _bulkUploadMappings.Clear();
+        _bulkUploadError = null;
+        _participantsLoadError = null; // loaded only when files are picked
+        _bulkUploadDefaultAmount = 0;
+        _bulkUploadDefaultDueDate = CalendarDate.Today(TimeProvider).AddDays(14);
+        _showBulkUploadModal = true;
+    }
+
+    private void CloseBulkUploadModal()
+    {
+        _showBulkUploadModal = false;
+        _bulkUploadMappings.Clear();
+        _bulkUploadError = null;
+    }
+
+    private async Task OnBulkFilesSelected(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        _bulkUploadError = null;
+        _bulkUploadMappings.Clear();
+
+        foreach (var file in e.GetMultipleFiles(100))
+        {
+            if (!file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (file.Size > 10 * 1024 * 1024)
+                continue;
+
+            _bulkUploadMappings.Add(new BulkUploadFileMapping
+            {
+                File = file,
+                FileName = file.Name
+            });
+        }
+
+        if (_bulkUploadMappings.Count == 0)
+        {
+            _bulkUploadError = "Nebyly vybrány žádné platné PDF soubory.";
+            return;
+        }
+
+        // Load participants for matching (when they do not load, every file stays unmatched and the dialog says why)
+        _availableParticipants = await LoadDialogParticipantsAsync();
+
+        MatchFilesToParticipants();
+    }
+
+    private void MatchFilesToParticipants()
+    {
+        foreach (var mapping in _bulkUploadMappings)
+        {
+            var nameWithoutExt = Path.GetFileNameWithoutExtension(mapping.FileName)
+                .ToLowerInvariant()
+                .Replace("-", "_")
+                .Replace(" ", "_");
+
+            foreach (var p in _availableParticipants)
+            {
+                var firstName = (p.ChildFirstName ?? "").ToLowerInvariant().Trim();
+                var lastName = (p.ChildLastName ?? "").ToLowerInvariant().Trim();
+
+                if (string.IsNullOrEmpty(firstName) && string.IsNullOrEmpty(lastName))
+                    continue;
+
+                var pattern1 = $"{firstName}_{lastName}";
+                var pattern2 = $"{lastName}_{firstName}";
+
+                if (nameWithoutExt == pattern1 || nameWithoutExt == pattern2)
+                {
+                    mapping.MatchedApplicationId = p.ApplicationId;
+                    mapping.MatchedName = $"{p.ChildFirstName} {p.ChildLastName}";
+                    break;
+                }
+            }
+        }
+    }
+
+    private void OnBulkMappingChanged(BulkUploadFileMapping mapping, ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString();
+        if (Guid.TryParse(val, out var id))
+        {
+            mapping.MatchedApplicationId = id;
+            var p = _availableParticipants.FirstOrDefault(x => x.ApplicationId == id);
+            mapping.MatchedName = p != null ? $"{p.ChildFirstName} {p.ChildLastName}" : null;
+        }
+        else
+        {
+            mapping.MatchedApplicationId = null;
+            mapping.MatchedName = null;
+        }
+    }
+
+    private async Task HandleBulkUpload()
+    {
+        var toUpload = _bulkUploadMappings.Where(m => m.IsMatched).ToList();
+        if (!toUpload.Any())
+        {
+            _bulkUploadError = "Žádné soubory nejsou přiřazeny účastníkům.";
+            return;
+        }
+        if (_bulkUploadDefaultAmount <= 0)
+        {
+            _bulkUploadError = "Částka musí být větší než 0.";
+            return;
+        }
+
+        _bulkUploading = true;
+        _bulkUploadError = null;
+        int success = 0, failed = 0;
+        try
+        {
+            foreach (var mapping in toUpload)
+            {
+                try
+                {
+                    using var stream = mapping.File.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+                    var fileParam = new FileParameter(stream, mapping.FileName, "application/pdf");
+                    await ApiClient.UploadInvoiceWithFileAsync(
+                        mapping.MatchedApplicationId!.Value,
+                        fileParam,
+                        _bulkUploadDefaultAmount,
+                        _bulkUploadDefaultDueDate);
+                    success++;
+                }
+                catch
+                {
+                    // Counted, and the next file still goes: the warning toast below says how many failed.
+                    failed++;
+                }
+                StateHasChanged();
+            }
+
+            _showBulkUploadModal = false;
+            if (failed == 0)
+                NotificationService.ShowSuccess(InvoiceBatchText.Result("nahrán", success, 0));
+            else
+                NotificationService.ShowWarning(InvoiceBatchText.Result("nahrán", success, failed));
+            await LoadInvoicesAsync();
+        }
+        catch (Exception)
+        {
+            _bulkUploadError = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _bulkUploading = false;
+        }
+    }
+
+    // === Row actions ===
+
+    private const string RowActionClass =
+        "text-text-muted hover:text-text-primary transition-colors h-11 w-11 md:h-8 md:w-8 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 flex items-center justify-center";
+
+    private static readonly IReadOnlyDictionary<string, object> RowMenuTriggerAttributes =
+        new Dictionary<string, object> { ["title"] = "Další akce", ["data-invoice-more"] = true };
+
+    /// <summary>
+    /// The invoice can be e-mailed to the parent: not for a free event (D-068), not once cancelled or paid, not after a
+    /// partial payment (the reminder asks for the rest, D-053) and not when overdue (the server refuses it, the reminder
+    /// is the way, B-172).
+    /// </summary>
+    private bool CanSend(CampInvoiceListItemResponse invoice) =>
+        !IsFreeEvent && invoice.Status is not (InvoiceStatus.Cancelled or InvoiceStatus.Paid or InvoiceStatus.PartiallyPaid or InvoiceStatus.Overdue);
+
+    /// <summary>
+    /// The ⋯ menu of a row (B-103), built on each render from the invoice as it is now (a send, payment or cancellation
+    /// changes the row in place). Every item keeps the title of the former icon button.
+    /// </summary>
+    private IReadOnlyList<DropdownMenu.MenuItem> RowMenuItems(CampInvoiceListItemResponse inv)
+    {
+        var items = new List<DropdownMenu.MenuItem>
+        {
+            new("Náhled PDF", "visibility", EventCallback.Factory.Create(this, () => OpenPreviewModal(inv)),
+                new Dictionary<string, object> { ["title"] = "Náhled PDF", ["data-preview-btn"] = true }),
+        };
+        if (!IsFreeEvent && inv.Status is InvoiceStatus.Sent or InvoiceStatus.Overdue or InvoiceStatus.PartiallyPaid)
+        {
+            items.Add(new("Odeslat upomínku", "notification_important", EventCallback.Factory.Create(this, () => HandleSendReminder(inv)),
+                new Dictionary<string, object> { ["title"] = "Odeslat upomínku", ["data-reminder-btn"] = true }));
+        }
+        // An invoice with any payment (also a partial one) cannot be cancelled, the payments are refunded first (D-053).
+        if (inv.Status != InvoiceStatus.Cancelled && !HasPayment(inv))
+        {
+            items.Add(new("Stornovat", "cancel", EventCallback.Factory.Create(this, () => OpenCancelModal(inv)),
+                new Dictionary<string, object> { ["title"] = "Stornovat" }));
+        }
+        if (inv.Status != InvoiceStatus.Cancelled && HasPayment(inv))
+        {
+            items.Add(new("Vrátit platbu", "undo", EventCallback.Factory.Create(this, () => OpenRefundModal(inv)),
+                new Dictionary<string, object> { ["title"] = "Vrátit platbu", ["data-refund-btn"] = true, ["data-inv-refund-btn"] = true }));
+        }
+        return items;
+    }
+
+    // === Helpers ===
+
+    private static string GetFullName(CampInvoiceListItemResponse inv)
+    {
+        var first = inv.ChildFirstName ?? "";
+        var last = inv.ChildLastName ?? "";
+        var name = $"{first} {last}".Trim();
+        return string.IsNullOrEmpty(name) ? "—" : name;
+    }
+
+    private static string GetInitials(CampInvoiceListItemResponse inv)
+    {
+        var first = inv.ChildFirstName?.FirstOrDefault();
+        var last = inv.ChildLastName?.FirstOrDefault();
+        if (first.HasValue && last.HasValue)
+            return $"{char.ToUpper(first.Value)}{char.ToUpper(last.Value)}";
+        if (first.HasValue)
+            return char.ToUpper(first.Value).ToString();
+        return "?";
+    }
+}

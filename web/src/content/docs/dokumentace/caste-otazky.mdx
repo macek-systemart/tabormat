@@ -1,0 +1,70 @@
+---
+title: Časté otázky
+description: Cena, data, platby rodičů, víc organizací, Microsoft 365, veřejný sektor a další otázky k Tabormatu.
+---
+
+## Kolik Tabormat stojí?
+
+Software je zdarma pod licencí MIT, bez placených funkcí a bez reklam. Platíte jen provoz: server nebo platformu,
+doménu a poštu. Orientačně: Railway na plánu Pro 20 USD měsíčně, Render zhruba 15,50 USD měsíčně, vlastní server podle
+poskytovatele. Podrobnosti jsou u [instalace](/instalace/).
+
+## Jak platí rodiče?
+
+Převodem na účet pořadatele podle faktury, kterou Tabormat vystaví jménem pořadatele, s QR platbou. Tabormat peníze
+nezprostředkovává a nebere z nich nic; platbu pořadatel v aplikaci zaeviduje.
+
+## Kde jsou data a kdo k nim má přístup?
+
+Na serveru nebo platformě, kterou si organizace vybere. Autor Tabormatu k nim přístup nemá: aplikace neposílá
+telemetrii a ze sítě stahuje jen informaci o nové verzi (jde vypnout). Víc v
+[Zásadách pro pořadatele](/dokumentace/zasady-pro-poradatele/).
+
+## Může Tabormat používat víc organizací nebo víc vedoucích?
+
+Jedna instalace slouží jedné organizaci. Další organizace si nainstaluje vlastní Tabormat. Organizace má zatím jeden
+účet pořadatele; účty pro víc vedoucích patří mezi plánovaná rozšíření.
+
+## Potřebuji umět programovat?
+
+Ne. Na Railway a Renderu stačí šablona a průvodce prvním spuštěním. Instalace na vlastní server je jeden skript, ale
+počítá se základní prací s terminálem: připojit se na server, nastavit doménu a spustit příkaz. Instalaci můžete svěřit
+i AI agentovi, viz [Pro AI agenty](/pro-agenty/), nebo si ji [objednat](/sluzby/).
+
+## Funguje Tabormat s poštou Microsoft 365 nebo Outlook.com?
+
+Schránku Microsoft 365 ani Outlook.com nepřipojí, protože Microsoft přihlášení heslem vypnul; odesílání přes Microsoft 365
+funguje jen výjimečně. Použijte jinou poštu, třeba Seznam Email Profi nebo e-mail u poskytovatele domény. Viz
+[Pošta](/dokumentace/posta/).
+
+## Dá se Tabormat vyzkoušet bez instalace?
+
+Ano, na [demo.tabormat.cz](https://demo.tabormat.cz) jako pořadatel i rodič. Data jsou smyšlená a každou noc se mažou,
+e-maily se neodesílají a ukazují se v aplikaci.
+
+## Funguje na telefonu?
+
+Tabormat je webová aplikace a funguje v prohlížeči počítače i telefonu, rodiče i pořadatelé nic neinstalují.
+
+## Můžeme Tabormat použít ve veřejném sektoru?
+
+PDF (faktury, přihlášky, plakáty) vytváří knihovna QuestPDF, která není pod licencí MIT. Její komunitní licence
+vylučuje subjekty veřejného sektoru a firmy kótované na burze bez ohledu na obrat. Jestli to platí i pro organizaci,
+která Tabormat jen provozuje, licence výslovně neříká. Takové organizaci doporučujeme obrátit se před nasazením na
+QuestPDF. Podrobnosti jsou v
+[THIRD-PARTY-NOTICES.md](https://github.com/macek-systemart/tabormat/blob/main/THIRD-PARTY-NOTICES.md).
+
+## Jak převedeme přihlášky z Excelu nebo jiného systému?
+
+Hromadný import aplikace zatím nemá. Akce a nastavení založíte v aplikaci, rodiče vyplní přihlášky sami. S převodem
+starších dat pomůže [placená služba](/sluzby/).
+
+## Co když vývoj Tabormatu skončí?
+
+Kód je pod licencí MIT a zůstane veřejný. Vaše instalace poběží dál, data máte u sebe a kdokoli může v kódu pokračovat.
+
+## Jak nahlásit chybu nebo navrhnout funkci?
+
+Přes [issues na GitHubu](https://github.com/macek-systemart/tabormat/issues). Bezpečnostní chybu hlaste soukromě podle
+[SECURITY.md](https://github.com/macek-systemart/tabormat/blob/main/SECURITY.md). Jak přispět kódem, popisuje
+[CONTRIBUTING.md](https://github.com/macek-systemart/tabormat/blob/main/CONTRIBUTING.md).

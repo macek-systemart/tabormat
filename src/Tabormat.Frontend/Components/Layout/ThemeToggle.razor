@@ -1,0 +1,60 @@
+@namespace Tabormat.Frontend.Components.Layout
+@implements IDisposable
+
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.UI
+@using Fluxor
+
+@inject IState<UIState> UIState
+@inject IDispatcher Dispatcher
+@inject IThemeService ThemeService
+
+@* Light/dark switch of the public pages (the AppShell header has its own in Header, with the same name from LabelFor).
+   It shows the theme that is applied, so with the System mode on a dark OS it offers the light mode and its first
+   click switches. *@
+<button type="button"
+        class="h-11 w-11 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:bg-primary-10 transition-colors"
+        @onclick="ToggleAsync"
+        aria-label="@LabelFor(IsDarkMode)"
+        data-theme-toggle>
+    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">@(IsDarkMode ? "light_mode" : "dark_mode")</span>
+</button>
+
+@code {
+    private bool IsDarkMode => UIState.Value.IsDarkApplied;
+
+    /// <summary>The accessible name of every theme switch: the action its click performs.</summary>
+    public static string LabelFor(bool isDarkApplied) => isDarkApplied ? "Přepnout na světlý režim" : "Přepnout na tmavý režim";
+
+    protected override void OnInitialized()
+    {
+        // The theme is loaded asynchronously after the first render; the icon follows it.
+        UIState.StateChanged += OnUIStateChanged;
+    }
+
+    private void OnUIStateChanged(object? sender, EventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleAsync()
+    {
+        // Decide before dispatching: the reducer runs synchronously, so IsDarkMode already reflects the new theme
+        // after Dispatch and "!IsDarkMode" would apply the opposite of what was stored.
+        var applyDark = !IsDarkMode;
+        Dispatcher.Dispatch(new SetThemeAction(applyDark ? ThemeMode.Dark : ThemeMode.Light));
+        try
+        {
+            await ThemeService.ApplyThemeAsync(applyDark);
+        }
+        catch
+        {
+            // JS interop may not be available during prerendering
+        }
+    }
+
+    public void Dispose()
+    {
+        UIState.StateChanged -= OnUIStateChanged;
+    }
+}

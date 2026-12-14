@@ -1,0 +1,135 @@
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The organizer's invoice series (D-054): template, next number and the live preview. Loads its own data (D-063) and
+   saves on its own; the billing form above it is a separate save. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="invoice-numbering-title" data-invoice-numbering-card>
+    <div class="space-y-1">
+        <h2 id="invoice-numbering-title" class="text-lg font-bold text-text-primary">Číslování faktur</h2>
+        <p class="text-sm text-text-secondary">
+            Čísla faktur rodičům pro všechny vaše akce. Akce může mít vlastní řadu (záložka Faktury akce, Číslování faktur).
+        </p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Count="3" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <InvoiceNumberTemplateFields Template="@_template"
+                                     TemplateChanged="OnTemplateChanged"
+                                     NextNumber="_nextNumber"
+                                     NextNumberChanged="OnNextNumberChanged"
+                                     Year="_year"
+                                     Disabled="_isSaving" />
+
+        @if (_saveError is not null)
+        {
+            <p class="text-sm text-status-error-text" role="alert" data-invoice-numbering-error>@_saveError</p>
+        }
+
+        <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button type="button"
+                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled="@(_isSaving || !CanSave)"
+                    data-save-invoice-numbering
+                    @onclick="SaveAsync">
+                @(_isSaving ? "Ukládání..." : "Uložit číslování")
+            </button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private string? _saveError;
+    private string? _template;
+    private int? _nextNumber;
+    private int _year;
+
+    private bool CanSave =>
+        InvoiceNumberTemplate.Validate(_template) is null
+        && _nextNumber is >= 1 and <= InvoiceNumberTemplate.MaxSequence;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            Apply(await ApiClient.GetInvoiceNumberingAsync(OrganizerId));
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Číslování faktur se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Apply(InvoiceNumberingResponse response)
+    {
+        _template = response.Template;
+        _nextNumber = response.NextNumber;
+        _year = response.Year;
+    }
+
+    private void OnTemplateChanged(string? value)
+    {
+        _template = value;
+        _saveError = null;
+    }
+
+    private void OnNextNumberChanged(int? value)
+    {
+        _nextNumber = value;
+        _saveError = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        _saveError = null;
+        try
+        {
+            Apply(await ApiClient.UpdateInvoiceNumberingAsync(OrganizerId, new UpdateInvoiceNumberingRequest
+            {
+                Template = _template!.Trim(),
+                NextNumber = _nextNumber,
+            }));
+            NotificationService.ShowSuccess("Číslování faktur bylo uloženo.");
+        }
+        catch (Exception ex)
+        {
+            // The server's reason (invalid template, a next number another invoice has) stays above the button until the
+            // template or the next number changes.
+            var (message, _) = ApiServerError.Describe(ex, "Číslování faktur se nepodařilo uložit.");
+            _saveError = message;
+            NotificationService.ShowError(message);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

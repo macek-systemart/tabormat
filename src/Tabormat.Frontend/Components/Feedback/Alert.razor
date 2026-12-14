@@ -1,0 +1,145 @@
+@namespace Tabormat.Frontend.Components.Feedback
+
+@* role=alert makes a screen reader announce the content the moment it appears: right for an error or a result, wrong
+   for a note that is simply part of the page (Note: no role, read in the page order). *@
+@if (_isVisible)
+{
+    <div class="@GetContainerClasses()" role="@(Note ? null : "alert")" @attributes="AdditionalAttributes">
+        <div class="flex items-start gap-3">
+            @* Icon *@
+            <span class="@GetIconClasses() material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">@GetIcon()</span>
+
+            @* Content *@
+            <div class="flex-1 min-w-0">
+                @if (!string.IsNullOrEmpty(Title))
+                {
+                    @switch (TitleLevel)
+                    {
+                        case 2: <h2 class="text-sm font-bold">@Title</h2> break;
+                        case 3: <h3 class="text-sm font-bold">@Title</h3> break;
+                        case 4: <h4 class="text-sm font-bold">@Title</h4> break;
+                        case 5: <h5 class="text-sm font-bold">@Title</h5> break;
+                        case 6: <h6 class="text-sm font-bold">@Title</h6> break;
+                        default: <p class="text-sm font-bold">@Title</p> break;
+                    }
+                }
+                @if (!string.IsNullOrEmpty(Message))
+                {
+                    <p class="text-sm">@Message</p>
+                }
+            </div>
+
+            @* Close button *@
+            @if (Closeable)
+            {
+                <button type="button"
+                        class="@GetCloseButtonClasses() shrink-0 p-1 rounded-lg transition-colors"
+                        aria-label="Zavřít"
+                        @onclick="OnCloseClicked">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                </button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public AlertVariant Variant { get; set; } = AlertVariant.Info;
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public bool Closeable { get; set; }
+
+    /// <summary>
+    /// A standing note – a state of the page, not an event (e.g. placeholder data that should be replaced): no
+    /// role=alert, so it is not announced on every visit.
+    /// </summary>
+    [Parameter]
+    public bool Note { get; set; }
+
+    /// <summary>
+    /// Heading level of the title (2–6) where the alert starts a part of the page outline; any other value renders the
+    /// title as bold text, not a heading. Default h4, as before.
+    /// </summary>
+    [Parameter]
+    public int TitleLevel { get; set; } = 4;
+
+    /// <summary>Extra attributes for the container (data-* hooks).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private bool _isVisible = true;
+
+    private async Task OnCloseClicked()
+    {
+        _isVisible = false;
+        if (OnClose.HasDelegate)
+            await OnClose.InvokeAsync();
+    }
+
+    private string GetContainerClasses()
+    {
+        var colorClasses = Variant switch
+        {
+            AlertVariant.Success => "bg-status-success-bg border-status-success-text text-status-success-text",
+            AlertVariant.Warning => "bg-status-warning-bg border-status-warning-text text-status-warning-text",
+            AlertVariant.Error => "bg-status-error-bg border-status-error-text text-status-error-text",
+            AlertVariant.Info => "bg-status-info-bg border-status-info-text text-status-info-text",
+            _ => "bg-status-info-bg border-status-info-text text-status-info-text"
+        };
+        return $"border-l-4 rounded-lg px-4 py-3 {colorClasses}";
+    }
+
+    private string GetIconClasses()
+    {
+        return Variant switch
+        {
+            AlertVariant.Success => "text-status-success-text",
+            AlertVariant.Warning => "text-status-warning-text",
+            AlertVariant.Error => "text-status-error-text",
+            AlertVariant.Info => "text-status-info-text",
+            _ => "text-status-info-text"
+        };
+    }
+
+    private string GetCloseButtonClasses()
+    {
+        return Variant switch
+        {
+            AlertVariant.Success => "text-status-success-text hover:bg-current/10",
+            AlertVariant.Warning => "text-status-warning-text hover:bg-current/10",
+            AlertVariant.Error => "text-status-error-text hover:bg-current/10",
+            AlertVariant.Info => "text-status-info-text hover:bg-current/10",
+            _ => "text-status-info-text hover:bg-current/10"
+        };
+    }
+
+    private string GetIcon()
+    {
+        return Variant switch
+        {
+            AlertVariant.Success => "check_circle",
+            AlertVariant.Warning => "warning",
+            AlertVariant.Error => "error",
+            AlertVariant.Info => "info",
+            _ => "info"
+        };
+    }
+
+    public enum AlertVariant
+    {
+        Info,
+        Success,
+        Warning,
+        Error
+    }
+}

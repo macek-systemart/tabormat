@@ -1,0 +1,62 @@
+@namespace Tabormat.Frontend.Components.Navigation
+
+@* B-121: the trail a page writes above its h1. A trail of 44 px links wrapped into three lines on a phone, and the
+   current page is in the h1 anyway, so below sm only the parent is left, as one "← parent" link; from sm up the whole
+   trail. A page in the AppShell has the trail in the header from sm up (Breadcrumb), so it sets HeaderShowsTrail and
+   keeps only the phone's back link, never a second trail (B-035, B-200). *@
+@if (Items is { Count: >= 2 })
+{
+    var parentIndex = Items.Count - 2;
+    var parent = Items[parentIndex];
+    if (HeaderShowsTrail)
+    {
+        <div class="sm:hidden" data-page-trail>
+            <a href="@parent.Href" class="@BackLinkClass" @attributes="parent.Attributes">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+                @parent.Label
+            </a>
+        </div>
+    }
+    else
+    {
+        <nav aria-label="Drobečková navigace" data-page-trail>
+            <ol class="flex flex-wrap items-center gap-x-2 text-sm font-medium">
+                @for (var i = 0; i < Items.Count; i++)
+                {
+                    var item = Items[i];
+                    if (i < Items.Count - 1)
+                    {
+                        <li class="@(i == parentIndex ? "flex" : "hidden sm:flex") items-center min-w-0">
+                            <a href="@item.Href" class="@BackLinkClass sm:min-h-0" @attributes="item.Attributes">
+                                @if (i == parentIndex)
+                                {
+                                    <span class="material-symbols-outlined text-[18px] sm:hidden" aria-hidden="true">arrow_back</span>
+                                }
+                                @item.Label
+                            </a>
+                        </li>
+                        <li class="hidden sm:block text-text-muted" aria-hidden="true">/</li>
+                    }
+                    else
+                    {
+                        <li class="hidden sm:block min-w-0 text-text-primary break-words" aria-current="page">@item.Label</li>
+                    }
+                }
+            </ol>
+        </nav>
+    }
+}
+
+@code {
+    private const string BackLinkClass = "inline-flex items-center gap-1.5 min-h-11 text-link text-sm font-medium hover:underline";
+
+    /// <summary>The trail from the top to the current page (the last item, without a link).</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PageTrailItem> Items { get; set; } = [];
+
+    /// <summary>
+    /// The page is in the AppShell, whose header shows the trail from sm up: only the phone's back link is rendered.
+    /// </summary>
+    [Parameter]
+    public bool HeaderShowsTrail { get; set; }
+}

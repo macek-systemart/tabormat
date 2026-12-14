@@ -1,0 +1,76 @@
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@* The header of the parent's application detail: the camp, the status, the submission and the child, and what the
+   parent should do now (the draft notice or the next step). "Zrušit přihlášku" is at the end of the page (B-084). *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 flex flex-col gap-4" data-application-header>
+    <div class="space-y-2">
+        <h1 class="text-2xl md:text-3xl font-black tracking-[-0.033em] text-text-primary">@(Application.Camp?.Name ?? "Detail přihlášky")</h1>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+            <StatusPill ApplicationStatus="@Application.Status" WaitlistPosition="@Application.WaitlistPosition" IsDraft="@IsDraft" DotIndicator="true" />
+
+            @if (Application.SubmittedAt.HasValue)
+            {
+                <span class="text-text-secondary inline-flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>
+                    Podáno @PragueTime.FormatDate(Application.SubmittedAt.Value)
+                </span>
+            }
+
+            @if (Application.ChildSummary is not null)
+            {
+                <span class="text-text-secondary inline-flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">child_care</span>
+                    @Application.ChildSummary.FirstName @Application.ChildSummary.LastName
+                </span>
+            }
+        </div>
+    </div>
+
+    @if (IsDraft && !IsCancelled)
+    {
+        @* A draft is left behind by an upload in the wizard or a failed submission. The wizard continues exactly this
+           draft (?draft=, B-023), so say what it means and offer to finish it instead of a dead end. *@
+        <div class="rounded-lg border border-border bg-bg-input p-4 space-y-3 text-sm" data-draft-notice>
+            <p class="text-text-primary">
+                Tato přihláška nebyla odeslána, pořadatel ji proto nevidí.
+                Průvodce v ní bude pokračovat s tím, co se uložilo (nahrané dokumenty a údaje). Neodeslanou přihlášku můžete také zrušit.
+            </p>
+            @if (Application.Camp is not null)
+            {
+                <a href="@($"/parent/camps/{Application.Camp.Id}/apply?draft={Application.ApplicationId}")"
+                   class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-primary text-on-primary font-bold hover:brightness-90 transition-all"
+                   data-draft-reapply>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+                    Pokračovat v přihlášce
+                </a>
+            }
+        </div>
+    }
+    else if (NextStep is { } nextStep)
+    {
+        <ApplicationNextStepNotice Step="@nextStep" OnOpenTab="OnOpenTab" Actions="@NextStepActions" />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = default!;
+
+    /// <summary>What the parent should do now (<see cref="ApplicationNextStep.For"/>); null shows nothing.</summary>
+    [Parameter]
+    public ApplicationNextStep? NextStep { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnOpenTab { get; set; }
+
+    /// <summary>The buttons of the next step when the page owns the action (answering an offered place, D-129).</summary>
+    [Parameter]
+    public RenderFragment? NextStepActions { get; set; }
+
+    private bool IsDraft => Application.SubmittedAt is null;
+
+    private bool IsCancelled => Application.Status == ApplicationStatus.Cancelled;
+}

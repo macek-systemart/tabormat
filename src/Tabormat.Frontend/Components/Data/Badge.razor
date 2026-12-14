@@ -1,0 +1,85 @@
+@namespace Tabormat.Frontend.Components.Data
+
+<span class="@ComputedClasses">
+    @if (DotIndicator)
+    {
+        <span class="@DotClasses" aria-hidden="true"></span>
+    }
+    @Text
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    [Parameter]
+    public BadgeVariant Variant { get; set; } = BadgeVariant.Neutral;
+
+    [Parameter]
+    public BadgeSize Size { get; set; } = BadgeSize.Md;
+
+    [Parameter]
+    public bool DotIndicator { get; set; }
+
+    private string ComputedClasses
+    {
+        get
+        {
+            var baseClasses = "inline-flex items-center gap-1 rounded-full font-semibold";
+            var sizeClasses = Size switch
+            {
+                BadgeSize.Sm => "px-2 py-0.5 text-[10px]",
+                BadgeSize.Md => "px-2.5 py-1 text-xs",
+                _ => "px-2.5 py-1 text-xs"
+            };
+            var colorClasses = Variant switch
+            {
+                BadgeVariant.Success => "bg-status-success-bg text-status-success-text",
+                BadgeVariant.Warning => "bg-status-warning-bg text-status-warning-text",
+                BadgeVariant.Error => "bg-status-error-bg text-status-error-text",
+                BadgeVariant.Info => "bg-status-info-bg text-status-info-text",
+                BadgeVariant.Neutral => "bg-status-neutral-bg text-status-neutral-text",
+                BadgeVariant.Partial => "bg-status-partial-bg text-status-partial-text",
+                _ => "bg-status-neutral-bg text-status-neutral-text"
+            };
+            return $"{baseClasses} {sizeClasses} {colorClasses}";
+        }
+    }
+
+    private string DotClasses
+    {
+        get
+        {
+            var baseClasses = "h-1.5 w-1.5 rounded-full";
+            var colorClass = Variant switch
+            {
+                BadgeVariant.Success => "bg-green-500",
+                BadgeVariant.Warning => "bg-yellow-500",
+                BadgeVariant.Error => "bg-red-500",
+                BadgeVariant.Info => "bg-blue-500",
+                BadgeVariant.Neutral => "bg-gray-500",
+                BadgeVariant.Partial => "bg-teal-500",
+                _ => "bg-gray-500"
+            };
+            return $"{baseClasses} {colorClass}";
+        }
+    }
+
+    public enum BadgeVariant
+    {
+        Success,
+        Warning,
+        Error,
+        Info,
+        Neutral,
+
+        /// <summary>Part of the way to done, e.g. a partially paid invoice (between Info "Vystaveno" and Success "Uhrazeno").</summary>
+        Partial
+    }
+
+    public enum BadgeSize
+    {
+        Sm,
+        Md
+    }
+}

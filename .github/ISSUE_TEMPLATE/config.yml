@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Bezpečnostní problém
+    url: https://github.com/macek-systemart/tabormat/blob/main/SECURITY.md
+    about: Zranitelnost nikdy nehlaste ve veřejném issue. Postup soukromého hlášení je v SECURITY.md.
+  - name: Otázky a diskuse
+    url: https://github.com/macek-systemart/tabormat/discussions
+    about: Dotazy k instalaci a používání a nápady k debatě patří do diskusí.
+  - name: Dokumentace
+    url: https://tabormat.cz
+    about: Návody k instalaci, poště, zálohám a aktualizacím.

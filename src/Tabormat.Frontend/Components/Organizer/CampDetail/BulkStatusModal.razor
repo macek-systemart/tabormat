@@ -1,0 +1,203 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Bulk status change of the selected participants. The tab renders it only while it is open, so every opening starts
+   empty; after a change it reports the result back (OnChanged) and the tab closes it and reloads. *@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="bulk-status-modal-title" data-bulk-status-modal="true">
+    <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+        @* Header *@
+        <div class="p-6 border-b border-border flex items-center justify-between">
+            <h3 id="bulk-status-modal-title" class="text-lg font-bold text-text-primary">Změnit stav přihlášek</h3>
+            <button type="button"
+                    aria-label="Zavřít"
+                    class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                    data-bulk-status-close="true"
+                    @onclick="OnClose">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+        </div>
+        @* Body *@
+        <div class="p-6 space-y-4 overflow-y-auto">
+            <p class="text-sm text-text-secondary" data-bulk-status-count="true">
+                Změnit stav pro <strong>@SelectedIds.Count</strong> @CzechPlural.Select(SelectedIds.Count, "vybraného účastníka", "vybrané účastníky", "vybraných účastníků").
+            </p>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div data-bulk-status-error="true">
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+                </div>
+            }
+
+            @* Status select *@
+            <div class="space-y-1.5">
+                <label class="block text-sm font-semibold text-text-primary" for="bulk-status-select">Cílový stav <span class="text-status-error-text">*</span></label>
+                <select id="bulk-status-select"
+                        class="w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary appearance-none focus:ring-2 focus:ring-primary focus:outline-none"
+                        value="@(_newStatus?.ToString() ?? string.Empty)"
+                        data-bulk-status-select="true"
+                        @onchange="OnStatusChanged">
+                    <option value="">— Vyberte stav —</option>
+                    @foreach (var target in Targets)
+                    {
+                        <option value="@target">@StatusLabel(target)</option>
+                    }
+                </select>
+                @if (Targets.Count == 0)
+                {
+                    <p class="text-xs text-text-muted" data-bulk-status-no-target="true">U vybraných přihlášek už nelze stav změnit.</p>
+                }
+            </div>
+
+            @if (_newStatus == ApplicationStatus.Cancelled)
+            {
+                <div data-bulk-cancel-notice="true">
+                    <Alert Variant="Alert.AlertVariant.Warning"
+                           Message="Zrušení nelze vrátit zpět. Rodiče dostanou e-mail a neuhrazené faktury těchto přihlášek se zruší (faktura s platbou, i částečnou, zůstane, platby je třeba vrátit zvlášť)." />
+                </div>
+            }
+
+            @* Rejection reason (shown only when Rejected) *@
+            @if (_newStatus == ApplicationStatus.Rejected)
+            {
+                <div class="space-y-1.5" data-bulk-rejection-reason-wrapper="true">
+                    <label class="block text-sm font-semibold text-text-primary" for="bulk-rejection-reason">Důvod zamítnutí <span class="text-status-error-text">*</span></label>
+                    <textarea id="bulk-rejection-reason"
+                              class="w-full px-4 py-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none resize-none"
+                              rows="3"
+                              maxlength="500"
+                              placeholder="Uveďte důvod zamítnutí..."
+                              data-bulk-rejection-reason="true"
+                              @oninput="e => _rejectionReason = e.Value?.ToString() ?? string.Empty">@_rejectionReason</textarea>
+                    <p class="text-xs text-text-muted text-right">@((_rejectionReason?.Length ?? 0)) / 500</p>
+                </div>
+            }
+        </div>
+        @* Footer *@
+        <div class="p-6 border-t border-border flex justify-end gap-3">
+            <button type="button"
+                    class="@DialogButton.Secondary"
+                    data-bulk-status-cancel="true"
+                    @onclick="OnClose">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="@DialogButton.Primary"
+                    disabled="@_changing"
+                    data-bulk-status-submit="true"
+                    @onclick="Submit">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+                @(_changing ? "Probíhá změna..." : "Změnit stav")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>The selected applications, in the order the request sends them.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyCollection<Guid> SelectedIds { get; set; } = Array.Empty<Guid>();
+
+    /// <summary>All participants of the camp: the statuses of the selected ones decide the offered targets.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ParticipantListItemResponse> Participants { get; set; } = Array.Empty<ParticipantListItemResponse>();
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// The server's answer to a submitted change (the toast is already shown). Not an EventCallback: the tab reloads
+    /// the list and renders once at the end, so the dialog stays on "Probíhá změna..." over the old rows until then.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<BulkStatusChangeResponse, Task> OnChanged { get; set; } = _ => Task.CompletedTask;
+
+    private ApplicationStatus? _newStatus;
+    private string? _rejectionReason;
+    private bool _changing;
+    private string? _error;
+
+    /// <summary>
+    /// Targets the server allows for at least one selected application (FEATURES §5.1); the rest of a mixed selection
+    /// is reported item by item after the change.
+    /// </summary>
+    private IReadOnlyList<ApplicationStatus> Targets =>
+        Participants
+            .Where(p => SelectedIds.Contains(p.ApplicationId))
+            .SelectMany(p => ApplicationStatusTransitions.OrganizerTargets(p.Status, p.RejectedFromWaitlist))
+            .Distinct()
+            .OrderBy(target => Array.IndexOf(StatusOrder, target))
+            .ToList();
+
+    private static readonly ApplicationStatus[] StatusOrder =
+        [ApplicationStatus.PendingCompletion, ApplicationStatus.Approved, ApplicationStatus.Rejected, ApplicationStatus.Cancelled, ApplicationStatus.Waitlisted];
+
+    // The badge's words (a target is never „Nová“: ApplicationStatusTransitions).
+    private static string StatusLabel(ApplicationStatus target) => CzechLabels.ForApplicationStatus(target) ?? target.ToString();
+
+    private async Task Submit()
+    {
+        if (_newStatus is not { } newStatus)
+        {
+            _error = "Vyberte cílový stav.";
+            return;
+        }
+        if (newStatus == ApplicationStatus.Rejected && string.IsNullOrWhiteSpace(_rejectionReason))
+        {
+            _error = "Důvod zamítnutí je povinný při zamítnutí přihlášek.";
+            return;
+        }
+
+        _changing = true;
+        _error = null;
+        try
+        {
+            var request = new BulkStatusChangeRequest
+            {
+                ApplicationIds = SelectedIds.ToList(),
+                NewStatus = newStatus,
+                RejectionReason = newStatus == ApplicationStatus.Rejected ? _rejectionReason : null
+            };
+            var response = await ApiClient.BulkChangeStatusAsync(CampId, request);
+            var summary = $"Stav změněn: {response.SuccessCount} úspěšně, {CzechPlural.Format(response.FailureCount, "chyba", "chyby", "chyb")}";
+            if (response.SkippedCount > 0)
+                summary += $", {response.SkippedCount} beze změny";
+            // A batch with failed applications (e.g. a full camp on approval) is not a success.
+            if (response.FailureCount > 0)
+                NotificationService.ShowWarning(summary);
+            else
+                NotificationService.ShowSuccess(summary);
+
+            await OnChanged(response);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Změna stavu se nezdařila.").Message;
+        }
+        finally
+        {
+            _changing = false;
+        }
+    }
+
+    private void OnStatusChanged(ChangeEventArgs e)
+    {
+        // The select offers only the targets, so a value is a name of the enum.
+        _newStatus = Enum.TryParse<ApplicationStatus>(e.Value?.ToString(), out var status) ? status : null;
+        _error = null;
+        if (_newStatus != ApplicationStatus.Rejected)
+        {
+            _rejectionReason = null;
+        }
+    }
+}

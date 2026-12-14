@@ -1,0 +1,20 @@
+@* The label of the list "Moje přihlášky" (D-124): how many items the parent is still missing, or that everything is done. Without a number (a draft, a rejected or a
+   cancelled application, a failed count) nothing is shown: the label never says "Vše hotovo" about what it did not count. *@
+@if (MissingCount is { } missing)
+{
+    <span data-readiness-badge="@(missing == 0 ? "done" : "missing")">
+        @if (missing == 0)
+        {
+            <Badge Text="Vše hotovo" Variant="Badge.BadgeVariant.Success" Size="Badge.BadgeSize.Sm" />
+        }
+        else
+        {
+            <Badge Text="@($"Chybí {CzechPlural.Format(missing, "položka", "položky", "položek")}")" Variant="Badge.BadgeVariant.Warning" Size="Badge.BadgeSize.Sm" />
+        }
+    </span>
+}
+
+@code {
+    [Parameter]
+    public int? MissingCount { get; set; }
+}

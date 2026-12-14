@@ -1,0 +1,434 @@
+@using Tabormat.Frontend.Store.Auth
+@using Fluxor
+
+@implements IDisposable
+
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+
+@* The sign-in step of the application wizard (Pages/Parent/ApplicationWizard.razor) for a visitor or a parent whose
+   session ended: the login and registration forms. A registration asks for the code from the e-mail right here (D-059,
+   the same screen for a new and an existing e-mail); the right code verifies the account and signs it in (OnRegistered
+   tells the page first, which then shows „Registrace byla úspěšná“). A login of an unverified account offers the same
+   code entry. The page follows the sign-in itself (loading the camp, session end, wrong role). *@
+
+
+<section class="space-y-6" data-step="auth">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">
+            @(IsVerifying ? "Ověření e-mailu" : _showRegisterForm ? "Registrace" : "Přihlášení")
+        </h1>
+        @* While the code is asked for, the card below says what to do; the sign-in reminder would repeat it. *@
+        @if (!IsVerifying)
+        {
+            <p class="text-text-secondary">
+                Pro podání přihlášky se musíte přihlásit jako rodič.
+            </p>
+        }
+    </div>
+
+    @if (SessionExpired)
+    {
+        <div data-session-expired>
+            <Alert Variant="Alert.AlertVariant.Warning" Message="Vaše přihlášení vypršelo. Přihlaste se znovu a pokračujte ve vyplňování přihlášky." />
+        </div>
+    }
+
+    @if (!IsVerifying && !string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@AuthState.Value.ErrorMessage" />
+    }
+
+    @if (IsVerifying)
+    {
+        <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-6" data-wizard-verification>
+            <div class="space-y-2">
+                @if (_verificationEmail is not null)
+                {
+                    <p class="text-sm text-text-secondary">
+                        Poslali jsme e-mail na adresu <strong class="font-semibold text-text-primary break-all">@_verificationEmail</strong>.
+                        Zadejte z něj 6místný ověřovací kód, tím účet ověříte, přihlásíte se a budete pokračovat v přihlášce.
+                    </p>
+                    @* The login tab is hidden while the code is asked for: the link opens it with the e-mail filled in. *@
+                    <p class="text-sm text-text-secondary">
+                        Pokud vám místo kódu přišlo, že účet s touto adresou už máte,
+                        <button type="button"
+                                class="text-link hover:underline font-medium cursor-pointer"
+                                data-verification-login
+                                @onclick="SignInInstead">přihlaste se</button>.
+                    </p>
+                }
+                else
+                {
+                    @* The login of an unverified account: name the account, as the login page does. *@
+                    <p class="text-sm text-text-secondary" data-verification-account>
+                        Účet <strong class="font-semibold text-text-primary break-all">@_loginModel.Email.Trim()</strong> čeká na ověření e-mailu.
+                    </p>
+                    @if (!string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
+                    {
+                        <Alert Variant="Alert.AlertVariant.Warning" Message="@AuthState.Value.ErrorMessage" />
+                    }
+                }
+            </div>
+
+            <EmailVerificationForm Email="@VerificationEmail" Password="@VerificationPassword" OnVerifying="HandleVerifying" />
+
+            <div class="flex justify-center text-sm">
+                <button type="button"
+                        class="inline-flex items-center min-h-11 text-link hover:underline font-medium cursor-pointer"
+                        data-verification-back
+                        @onclick="LeaveVerification">
+                    @(_verificationEmail is not null ? "Zadali jste špatný e-mail? Upravit registraci" : "Zpět na přihlášení")
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+    <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-6">
+        <!-- Tab toggle -->
+        <div class="flex rounded-lg border border-border overflow-hidden" data-auth-tabs>
+            <button type="button"
+                    class="@(_showRegisterForm ? "flex-1 px-4 py-2.5 text-sm font-medium text-text-secondary hover:bg-gray-50 dark:hover:bg-white/5 transition-colors" : "flex-1 px-4 py-2.5 text-sm font-bold text-primary-strong bg-primary/10 transition-colors")"
+                    data-auth-tab-login
+                    @onclick="() => SwitchAuthTab(false)">
+                Přihlášení
+            </button>
+            <button type="button"
+                    class="@(_showRegisterForm ? "flex-1 px-4 py-2.5 text-sm font-bold text-primary-strong bg-primary/10 transition-colors" : "flex-1 px-4 py-2.5 text-sm font-medium text-text-secondary hover:bg-gray-50 dark:hover:bg-white/5 transition-colors")"
+                    data-auth-tab-register
+                    @onclick="() => SwitchAuthTab(true)">
+                Registrace
+            </button>
+        </div>
+
+        @if (!_showRegisterForm)
+        {
+            <!-- LOGIN FORM -->
+            <EditForm novalidate EditContext="@_authEditContext" OnValidSubmit="HandleLoginSubmit" FormName="wizardLoginForm">
+                <DataAnnotationsValidator />
+                <div class="space-y-4">
+                    <TextInput Label="E-mail"
+                               Autocomplete="username"
+                               Type="email"
+                               Placeholder="vas@email.cz"
+                               Value="@_loginModel.Email"
+                               ValueChanged="@OnLoginEmailChanged"
+                               Required="true"
+                               ErrorMessage="@GetAuthFieldError(nameof(_loginModel.Email))"
+                               Disabled="@AuthState.Value.IsLoading" />
+
+                    <TextInput Label="Heslo"
+                               Autocomplete="current-password"
+                               Type="password"
+                               Placeholder="Zadejte heslo"
+                               Value="@_loginModel.Password"
+                               ValueChanged="@OnLoginPasswordChanged"
+                               Required="true"
+                               ErrorMessage="@GetAuthFieldError(nameof(_loginModel.Password))"
+                               Disabled="@AuthState.Value.IsLoading" />
+                </div>
+
+                <div class="mt-6">
+                    <button type="submit"
+                            class="w-full h-12 rounded-lg bg-primary text-on-primary font-semibold text-base cursor-pointer hover:bg-primary/90 focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                            data-login-submit
+                            disabled="@AuthState.Value.IsLoading">
+                        @if (AuthState.Value.IsLoading)
+                        {
+                            <span class="inline-block size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                            <span>Přihlašování...</span>
+                        }
+                        else
+                        {
+                            <span>Přihlásit se</span>
+                        }
+                    </button>
+                </div>
+            </EditForm>
+
+            <div class="text-center text-sm">
+                <a href="/auth/forgot-password" class="text-link hover:underline font-medium">
+                    Zapomněli jste heslo?
+                </a>
+            </div>
+        }
+        else
+        {
+            <!-- REGISTER FORM -->
+            <EditForm novalidate EditContext="@_authEditContext" OnValidSubmit="HandleRegisterSubmit" FormName="wizardRegisterForm">
+                <DataAnnotationsValidator />
+                <div class="space-y-4">
+                    <TextInput Label="E-mail"
+                               Autocomplete="email"
+                               Type="email"
+                               Placeholder="vas@email.cz"
+                               Value="@_registerModel.Email"
+                               ValueChanged="@OnRegisterEmailChanged"
+                               Required="true"
+                               ErrorMessage="@GetAuthFieldError(nameof(_registerModel.Email))"
+                               Disabled="@AuthState.Value.IsLoading" />
+
+                    <TextInput Label="Heslo"
+                               Autocomplete="new-password"
+                               Type="password"
+                               Placeholder="Minimálně 8 znaků"
+                               Value="@_registerModel.Password"
+                               ValueChanged="@OnRegisterPasswordChanged"
+                               Required="true"
+                               ErrorMessage="@GetAuthFieldError(nameof(_registerModel.Password))"
+                               Disabled="@AuthState.Value.IsLoading" />
+
+                    <TextInput Label="Potvrzení hesla"
+                               Autocomplete="new-password"
+                               Type="password"
+                               Placeholder="Zopakujte heslo"
+                               Value="@_registerModel.PasswordConfirm"
+                               ValueChanged="@OnRegisterPasswordConfirmChanged"
+                               Required="true"
+                               ErrorMessage="@GetAuthFieldError(nameof(_registerModel.PasswordConfirm))"
+                               Disabled="@AuthState.Value.IsLoading" />
+                </div>
+
+                <p class="text-xs text-text-muted mt-3">
+                    Účet bude vytvořen s rolí Rodič.
+                </p>
+
+                <div class="mt-6">
+                    <button type="submit"
+                            class="w-full h-12 rounded-lg bg-primary text-on-primary font-semibold text-base cursor-pointer hover:bg-primary/90 focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                            data-register-submit
+                            disabled="@AuthState.Value.IsLoading">
+                        @if (AuthState.Value.IsLoading)
+                        {
+                            <span class="inline-block size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                            <span>Registrace...</span>
+                        }
+                        else
+                        {
+                            <span>Zaregistrovat se</span>
+                        }
+                    </button>
+                </div>
+            </EditForm>
+        }
+    </div>
+    }
+</section>
+
+
+@code {
+    /// <summary>The parent was signed in and the session ended; the form says so.</summary>
+    [Parameter]
+    public bool SessionExpired { get; set; }
+
+    /// <summary>The e-mail the login form starts with (the parent whose session ended).</summary>
+    [Parameter]
+    public string? InitialEmail { get; set; }
+
+    /// <summary>The code of the registration was accepted and the step is signing the new parent in (D-059).</summary>
+    [Parameter]
+    public EventCallback OnRegistered { get; set; }
+
+    private bool _showRegisterForm;
+    private bool _registrationDispatched;
+    // The e-mail the registration was sent with: the step asks for the code from the e-mail (D-059).
+    private string? _verificationEmail;
+    private EditContext? _authEditContext;
+    private LoginFormModel _loginModel = new();
+    private RegisterFormModel _registerModel = new();
+    private bool _authFormSubmitted;
+
+    private StateChangeListener? _authListener;
+
+    protected override void OnInitialized()
+    {
+        _loginModel = new LoginFormModel { Email = InitialEmail ?? string.Empty };
+        InitAuthEditContext();
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthStateChangedAsync);
+    }
+
+    private async Task OnAuthStateChangedAsync()
+    {
+        var state = AuthState.Value;
+
+        // The registration was accepted (the same answer for a new and an existing e-mail): ask for the code.
+        if (_registrationDispatched && !state.IsLoading && state.ErrorMessage == null)
+        {
+            _registrationDispatched = false;
+            _verificationEmail = _registerModel.Email.Trim();
+        }
+
+        // Registration failed: the attempt is over, so a later error-free state change (e.g. the error cleared when
+        // switching tabs) must not be taken for a registration success.
+        if (_registrationDispatched && !state.IsLoading && state.ErrorMessage != null)
+        {
+            _registrationDispatched = false;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// The code entry: after a registration of this step, or after a login with the right password of an account whose
+    /// e-mail is not verified yet (D-059).
+    /// </summary>
+    private bool IsVerifying => _verificationEmail is not null || (!_showRegisterForm && AuthState.Value.EmailNotVerified);
+
+    private string VerificationEmail => _verificationEmail ?? _loginModel.Email;
+
+    // The code goes with the password the parent has just typed: the registration's, or the login's (D-059).
+    private string VerificationPassword => _verificationEmail is not null ? _registerModel.Password : _loginModel.Password;
+
+    // The code of this step's registration was accepted: the page shows „Registrace byla úspěšná“ after the sign-in.
+    private Task HandleVerifying() => _verificationEmail is not null ? OnRegistered.InvokeAsync() : Task.CompletedTask;
+
+    // Back to the filled-in registration (a mistyped e-mail), or from the unverified login back to the login form.
+    private void LeaveVerification()
+    {
+        _verificationEmail = null;
+        if (AuthState.Value.EmailNotVerified || AuthState.Value.ErrorMessage is not null)
+        {
+            Dispatcher.Dispatch(new ClearAuthErrorAction());
+        }
+    }
+
+    // „přihlaste se“ on the code entry (the e-mail already has an account): the login tab with the registration's e-mail.
+    private void SignInInstead()
+    {
+        _loginModel = new LoginFormModel { Email = _verificationEmail ?? _registerModel.Email.Trim() };
+        _verificationEmail = null;
+        SwitchAuthTab(false);
+    }
+
+    private void InitAuthEditContext()
+    {
+        if (_authEditContext is not null)
+        {
+            _authEditContext.OnValidationRequested -= OnAuthValidationRequested;
+        }
+
+        if (!_showRegisterForm)
+        {
+            _authEditContext = new EditContext(_loginModel);
+        }
+        else
+        {
+            _authEditContext = new EditContext(_registerModel);
+        }
+        _authEditContext.OnValidationRequested += OnAuthValidationRequested;
+        _authFormSubmitted = false;
+    }
+
+    private void OnAuthValidationRequested(object? sender, ValidationRequestedEventArgs e)
+    {
+        _authFormSubmitted = true;
+    }
+
+    private void SwitchAuthTab(bool showRegister)
+    {
+        _showRegisterForm = showRegister;
+        _authFormSubmitted = false;
+        // "Neplatný e-mail nebo heslo" from the login tab does not belong to the registration tab (and vice versa).
+        if (AuthState.Value.ErrorMessage is not null) Dispatcher.Dispatch(new ClearAuthErrorAction());
+        InitAuthEditContext();
+    }
+
+    private void OnLoginEmailChanged(string? value)
+    {
+        _loginModel.Email = value ?? string.Empty;
+        _authEditContext?.NotifyFieldChanged(new FieldIdentifier(_loginModel, nameof(_loginModel.Email)));
+    }
+
+    private void OnLoginPasswordChanged(string? value)
+    {
+        _loginModel.Password = value ?? string.Empty;
+        _authEditContext?.NotifyFieldChanged(new FieldIdentifier(_loginModel, nameof(_loginModel.Password)));
+    }
+
+    private void OnRegisterEmailChanged(string? value)
+    {
+        _registerModel.Email = value ?? string.Empty;
+        _authEditContext?.NotifyFieldChanged(new FieldIdentifier(_registerModel, nameof(_registerModel.Email)));
+    }
+
+    private void OnRegisterPasswordChanged(string? value)
+    {
+        _registerModel.Password = value ?? string.Empty;
+        _authEditContext?.NotifyFieldChanged(new FieldIdentifier(_registerModel, nameof(_registerModel.Password)));
+    }
+
+    private void OnRegisterPasswordConfirmChanged(string? value)
+    {
+        _registerModel.PasswordConfirm = value ?? string.Empty;
+        _authEditContext?.NotifyFieldChanged(new FieldIdentifier(_registerModel, nameof(_registerModel.PasswordConfirm)));
+    }
+
+    private string? GetAuthFieldError(string fieldName)
+    {
+        if (!_authFormSubmitted || _authEditContext is null) return null;
+        var model = _showRegisterForm ? (object)_registerModel : _loginModel;
+        var fieldIdentifier = new FieldIdentifier(model, fieldName);
+        var errors = _authEditContext.GetValidationMessages(fieldIdentifier).ToList();
+        return errors.FirstOrDefault();
+    }
+
+    private void HandleLoginSubmit()
+    {
+        _authFormSubmitted = true;
+        Dispatcher.Dispatch(new LoginAction(_loginModel.Email, _loginModel.Password));
+    }
+
+    private void HandleRegisterSubmit()
+    {
+        _authFormSubmitted = true;
+        _registrationDispatched = true;
+        Dispatcher.Dispatch(new RegisterAction(_registerModel.Email, _registerModel.Password, UserRole.Parent));
+    }
+
+    public void Dispose()
+    {
+        _authListener?.Dispose();
+        if (_authEditContext is not null)
+        {
+            _authEditContext.OnValidationRequested -= OnAuthValidationRequested;
+        }
+    }
+
+    // --- Form models for auth step ---
+
+    public class LoginFormModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "E-mail je povinný")]
+        [System.ComponentModel.DataAnnotations.EmailAddress(ErrorMessage = "Neplatný formát e-mailu")]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Heslo je povinné")]
+        public string Password { get; set; } = string.Empty;
+    }
+
+    public class RegisterFormModel : System.ComponentModel.DataAnnotations.IValidatableObject
+    {
+        // The same rule as the server (ContactRules, D-066): "a@b" is refused here, not after the submit.
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "E-mail je povinný")]
+        [ContactEmail(ErrorMessage = "Neplatný formát e-mailu")]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Heslo je povinné")]
+        [System.ComponentModel.DataAnnotations.MinLength(8, ErrorMessage = "Heslo musí mít alespoň 8 znaků")]
+        public string Password { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Potvrzení hesla je povinné")]
+        public string PasswordConfirm { get; set; } = string.Empty;
+
+        public IEnumerable<System.ComponentModel.DataAnnotations.ValidationResult> Validate(
+            System.ComponentModel.DataAnnotations.ValidationContext validationContext)
+        {
+            if (!string.IsNullOrEmpty(Password) && !string.IsNullOrEmpty(PasswordConfirm) && Password != PasswordConfirm)
+            {
+                yield return new System.ComponentModel.DataAnnotations.ValidationResult(
+                    "Hesla se neshodují", new[] { nameof(PasswordConfirm) });
+            }
+        }
+    }
+}

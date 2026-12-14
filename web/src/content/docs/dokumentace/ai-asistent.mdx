@@ -1,0 +1,102 @@
+---
+title: AI asistent (MCP)
+description: Připojení Claude, ChatGPT a Claude Code k Tabormatu přes MCP, co AI smí a nesmí, vypínání nástrojů a automatické návrhy.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Tabormat má server [MCP](https://modelcontextprotocol.io/) na adrese `https://vase-domena.cz/mcp`. Pořadatel i rodič
+k němu mohou připojit svou AI aplikaci (Claude, ChatGPT, Claude Code) a ptát se jí na přihlášky, poštu nebo platby
+svým účtem. Připojení schvalujete v Tabormatu (OAuth) a volíte, jestli AI smí jen číst, nebo i zapisovat.
+
+Stránka **AI asistent** v aplikaci ukazuje adresu serveru, návod pro každou aplikaci, připojené aplikace s možností je
+odpojit, posledních 20 akcí AI a ukázkové pokyny na začátek.
+
+## Připojení
+
+<Tabs>
+  <TabItem label="Claude">
+
+Vlastní konektory (remote MCP) má Claude ve všech plánech, Free jen jeden
+([nápověda Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)).
+
+1. Na stránce AI asistent klikněte na **Přidat do Claude**, nebo v Claude otevřete **Customize → Connectors**, klikněte
+   na **+ Add** a **Add custom connector**.
+2. Vložte adresu serveru `https://vase-domena.cz/mcp`, klikněte na **Continue**, jako přihlášení ponechte **OAuth**
+   a klikněte na **Add**.
+3. Claude vás přesměruje do Tabormatu. Zkontrolujte, že připojení začalo u vás, a schvalte ho.
+
+V plánech Team a Enterprise přidávají konektory vlastníci organizace v **Organization settings → Connectors**, členové
+se k nim pak připojí v Customize → Connectors.
+
+  </TabItem>
+  <TabItem label="ChatGPT">
+
+Vlastní servery MCP má ChatGPT v tarifech **Business a Enterprise/Edu**, jen na webu
+([nápověda OpenAI](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta)).
+V Business je zakládají správci a vlastníci.
+
+1. V ChatGPT otevřete **Plugins**, klikněte na plus a zvolte **Add custom MCP server**.
+2. Zadejte název (např. Tabormat) a v části **Connection** adresu `https://vase-domena.cz/mcp`.
+3. Jako ověřování zvolte **OAuth**, potvrďte upozornění na riziko a vytvořte plugin.
+4. ChatGPT vás přesměruje do Tabormatu, kde připojení schválíte.
+
+Názvy položek v ChatGPT se mění; hledejte vlastní server MCP.
+
+  </TabItem>
+  <TabItem label="Claude Code">
+
+```sh
+claude mcp add --transport http tabormat https://vase-domena.cz/mcp
+```
+
+Pak v Claude Code zadejte `/mcp`, vyberte `tabormat` a zvolte přihlášení. Otevře se prohlížeč se souhlasem.
+
+  </TabItem>
+</Tabs>
+
+## Co AI smí a nesmí
+
+- AI pracuje jen s tím, co vidí účet, kterým jste ji připojili: rodič se svými přihláškami, pořadatel se svými akcemi.
+- Zápis jen tehdy, když jste při schválení dovolili čtení i zápis. Zápisy mají limity na počet změn a e-mailů za čas.
+- **Mimo AI zůstávají** fakturační údaje, souhlasy, právní texty a exporty. Rodná čísla AI nedostane a sama je nezadá,
+  vlastní pole označená jako citlivá jsou před AI skrytá.
+- **Co AI nesmí zapsat přímo, uloží jako návrh**, který člověk v aplikaci použije nebo zahodí. Dokumenty schvaluje jen
+  člověk, hromadný e-mail AI jen připraví a odešle ho člověk.
+- Každá akce AI se zapíše do přehledu na stránce AI asistent; připojenou aplikaci tam jde kdykoli odpojit.
+
+## Nástroje a vypnutí AI
+
+Vlastník instance na stránce **AI asistent → Nástroje** vypíná AI asistenta pro celou instanci nebo jednotlivé
+nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další).
+
+- Vypnutý nástroj zmizí ze seznamu, který AI aplikace dostane. Některé aplikace si seznam pamatují; když nástroj přesto
+  zavolají, Tabormat odpoví, že ho pořadatel vypnul.
+- Vypnutí celého AI asistenta zachová schválená připojení: po zapnutí znovu fungují. Odpojit aplikaci jde i při
+  vypnutém asistentovi.
+- Správce serveru vypne MCP úplně proměnnou `Mcp__Enabled=false`. Server pak na `/mcp` odpovídá „AI asistent je na této
+  instanci vypnutý.“
+
+## Automatické použití návrhů
+
+Volba **Návrhy AI použít automaticky** je ve výchozím stavu vypnutá a zapnutí vyžaduje potvrzení rizika. Když je
+zapnutá, použije se návrh hned, jen pokud platí všechno:
+
+- jeho druh automatické použití dovoluje a nic nemaže;
+- kontrola textu nenašla žádné varování;
+- cíl se od vytvoření návrhu nezměnil.
+
+Jinak návrh čeká na člověka jako dřív. **Nikdy se automaticky nepoužijí** platby a faktury, číslování dokladů
+a hromadné e-maily. Automaticky použitý návrh má v aplikaci štítek „Použito automaticky“ a nepřijde k němu upozornění
+e-mailem.
+
+## Jiné AI aplikace
+
+Tabormat přijímá návratové adresy OAuth aplikací Claude a ChatGPT a aplikací běžících na vlastním počítači (Claude Code).
+Pro jinou aplikaci doplní správce její návratovou adresu do konfigurace serveru: `Mcp:RedirectUris` (přesné adresy)
+nebo `Mcp:RedirectUriPrefixes` (předpony), v proměnných prostředí `Mcp__RedirectUris__…`. Adresy na vlastním počítači
+vypne `Mcp__AllowLoopbackRedirects=false`. Nastavení je záměrně jen v konfiguraci serveru, ne v aplikaci.
+
+<Aside>
+  V [demu](https://demo.tabormat.cz) je AI asistent vypnutý.
+</Aside>

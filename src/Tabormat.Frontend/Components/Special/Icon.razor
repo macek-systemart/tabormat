@@ -1,0 +1,34 @@
+@namespace Tabormat.Frontend.Components.Special
+
+<span class="material-symbols-outlined @SizeClass @FilledClass @Class" aria-hidden="true">@Name</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    [Parameter]
+    public IconSize Size { get; set; } = IconSize.Md;
+
+    [Parameter]
+    public bool Filled { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private string SizeClass => Size switch
+    {
+        IconSize.Sm => "text-[16px]",
+        IconSize.Md => "text-[20px]",
+        IconSize.Lg => "text-2xl",
+        _ => "text-[20px]"
+    };
+
+    private string FilledClass => Filled ? "filled" : string.Empty;
+
+    public enum IconSize
+    {
+        Sm,
+        Md,
+        Lg
+    }
+}

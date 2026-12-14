@@ -1,0 +1,33 @@
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Feedback
+<Fluxor.Blazor.Web.StoreInitializer />
+<AuthSessionSync />
+@* The public facts of the instance (brand, build) for the titles, the footer and the brand of the pages. *@
+<InstanceInfoLoader />
+
+<GlobalErrorBoundary>
+    @* Rendered once here, outside every layout: pages use different layouts (MainLayout, AppShell, PublicLayout, PublicPageLayout)
+       and none of them nests another, so a layout-level host would be missing on most pages. *@
+    <ToastHost />
+    <OfflineBanner />
+    <CascadingAuthenticationState>
+        <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="@typeof(Pages.NotFound)">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+                    <NotAuthorized>
+                        <NotAuthorizedView AuthState="context" />
+                    </NotAuthorized>
+                    <Authorizing>
+                        <div class="flex items-center justify-center min-h-screen" role="status" aria-live="polite">
+                            <div class="text-center">
+                                <span class="material-symbols-outlined text-4xl text-primary-strong animate-spin" aria-hidden="true">progress_activity</span>
+                                <p class="text-text-muted mt-4">Ověřování...</p>
+                            </div>
+                        </div>
+                    </Authorizing>
+                </AuthorizeRouteView>
+                <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            </Found>
+        </Router>
+    </CascadingAuthenticationState>
+</GlobalErrorBoundary>

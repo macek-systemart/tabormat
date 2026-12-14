@@ -1,0 +1,143 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The tools of the AI assistant by group (phase 6): what each does (reads, writes, proposes) and whose AI applications may call it, with a switch that saves at once. A tool
+   that is off is not offered to any AI application of the instance and its call is refused with a sentence that says where to turn it on. A refused save leaves the switch
+   where the server has it. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5" aria-labelledby="@_headingId" data-tool-settings>
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Nástroje</h2>
+        <p class="text-sm text-text-secondary">
+            Co smí AI aplikace na této instanci dělat. Vypnutý nástroj nedostane žádná připojená aplikace, ani rodičů. Některé aplikace si seznam nástrojů načtou znovu
+            až po novém připojení; vypnutý nástroj ale odmítneme vždy.
+        </p>
+    </div>
+
+    <div class="flex flex-wrap gap-3">
+        <button type="button" class="@SecondaryButtonClass" disabled="@(Disabled || _isSaving || !Tools.Any(t => t.Access == McpToolAccess.Write && t.Enabled))"
+                data-tools-disable-writes @onclick="DisableWritesAsync">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_off</span>
+            Vypnout vše, co zapisuje
+        </button>
+        <button type="button" class="@SecondaryButtonClass" disabled="@(Disabled || _isSaving || Tools.All(t => t.Enabled))"
+                data-tools-enable-all @onclick="EnableAllAsync">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">done_all</span>
+            Zapnout vše
+        </button>
+    </div>
+
+    @if (_error is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-tools-error>@_error</p>
+    }
+
+    @foreach (var group in Tools.GroupBy(tool => tool.Group))
+    {
+        <div class="space-y-2" data-tool-group="@group.Key">
+            <h3 class="text-sm font-bold text-text-primary">@group.Key</h3>
+            <ul class="divide-y divide-border rounded-lg border border-border">
+                @foreach (var tool in group)
+                {
+                    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3" data-tool="@tool.Name" data-tool-enabled="@(tool.Enabled ? "true" : "false")">
+                        <Toggle Label="@tool.Title"
+                                Value="tool.Enabled"
+                                ValueChanged="enabled => SwitchAsync(tool, enabled)"
+                                Disabled="Disabled"
+                                Loading="@(_isSaving && _saving.Contains(tool.Name))" />
+                        @* From sm up what the tool does (first for a screen reader and on a phone) stands as one column at the right end of the rows, the roles
+                           before it in their own order. *@
+                        <div class="flex flex-wrap gap-2 sm:flex-row-reverse">
+                            <span data-tool-access="@tool.Access"><Badge Variant="@AccessVariant(tool.Access)" Size="Badge.BadgeSize.Sm" Text="@AccessLabel(tool.Access)" /></span>
+                            <span class="flex flex-wrap gap-2">
+                                @foreach (var role in tool.Roles)
+                                {
+                                    <span data-tool-role="@role"><Badge Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" Text="@RoleLabel(role)" /></span>
+                                }
+                            </span>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</section>
+
+@code {
+    private const string SecondaryButtonClass =
+        "inline-flex items-center gap-2 px-4 py-2 min-h-11 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private readonly string _headingId = $"tool-settings-title-{Guid.NewGuid():N}";
+
+    private bool _isSaving;
+    private HashSet<string> _saving = [];
+    private string? _error;
+
+    /// <summary>The tools as the server has them, in the order of its groups.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<McpToolSettingResponse> Tools { get; set; } = [];
+
+    /// <summary>The server does not offer the AI assistant (the operator, the demo): nothing to switch.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The settings the server answered with after a save.</summary>
+    [Parameter]
+    public EventCallback<McpSettingsResponse> OnSaved { get; set; }
+
+    public static string AccessLabel(McpToolAccess access) => access switch
+    {
+        McpToolAccess.Write => "zapisuje",
+        McpToolAccess.Propose => "navrhuje",
+        _ => "čte",
+    };
+
+    public static string RoleLabel(UserRole role) => role == UserRole.Parent ? "rodič" : "pořadatel";
+
+    private static Badge.BadgeVariant AccessVariant(McpToolAccess access) => access switch
+    {
+        McpToolAccess.Write => Badge.BadgeVariant.Warning,
+        McpToolAccess.Propose => Badge.BadgeVariant.Info,
+        _ => Badge.BadgeVariant.Neutral,
+    };
+
+    private Task SwitchAsync(McpToolSettingResponse tool, bool enabled) =>
+        SaveAsync([(tool.Name, enabled)], enabled ? $"Nástroj „{tool.Title}“ je zapnutý." : $"Nástroj „{tool.Title}“ je vypnutý.");
+
+    private Task DisableWritesAsync() =>
+        SaveAsync([.. Tools.Where(tool => tool.Access == McpToolAccess.Write && tool.Enabled).Select(tool => (tool.Name, false))], "Nástroje, které zapisují, jsou vypnuté.");
+
+    private Task EnableAllAsync() =>
+        SaveAsync([.. Tools.Where(tool => !tool.Enabled).Select(tool => (tool.Name, true))], "Všechny nástroje jsou zapnuté.");
+
+    private async Task SaveAsync(IReadOnlyList<(string Name, bool Enabled)> switches, string done)
+    {
+        if (_isSaving || switches.Count == 0)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        _saving = [.. switches.Select(item => item.Name)];
+        try
+        {
+            var saved = await ApiClient.UpdateMcpToolsAsync(new UpdateMcpToolsRequest
+            {
+                Tools = [.. switches.Select(item => new McpToolSwitchRequest { Name = item.Name, Enabled = item.Enabled })],
+            });
+            NotificationService.ShowSuccess(done);
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Nastavení nástrojů se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+            _saving = [];
+        }
+    }
+}

@@ -1,0 +1,427 @@
+@page "/organizer/camps"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+@implements IDisposable
+@inject IState<AuthState> AuthState
+
+<AppPageTitle Text="@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)</span>
+    </div>
+
+    <McpProposals Compact="true" Kind="camp_create" Title="Návrh AI asistenta: nová akce" OnApplied="OnProposalApplied" />
+
+    @* Page heading + Create button *@
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)</h1>
+        <a href="/organizer/camps/create"
+           class="flex items-center justify-center rounded-lg h-10 px-5 bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all shadow-sm w-full sm:w-auto">
+            <span class="material-symbols-outlined mr-2 text-[20px]" aria-hidden="true">add</span>
+            <span>Vytvořit @EventTypeLabelService.GetAdjective("nov", _et, CzechCase.Accusative) @EventTypeLabelService.GetName(_et, CzechCase.Accusative)</span>
+        </a>
+    </div>
+
+    @* Error alert *@
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadDataAsync" />
+    }
+    else
+    {
+
+    @* Filter bar *@
+    <div class="flex flex-col md:flex-row flex-wrap items-end md:items-center gap-3 sm:gap-4 bg-bg-card p-3 sm:p-4 rounded-xl shadow-sm border border-border mb-2">
+        <div class="flex-1 w-full md:w-auto md:min-w-[16rem]">
+            <SearchInput Placeholder="@($"Hledat {EventTypeLabelService.GetPluralName(_et, CzechCase.Nominative)} podle názvu...")"
+                         Value="@_searchText"
+                         ValueChanged="OnSearchTextChanged"
+                         OnSearch="OnSearch"
+                         OnClear="OnClearSearch" />
+        </div>
+        <div class="flex gap-3 flex-wrap w-full md:w-auto">
+            <div class="relative flex-1 sm:flex-none">
+                <select class="appearance-none w-full sm:w-auto h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr roku"
+                        value="@_selectedYear"
+                        @onchange="OnYearChanged">
+                    <option value="">Rok: Vše</option>
+                    @foreach (var year in _availableYears)
+                    {
+                        <option value="@year">Rok: @year</option>
+                    }
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            <div class="relative flex-1 sm:flex-none">
+                <select class="appearance-none w-full sm:w-auto h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr stavu"
+                        value="@_selectedStatus"
+                        @onchange="OnStatusChanged">
+                    <option value="">Stav: Vše</option>
+                    <option value="open">Otevřená registrace</option>
+                    <option value="closed">Uzavřená registrace</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            @if (HasActiveFilters)
+            {
+                <button type="button"
+                        class="h-12 w-12 flex items-center justify-center rounded-lg border border-border-input bg-bg-input text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                        title="Vymazat filtry"
+                        aria-label="Vymazat filtry"
+                        @onclick="ClearFilters">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    @* Table *@
+    @if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (FilteredCamps.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="camping"
+                        Title="@(EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative)))"
+                        Description="@(_allCamps.Count == 0 ? $"Zatím nemáte {EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Accusative)}. Vytvořte {EventTypeLabelService.GetPossessive(EventTypeLabelService.Possessive.Own, _et, CzechCase.Accusative)} první {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}." : $"{EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative))} neodpovídají zadaným filtrům.")"
+                        ActionText="@(_allCamps.Count == 0 ? $"Vytvořit {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}" : null)"
+                        ActionHref="@(_allCamps.Count == 0 ? "/organizer/camps/create" : null)" />
+        </div>
+    }
+    else
+    {
+        <div class="w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm whitespace-nowrap">
+                    <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                        <tr>
+                            <th class="px-4 sm:px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Název</th>
+                            <th class="px-4 sm:px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted hidden md:table-cell" scope="col">Termín</th>
+                            <th class="px-4 sm:px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted hidden sm:table-cell md:w-48" scope="col">Kapacita</th>
+                            <th class="px-4 sm:px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted hidden md:table-cell" scope="col">Registrace</th>
+                            <th class="px-4 sm:px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right hidden lg:table-cell" scope="col">Cena</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border text-sm">
+                        <Virtualize Items="@PagedCamps" Context="camp" OverscanCount="5">
+                            <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                @onclick="() => NavigateToCamp(camp.Id)">
+                                @* max-w-0 + w-full: the name column takes the remaining width and truncates a long name
+                                   instead of pushing the other columns out of the card. *@
+                                <td class="px-4 sm:px-6 py-4 max-w-0 w-full" data-camp-name-cell>
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-10 w-10 rounded-lg bg-gray-100 dark:bg-white/10 flex items-center justify-center text-xl shrink-0">
+                                            <span class="material-symbols-outlined text-text-muted" aria-hidden="true">camping</span>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="font-bold text-text-primary truncate"><a href="@($"/organizer/camps/{camp.Id}")" class="hover:underline focus-visible:underline" title="@camp.Name" data-row-link @onclick:stopPropagation="true">@camp.Name</a></div>
+                                            @if (!string.IsNullOrEmpty(camp.Location))
+                                            {
+                                                <div class="text-xs text-text-muted truncate">@camp.Location</div>
+                                            }
+                                            @* The columns hidden on small screens, condensed into one line. *@
+                                            <div class="md:hidden text-xs text-text-muted whitespace-normal" data-camp-mobile-meta>
+                                                @CzechFormat.Term(camp.StartDate, camp.EndDate)<span class="sm:hidden"> · @camp.CurrentApplicationCount / @CzechPlural.Format(camp.Capacity, "místo", "místa", "míst")</span> · registrace @(camp.IsRegistrationOpen ? "otevřena" : "uzavřena")
+                                            </div>
+                                            @if (camp.PendingApplicationCount > 0)
+                                            {
+                                                <div class="mt-1">
+                                                    <Badge Text="@CzechPlural.Format(camp.PendingApplicationCount, "nová", "nové", "nových")"
+                                                           Variant="Badge.BadgeVariant.Warning"
+                                                           Size="Badge.BadgeSize.Sm"
+                                                           DotIndicator="true" />
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-4 sm:px-6 py-4 text-text-secondary hidden md:table-cell">
+                                    <div class="flex items-center gap-2">
+                                        <span class="material-symbols-outlined text-text-muted text-[18px]" aria-hidden="true">calendar_today</span>
+                                        @CzechFormat.Term(camp.StartDate, camp.EndDate)
+                                    </div>
+                                </td>
+                                <td class="px-4 sm:px-6 py-4 hidden sm:table-cell" @onclick:stopPropagation="true">
+                                    <div class="w-36">
+                                        <div class="flex justify-between text-xs font-medium text-text-secondary mb-1">
+                                            <span>@CzechPlural.Format(camp.CurrentApplicationCount, "přihláška", "přihlášky", "přihlášek")</span>
+                                            <span>@CzechPlural.Format(camp.Capacity, "místo", "místa", "míst")</span>
+                                        </div>
+                                        @{ var segments = ProgressBar.GenderSegments(camp.GenderBreakdown, camp.Capacity); }
+                                        @if (segments != null)
+                                        {
+                                            <div class="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden flex" role="progressbar" aria-label="@($"Obsazenost – {camp.Name}")" aria-valuenow="@camp.CurrentApplicationCount" aria-valuemin="0" aria-valuemax="@camp.Capacity" data-segmented="true">
+                                                @foreach (var segment in segments)
+                                                {
+                                                    var pct = camp.Capacity > 0 ? (double)segment.Value / camp.Capacity * 100 : 0;
+                                                    <div class="h-full transition-all duration-300 @segment.CssClass" style="width: @pct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%" data-segment="@segment.Label"></div>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden" role="progressbar" aria-label="@($"Obsazenost – {camp.Name}")" aria-valuenow="@camp.CurrentApplicationCount" aria-valuemin="0" aria-valuemax="@camp.Capacity">
+                                                <div class="h-full rounded-full transition-all duration-300 @GetCapacityBarColor(camp.CurrentApplicationCount, camp.Capacity)" style="width: @(camp.Capacity > 0 ? (int)Math.Round((double)camp.CurrentApplicationCount / camp.Capacity * 100) : 0)%"></div>
+                                            </div>
+                                        }
+                                        @if (camp.GenderBreakdown != null)
+                                        {
+                                            <div class="text-[10px] text-text-muted mt-0.5" data-gender-breakdown>
+                                                @CzechPlural.GenderBreakdown(camp.GenderBreakdown)
+                                            </div>
+                                        }
+                                    </div>
+                                </td>
+                                @* The state the status filter works with, visible in the row (it was only in the filter). *@
+                                <td class="px-4 sm:px-6 py-4 hidden md:table-cell" data-camp-registration>
+                                    @if (camp.IsRegistrationOpen)
+                                    {
+                                        <Badge Text="Otevřená" Variant="Badge.BadgeVariant.Success" DotIndicator="true" />
+                                    }
+                                    else
+                                    {
+                                        <Badge Text="Uzavřená" Variant="Badge.BadgeVariant.Neutral" />
+                                    }
+                                </td>
+                                <td class="px-4 sm:px-6 py-4 text-right font-medium text-text-primary hidden lg:table-cell">
+                                    @(camp.Price == 0 ? "Zdarma" : Money.Format(camp.Price, camp.Currency))
+                                </td>
+                            </tr>
+                        </Virtualize>
+                    </tbody>
+                </table>
+            </div>
+
+            @* Pagination *@
+            @if (_totalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@_currentPage"
+                                TotalPages="@_totalPages"
+                                TotalItems="@FilteredCamps.Count"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+
+    } @* end else (no error) *@
+</div>
+
+@code {
+    // A proposed event that was made: the organizer is taken to it, to see and finish what the assistant started.
+    private void OnProposalApplied(ApplyMcpProposalResponse result) =>
+        Navigation.NavigateTo(result.Link ?? Navigation.Uri, forceLoad: result.Link is null);
+
+    private EventType _et => AuthState.Value.ContextEventType;
+    private const int PageSize = 100;
+
+    private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
+
+    private List<CampListItemResponse> _allCamps = new();
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private bool _dataLoaded;
+
+    // Filters
+    private string? _searchText;
+    private string? _selectedYear;
+    private string? _selectedStatus;
+    private int _currentPage = 1;
+
+    private List<string> _availableYears = new();
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        !string.IsNullOrEmpty(_selectedYear) ||
+        !string.IsNullOrEmpty(_selectedStatus);
+
+    private List<CampListItemResponse> FilteredCamps
+    {
+        get
+        {
+            var result = _allCamps.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                var search = _searchText.Trim().ToLowerInvariant();
+                result = result.Where(c => c.Name.ToLowerInvariant().Contains(search));
+            }
+
+            if (!string.IsNullOrEmpty(_selectedYear) && int.TryParse(_selectedYear, out var year))
+            {
+                result = result.Where(c => c.StartDate.Year == year);
+            }
+
+            if (!string.IsNullOrEmpty(_selectedStatus))
+            {
+                result = _selectedStatus switch
+                {
+                    "open" => result.Where(c => c.IsRegistrationOpen),
+                    "closed" => result.Where(c => !c.IsRegistrationOpen),
+                    _ => result
+                };
+            }
+
+            return result.ToList();
+        }
+    }
+
+    private int _totalPages => Math.Max(1, (int)Math.Ceiling((double)FilteredCamps.Count / PageSize));
+
+    private List<CampListItemResponse> PagedCamps =>
+        FilteredCamps
+            .Skip((_currentPage - 1) * PageSize)
+            .Take(PageSize)
+            .ToList();
+
+    private StateChangeListener? _authListener;
+
+    // The camps load once the organizer is known (a session restored after the page opened).
+    protected override void OnInitialized() =>
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, TryLoadDataAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await TryLoadDataAsync();
+        }
+    }
+
+    private async Task TryLoadDataAsync()
+    {
+        if (_dataLoaded) return;
+
+        var organizerId = AuthState.Value.OrganizerId;
+        if (!organizerId.HasValue || organizerId == Guid.Empty)
+            return;
+
+        _dataLoaded = true;
+        await LoadDataAsync();
+        StateHasChanged();
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var response = await ApiClient.GetAllOrganizerCampsAsync(OrganizerId);
+            _allCamps = response;
+            ComputeAvailableYears();
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst data.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ComputeAvailableYears()
+    {
+        _availableYears = _allCamps
+            .Select(c => c.StartDate.Year.ToString())
+            .Distinct()
+            .OrderByDescending(y => y)
+            .ToList();
+    }
+
+    private void OnSearchTextChanged(string? value)
+    {
+        _searchText = value;
+    }
+
+    private void OnSearch(string? value)
+    {
+        _searchText = value;
+        _currentPage = 1;
+        StateHasChanged();
+    }
+
+    private void OnClearSearch()
+    {
+        _searchText = null;
+        _currentPage = 1;
+        StateHasChanged();
+    }
+
+    private void OnYearChanged(ChangeEventArgs e)
+    {
+        _selectedYear = e.Value?.ToString();
+        _currentPage = 1;
+    }
+
+    private void OnStatusChanged(ChangeEventArgs e)
+    {
+        _selectedStatus = e.Value?.ToString();
+        _currentPage = 1;
+    }
+
+    private void ClearFilters()
+    {
+        _searchText = null;
+        _selectedYear = null;
+        _selectedStatus = null;
+        _currentPage = 1;
+    }
+
+    private void OnPageChanged(int page)
+    {
+        _currentPage = page;
+    }
+
+    private void NavigateToCamp(Guid campId)
+    {
+        Navigation.NavigateTo($"/organizer/camps/{campId}");
+    }
+
+    private static string GetCapacityBarColor(int value, int max)
+    {
+        if (max <= 0) return "bg-primary";
+        var ratio = (double)value / max;
+        if (ratio > 0.9) return "bg-red-500";
+        if (ratio > 0.6) return "bg-yellow-400";
+        return "bg-primary";
+    }
+}

@@ -1,0 +1,883 @@
+@using Tabormat.Frontend.Components.Feedback
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IJSRuntime JS
+
+@* The organizer's own mailbox (IMAP or POP3) that the platform reads for new mail (E5, D-100). Loads its own data (D-063) and keeps
+   its own state (D-084): the form shows what is saved, "Uložit a vyzkoušet" saves it and tests it at once (the download starts only
+   after a passed test, and only with the mail that comes afterwards), and the state above the form says what the platform did last.
+   The password is never shown, only that one is stored; a mailbox the platform switched off after ten failures in a row is switched
+   on again by one button (the settings stay as they were). The download is the second way after the forwarding of the mail, so a card
+   without a mailbox is one sentence and a button, and the form opens after it (B-295, D-103). While the data loads a skeleton with
+   the box of the card stands in its place, so the cards below do not jump when the answer comes. *@
+@if (_isLoading)
+{
+    <section class="@CardClass" data-mailbox-skeleton>
+        <div class="space-y-1">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-56" Height="h-7" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Height="h-15 sm:h-10" />
+        </div>
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-mailbox-card="error">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Pošta z vaší schránky</h2>
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+else if (_mailbox is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-mailbox-card="@StateKey" @ref="_card">
+        <div class="space-y-1">
+            <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Pošta z vaší schránky</h2>
+            <p class="text-sm text-text-secondary">
+                Pošta do Tabormatu přichází stažením z vaší schránky: Tabormat se pravidelně (asi po @PollMinutes minutách) přihlásí do schránky a stáhne novou poštu.
+                Poštu jen čte: nic nemaže ani neoznačuje jako přečtenou a stáhne jen to, co přijde po zapnutí.
+            </p>
+        </div>
+
+        @if (ReadOnly)
+        {
+            @* The public demo connects to no mailbox: the reason instead of the form and its buttons. *@
+            <p class="flex items-start gap-2 rounded-lg bg-status-info-bg text-status-info-text px-3 py-2 text-sm" data-mailbox-demo>
+                <span class="material-symbols-outlined text-[18px] mt-0.5" aria-hidden="true">info</span>
+                <span>@DemoTexts.MailSettings</span>
+            </p>
+        }
+        else if (!_mailbox.Available)
+        {
+            <p class="flex items-start gap-2 rounded-lg bg-status-info-bg text-status-info-text px-3 py-2 text-sm" data-mailbox-unavailable>
+                <span class="material-symbols-outlined text-[18px] mt-0.5" aria-hidden="true">info</span>
+                <span>
+                    Stahování pošty ze schránky teď na této instalaci Tabormatu nejde používat, protože chybí klíč k uloženým heslům. Dokud ho správce instalace nenastaví, pošta do Tabormatu nepřichází.
+                    @if (_mailbox.Exists)
+                    {
+                        <text>Uložená schránka s heslem tu zůstává, dokud ji neodstraníte.</text>
+                    }
+                </span>
+            </p>
+            @* A mailbox that was saved while the key was there stays stored without it; deleting needs no key, and without the button the card
+               would offer no way to get rid of it. *@
+            @if (_error is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-mailbox-error>@_error</p>
+            }
+            @if (_mailbox.Exists)
+            {
+                <div>
+                    <button type="button"
+                            class="@SecondaryButtonClass"
+                            disabled="@IsBusy"
+                            data-mailbox-delete
+                            @onclick="() => _showDelete = true">
+                        Odstranit schránku
+                    </button>
+                </div>
+            }
+        }
+        else if (!ShowForm)
+        {
+            <div>
+                <button type="button"
+                        class="@SecondaryButtonClass"
+                        data-mailbox-setup
+                        @ref="_setupButton"
+                        @onclick="OpenSetup">
+                    Nastavit stahování ze schránky
+                </button>
+            </div>
+        }
+        else
+        {
+            @if (StateKey == StateDisabled)
+            {
+                var failure = MailboxFailureText.For(_mailbox.LastErrorCategory);
+                <section class="border-l-4 rounded-lg px-4 py-3 bg-status-error-bg border-status-error-text text-status-error-text space-y-2"
+                         aria-labelledby="@_bannerId" data-mailbox-banner="disabled">
+                    <div class="flex items-start gap-3">
+                        <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">error</span>
+                        <div class="flex-1 min-w-0 space-y-1">
+                            <h3 id="@_bannerId" class="text-sm font-bold">Stahování pošty jsme vypnuli</h3>
+                            <p class="text-sm" data-mailbox-banner-text>
+                                Schránka @_mailbox.ConsecutiveFailures× po sobě selhala@(LastFailureTail(failure)). @failure.Advice
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button"
+                            class="@PrimaryButtonClass"
+                            disabled="@IsBusy"
+                            data-mailbox-reenable
+                            @onclick="ReenableAsync">
+                        Zapnout stahování znovu
+                    </button>
+                </section>
+            }
+            else if (StateKey == StateFailing)
+            {
+                var failure = MailboxFailureText.For(_mailbox.LastErrorCategory);
+                <section class="border-l-4 rounded-lg px-4 py-3 bg-status-warning-bg border-status-warning-text text-status-warning-text"
+                         aria-labelledby="@_bannerId" data-mailbox-banner="failing">
+                    <div class="flex items-start gap-3">
+                        <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">warning</span>
+                        <div class="flex-1 min-w-0 space-y-1">
+                            <h3 id="@_bannerId" class="text-sm font-bold">@failure.Title</h3>
+                            <p class="text-sm" data-mailbox-banner-text>
+                                Poslední stažení se nezdařilo@(LastFailureTail(failure, includeTitle: false)). @failure.Advice
+                                Tabormat to zkouší dál; po @MaxFailures neúspěších po sobě stahování vypne.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+            }
+
+            <p class="text-sm text-text-secondary" role="status" data-mailbox-state="@StateKey">@StatusText</p>
+
+            <div class="space-y-5 focus:outline-none" tabindex="-1" data-mailbox-form @ref="_form">
+                <fieldset class="space-y-1" disabled="@IsBusy" data-mailbox-protocol>
+                    <legend class="text-sm font-semibold text-text-primary mb-1">Typ schránky</legend>
+                    <div class="flex items-start gap-3 min-h-11">
+                        <input type="radio" id="@_imapId" name="@_protocolGroup" class="@RadioClass"
+                               checked="@(_protocol == MailboxProtocol.Imap)"
+                               @onchange="() => SelectProtocol(MailboxProtocol.Imap)"
+                               data-mailbox-protocol-option="Imap" />
+                        <label for="@_imapId" class="flex-1 cursor-pointer py-2">
+                            <span class="block text-sm font-medium text-text-primary">IMAP (doporučeno)</span>
+                            <span class="block text-sm text-text-secondary">Umí samostatnou složku a pozná, co už je stažené.</span>
+                        </label>
+                    </div>
+                    <div class="flex items-start gap-3 min-h-11">
+                        <input type="radio" id="@_pop3Id" name="@_protocolGroup" class="@RadioClass"
+                               checked="@(_protocol == MailboxProtocol.Pop3)"
+                               @onchange="() => SelectProtocol(MailboxProtocol.Pop3)"
+                               data-mailbox-protocol-option="Pop3" />
+                        <label for="@_pop3Id" class="flex-1 cursor-pointer py-2">
+                            <span class="block text-sm font-medium text-text-primary">POP3</span>
+                            <span class="block text-sm text-text-secondary">Čte celou schránku, složku zvolit nejde.</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                    <div class="sm:col-span-2">
+                        <TextInput Label="@HostLabel"
+                                   Placeholder="@HostPlaceholder"
+                                   Value="@_host"
+                                   ValueChanged="@((string? v) => _host = v ?? string.Empty)"
+                                   Required="true"
+                                   Disabled="IsBusy"
+                                   MaxLength="253"
+                                   Autocomplete="off"
+                                   ErrorMessage="@FieldError("Host")" />
+                    </div>
+                    <TextInput Label="Port"
+                               Value="@_port"
+                               ValueChanged="@((string? v) => _port = v ?? string.Empty)"
+                               Type="text"
+                               InputMode="numeric"
+                               Required="true"
+                               Disabled="IsBusy"
+                               MaxLength="5"
+                               Autocomplete="off"
+                               ErrorMessage="@FieldError("Port")" />
+                </div>
+
+                <div class="space-y-1.5">
+                    <Select Label="Zabezpečení"
+                            Value="@_security.ToString()"
+                            ValueChanged="@((string? v) => SelectSecurity(Enum.Parse<OwnSmtpSecurity>(v ?? nameof(OwnSmtpSecurity.SslOnConnect))))"
+                            Options="@SecurityOptions" />
+                    <p class="text-xs text-text-muted font-medium">@SecurityHelp Nešifrované spojení Tabormat nepoužívá.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <TextInput Label="Uživatelské jméno"
+                               Placeholder="Obvykle adresa vaší schránky"
+                               Value="@_username"
+                               ValueChanged="@((string? v) => _username = v ?? string.Empty)"
+                               Required="true"
+                               Disabled="IsBusy"
+                               MaxLength="256"
+                               Autocomplete="off"
+                               ErrorMessage="@FieldError("Username")" />
+                    <TextInput Label="Heslo"
+                               Type="password"
+                               Value="@_password"
+                               ValueChanged="@((string? v) => _password = v ?? string.Empty)"
+                               Disabled="IsBusy"
+                               MaxLength="256"
+                               Autocomplete="new-password"
+                               HelperText="@PasswordHelper"
+                               ErrorMessage="@FieldError("Password")" />
+                </div>
+
+                @if (_protocol == MailboxProtocol.Imap)
+                {
+                    <TextInput Label="Složka"
+                               Placeholder="INBOX"
+                               Value="@_folder"
+                               ValueChanged="@((string? v) => _folder = v ?? string.Empty)"
+                               Disabled="IsBusy"
+                               MaxLength="200"
+                               Autocomplete="off"
+                               HelperText="Doporučujeme samostatnou složku jen pro poštu k táborům (filtr ve vaší poště ji tam třídí). Nechte prázdné pro hlavní složku INBOX. Velká a malá písmena se rozlišují."
+                               ErrorMessage="@FieldError("Folder")" />
+                }
+
+                @if (StateKey != StateDisabled)
+                {
+                    <Checkbox Label="Stahovat poštu z této schránky"
+                              Checked="_enabled"
+                              CheckedChanged="@((bool v) => _enabled = v)"
+                              Disabled="IsBusy" />
+                }
+
+                @* What to set up before the download starts: shown until the mailbox has run, and again when the form is about to make it
+                   another mailbox. A mailbox that runs, fails or was switched off after failing was set up already; its strip says what to fix. *@
+                @if (ShowWarnings)
+                {
+                    <div class="rounded-lg bg-status-info-bg text-status-info-text px-3 py-2 text-sm space-y-1" data-mailbox-warnings>
+                        <p class="font-semibold">Než schránku zapnete</p>
+                        <ul class="list-disc pl-5 space-y-1">
+                            @if (_protocol == MailboxProtocol.Pop3)
+                            {
+                                <li>POP3 čte celou schránku a nezná složky. Máte-li ve schránce i jinou poštu, zvolte IMAP se samostatnou složkou.</li>
+                            }
+                            else
+                            {
+                                <li>Nastavte si ve schránce samostatnou složku pro poštu k táborům (pravidlo podle adresy nebo předmětu). Jinak se do Tabormatu dostane všechna pošta z hlavní složky.</li>
+                            }
+                            <li>Stahuje-li poštu z téže schránky i jiný poštovní program a maže ji přitom ze serveru (u POP3 častá volba), Tabormat ji nemusí stihnout stáhnout. Nechte poštu na serveru.</li>
+                            <li>Microsoft 365 a Google Workspace přihlášení heslem obvykle nepovolují a Tabormat se k nim nepřihlásí. Použijte jinou schránku, která IMAP nebo POP3 s heslem umí. Gmail vyžaduje heslo pro aplikace a zapnutý přístup přes IMAP.</li>
+                        </ul>
+                    </div>
+                }
+            </div>
+
+            @if (_error is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-mailbox-error>@_error</p>
+            }
+
+            @if (_testResult is { Success: false } failedTest)
+            {
+                var failure = MailboxFailureText.For(failedTest.Category);
+                <div class="flex items-start gap-2 rounded-lg bg-status-error-bg text-status-error-text px-3 py-2 text-sm" data-mailbox-test-result="failure">
+                    <span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0" aria-hidden="true">error</span>
+                    <p><span class="font-semibold">@(failure.Title).</span> @failure.Advice</p>
+                </div>
+            }
+
+            @if (StateKey == StateDisabled && IsAnotherMailbox())
+            {
+                <p class="flex items-start gap-2 rounded-lg bg-status-warning-bg text-status-warning-text px-3 py-2 text-sm" role="status" data-mailbox-startover-warning>
+                    <span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0" aria-hidden="true">warning</span>
+                    <span>
+                        Změnili jste typ schránky, uživatele, složku nebo u POP3 server. Tabormat to bere jako jinou schránku a stáhne jen poštu, která přijde po
+                        zapnutí. Pošta z doby výpadku se nestáhne.
+                    </span>
+                </p>
+            }
+
+            <div class="flex flex-wrap items-center gap-3">
+                @* A switched-off mailbox has its one main action in the red strip ("Zapnout stahování znovu"); saving the form is secondary there. *@
+                <button type="button"
+                        class="@(StateKey == StateDisabled ? SecondaryButtonClass : PrimaryButtonClass)"
+                        disabled="@IsBusy"
+                        data-mailbox-save
+                        @ref="_saveButton"
+                        @onclick="SaveAndTestAsync">
+                    @if (_isTesting)
+                    {
+                        <span class="animate-spin material-symbols-outlined text-[16px]" aria-hidden="true">progress_activity</span>
+                        <span>Zkouším spojení...</span>
+                    }
+                    else if (_isSaving)
+                    {
+                        <span>Ukládání...</span>
+                    }
+                    else
+                    {
+                        <span>Uložit a vyzkoušet</span>
+                    }
+                </button>
+                @* A form opened by mistake (no mailbox saved yet) closes again, with what was typed, back to the sentence and its button. *@
+                @if (!_mailbox.Exists)
+                {
+                    <button type="button"
+                            class="@SecondaryButtonClass"
+                            disabled="@IsBusy"
+                            data-mailbox-setup-cancel
+                            @onclick="CancelSetup">
+                        Zrušit
+                    </button>
+                }
+                @if (_mailbox.Active)
+                {
+                    <button type="button"
+                            class="@SecondaryButtonClass"
+                            disabled="@IsBusy"
+                            data-mailbox-poll
+                            @onclick="PollNowAsync">
+                        @(_isPolling ? "Stahuji..." : "Stáhnout hned")
+                    </button>
+                }
+                @if (_mailbox.Exists)
+                {
+                    <button type="button"
+                            class="@SecondaryButtonClass"
+                            disabled="@IsBusy"
+                            data-mailbox-delete
+                            @onclick="() => _showDelete = true">
+                        Odstranit schránku
+                    </button>
+                }
+                @* Beside the buttons also on a phone, so the card does not grow and shrink with a test; the live region stays in the
+                   page, so its text is read out when the test starts. *@
+                <p class="min-w-0 flex-1 basis-24 text-sm text-text-secondary" role="status">
+                    @if (_isTesting)
+                    {
+                        <span data-mailbox-testing>Zkouška může trvat až 45 sekund.</span>
+                    }
+                    else if (_testResult is { Success: true })
+                    {
+                        <span data-mailbox-test-result="success">@SuccessText</span>
+                    }
+                    else if (_pollRequested)
+                    {
+                        <span data-mailbox-polled>Stahování je spuštěné. Stav se za chvíli obnoví.</span>
+                    }
+                </p>
+            </div>
+        }
+    </section>
+
+    <ConfirmDialog IsOpen="@_showDelete"
+                   IsOpenChanged="@((bool open) => _showDelete = open)"
+                   Title="Odstranit schránku?"
+                   Message="Smaže se uložené heslo a stahování se zastaví. Pošta, která už je v Tabormatu, zůstane."
+                   ConfirmText="Odstranit"
+                   Danger="true"
+                   OnConfirm="DeleteAsync" />
+}
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private const string PrimaryButtonClass =
+        "inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string SecondaryButtonClass =
+        "inline-flex items-center justify-center rounded-lg h-10 px-5 bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string RadioClass =
+        "mt-3 h-4 w-4 shrink-0 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 focus:ring-2 focus:ring-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+
+    /// <summary>The window of the limiter says "wait a few minutes"; the number of tests is the server's business.</summary>
+    private const string RateLimited = "Zkoušku a stahování jste spustili příliš často. Zkuste to znovu za několik minut.";
+
+    // The rounds are every 5 minutes and the platform stops after 10 failures in a row (D-100); the page says so in these words.
+    private const int PollMinutes = 5;
+    private const int MaxFailures = 10;
+
+    private const string StateNone = "none";
+    private const string StateOff = "off";
+    private const string StateUnverified = "unverified";
+    private const string StateActive = "active";
+    private const string StateFailing = "failing";
+    private const string StateDisabled = "disabled";
+
+    private static readonly List<Select.SelectOption> SecurityOptions =
+    [
+        new(nameof(OwnSmtpSecurity.SslOnConnect), "SSL/TLS (porty 993 a 995)"),
+        new(nameof(OwnSmtpSecurity.StartTls), "STARTTLS (porty 143 a 110)"),
+    ];
+
+    private readonly string _titleId = $"mailbox-title-{Guid.NewGuid():N}";
+    private readonly string _bannerId = $"mailbox-banner-{Guid.NewGuid():N}";
+    private readonly string _protocolGroup = $"mailbox-protocol-{Guid.NewGuid():N}";
+    private readonly string _imapId = $"mailbox-imap-{Guid.NewGuid():N}";
+    private readonly string _pop3Id = $"mailbox-pop3-{Guid.NewGuid():N}";
+
+    /// <summary>The organizer whose mailbox this is.</summary>
+    [Parameter]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>How long after "Stáhnout hned" the state is read again (the round runs in the background); a test sets it to zero.</summary>
+    [Parameter]
+    public TimeSpan PollRefreshDelay { get; set; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>The public demo: the card says why the mailbox cannot be set (the API refuses every change of the mailbox there).</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private MailboxResponse? _mailbox;
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+
+    private MailboxProtocol _protocol = MailboxProtocol.Imap;
+    private string _host = string.Empty;
+    private string _port = "993";
+    private OwnSmtpSecurity _security = OwnSmtpSecurity.SslOnConnect;
+    private string _username = string.Empty;
+    private string _password = string.Empty;
+    private string _folder = string.Empty;
+    private bool _enabled = true;
+
+    private bool _isSaving;
+    private bool _isTesting;
+    private bool _isPolling;
+    private bool _isDeleting;
+    private bool _showDelete;
+    private bool _pollRequested;
+    private bool _setupOpen;
+    private string? _error;
+    private MailboxTestResponse? _testResult;
+    private Dictionary<string, string> _fieldErrors = new();
+
+    // Focus after a save (the button is disabled while it runs, which drops the focus to the page) and after a refused one.
+    private ElementReference _card;
+    private ElementReference _saveButton;
+    private ElementReference _form;
+    private ElementReference _setupButton;
+    private bool _focusFormPending;
+    private bool _focusSetupPending;
+    private bool _restoreFocus;
+    private bool _focusInvalidPending;
+
+    private bool IsBusy => _isSaving || _isTesting || _isPolling || _isDeleting;
+
+    // Without a mailbox the form waits behind its button; a saved mailbox always shows it.
+    private bool ShowForm => _mailbox!.Exists || _setupOpen;
+
+    private bool ShowWarnings => StateKey is not (StateActive or StateFailing or StateDisabled) || IsAnotherMailbox();
+
+    private string StateKey =>
+        _mailbox is not { Exists: true } ? StateNone
+        : _mailbox.DisabledReason is not null ? StateDisabled
+        : !_mailbox.Enabled ? StateOff
+        : !_mailbox.Active ? StateUnverified
+        : _mailbox.LastErrorCategory is not null ? StateFailing
+        : StateActive;
+
+    private string StatusText => StateKey switch
+    {
+        StateOff => "Stahování je vypnuté. Zapněte ho zaškrtnutím níže a nastavení uložte.",
+        StateUnverified => "Stahování je zapnuté, ale schránka zatím není ověřená. Začne po úspěšném vyzkoušení.",
+        StateActive => ActiveText(),
+        _ => string.Empty
+    };
+
+    private string ActiveText()
+    {
+        var text = _mailbox!.LastSuccessAt is { } last
+            ? $"Stahování běží. Poslední úspěšné stažení: {PragueTime.FormatDateTime(last)}."
+            : "Stahování běží. Zatím se nic nestáhlo, stahuje se jen pošta, která přijde po zapnutí.";
+        return _mailbox.SkippedTooLargeCount > 0
+            ? $"{text} Zpráv větších než {_mailbox.MaxMessageSizeMb} MB se vynechalo: {_mailbox.SkippedTooLargeCount}."
+            : text;
+    }
+
+    private string SuccessText => _mailbox is { Active: true }
+        ? $"Schránka funguje, je v ní {MessageCount}. Stahuje se jen nová pošta od teď."
+        : $"Schránka funguje, je v ní {MessageCount}. Stahování je vypnuté.";
+
+    private string MessageCount => CzechPlural.Format(_testResult?.MessageCount ?? 0, "zpráva", "zprávy", "zpráv");
+
+    private string HostLabel => _protocol == MailboxProtocol.Imap ? "Server (IMAP)" : "Server (POP3)";
+
+    private string HostPlaceholder => _protocol == MailboxProtocol.Imap ? "imap.vase-domena.cz" : "pop3.vase-domena.cz";
+
+    private string SecurityHelp => _security == OwnSmtpSecurity.SslOnConnect
+        ? (_protocol == MailboxProtocol.Imap ? "Obvykle port 993." : "Obvykle port 995.")
+        : (_protocol == MailboxProtocol.Imap ? "Obvykle port 143." : "Obvykle port 110.");
+
+    private string PasswordHelper => _mailbox?.HasPassword == true
+        ? "Heslo je uložené. Nechte prázdné, pokud ho neměníte; po změně typu, serveru, portu, zabezpečení nebo uživatele ho zadejte znovu."
+        : "Uloží se zašifrované a nikdy se nezobrazí.";
+
+    private string? FieldError(string key) => _fieldErrors.GetValueOrDefault(key);
+
+    // Where the failure was and when, for the sentence of a banner.
+    private string LastFailureTail(MailboxFailureText.Text failure, bool includeTitle = true)
+    {
+        var when = _mailbox!.LastPolledAt is { } at ? $" ({PragueTime.FormatDateTime(at)})" : string.Empty;
+        return includeTitle ? $": {failure.Title.ToLowerInvariant()}{when}" : when;
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _card);
+        }
+        else if (_focusFormPending)
+        {
+            // The button that opened the form is gone: the focus goes to the form, not to the top of the page.
+            _focusFormPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", _form);
+        }
+        else if (_focusSetupPending)
+        {
+            // "Zrušit" is gone with the form: the focus goes back to the button that opens it.
+            _focusSetupPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", _setupButton);
+        }
+        else if (_restoreFocus && !IsBusy)
+        {
+            // Once the save has ended: while it runs the button is still disabled and cannot take the focus.
+            _restoreFocus = false;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", _saveButton);
+        }
+    }
+
+    private void OpenSetup()
+    {
+        _setupOpen = true;
+        _focusFormPending = true;
+    }
+
+    private void CancelSetup()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _setupOpen = false;
+        _error = null;
+        _testResult = null;
+        ResetForm();
+        _focusSetupPending = true;
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            _mailbox = await ApiClient.GetOrganizerMailboxAsync(OrganizerId);
+            ResetForm();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nastavení schránky se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // The state after an action, read quietly: the form keeps what the organizer is typing, and a failure to read it is not shown as an error.
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _mailbox = await ApiClient.GetOrganizerMailboxAsync(OrganizerId);
+        }
+        catch (Exception)
+        {
+            // The answer of the action is already on the page; the next visit reads the state again.
+        }
+    }
+
+    // The form shows what is saved; a mailbox that does not exist yet starts with IMAP over SSL/TLS, switched on.
+    private void ResetForm()
+    {
+        var mailbox = _mailbox!;
+        _fieldErrors = new();
+        _password = string.Empty;
+        if (!mailbox.Exists)
+        {
+            _protocol = MailboxProtocol.Imap;
+            _security = OwnSmtpSecurity.SslOnConnect;
+            _host = string.Empty;
+            _port = "993";
+            _username = string.Empty;
+            _folder = string.Empty;
+            _enabled = true;
+            return;
+        }
+
+        _protocol = mailbox.Protocol;
+        _security = mailbox.Security;
+        _host = mailbox.Host ?? string.Empty;
+        _port = mailbox.Port?.ToString() ?? string.Empty;
+        _username = mailbox.Username ?? string.Empty;
+        _folder = mailbox.Protocol == MailboxProtocol.Imap && mailbox.Folder != "INBOX" ? mailbox.Folder : string.Empty;
+        _enabled = mailbox.Enabled;
+    }
+
+    private static int? StandardPort(MailboxProtocol protocol, OwnSmtpSecurity security) => (protocol, security) switch
+    {
+        (MailboxProtocol.Imap, OwnSmtpSecurity.SslOnConnect) => 993,
+        (MailboxProtocol.Imap, _) => 143,
+        (_, OwnSmtpSecurity.SslOnConnect) => 995,
+        _ => 110
+    };
+
+    // The port follows the choice while it is a standard one (or empty); a port the organizer typed stays.
+    private void FollowPort(MailboxProtocol protocol, OwnSmtpSecurity security)
+    {
+        var current = _port.Trim();
+        if (current.Length == 0 || current is "993" or "143" or "995" or "110")
+        {
+            _port = StandardPort(protocol, security)!.Value.ToString();
+        }
+    }
+
+    private void SelectProtocol(MailboxProtocol protocol)
+    {
+        _protocol = protocol;
+        FollowPort(protocol, _security);
+        _error = null;
+        _fieldErrors = new();
+    }
+
+    private void SelectSecurity(OwnSmtpSecurity security)
+    {
+        _security = security;
+        FollowPort(_protocol, security);
+    }
+
+    private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    // The connection differs from what is saved: the stored password is not sent to another server, so the password has to be typed again (the server says so too).
+    private bool ConnectionChanged(int port)
+    {
+        var saved = _mailbox!;
+        return !saved.Exists
+               || saved.Protocol != _protocol
+               || !string.Equals(saved.Host, _host.Trim(), StringComparison.OrdinalIgnoreCase)
+               || saved.Port != port
+               || saved.Security != _security
+               || !string.Equals(saved.Username, _username.Trim(), StringComparison.Ordinal);
+    }
+
+    // The server takes a mailbox with another type, user or folder (and for POP3 another server) for another one: it starts when it is switched on, so what
+    // came meanwhile is not downloaded. A repaired server, port or security is the same mailbox and goes on from where it was.
+    private bool IsAnotherMailbox()
+    {
+        var saved = _mailbox!;
+        var folder = _protocol == MailboxProtocol.Imap && !string.IsNullOrWhiteSpace(_folder) && !_folder.Trim().Equals("INBOX", StringComparison.OrdinalIgnoreCase)
+            ? _folder.Trim()
+            : "INBOX";
+        return saved.Protocol != _protocol
+               || !string.Equals(saved.Username, _username.Trim(), StringComparison.Ordinal)
+               || !string.Equals(saved.Folder, folder, StringComparison.Ordinal)
+               || (_protocol == MailboxProtocol.Pop3 && !string.Equals(saved.Host, _host.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool Validate(out int port)
+    {
+        _fieldErrors = new();
+        port = 0;
+        if (string.IsNullOrWhiteSpace(_host))
+        {
+            _fieldErrors["Host"] = "Vyplňte adresu serveru.";
+        }
+
+        if (!int.TryParse(_port.Trim(), out port) || port is < 1 or > 65535)
+        {
+            _fieldErrors["Port"] = "Port musí být číslo od 1 do 65535.";
+        }
+
+        if (string.IsNullOrWhiteSpace(_username))
+        {
+            _fieldErrors["Username"] = "Vyplňte uživatelské jméno.";
+        }
+
+        if (_folder.Any(char.IsControl))
+        {
+            _fieldErrors["Folder"] = "Název složky nesmí obsahovat řídicí znaky.";
+        }
+
+        if (_fieldErrors.Count == 0 && string.IsNullOrEmpty(_password))
+        {
+            if (_mailbox!.HasPassword is false)
+            {
+                _fieldErrors["Password"] = "Zadejte heslo ke schránce.";
+            }
+            else if (ConnectionChanged(port))
+            {
+                _fieldErrors["Password"] = "Při změně typu, serveru, portu, zabezpečení nebo uživatele zadejte znovu i heslo.";
+            }
+        }
+
+        return _fieldErrors.Count == 0;
+    }
+
+    private UpdateMailboxRequest FormRequest(int port) => new()
+    {
+        Protocol = _protocol,
+        Host = _host.Trim(),
+        Port = port,
+        Security = _security,
+        Username = _username.Trim(),
+        Password = string.IsNullOrEmpty(_password) ? null : _password,
+        Folder = _protocol == MailboxProtocol.Imap ? NullIfEmpty(_folder) : null,
+        // Saving the settings of a mailbox the platform switched off is the organizer fixing it: it goes on from where it was.
+        Enabled = StateKey == StateDisabled || _enabled
+    };
+
+    private async Task SaveAndTestAsync()
+    {
+        _error = null;
+        _testResult = null;
+        _pollRequested = false;
+        if (!Validate(out var port))
+        {
+            _focusInvalidPending = true;
+            return;
+        }
+
+        _isSaving = true;
+        _restoreFocus = true;
+        try
+        {
+            _mailbox = await ApiClient.UpdateOrganizerMailboxAsync(OrganizerId, FormRequest(port));
+            // The password is on the server now (or was not changed); it is not kept in the browser.
+            _password = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Schránku se nepodařilo uložit.").Message;
+            return;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+
+        ResetForm();
+        await TestAsync();
+    }
+
+    // The test works on what is saved (the details just saved). A passed test of a mailbox that is switched on records its starting point.
+    private async Task TestAsync()
+    {
+        _isTesting = true;
+        StateHasChanged();
+        try
+        {
+            _testResult = await ApiClient.TestOrganizerMailboxAsync(OrganizerId);
+            await RefreshAsync();
+            if (_testResult.Success && _mailbox is { Active: true })
+            {
+                NotificationService.ShowSuccess("Schránka je ověřená. Tabormat z ní stahuje novou poštu.");
+            }
+        }
+        catch (ApiException ex) when (ex.StatusCode == 429)
+        {
+            _error = RateLimited;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Zkoušku schránky se nepodařilo dokončit.").Message;
+        }
+        finally
+        {
+            _isTesting = false;
+        }
+    }
+
+    // A mailbox the platform switched off: the same settings, switched on, and tested at once (the test is what makes it due again).
+    private async Task ReenableAsync()
+    {
+        _error = null;
+        _testResult = null;
+        _isSaving = true;
+        _restoreFocus = false;
+        try
+        {
+            var saved = _mailbox!;
+            _mailbox = await ApiClient.UpdateOrganizerMailboxAsync(OrganizerId, new UpdateMailboxRequest
+            {
+                Protocol = saved.Protocol,
+                Host = saved.Host ?? string.Empty,
+                Port = saved.Port ?? 0,
+                Security = saved.Security,
+                Username = saved.Username ?? string.Empty,
+                Folder = saved.Protocol == MailboxProtocol.Imap ? saved.Folder : null,
+                Enabled = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Stahování se nepodařilo zapnout.").Message;
+            return;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+
+        ResetForm();
+        await TestAsync();
+    }
+
+    private async Task PollNowAsync()
+    {
+        _error = null;
+        _testResult = null;
+        _isPolling = true;
+        try
+        {
+            _mailbox = await ApiClient.PollOrganizerMailboxNowAsync(OrganizerId);
+            _pollRequested = true;
+            StateHasChanged();
+            if (PollRefreshDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(PollRefreshDelay);
+            }
+
+            await RefreshAsync();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 429)
+        {
+            _error = RateLimited;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Stahování se nepodařilo spustit.").Message;
+        }
+        finally
+        {
+            _isPolling = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        _showDelete = false;
+        _error = null;
+        _testResult = null;
+        _pollRequested = false;
+        _isDeleting = true;
+        try
+        {
+            await ApiClient.DeleteOrganizerMailboxAsync(OrganizerId);
+            _mailbox = await ApiClient.GetOrganizerMailboxAsync(OrganizerId);
+            ResetForm();
+            _setupOpen = false;
+            NotificationService.ShowSuccess("Schránka byla odstraněna. Stažená pošta zůstává v Tabormatu.");
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Schránku se nepodařilo odstranit.").Message;
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+}

@@ -1,0 +1,241 @@
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The wording a parent confirms by ticking a box (api/organizers/{id}/consent-texts): two texts in the step „Souhlasy“ of the application wizard, the third
+   on the card of the transport when a minor child leaves alone. Tabormat ships no wording, so the card starts empty and the registration does not open until
+   all three are saved (the readiness box links to #consent-texts). Loads its own data and saves it by itself (D-063); the page asks before leaving while the
+   card holds unsaved changes (DirtyChanged). *@
+<section id="consent-texts" class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5 scroll-mt-24" aria-labelledby="@_headingId" data-consent-texts-card>
+    <div class="space-y-2">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Texty souhlasů v přihlášce</h2>
+        <p class="text-sm text-text-secondary">
+            Tyto texty rodič potvrzuje zaškrtnutím. Tabormat žádné výchozí znění nedodává: napište vlastní, jako správce osobních údajů za ně odpovídáte.
+            Dokud nejsou vyplněné všechny tři, nejde otevřít registraci.
+        </p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <div class="space-y-2" data-consent-text="processing">
+            <Textarea Label="Souhlas se zpracováním osobních údajů"
+                      Required="true"
+                      Rows="4"
+                      MaxLength="OrganizerConsentTextsLimits.MaxLength"
+                      Value="@_processing"
+                      ValueChanged="@((string? v) => OnChanged(() => _processing = v ?? string.Empty))"
+                      ErrorMessage="@ErrorOf(Field.Processing)" />
+            <p class="text-xs text-text-muted">
+                Rodič ho zaškrtává v kroku Souhlasy průvodce přihláškou. Patří sem i výslovný souhlas se zpracováním zdravotních údajů dítěte
+                (zdravotní pojišťovna, omezení, alergie), pokud se na ně v přihlášce ptáte.
+            </p>
+            @if (_saved.DataProcessingVersion > 0)
+            {
+                <p class="text-xs text-text-muted" data-consent-text-version>Verze @_saved.DataProcessingVersion</p>
+            }
+        </div>
+
+        <div class="space-y-2" data-consent-text="privacy-policy">
+            <Textarea Label="Potvrzení zásad ochrany osobních údajů"
+                      Required="true"
+                      Rows="3"
+                      MaxLength="OrganizerConsentTextsLimits.MaxLength"
+                      Value="@_policy"
+                      ValueChanged="@((string? v) => OnChanged(() => _policy = v ?? string.Empty))"
+                      ErrorMessage="@ErrorOf(Field.Policy)" />
+            <p class="text-xs text-text-muted">Rodič ho zaškrtává v kroku Souhlasy vedle odkazu na vaše zásady ochrany osobních údajů.</p>
+            @if (_saved.PrivacyPolicyConsentVersion > 0)
+            {
+                <p class="text-xs text-text-muted" data-consent-text-version>Verze @_saved.PrivacyPolicyConsentVersion</p>
+            }
+        </div>
+
+        <div class="space-y-2" data-consent-text="self-departure">
+            <Textarea Label="Souhlas se samostatným odjezdem dítěte"
+                      Required="true"
+                      Rows="4"
+                      MaxLength="OrganizerConsentTextsLimits.MaxLength"
+                      Value="@_departure"
+                      ValueChanged="@((string? v) => OnChanged(() => _departure = v ?? string.Empty))"
+                      ErrorMessage="@ErrorOf(Field.Departure)" />
+            <p class="text-xs text-text-muted">Rodič nezletilého dítěte ho zaškrtává v kartě Doprava a předání, když dítě po akci odchází samo.</p>
+            @if (_saved.SelfDepartureVersion > 0)
+            {
+                <p class="text-xs text-text-muted" data-consent-text-version>Verze @_saved.SelfDepartureVersion</p>
+            }
+        </div>
+
+        <Alert Variant="Alert.AlertVariant.Info"
+               Note="true"
+               Message="Změněný text dostane novou verzi: rozepsané přihlášky ho musí potvrdit znovu, odeslané přihlášky si drží znění, se kterým rodič souhlasil." />
+
+        @if (_saveError is not null)
+        {
+            <p class="text-sm text-status-error-text font-medium" role="alert" data-consent-texts-error>@_saveError</p>
+        }
+
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <button type="button"
+                    class="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled="@(_isSaving || !IsDirty)"
+                    data-consent-texts-save
+                    @onclick="SaveAsync">
+                @(_isSaving ? "Ukládání..." : "Uložit texty souhlasů")
+            </button>
+            @if (_saved.UpdatedAt is { } updatedAt)
+            {
+                <span class="text-sm text-text-muted">Naposledy upraveno: @PragueTime.FormatDateTime(updatedAt)</span>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private enum Field { Processing, Policy, Departure }
+
+    private readonly string _headingId = $"consent-texts-title-{Guid.NewGuid():N}";
+
+    private OrganizerConsentTextsResponse _saved = new();
+    private string _processing = string.Empty;
+    private string _policy = string.Empty;
+    private string _departure = string.Empty;
+    private readonly Dictionary<Field, string> _errors = new();
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _isNetworkError;
+    private bool _reportedDirty;
+    private string? _loadError;
+    private string? _saveError;
+    private Guid _loadedFor;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>Raised when the card starts or stops holding unsaved changes, so the page can ask before it is left.</summary>
+    [Parameter]
+    public EventCallback<bool> DirtyChanged { get; set; }
+
+    private bool IsDirty =>
+        Normalize(_processing) != Normalize(_saved.DataProcessingText)
+        || Normalize(_policy) != Normalize(_saved.PrivacyPolicyConsentText)
+        || Normalize(_departure) != Normalize(_saved.SelfDepartureText);
+
+    private static string Normalize(string? text) => (text ?? string.Empty).Replace("\r\n", "\n").Trim();
+
+    private string? ErrorOf(Field field) => _errors.TryGetValue(field, out var error) ? error : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OrganizerId != _loadedFor)
+        {
+            _loadedFor = OrganizerId;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        var organizerId = OrganizerId;
+        try
+        {
+            var texts = await ApiClient.GetOrganizerConsentTextsAsync(organizerId);
+            if (organizerId == OrganizerId)
+            {
+                await ApplyAsync(texts);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (organizerId == OrganizerId)
+            {
+                (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Texty souhlasů se nepodařilo načíst.");
+            }
+        }
+        finally
+        {
+            if (organizerId == OrganizerId)
+            {
+                _isLoading = false;
+            }
+        }
+    }
+
+    private async Task ApplyAsync(OrganizerConsentTextsResponse texts)
+    {
+        _saved = texts;
+        _processing = texts.DataProcessingText;
+        _policy = texts.PrivacyPolicyConsentText;
+        _departure = texts.SelfDepartureText;
+        await ReportDirtyAsync();
+    }
+
+    private async Task OnChanged(Action change)
+    {
+        change();
+        _errors.Clear();
+        await ReportDirtyAsync();
+    }
+
+    private async Task ReportDirtyAsync()
+    {
+        var dirty = IsDirty;
+        if (dirty != _reportedDirty)
+        {
+            _reportedDirty = dirty;
+            await DirtyChanged.InvokeAsync(dirty);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _saveError = null;
+        _errors.Clear();
+        foreach (var (field, text) in new[] { (Field.Processing, _processing), (Field.Policy, _policy), (Field.Departure, _departure) })
+        {
+            if (Normalize(text).Length < OrganizerConsentTextsLimits.MinLength)
+            {
+                _errors[field] = "Text musí mít alespoň 10 znaků.";
+            }
+        }
+        if (_errors.Count > 0)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            var saved = await ApiClient.UpdateOrganizerConsentTextsAsync(OrganizerId, new UpdateOrganizerConsentTextsRequest
+            {
+                DataProcessingText = Normalize(_processing),
+                PrivacyPolicyConsentText = Normalize(_policy),
+                SelfDepartureText = Normalize(_departure),
+            });
+            await ApplyAsync(saved);
+            NotificationService.ShowSuccess("Texty souhlasů byly uloženy.");
+        }
+        catch (Exception ex)
+        {
+            _saveError = ApiServerError.MessageWithValidationOr(ex, "Texty souhlasů se nepodařilo uložit. Zkuste to prosím znovu.");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

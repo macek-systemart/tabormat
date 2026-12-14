@@ -1,0 +1,54 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Tabormat.Frontend.Components.Forms
+
+@* Step 1: the setup token. It is the secret of whoever installed the instance (the server checks it with the first call that needs it), so a
+   stranger who finds the open page cannot set the instance up. *@
+<form @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-setup-form="token">
+    <p class="text-sm text-text-secondary">
+        Aby instalaci nenastavil někdo cizí, první nastavení chrání setup token. Najdete ho ve výpisu API při jeho prvním spuštění (řádek
+        „The first-run setup is open“), v souboru <code class="font-mono text-xs">setup-token</code> ve složce s daty instalace, případně ho
+        zvolil správce v proměnné <code class="font-mono text-xs">Setup__Token</code>.
+    </p>
+
+    <TextInput Label="Setup token"
+               Type="password"
+               Autocomplete="off"
+               Value="@Model.Request.SetupToken"
+               ValueChanged="@OnTokenChanged"
+               Required="true"
+               MaxLength="256"
+               ErrorMessage="@_error" />
+
+    <div class="flex justify-end pt-2">
+        <button type="submit" class="@SetupStyles.PrimaryButton" data-setup-next>Pokračovat</button>
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public SetupWizardModel Model { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+
+    private string? _error;
+
+    private void OnTokenChanged(string? value)
+    {
+        Model.Request.SetupToken = value ?? string.Empty;
+        _error = null;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Model.Request.SetupToken))
+        {
+            _error = "Zadejte setup token.";
+            return;
+        }
+
+        Model.Request.SetupToken = Model.Request.SetupToken.Trim();
+        await OnNext.InvokeAsync();
+    }
+}

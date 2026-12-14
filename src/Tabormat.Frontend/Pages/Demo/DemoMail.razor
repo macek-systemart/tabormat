@@ -1,0 +1,261 @@
+@page "/ukazka/posta"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@using Tabormat.Frontend.Components.Organizer.Inbox
+
+@inject IInstanceFeatures InstanceFeatures
+@inject ITabormatApiClient ApiClient
+
+<AppPageTitle Text="@Title" />
+
+@* „Odeslaná pošta (ukázka)“ (phase 6): the public demo sends no e-mail, it keeps each one (DemoEmailSender) and shows it here. The organizer of the demo reads every
+   e-mail, anybody else the e-mails to the address of his account; the server decides it. The HTML comes sanitized from the API and is shown in a frame whose sandbox
+   allows nothing (no scripts, no same-origin, no links, no forms) and whose own policy loads nothing. Outside a demo the page only says so and asks the API nothing. *@
+<div class="max-w-6xl space-y-6" data-demo-mail-page>
+    <div class="space-y-2">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">@Title</h1>
+        @if (_isDemo == true)
+        {
+            <p class="text-sm md:text-base text-text-secondary" data-demo-mail-intro>
+                V ukázce Tabormat žádné e-maily neodesílá. Co by aplikace poslala, najdete tady. Pořadatel vidí všechny e-maily ukázky, rodič jen ty,
+                které šly na adresu jeho účtu.
+            </p>
+        }
+    </div>
+
+    @if (_isDemo is null)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+    }
+    else if (_isDemo == false)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-demo-mail-not-demo>
+            <EmptyState TitleLevel="2" Icon="info"
+                        Title="Tato stránka je jen v ukázce"
+                        Description="Tady odcházejí e-maily skutečným příjemcům. Zachycenou poštu ukazuje jen veřejná ukázka Tabormatu." />
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Title="Nepodařilo se načíst odeslanou poštu" Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadPageAsync" />
+    }
+    else if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-demo-mail-empty>
+            <EmptyState TitleLevel="2" Icon="outgoing_mail"
+                        Title="Zatím žádné e-maily"
+                        Description="Až aplikace v ukázce něco pošle, třeba po schválení přihlášky, uvidíte to tady." />
+        </div>
+    }
+    else
+    {
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start">
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm overflow-clip" aria-labelledby="demo-mail-list-title">
+                <h2 id="demo-mail-list-title" class="px-6 pt-5 pb-3 text-lg font-bold text-text-primary">E-maily (@_totalCount)</h2>
+                <ul class="divide-y divide-border border-t border-border" data-demo-mail-list>
+                    @foreach (var item in _items)
+                    {
+                        var id = item.Id;
+                        var selected = _selectedId == id;
+                        <li @key="id">
+                            <button type="button"
+                                    class="@($"relative w-full text-left px-6 py-3 space-y-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-strong {(selected ? "bg-primary-10" : "hover:bg-bg-input")}")"
+                                    aria-current="@(selected ? "true" : null)"
+                                    data-demo-mail-item="@id"
+                                    @onclick="() => OpenAsync(id)">
+                                <span class="block font-semibold text-text-primary break-words" data-demo-mail-subject>@SubjectOf(item.Subject)</span>
+                                <span class="block text-sm text-text-secondary break-words">
+                                    <span class="sr-only">Komu: </span><span data-demo-mail-recipients>@item.Recipients</span>
+                                </span>
+                                <span class="flex flex-wrap items-center gap-x-3 text-xs text-text-muted">
+                                    <span data-demo-mail-time>@PragueTime.FormatDateTime(item.CreatedAt)</span>
+                                    @if (item.AttachmentCount > 0)
+                                    {
+                                        <span class="inline-flex items-center gap-1">
+                                            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">attach_file</span>
+                                            <span data-demo-mail-attachment-count>@AttachmentsLabel(item.AttachmentCount)</span>
+                                        </span>
+                                    }
+                                </span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+                @if (_totalPages > 1)
+                {
+                    <div class="px-6 py-3 border-t border-border">
+                        <Pagination CurrentPage="@_page" TotalPages="@_totalPages" TotalItems="@_totalCount" PageSize="@PageSize" OnPageChanged="OnPageChanged" />
+                    </div>
+                }
+            </section>
+
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="demo-mail-detail-title" data-demo-mail-detail>
+                @if (_detailError is not null)
+                {
+                    <h2 id="demo-mail-detail-title" class="sr-only">Detail e-mailu</h2>
+                    <ErrorState Title="Nepodařilo se načíst e-mail" Message="@_detailError" IsNetworkError="_detailNetworkError" OnRetry="() => OpenAsync(_selectedId!.Value)" />
+                }
+                else if (_isDetailLoading)
+                {
+                    <h2 id="demo-mail-detail-title" class="sr-only">Detail e-mailu</h2>
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+                }
+                else if (_detail is null)
+                {
+                    <h2 id="demo-mail-detail-title" class="text-lg font-bold text-text-primary">Detail e-mailu</h2>
+                    <p class="text-sm text-text-secondary" data-demo-mail-pick>Vyberte e-mail ze seznamu a uvidíte, jak by ho příjemce dostal.</p>
+                }
+                else
+                {
+                    <div class="space-y-1">
+                        <h2 id="demo-mail-detail-title" class="text-lg font-bold text-text-primary break-words focus:outline-none" tabindex="-1" @ref="_detailHeading" data-demo-mail-detail-subject>@SubjectOf(_detail.Subject)</h2>
+                        <p class="text-sm text-text-secondary break-words">Komu: <span data-demo-mail-detail-recipients>@_detail.Recipients</span></p>
+                        <p class="text-sm text-text-secondary">Zachyceno: @PragueTime.FormatDateTime(_detail.CreatedAt)</p>
+                        <p class="inline-flex items-center gap-1.5 text-sm font-medium text-status-info-text">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
+                            Ukázka – e-mail nebyl odeslán.
+                        </p>
+                    </div>
+                    @if (_detail.AttachmentNames.Count > 0)
+                    {
+                        <div class="space-y-1" data-demo-mail-attachments>
+                            <h3 class="text-sm font-bold text-text-primary">Přílohy</h3>
+                            <ul class="list-disc pl-5 text-sm text-text-secondary">
+                                @foreach (var name in _detail.AttachmentNames)
+                                {
+                                    <li class="break-words" data-demo-mail-attachment>@name</li>
+                                }
+                            </ul>
+                            <p class="text-xs text-text-muted">Ukázka si pamatuje jen názvy příloh, ne jejich obsah.</p>
+                        </div>
+                    }
+                    @if (string.IsNullOrWhiteSpace(_detail.Html))
+                    {
+                        <pre class="whitespace-pre-wrap break-words font-sans text-sm text-text-primary" data-demo-mail-text>@_detail.Text</pre>
+                    }
+                    else
+                    {
+                        @* An empty sandbox allows nothing: no scripts, no same-origin, no forms, no links that open. *@
+                        <iframe sandbox=""
+                                srcdoc="@InboxMessageBody.FrameDocument(_detail.Html)"
+                                referrerpolicy="no-referrer"
+                                title="Obsah e-mailu"
+                                class="w-full h-[32rem] rounded-lg border border-border bg-white resize-y"
+                                data-demo-mail-frame></iframe>
+                    }
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    public const string Title = "Odeslaná pošta (ukázka)";
+
+    /// <summary>The address of this page (the one constant for the menu and the mail settings; <c>@page</c> needs the literal).</summary>
+    public const string Href = "/ukazka/posta";
+
+    public const int PageSize = 20;
+
+    // null until the instance answered; then whether it is the public demo.
+    private bool? _isDemo;
+
+    private List<DemoEmailListItemResponse> _items = [];
+    private int _page = 1;
+    private int _totalCount;
+    private int _totalPages;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+
+    private Guid? _selectedId;
+    private DemoEmailDetailResponse? _detail;
+    private bool _isDetailLoading;
+    private string? _detailError;
+    private bool _detailNetworkError;
+    private ElementReference _detailHeading;
+    private bool _focusDetail;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isDemo = (await InstanceFeatures.GetAsync()).Demo is not null;
+        if (_isDemo == true)
+        {
+            await LoadPageAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The opened e-mail is read from its subject on: the focus moves there, so a keyboard or a reader does not stay in the list.
+        if (_focusDetail && _detail is not null)
+        {
+            _focusDetail = false;
+            await _detailHeading.FocusAsync();
+        }
+    }
+
+    private async Task LoadPageAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+        try
+        {
+            var page = await ApiClient.ListDemoEmailsAsync(_page, PageSize);
+            _items = page.Items;
+            _totalCount = page.TotalCount;
+            _totalPages = page.TotalPages;
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Zkuste to prosím za chvíli znovu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        _page = page;
+        await LoadPageAsync();
+    }
+
+    private async Task OpenAsync(Guid id)
+    {
+        _selectedId = id;
+        _detail = null;
+        _detailError = null;
+        _detailNetworkError = false;
+        _isDetailLoading = true;
+        try
+        {
+            _detail = await ApiClient.GetDemoEmailAsync(id);
+            _focusDetail = true;
+        }
+        catch (Exception ex)
+        {
+            (_detailError, _detailNetworkError) = ApiServerError.Describe(ex, "Zkuste to prosím znovu.");
+        }
+        finally
+        {
+            _isDetailLoading = false;
+        }
+    }
+
+    private static string SubjectOf(string subject) => string.IsNullOrWhiteSpace(subject) ? "(bez předmětu)" : subject;
+
+    private static string AttachmentsLabel(int count) => count switch
+    {
+        1 => "1 příloha",
+        >= 2 and <= 4 => $"{count} přílohy",
+        _ => $"{count} příloh",
+    };
+}

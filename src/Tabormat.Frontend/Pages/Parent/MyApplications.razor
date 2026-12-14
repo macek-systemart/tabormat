@@ -1,0 +1,289 @@
+@page "/parent/applications"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Parent,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Parent
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Catalog
+
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+@inject IState<CatalogState> CatalogState
+
+<AppPageTitle Text="Moje přihlášky" />
+
+<div class="space-y-6">
+    @* One select does not need a card of its own: it sits next to the heading it filters. *@
+    <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Moje přihlášky</h1>
+
+    @if (string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="flex gap-3 w-full md:w-auto">
+            <div class="relative flex-1 md:flex-none md:w-56">
+                <select class="appearance-none w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr stavu přihlášky"
+                        value="@_selectedStatus"
+                        data-status-filter
+                        @onchange="OnStatusChanged">
+                    <option value="">Všechny stavy</option>
+                    @foreach (var statusOption in Enum.GetValues<ApplicationStatus>())
+                    {
+                        <option value="@statusOption">@CzechLabels.ForApplicationStatus(statusOption)</option>
+                    }
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            @if (HasActiveFilters)
+            {
+                <button type="button"
+                        class="h-12 w-12 flex items-center justify-center rounded-lg border border-border-input bg-bg-input text-text-primary hover:bg-bg-page transition-colors"
+                        title="Vymazat filtry"
+                        data-clear-filter
+                        @onclick="ClearFilters">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+                </button>
+            }
+        </div>
+    }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadDataAsync" />
+    }
+    else
+    {
+
+    @if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (_applications.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState TitleLevel="2" Icon="description"
+                        Title="Zatím nemáte žádné přihlášky."
+                        Description="Jakmile podáte první přihlášku, uvidíte ji zde."
+                        ActionText="@($"Procházet {EventTypeLabelService.GetPluralName(CatalogState.Value.CatalogEventType, CzechCase.Accusative)}")"
+                        ActionHref="/parent/camps" />
+        </div>
+    }
+    else
+    {
+        <div class="hidden md:block w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                        <tr>
+                            <th class="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@(EventTypeLabelService.GetNameCapitalized(ApplicationsEventType, CzechCase.Nominative))</th>
+                            <th class="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                            <th class="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Stav</th>
+                            <th class="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Podáno</th>
+                            @* The first column may be called "Akce" (the events, D-092): the column of the "Detail" links has no
+                               visible heading, a screen reader hears "Možnosti" (UX review B-233). *@
+                            <th class="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col"><span class="sr-only">Možnosti</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border text-sm">
+                        @foreach (var application in _applications)
+                        {
+                            <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors"
+                                data-application-row
+                                data-application-id="@application.ApplicationId">
+                                <td class="px-6 py-4 font-medium text-text-primary min-w-[12rem] break-words" data-camp-cell>@application.CampName</td>
+                                <td class="px-6 py-4 text-text-secondary whitespace-nowrap">@GetChildDisplayName(application)</td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <StatusPill ApplicationStatus="@application.Status" WaitlistPosition="@application.WaitlistPosition" IsDraft="@(application.SubmittedAt is null)" DotIndicator="true" />
+                                    <ReadinessBadge MissingCount="@application.ReadinessMissingCount" />
+                                </td>
+                                <td class="px-6 py-4 text-text-secondary whitespace-nowrap">@FormatSubmittedDate(application.SubmittedAt)</td>
+                                <td class="px-6 py-4 text-right whitespace-nowrap">
+                                    <a href="@GetDetailUrl(application.ApplicationId)"
+                                       class="inline-flex items-center justify-center gap-1 rounded-lg px-3 min-h-11 text-sm font-medium text-primary-strong hover:bg-primary/10 transition-colors"
+                                       data-open-detail>
+                                        Detail
+                                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="md:hidden space-y-3">
+            @foreach (var application in _applications)
+            {
+                <article class="relative bg-bg-card rounded-xl border border-border shadow-sm p-4 space-y-3 hover:border-border-input transition-colors"
+                         data-application-card
+                         data-application-id="@application.ApplicationId">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <h2 class="text-base font-bold break-words text-text-primary">@application.CampName</h2>
+                            <p class="text-sm text-text-muted">Dítě: @GetChildDisplayName(application)</p>
+                        </div>
+                        <StatusPill ApplicationStatus="@application.Status" WaitlistPosition="@application.WaitlistPosition" IsDraft="@(application.SubmittedAt is null)" DotIndicator="true" />
+                    </div>
+                    <div class="flex items-center justify-between gap-3 text-sm">
+                        @* A draft was never submitted: its pill says so, no "Podáno —". *@
+                        <span class="flex flex-wrap items-center gap-2 text-text-muted">
+                            @(application.SubmittedAt is null ? null : $"Podáno {FormatSubmittedDate(application.SubmittedAt)}")
+                            <ReadinessBadge MissingCount="@application.ReadinessMissingCount" />
+                        </span>
+                        <a href="@GetDetailUrl(application.ApplicationId)"
+                           class="inline-flex items-center gap-1 h-11 -my-2 -mr-2 px-2 rounded-lg font-semibold text-link after:absolute after:inset-0 after:rounded-xl after:content-['']"
+                           data-open-detail>
+                            Detail
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+                        </a>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (_totalPages > 1)
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-4">
+                <Pagination CurrentPage="@_currentPage"
+                            TotalPages="@_totalPages"
+                            TotalItems="@_totalCount"
+                            PageSize="@PageSize"
+                            OnPageChanged="OnPageChanged" />
+            </div>
+        }
+    }
+
+    } @* end else (no error) *@
+</div>
+
+@code {
+    // The column names the events of the applications on this page (D-092): one type among them, otherwise "Akce".
+    private EventType ApplicationsEventType => EventTypeLabelService.ForTypes(_applications.Select(a => a.EventType));
+
+    private const int PageSize = 100;
+
+    private readonly Dictionary<Guid, string> _childNames = new();
+    private List<ParentApplicationListItemResponse> _applications = new();
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private int _currentPage = 1;
+    private int _totalCount;
+    private int _totalPages;
+    private string? _selectedStatus;
+
+    private bool HasActiveFilters => !string.IsNullOrEmpty(_selectedStatus);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var response = await ApiClient.GetMyApplicationsAsync(
+                status: _selectedStatus,
+                page: _currentPage,
+                pageSize: PageSize,
+                sortBy: "submittedAt");
+
+            _applications = response.Items?.ToList() ?? new List<ParentApplicationListItemResponse>();
+            _totalCount = response.TotalCount;
+            _totalPages = response.TotalPages;
+
+            await LoadChildNamesAsync(_applications);
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst přihlášky.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadChildNamesAsync(IEnumerable<ParentApplicationListItemResponse> applications)
+    {
+        foreach (var application in applications)
+        {
+            if (_childNames.ContainsKey(application.ApplicationId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var detail = await ApiClient.GetApplicationDetailAsync(application.ApplicationId);
+                var firstName = detail.ChildSummary?.FirstName?.Trim();
+                var lastName = detail.ChildSummary?.LastName?.Trim();
+                var fullName = string.Join(" ", new[] { firstName, lastName }.Where(static p => !string.IsNullOrWhiteSpace(p)));
+
+                _childNames[application.ApplicationId] = string.IsNullOrWhiteSpace(fullName)
+                    ? "Dítě neuvedeno"
+                    : fullName;
+            }
+            catch
+            {
+                // Only the name is missing: the row (camp, status, link to the detail) stays usable, so the list does
+                // not fail for one detail. The placeholder is the same as for an application without a child's name.
+                _childNames[application.ApplicationId] = "Dítě neuvedeno";
+            }
+        }
+    }
+
+    private async Task OnStatusChanged(ChangeEventArgs e)
+    {
+        _selectedStatus = e.Value?.ToString();
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task ClearFilters()
+    {
+        _selectedStatus = null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        _currentPage = page;
+        await LoadDataAsync();
+    }
+
+    private string GetChildDisplayName(ParentApplicationListItemResponse application)
+    {
+        return _childNames.TryGetValue(application.ApplicationId, out var childName)
+            ? childName
+            : "Dítě neuvedeno";
+    }
+
+    private static string FormatSubmittedDate(DateTime? submittedAt)
+    {
+        // A draft was never submitted: its status pill says so, the date stays empty.
+        return PragueTime.FormatDate(submittedAt) ?? "—";
+    }
+
+    private static string GetDetailUrl(Guid applicationId) => $"/parent/applications/{applicationId}";
+}

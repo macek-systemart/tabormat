@@ -1,0 +1,16 @@
+@* Client-side route guard for AuthorizeRouteView.NotAuthorized (UX only – the API enforces authorization):
+   anonymous visitors go to the login page with a safe returnUrl, signed-in users of another role
+   see an access-denied state instead of the page. *@
+@if (AuthState?.User.Identity?.IsAuthenticated != true)
+{
+    <RedirectToLogin />
+}
+else
+{
+    <AccessDenied AuthState="AuthState" />
+}
+
+@code {
+    [Parameter]
+    public AuthenticationState? AuthState { get; set; }
+}

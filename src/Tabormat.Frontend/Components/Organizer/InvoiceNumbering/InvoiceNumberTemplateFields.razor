@@ -1,0 +1,166 @@
+@* The template of an invoice series and its next number with the token help and a live preview (D-054). The organizer's
+   numbering card and the camp's own series share it; the preview renders with the same InvoiceNumberTemplate the
+   server numbers with, so what the organizer sees is what the next invoices get. *@
+<div class="space-y-4" data-invoice-template-fields>
+    <div class="space-y-2" data-invoice-template>
+        <TextInput Label="Šablona čísla faktury"
+                   Placeholder="@InvoiceNumberTemplate.Default"
+                   Value="@Template"
+                   ValueChanged="OnTemplateChanged"
+                   MaxLength="InvoiceNumberTemplate.MaxLength"
+                   Disabled="Disabled"
+                   ErrorMessage="@TemplateError" />
+        @* The tokens: what each one does and a button that appends it (the field keeps the cursor of the browser). *@
+        <div class="text-xs text-text-muted space-y-1" data-invoice-token-help>
+            <p>Mimo značky může šablona obsahovat libovolný text (písmena bez diakritiky, číslice, pomlčku, podtržítko a tečku).</p>
+            <ul class="flex flex-wrap gap-2" aria-label="Značky šablony">
+                @foreach (var (token, description) in Tokens)
+                {
+                    <li>
+                        <button type="button"
+                                class="inline-flex items-center gap-1 min-h-11 sm:min-h-8 px-2 rounded-md border border-border text-left text-text-secondary hover:bg-bg-input disabled:opacity-50"
+                                title="@($"Vložit {token} – {description}")"
+                                disabled="@Disabled"
+                                data-invoice-token="@token"
+                                @onclick="() => AppendToken(token)">
+                            <code class="font-mono text-text-primary">@token</code>
+                            <span>@description</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+
+    <div class="max-w-xs" data-invoice-next-number>
+        <TextInput Label="Příští pořadové číslo"
+                   Type="number"
+                   Step="1"
+                   Value="@(NextNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                   ValueChanged="OnNextNumberChanged"
+                   Disabled="Disabled"
+                   ErrorMessage="@NextNumberError"
+                   HelperText="@NextNumberHelp" />
+    </div>
+
+    <div class="rounded-lg bg-bg-input/60 border border-border p-4 text-sm space-y-1" aria-live="polite" data-invoice-preview>
+        @if (_parsed is null)
+        {
+            <p class="text-text-muted">Náhled se ukáže, až bude šablona v pořádku.</p>
+        }
+        else
+        {
+            <p class="text-text-secondary">
+                Příští faktury dostanou čísla
+                <strong class="text-text-primary font-mono" data-invoice-preview-numbers>@string.Join(", ", PreviewNumbers)</strong>
+            </p>
+            @if (_parsed.UsesEventCode)
+            {
+                <p class="text-xs text-text-muted" data-invoice-preview-event-code>
+                    @if (string.IsNullOrWhiteSpace(EventCode) && ForCamp)
+                    {
+                        @* The camp's own dialog: the code is this camp's and missing, not "each camp's". *@
+                        <span>Značka {AKCE} je v náhledu „@SampleEventCode“, dokud nevyplníte zkratku akce.</span>
+                    }
+                    else if (string.IsNullOrWhiteSpace(EventCode))
+                    {
+                        <span>Značka {AKCE} je v náhledu „@SampleEventCode“; každá akce ji nahradí svou zkratkou z Číslování faktur akce.</span>
+                    }
+                    else
+                    {
+                        <span>Značka {AKCE} je zkratka akce „@EventCode.Trim()“.</span>
+                    }
+                </p>
+            }
+            <p class="text-xs text-text-muted" data-invoice-preview-year>
+                @if (_parsed.HasYear)
+                {
+                    <span>Šablona obsahuje rok, takže řada začne 1. ledna @(Year + 1) znovu od 1: <span class="font-mono">@NextYearNumber</span>.</span>
+                }
+                else
+                {
+                    <span>Šablona neobsahuje rok, takže řada pokračuje i v dalších letech.</span>
+                }
+            </p>
+            <p class="text-xs text-text-muted">Změna platí od další faktury; vystavené faktury si čísla ponechají.</p>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Code shown for {AKCE} in the preview of a template that has no camp behind it (the organizer's series).</summary>
+    public const string SampleEventCode = "LT";
+
+    private static readonly (string Token, string Description)[] Tokens =
+    [
+        (InvoiceNumberTemplate.YearToken, "rok (2026)"),
+        (InvoiceNumberTemplate.ShortYearToken, "rok (26)"),
+        ("{NNNN}", "pořadové číslo, počet N = počet číslic (1 až 6)"),
+        (InvoiceNumberTemplate.EventCodeToken, "zkratka akce"),
+    ];
+
+    [Parameter] public string? Template { get; set; }
+
+    [Parameter] public EventCallback<string?> TemplateChanged { get; set; }
+
+    [Parameter] public int? NextNumber { get; set; }
+
+    [Parameter] public EventCallback<int?> NextNumberChanged { get; set; }
+
+    /// <summary>Year of the next number (the server's current year in Prague).</summary>
+    [Parameter] public int Year { get; set; }
+
+    /// <summary>Event code {AKCE} renders in the preview; empty = <see cref="SampleEventCode"/>.</summary>
+    [Parameter] public string? EventCode { get; set; }
+
+    /// <summary>The fields of one camp's own series (its dialog), not the organizer's series shared by camps.</summary>
+    [Parameter] public bool ForCamp { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    private InvoiceNumberTemplate? _parsed;
+    private string? _parsedText;
+
+    /// <summary>The template as the server will check it: the field's own error before a save is tried.</summary>
+    public string? TemplateError => InvoiceNumberTemplate.Validate(Template);
+
+    /// <summary>The next number outside 1 … 99 999 999.</summary>
+    public string? NextNumberError => NextNumber is null or < 1 or > InvoiceNumberTemplate.MaxSequence
+        ? "Zadejte celé číslo od 1 do 99 999 999."
+        : null;
+
+    protected override void OnParametersSet()
+    {
+        if (_parsedText != Template)
+        {
+            _parsedText = Template;
+            _parsed = InvoiceNumberTemplate.TryParse(Template, out var parsed, out _) ? parsed : null;
+        }
+    }
+
+    private string PreviewEventCode => string.IsNullOrWhiteSpace(EventCode) ? SampleEventCode : EventCode.Trim();
+
+    private IEnumerable<string> PreviewNumbers
+    {
+        get
+        {
+            var first = NextNumberError is null ? NextNumber!.Value : 1;
+            return Enumerable.Range(0, 3)
+                .Where(offset => first + offset <= InvoiceNumberTemplate.MaxSequence)
+                .Select(offset => _parsed!.Render(Year, first + offset, PreviewEventCode));
+        }
+    }
+
+    private string NextYearNumber => _parsed!.Render(Year + 1, 1, PreviewEventCode);
+
+    private string NextNumberHelp => "Číslo, které dostane příští faktura řady. Číslo, které už má jiná faktura, se přeskočí.";
+
+    private Task OnTemplateChanged(string? value) => TemplateChanged.InvokeAsync(value);
+
+    private Task OnNextNumberChanged(string? value) =>
+        NextNumberChanged.InvokeAsync(int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null);
+
+    private Task AppendToken(string token) => TemplateChanged.InvokeAsync((Template ?? string.Empty).TrimEnd() + token);
+}

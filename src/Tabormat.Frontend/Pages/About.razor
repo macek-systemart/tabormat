@@ -1,0 +1,283 @@
+@page "/o-aplikaci"
+@layout PublicPageLayout
+@implements IDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject ITabormatApiClient ApiClient
+@inject IState<AuthState> AuthState
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<AppPageTitle Text="O aplikaci" />
+
+@* What the software is (R16): the version and build, the MIT licence and the source, no telemetry, the support of the project; for the organizer and the admin
+   also the state of the update and how to update on the platform the instance runs on. Public, the facts come from GET api/system/instance (the cascade).
+   The sections a link leads to (#licence, #aktualizace) stand where the page does not grow above them while it loads; a link from another page lands on
+   them once the page stands (the router draws the page after the browser looked for the anchor). *@
+<div class="max-w-4xl mx-auto space-y-6" data-about>
+    <div class="space-y-1">
+        <h1 class="heading-1">O aplikaci</h1>
+        <p class="text-sm text-text-secondary">Tabormat je otevřená aplikace pro pořadatele dětských táborů a příměstských akcí: akce, přihlášky, platby a pošta s rodiči na jednom místě.</p>
+    </div>
+
+    <section class="@CardClass" aria-labelledby="about-version-title" data-about-version>
+        <h2 id="about-version-title" class="heading-4 text-text-primary">Verze</h2>
+        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt class="text-text-muted">Verze</dt>
+            <dd class="text-text-primary font-semibold" data-about-version-number>@(Instance?.Version ?? "neznámá")</dd>
+            <dt class="text-text-muted">Sestavení</dt>
+            <dd class="text-text-primary"><code data-about-git-sha>@ShortGitSha</code></dd>
+        </dl>
+    </section>
+
+    <section id="licence" class="@CardClass scroll-mt-4" aria-labelledby="about-licence-title" data-about-licence @ref="_licenceAnchor">
+        <h2 id="about-licence-title" class="heading-4 text-text-primary">Licence MIT a zdrojový kód</h2>
+        <p class="mt-2 text-sm text-text-secondary">
+            Tabormat je svobodný software pod licencí MIT. Smíte ho zdarma používat, upravovat a šířit, i ve vlastní instalaci, pokud k němu přiložíte
+            text licence. Je poskytován tak, jak je, bez jakékoli záruky.
+        </p>
+        <ul class="mt-1 text-sm">
+            <li><a href="@ProjectLinks.License" target="_blank" rel="noopener noreferrer" class="@LinkClass" data-about-license-link>Text licence MIT<span class="sr-only"> (otevře se v nové záložce)</span></a></li>
+            <li><a href="@ProjectLinks.Source" target="_blank" rel="noopener noreferrer" class="@LinkClass" data-about-source-link>Zdrojový kód<span class="sr-only"> (otevře se v nové záložce)</span></a></li>
+        </ul>
+    </section>
+
+    <section class="@CardClass" aria-labelledby="about-telemetry-title" data-about-telemetry>
+        <h2 id="about-telemetry-title" class="heading-4 text-text-primary">Žádná telemetrie</h2>
+        <p class="mt-2 text-sm text-text-secondary">
+            Aplikace o sobě ani o vás nikam nic neposílá. Jen server jednou za 12 hodin stáhne ze stránek projektu soubor s číslem nejnovější verze
+            (<code>latest.json</code>), bez vaší verze, identifikátoru instalace a cookies. Správce instalace tuto kontrolu vypne proměnnou prostředí
+            <code class="break-all">Updates__CheckEnabled=false</code>.
+        </p>
+    </section>
+
+    @* The anchor stands for everyone, so a link to it lands here before the role is known; what is in it only the organizer and the admin see. *@
+    <div id="aktualizace" class="scroll-mt-4" @ref="_updatesAnchor">
+        @if (IsManager)
+        {
+            <section class="@CardClass" aria-labelledby="about-updates-title" data-about-updates>
+                <h2 id="about-updates-title" class="heading-4 text-text-primary">Aktualizace</h2>
+                @if (_statusError is not null)
+                {
+                    <div class="mt-3">
+                        <InlineLoadError Message="@_statusError" OnRetry="LoadStatusAsync" />
+                    </div>
+                }
+                else if (_status is null)
+                {
+                    <div class="mt-3 flex items-center gap-2 text-sm text-text-secondary" role="status">
+                        <span class="inline-block size-4 border-2 border-primary/30 border-t-primary rounded-full animate-spin" aria-hidden="true"></span>
+                        <span>Načítání...</span>
+                    </div>
+                }
+                else
+                {
+                    var status = _status;
+                    <p class="mt-2 text-sm text-text-secondary" data-about-update-state="@StateKey(status)">@StateText(status)</p>
+                    @if (status is { UpdateAvailable: true, ReleaseNotesUrl: { } notes })
+                    {
+                        <a href="@notes" target="_blank" rel="noopener noreferrer" class="@LinkClass text-sm" data-about-release-notes>Co je nového ve verzi @status.LatestVersion<span class="sr-only"> (otevře se v nové záložce)</span></a>
+                    }
+
+                    <h3 class="mt-4 text-sm font-bold text-text-primary">Jak aktualizovat</h3>
+                    <div class="mt-1 space-y-2 text-sm text-text-secondary" data-about-update-guide="@status.HostingTarget">
+                        @switch (status.HostingTarget)
+                        {
+                            case HostingTarget.Railway:
+                                <p>Instalace běží na Railway. Zapněte u služby s Tabormatem automatické aktualizace image (Auto Updates) a Railway pak novou verzi nasadí sám.</p>
+                                break;
+                            case HostingTarget.Render:
+                                <p>Instalace běží na Renderu. Novou verzi nasadí deploy hook služby.</p>
+                                @if (!status.DeployHookConfigured)
+                                {
+                                    <p data-about-no-deploy-hook>
+                                        Deploy hook zatím není nastavený. Správce ho zkopíruje z nastavení služby na Renderu do proměnné prostředí
+                                        <code class="break-all">Updates__RenderDeployHookUrl</code>; potom tu bude tlačítko „Aktualizovat teď“.
+                                    </p>
+                                }
+                                else if (IsOwner)
+                                {
+                                    @if (_deployResult is not null)
+                                    {
+                                        <Alert Variant="Alert.AlertVariant.Success" Message="@_deployResult" data-about-deploy-started />
+                                    }
+                                    @if (_deployError is not null)
+                                    {
+                                        <Alert Variant="Alert.AlertVariant.Error" Message="@_deployError" data-about-deploy-error />
+                                    }
+                                    <button type="button" class="@PrimaryButtonClass" disabled="@_deploying" @onclick="() => _isConfirmOpen = true" data-about-deploy>
+                                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">system_update_alt</span>
+                                        @(_deploying ? "Spouštím…" : "Aktualizovat teď")
+                                    </button>
+                                }
+                                else
+                                {
+                                    <p data-about-deploy-owner-only>Aktualizaci tlačítkem spouští pořadatel, který instalaci vlastní.</p>
+                                }
+                                break;
+                            default:
+                                <p>
+                                    Na serveru v adresáři instalace spusťte <code>./update.sh</code>. Skript stáhne novou verzi a aplikace před změnou databáze
+                                    sama udělá zálohu.
+                                </p>
+                                break;
+                        }
+                        <p>
+                            Podrobný návod je v
+                            <a href="@ProjectLinks.DocsUpdates" target="_blank" rel="noopener noreferrer" class="@LinkClass" data-about-update-docs>dokumentaci aktualizací<span class="sr-only"> (otevře se v nové záložce)</span></a>.
+                        </p>
+                    </div>
+                }
+            </section>
+        }
+    </div>
+
+    @if (Instance?.ShowSupportLink == true)
+    {
+        <section class="@CardClass" aria-labelledby="about-support-title" data-about-support>
+            <h2 id="about-support-title" class="heading-4 text-text-primary">Podpořit projekt</h2>
+            <p class="mt-2 text-sm text-text-secondary">Tabormat je zdarma. Když vám pomáhá, můžete jeho další vývoj podpořit.</p>
+            <a href="@ProjectLinks.Support" target="_blank" rel="noopener noreferrer" class="@LinkClass text-sm" data-about-support-link>Podpořit projekt<span class="sr-only"> (otevře se v nové záložce)</span></a>
+        </section>
+    }
+</div>
+
+<ConfirmDialog IsOpen="@_isConfirmOpen"
+               IsOpenChanged="@((bool open) => _isConfirmOpen = open)"
+               Title="Aktualizovat Tabormat?"
+               Message="Render stáhne a nasadí novou verzi. Během nasazení může být aplikace chvíli nedostupná. Aktualizaci jde spustit jednou za 10 minut."
+               ConfirmText="Aktualizovat teď"
+               CancelText="Zrušit"
+               OnConfirm="TriggerDeployHookAsync"
+               OnCancel="() => _isConfirmOpen = false" />
+
+@code {
+    private const string CardClass = "rounded-xl border border-border bg-bg-card p-4 sm:p-6";
+    private const string LinkClass = "inline-flex items-center min-h-11 text-link font-semibold underline hover:no-underline";
+    private const string PrimaryButtonClass =
+        "inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    [CascadingParameter]
+    public InstanceInfoResponse? Instance { get; set; }
+
+    private StateChangeListener? _authListener;
+    private ElementReference _licenceAnchor;
+    private ElementReference _updatesAnchor;
+    private UpdateStatusResponse? _status;
+    private string? _statusError;
+    private bool _statusRequested;
+    private bool _isConfirmOpen;
+    private bool _deploying;
+    private string? _deployResult;
+    private string? _deployError;
+
+    private string? Role => AuthState.Value.IsAuthenticated ? AuthState.Value.Role : null;
+
+    // The state of the update is for the organizer and the admin (GET api/system/update); the button of the deploy hook only for the organizer, the owner.
+    private bool IsManager => Role is "Organizer" or "Admin";
+    private bool IsOwner => Role == "Organizer";
+
+    private string ShortGitSha => Instance?.GitSha is { Length: > 0 } sha && sha != "unknown"
+        ? sha[..Math.Min(7, sha.Length)]
+        : "neznámé";
+
+    // The state loads once the role is known (a session restored after the page opened).
+    protected override void OnInitialized() =>
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, TryLoadStatusAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await RevealLinkedSectionAsync();
+            await TryLoadStatusAsync();
+        }
+    }
+
+    // The anchors are in the first render and nothing above them grows later, so their place is final now.
+    private async Task RevealLinkedSectionAsync()
+    {
+        ElementReference? anchor = new Uri(Navigation.Uri).Fragment switch
+        {
+            "#licence" => _licenceAnchor,
+            "#aktualizace" => _updatesAnchor,
+            _ => null,
+        };
+        if (anchor is { } element)
+        {
+            await JS.InvokeVoidAsync("Tabormat.revealStart", element);
+        }
+    }
+
+    private async Task TryLoadStatusAsync()
+    {
+        if (_statusRequested || !IsManager)
+        {
+            StateHasChanged();
+            return;
+        }
+
+        _statusRequested = true;
+        await LoadStatusAsync();
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        _statusError = null;
+        _status = null;
+        StateHasChanged();
+        try
+        {
+            _status = await ApiClient.GetUpdateStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            _statusError = ApiServerError.MessageOr(ex, "Stav aktualizace se nepodařilo načíst.");
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task TriggerDeployHookAsync()
+    {
+        _isConfirmOpen = false;
+        _deploying = true;
+        _deployResult = null;
+        _deployError = null;
+        try
+        {
+            await ApiClient.TriggerDeployHookAsync();
+            _deployResult = "Render aktualizaci spustil. Nová verze poběží za několik minut, potom stránku obnovte.";
+        }
+        catch (Exception ex)
+        {
+            _deployError = ApiServerError.MessageOr(ex, "Aktualizaci se nepodařilo spustit. Zkuste to znovu za chvíli.");
+        }
+        finally
+        {
+            _deploying = false;
+        }
+    }
+
+    private static bool IsDevelopmentBuild(UpdateStatusResponse status) =>
+        SemVersion.TryParse(status.CurrentVersion, out var version) && version.Prerelease.Split('.')[0] == "dev";
+
+    private static string StateKey(UpdateStatusResponse status) =>
+        !status.CheckEnabled ? (IsDevelopmentBuild(status) ? "dev-build" : "off")
+        : status.LatestVersion is null ? "unknown"
+        : status.UpdateAvailable ? "available"
+        : "current";
+
+    private static string StateText(UpdateStatusResponse status) => StateKey(status) switch
+    {
+        "dev-build" => $"Tohle je vývojové sestavení ({status.CurrentVersion}), nová verze se pro něj nehledá.",
+        "off" => $"Máte verzi {status.CurrentVersion}. Kontrola nové verze je na této instalaci vypnutá.",
+        "unknown" => $"Máte verzi {status.CurrentVersion}. Nejnovější verze zatím není známá: server ji hledá 5 minut po startu a pak jednou za 12 hodin.",
+        "available" => $"Je k dispozici nová verze {status.LatestVersion} (máte {status.CurrentVersion}).",
+        _ => $"Máte nejnovější verzi {status.CurrentVersion}." + (status.CheckedAt is { } checkedAt ? $" Naposledy ověřeno {PragueTime.FormatDateTime(checkedAt)}." : string.Empty),
+    };
+
+    public void Dispose() => _authListener?.Dispose();
+}

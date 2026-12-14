@@ -1,0 +1,269 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+
+@* Step „Kontrola a odeslání“ of the application wizard (Pages/Parent/ApplicationWizard.razor): a summary of every step
+   with a way back to it. The page submits („Odeslat“ in the wizard's action bar). *@
+
+<section class="space-y-6" data-step="review-submit">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Kontrola a odeslání</h1>
+        <p class="text-text-secondary">Zkontrolujte všechny údaje. Pokud je potřeba něco upravit, vraťte se na příslušný krok.</p>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(SubmitError))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@SubmitError" />
+    }
+
+    @if (IsSubmitting)
+    {
+        <Alert Variant="Alert.AlertVariant.Info" Message="Odesílání přihlášky právě probíhá..." />
+    }
+
+    <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="child-info">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-xl font-bold text-text-primary">Údaje o dítěti</h2>
+            <button type="button"
+                    class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                    data-edit-step="0"
+                    disabled="@IsSubmitting"
+                    @onclick="@(() => OnEditStep.InvokeAsync(0))">
+                Upravit
+            </button>
+        </div>
+        <dl class="grid gap-3 text-sm sm:grid-cols-2">
+            <div class="space-y-1">
+                <dt class="text-text-muted">Jméno</dt>
+                <dd class="font-medium text-text-primary">@($"{WizardState.Value.FirstName} {WizardState.Value.LastName}".Trim())</dd>
+            </div>
+            <div class="space-y-1">
+                <dt class="text-text-muted">Datum narození</dt>
+                <dd class="font-medium text-text-primary">@FormatDateOnly(WizardState.Value.DateOfBirth)</dd>
+            </div>
+            <div class="space-y-1">
+                <dt class="text-text-muted">Pohlaví</dt>
+                <dd class="font-medium text-text-primary">@GetGenderLabel(WizardState.Value.Gender)</dd>
+            </div>
+            <div class="space-y-1">
+                <dt class="text-text-muted">Státní občanství</dt>
+                <dd class="font-medium text-text-primary">@GetNationalityLabel(WizardState.Value.Nationality)</dd>
+            </div>
+            @if (ShouldShowBirthNumber() && !string.IsNullOrWhiteSpace(WizardState.Value.BirthNumber))
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Rodné číslo</dt>
+                    <dd class="font-medium text-text-primary">@WizardState.Value.BirthNumber</dd>
+                </div>
+            }
+            <div class="space-y-1">
+                <dt class="text-text-muted">Zdravotní pojišťovna</dt>
+                <dd class="font-medium text-text-primary">@GetSelectedInsuranceLabel()</dd>
+            </div>
+            <div class="space-y-1 sm:col-span-2">
+                <dt class="text-text-muted">Zdravotní omezení</dt>
+                <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.HealthRestrictions)</dd>
+            </div>
+        </dl>
+    </article>
+
+    <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="guardians">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-xl font-bold text-text-primary">Zákonní zástupci</h2>
+            <button type="button"
+                    class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                    data-edit-step="1"
+                    disabled="@IsSubmitting"
+                    @onclick="@(() => OnEditStep.InvokeAsync(1))">
+                Upravit
+            </button>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="rounded-lg border border-border p-4 space-y-2">
+                <p class="text-sm font-semibold text-text-primary">Zástupce 1</p>
+                <p class="text-sm text-text-secondary">@($"{WizardState.Value.PrimaryGuardianFirstName} {WizardState.Value.PrimaryGuardianLastName}".Trim())</p>
+                <p class="text-sm text-text-secondary">@GetRelationshipLabel(WizardState.Value.PrimaryGuardianRelationship)</p>
+                <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianEmail)</p>
+                <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianPhone)</p>
+                <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianAddress)</p>
+            </div>
+            @if (WizardState.Value.HasSecondaryGuardian)
+            {
+                <div class="rounded-lg border border-border p-4 space-y-2">
+                    <p class="text-sm font-semibold text-text-primary">Zástupce 2</p>
+                    <p class="text-sm text-text-secondary">@($"{WizardState.Value.SecondaryGuardianFirstName} {WizardState.Value.SecondaryGuardianLastName}".Trim())</p>
+                    <p class="text-sm text-text-secondary">@GetRelationshipLabel(WizardState.Value.SecondaryGuardianRelationship)</p>
+                    <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianEmail)</p>
+                    <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianPhone)</p>
+                    <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianAddress)</p>
+                </div>
+            }
+            else
+            {
+                <div class="rounded-lg border border-dashed border-border p-4">
+                    <p class="text-sm text-text-muted">Druhý zákonný zástupce nebyl vyplněn.</p>
+                </div>
+            }
+        </div>
+    </article>
+
+    @if (Wizard.CustomFields.Count > 0)
+    {
+        <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="custom-fields">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-xl font-bold text-text-primary">Doplňující údaje</h2>
+                <button type="button"
+                        class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                        data-edit-step="custom-fields"
+                        disabled="@IsSubmitting"
+                        @onclick="@(() => OnEditStep.InvokeAsync(ApplicationWizardSteps.CustomFields))">
+                    Upravit
+                </button>
+            </div>
+
+            <div class="space-y-2">
+                @foreach (var customField in Wizard.CustomFields)
+                {
+                    <div class="rounded-lg border border-border px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+                         data-review-custom-field="@customField.Id">
+                        <p class="text-sm font-semibold text-text-primary">@customField.Label</p>
+                        <p class="text-sm text-text-secondary">@GetCustomFieldReviewValue(customField)</p>
+                    </div>
+                }
+            </div>
+        </article>
+    }
+
+    <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="consents">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-xl font-bold text-text-primary">Souhlasy</h2>
+            <button type="button"
+                    class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                    data-edit-step="consents"
+                    disabled="@IsSubmitting"
+                    @onclick="@(() => OnEditStep.InvokeAsync(ApplicationWizardSteps.Consents))">
+                Upravit
+            </button>
+        </div>
+        <dl class="grid gap-3 text-sm sm:grid-cols-2">
+            <div class="space-y-1">
+                <dt class="text-text-muted">Souhlas se zpracováním údajů</dt>
+                <dd class="font-medium text-text-primary">@(WizardState.Value.DataProcessingConsent ? "Ano" : "Ne")</dd>
+            </div>
+            @if (ShouldShowCampTermsConsent())
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Souhlas s podmínkami @Wizard.EventGenitive</dt>
+                    <dd class="font-medium text-text-primary">@(WizardState.Value.CampTermsConsent ? "Ano" : "Ne")</dd>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(WizardState.Value.OrganizerPrivacyPolicyContent))
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Zásady ochrany osobních údajů pořadatele</dt>
+                    <dd class="font-medium text-text-primary">@(WizardState.Value.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne")</dd>
+                </div>
+            }
+            <div class="space-y-1 sm:col-span-2">
+                <dt class="text-text-muted">Poznámka rodiče</dt>
+                <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.ParentNote)</dd>
+            </div>
+        </dl>
+    </article>
+
+    @if (Wizard.RequiredDocuments.Count > 0)
+    {
+        <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="documents">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-xl font-bold text-text-primary">Dokumenty</h2>
+                <button type="button"
+                        class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                        data-edit-step="documents"
+                        disabled="@IsSubmitting"
+                        @onclick="@(() => OnEditStep.InvokeAsync(ApplicationWizardSteps.Documents))">
+                    Upravit
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                @foreach (var requiredDocument in Wizard.RequiredDocuments)
+                {
+                    // A document the organizer rejected (completion, B-056) is not uploaded as far as the submission goes.
+                    var isUploaded = WizardState.Value.UploadedDocuments.TryGetValue(requiredDocument.Id, out var uploadedDocument)
+                        && !uploadedDocument.IsRejected;
+                    <div class="rounded-lg border border-border px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+                         data-review-document="@requiredDocument.Id">
+                        <div class="space-y-1">
+                            <p class="text-sm font-semibold text-text-primary">@requiredDocument.Name</p>
+                            <p class="text-xs text-text-muted">@(requiredDocument.SubmissionRequired ? "Povinný dokument" : "Volitelné – lze doplnit později")</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-sm font-medium @(isUploaded ? "text-status-success-text" : uploadedDocument is not null ? "text-status-error-text" : "text-text-secondary")">
+                                @(isUploaded ? "Nahráno" : uploadedDocument is not null ? "Zamítnuto, nahrajte znovu" : "Nenahráno")
+                            </p>
+                            @if (isUploaded)
+                            {
+                                <p class="text-xs text-text-muted">@uploadedDocument!.FileName</p>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </article>
+    }
+</section>
+
+@code {
+    /// <summary>The camp and what the wizard loaded for it; a reference type, so the step re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>The submission is running: the edit buttons are disabled.</summary>
+    [Parameter]
+    public bool IsSubmitting { get; set; }
+
+    /// <summary>Why the last submission failed.</summary>
+    [Parameter]
+    public string? SubmitError { get; set; }
+
+    /// <summary>„Upravit“ of a section: go back to that step (logical index).</summary>
+    [Parameter]
+    public EventCallback<int> OnEditStep { get; set; }
+
+    private bool ShouldShowCampTermsConsent()
+        => ApplicationWizardValidator.ShowsCampTermsConsent(Wizard.Camp);
+
+    private bool ShouldShowBirthNumber()
+        => ApplicationWizardValidator.ShowsBirthNumber(Wizard.Camp);
+
+    private static string FormatDateOnly(DateOnly? value)
+        => value.HasValue ? value.Value.ToString("dd.MM.yyyy") : "—";
+
+    private static string GetGenderLabel(Gender? gender) => CzechLabels.ForGender(gender) ?? "—";
+
+    private static string GetNationalityLabel(string nationality) => Countries.NameOf(nationality) ?? nationality;
+
+    private static string GetRelationshipLabel(Relationship? relationship) => CzechLabels.ForRelationship(relationship) ?? "—";
+
+    private string GetSelectedInsuranceLabel()
+    {
+        var selectedInsuranceId = WizardState.Value.HealthInsuranceCompanyId?.ToString();
+        if (string.IsNullOrWhiteSpace(selectedInsuranceId))
+        {
+            return "—";
+        }
+
+        return Wizard.HealthInsuranceOptions
+            .FirstOrDefault(option => string.Equals(option.Value, selectedInsuranceId, StringComparison.OrdinalIgnoreCase))
+            ?.Label ?? "—";
+    }
+
+    private static string GetValueOrDash(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
+
+    private string GetCustomFieldReviewValue(CustomFieldResponse customField)
+        => ApplicationWizardCustomFields.ReviewValue(
+            customField,
+            WizardState.Value.CustomFieldValues.TryGetValue(customField.Id, out var fieldValue) ? fieldValue : null);
+}

@@ -1,0 +1,43 @@
+@using Tabormat.Shared.DTOs
+
+@* B-056: the wizard completes a submitted application the organizer returned (Pages/Parent/ApplicationWizard.razor,
+   ?completion=). The first step says so and quotes what the organizer asked for (plain text with its line breaks); the
+   other steps keep only the quote (Compact), so the parent sees what to fix on the step where it is. *@
+@if (Compact)
+{
+    @if (!string.IsNullOrWhiteSpace(Application.CompletionMessage))
+    {
+        <div class="rounded-xl border border-status-warning-text/30 bg-status-warning-bg px-4 py-3 space-y-0.5 text-sm" data-completion-reminder>
+            <p class="text-xs font-semibold text-text-primary">@MessageLabel</p>
+            <p class="text-text-primary whitespace-pre-line break-words">@Application.CompletionMessage</p>
+        </div>
+    }
+}
+else
+{
+<div class="rounded-xl border border-status-warning-text/30 bg-status-warning-bg p-4 space-y-2 text-sm" data-completion-request>
+    <p class="font-semibold text-text-primary">Doplňujete přihlášku, kterou vám pořadatel vrátil</p>
+    @if (!string.IsNullOrWhiteSpace(Application.CompletionMessage))
+    {
+        <div class="rounded-md border border-border bg-bg-card px-3 py-2 space-y-0.5" data-completion-message>
+            <p class="text-xs font-semibold text-text-secondary">@MessageLabel</p>
+            <p class="text-text-primary whitespace-pre-line break-words">@Application.CompletionMessage</p>
+        </div>
+    }
+    @* On the warning tint the muted grey fails contrast in dark mode; the primary text does not. *@
+    <p class="text-text-primary">Upravte údaje, nahrajte chybějící nebo zamítnuté dokumenty a přihlášku znovu odešlete. Souhlasy před odesláním potvrdíte znovu.</p>
+</div>
+}
+
+@code {
+    /// <summary>The application being completed, with the organizer's latest completion request.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = null!;
+
+    /// <summary>Only the organizer's message (the steps after the first); nothing when there is none.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    private string MessageLabel =>
+        $"Zpráva od pořadatele{(Application.CompletionRequestedAt is { } requestedAt ? $" ({PragueTime.FormatDate(requestedAt)})" : "")}";
+}

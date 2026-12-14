@@ -1,0 +1,91 @@
+@using Fluxor
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.ApplicationNavigation
+
+@inject IState<ApplicationNavigationState> NavigationState
+
+@* "Předchozí / Další" of the organizer's application detail (B-032): along the list the application was opened from
+   (ApplicationNavigationState), on the same tab, with a link back to the list. Nothing without such a list (a reload, a
+   shared link, an application the list does not contain). *@
+@if (Position is { } position)
+{
+    var items = NavigationState.Value.Items;
+    var previous = position > 0 ? items[position - 1] : null;
+    var next = position < items.Count - 1 ? items[position + 1] : null;
+    <nav class="flex flex-wrap items-center gap-2 text-sm" aria-label="Procházení přihlášek" data-application-navigator>
+        @if (previous is not null)
+        {
+            <a href="@UrlOf(previous)" class="@ButtonClass" data-navigator-previous>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+                Předchozí
+            </a>
+        }
+        else
+        {
+            <button type="button" class="@DisabledClass" disabled data-navigator-previous>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+                Předchozí
+            </button>
+        }
+        @* inline-flex with a gap: Razor drops the whitespace before the separator ("3 z 9· Přihlášky"). *@
+        <span class="inline-flex items-center gap-1.5 px-1 text-text-muted tabular-nums" data-navigator-position>
+            @(position + 1) z @items.Count
+            @if (NavigationState.Value.SourceUrl is { } sourceUrl)
+            {
+                <span aria-hidden="true">·</span>
+                <a href="@sourceUrl" class="text-link font-medium hover:underline" data-navigator-source>@NavigationState.Value.SourceLabel</a>
+            }
+        </span>
+        @if (next is not null)
+        {
+            <a href="@UrlOf(next)" class="@ButtonClass" data-navigator-next>
+                Další
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+            </a>
+        }
+        else
+        {
+            <button type="button" class="@DisabledClass" disabled data-navigator-next>
+                Další
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+            </button>
+        }
+    </nav>
+}
+
+@code {
+    private const string ButtonClass =
+        "inline-flex items-center gap-1 min-h-11 px-3 rounded-lg border border-border-input bg-bg-card text-text-primary font-medium hover:bg-bg-page dark:hover:bg-white/5 transition-colors";
+
+    // The ends of the list: a disabled button, announced as unavailable (a link without href would not be).
+    private const string DisabledClass =
+        "inline-flex items-center gap-1 min-h-11 px-3 rounded-lg border border-border text-text-muted cursor-not-allowed";
+
+    [Parameter, EditorRequired] public Guid CampId { get; set; }
+
+    [Parameter, EditorRequired] public Guid ApplicationId { get; set; }
+
+    /// <summary>The detail's open tab: the neighbour opens on it too (a review of documents goes on with the next one).</summary>
+    [Parameter] public string? ActiveTab { get; set; }
+
+    /// <summary>The application's index in the list; null when the list does not contain it.</summary>
+    private int? Position
+    {
+        get
+        {
+            var items = NavigationState.Value.Items;
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (items[i].ApplicationId == ApplicationId && items[i].CampId == CampId)
+                {
+                    return i;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private string UrlOf(ApplicationNavigationItem item) =>
+        ApplicationDetailLink.For(item.CampId, item.ApplicationId, ActiveTab is null or "child" ? null : ActiveTab);
+}

@@ -1,0 +1,129 @@
+@page "/ai-asistent/nastroje"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer")]
+
+@using Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IInstanceFeatures InstanceFeatures
+
+<AppPageTitle Text="AI asistent – nástroje a nastavení" />
+
+@* The AI assistant of the instance as its owner sets it (phase 6): the main switch (every connected AI application of the instance, the parents' too, gets nothing while it is
+   off; the connections stay), the automatic use of proposals and the switches of single tools. Every organizer of the instance sets the same settings. The server decides
+   whether it offers MCP at all (Mcp__Enabled of the operator, the demo); then the switches are off and say why. *@
+<div class="max-w-3xl space-y-6" data-ai-tools-page>
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/ai-asistent" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">AI asistent</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">Nástroje a nastavení</span>
+    </div>
+
+    <div class="space-y-2">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Nástroje a nastavení</h1>
+        <p class="text-sm md:text-base text-text-secondary">Jestli se AI aplikace k Tabormatu připojí a co smějí dělat. Nastavení platí pro celou instanci.</p>
+    </div>
+
+    @if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_settings is null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-ai-tools-loading>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="4" />
+        </div>
+    }
+    else
+    {
+        <section class="@CardClass" aria-labelledby="ai-master-title" data-mcp-master data-mcp-enabled="@(_settings.Enabled ? "true" : "false")">
+            <div class="space-y-1">
+                <h2 id="ai-master-title" class="text-lg font-bold text-text-primary">Připojení AI aplikací</h2>
+                <p class="text-sm text-text-secondary">
+                    Když AI asistenta vypnete, připojené aplikace zůstanou připojené, ale nic nedostanou a nové se nepřipojí. Po zapnutí fungují dál bez nového připojení.
+                </p>
+            </div>
+            <Toggle Label="Povolit AI asistenta"
+                    Value="_settings.Enabled"
+                    ValueChanged="OnMasterToggledAsync"
+                    Disabled="!_settings.Configured"
+                    Loading="_isSavingMaster" />
+            @if (!_settings.Configured)
+            {
+                <p class="text-sm text-status-warning-text font-medium" role="note" data-mcp-not-configured="@_settings.NotConfiguredReason">@NotConfiguredText(_settings.NotConfiguredReason)</p>
+            }
+            @if (_masterError is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-mcp-master-error>@_masterError</p>
+            }
+        </section>
+
+        <AiAutoApplySetting Settings="_settings" Disabled="!_settings.Configured" OnSaved="OnSaved" />
+
+        <AiToolSettings Tools="_settings.Tools" Disabled="!_settings.Configured" OnSaved="OnSaved" />
+    }
+</div>
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private McpSettingsResponse? _settings;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private bool _isSavingMaster;
+    private string? _masterError;
+
+    /// <summary>Why the server does not offer the AI assistant, in the words of the owner.</summary>
+    public static string NotConfiguredText(string? reason) => reason == McpNotConfiguredReasons.Demo
+        ? "V ukázce je AI asistent vypnutý."
+        : "AI asistenta vypnul správce serveru (proměnná Mcp__Enabled). Dokud ho nezapne, tady nic nezměníte.";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            _settings = await ApiClient.GetMcpSettingsAsync();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nastavení AI asistenta se nepodařilo načíst.");
+        }
+    }
+
+    private async Task OnMasterToggledAsync(bool enabled)
+    {
+        if (_isSavingMaster || _settings is null)
+        {
+            return;
+        }
+
+        _masterError = null;
+        _isSavingMaster = true;
+        try
+        {
+            var saved = await ApiClient.UpdateMcpSettingsAsync(new UpdateMcpSettingsRequest { Enabled = enabled });
+            NotificationService.ShowSuccess(enabled ? "AI asistent je zapnutý." : "AI asistent je vypnutý.");
+            OnSaved(saved);
+        }
+        catch (Exception ex)
+        {
+            _masterError = ApiServerError.Describe(ex, "Nastavení se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSavingMaster = false;
+        }
+    }
+
+    // The layout and the page of the AI assistant keep what the instance offers for the session: a switch of the owner makes them ask again.
+    private void OnSaved(McpSettingsResponse saved)
+    {
+        _settings = saved;
+        InstanceFeatures.Invalidate();
+    }
+}

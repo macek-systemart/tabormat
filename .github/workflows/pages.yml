@@ -1,0 +1,87 @@
+name: Pages
+
+# Web projektu (web/, Astro) na GitHub Pages a k němu latest.json s poslední stabilní verzí (https://tabormat.cz/latest.json; čte ho
+# banner nové verze v aplikaci). Vlastní doménu nastavuje správce v Settings → Pages; soubor CNAME se u nasazení přes Actions nepoužívá.
+#
+# latest.json: {"version": "1.2.3", "publishedAt": "<ISO 8601 UTC>", "url": "<stránka vydání>", "notes": "<poznámky v Markdownu>"}
+# podle vydání, které GitHub vede jako nejnovější (releases/latest: nikdy předběžné ani koncept). Do prvního stabilního vydání se
+# zveřejní vzor z web/public/latest.json s verzí 0.0.0, která je nižší než každé vydání, takže aplikace podle něj nic nehlásí.
+#
+# Spouštění: ručně (workflow_dispatch) a z release.yml po stabilním vydání (na main). Po zveřejnění repozitáře odkomentujte blok
+# „push do main“ níže, aby se web obnovil i po změně web/; nic dalšího se měnit nemusí.
+on:
+  workflow_dispatch:
+  # --- push do main (odkomentovat po zveřejnění repozitáře) ---
+  # push:
+  #   branches: [main]
+  #   paths: ["web/**", ".github/workflows/pages.yml"]
+  # --- konec bloku ---
+
+# Nasazení Pages se nepřerušuje (rozběhnuté doběhne, další počká).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build webu a latest.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: npm ci a astro build
+        working-directory: web
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 404 = zatím žádné stabilní vydání: zůstane vzor 0.0.0 z web/public; jiná chyba (síť, oprávnění) zastaví nasazení,
+          # aby web nepřišel o platný soubor.
+          if ! release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" 2> "$RUNNER_TEMP/gh-error.txt")"; then
+            if grep -q 'HTTP 404' "$RUNNER_TEMP/gh-error.txt"; then
+              echo "::notice::Zatím žádné stabilní vydání: zveřejní se vzor latest.json s verzí 0.0.0."
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/gh-error.txt" >&2
+            echo "::error::Nejnovější vydání nejde načíst."
+            exit 1
+          fi
+          printf '%s' "$release" | jq '{version: (.tag_name | ltrimstr("v")), publishedAt: .published_at, url: .html_url, notes: (.body // "")}' > web/dist/latest.json
+          jq -e '.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")' web/dist/latest.json > /dev/null \
+            || { echo "::error::Nejnovější vydání nemá stabilní verzi."; exit 1; }
+          jq 'del(.notes)' web/dist/latest.json
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: web/dist
+          retention-days: 3
+
+  deploy:
+    name: Nasazení na GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

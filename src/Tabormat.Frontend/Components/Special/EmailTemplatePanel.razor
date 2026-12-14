@@ -1,0 +1,728 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IApiErrorHandler ApiErrorHandler
+@inject IJSRuntime JS
+
+@* Error alert *@
+@if (!string.IsNullOrEmpty(_errorMessage))
+{
+    <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadTemplatesAsync" />
+}
+else
+{
+
+@* Loading *@
+@if (_isLoading)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+    </div>
+}
+else if (_templates.Count == 0)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+        <EmptyState Icon="mail"
+                    Title="Žádné šablony"
+                    Description="@($"Pro {EventTypeLabelService.GetDemonstrativeName(EventType, CzechCase.Accusative)} nejsou k dispozici žádné e-mailové šablony.")" />
+    </div>
+}
+else
+{
+    @* On a phone the pills took two screens before the editor: a select with the same groups instead (B-091). It goes
+       through the same unsaved-changes question; @key puts it back on the open template when the user stays. *@
+    <div class="sm:hidden bg-bg-card rounded-xl border border-border shadow-sm p-4" @key="_templateSelectVersion">
+        <label class="block text-sm font-medium text-text-secondary mb-2" for="email-template-select">Šablona</label>
+        <div class="relative">
+            <select id="email-template-select"
+                    class="sm:hidden appearance-none w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                    aria-label="E-mailová šablona"
+                    value="@_selectedCode"
+                    data-template-select
+                    @onchange="OnTemplateSelected">
+                @foreach (var group in GroupedTemplates)
+                {
+                    <optgroup label="@group.Key">
+                        @foreach (var template in group)
+                        {
+                            <option value="@template.Code">@template.Name@(template.HasCustomVersion ? " (upraveno)" : null)</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+            </div>
+        </div>
+    </div>
+
+    @* Template tabs, grouped by what the e-mail is about (13 pills in one heap said nothing about when each is sent).
+       One tablist; the group rows are presentational and their labels visual only (the editor says when it is sent). *@
+    <div class="hidden sm:flex sm:flex-col gap-3 bg-bg-card rounded-xl border border-border shadow-sm p-4"
+         role="tablist"
+         aria-label="E-mailové šablony">
+        @foreach (var group in GroupedTemplates)
+        {
+            <div role="none" class="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3" data-template-group="@group.Key">
+                <span class="sm:w-36 shrink-0 pt-2 text-xs font-semibold uppercase tracking-wider text-text-muted" aria-hidden="true">@group.Key</span>
+                <div role="none" class="flex flex-wrap gap-2">
+                    @foreach (var template in group)
+                    {
+                        var t = template;
+                        <button type="button"
+                                class="@GetTabClass(t.Code)"
+                                role="tab"
+                                id="@TabId(t.Code)"
+                                aria-controls="@EditorPanelId"
+                                aria-selected="@(_selectedCode == t.Code ? "true" : "false")"
+                                data-template-code="@t.Code"
+                                @onclick="() => RequestSelectTemplate(t.Code)">
+                            @t.Name
+                            @if (t.HasCustomVersion)
+                            {
+                                <span class="ml-1 h-2 w-2 rounded-full bg-primary inline-block" title="Upraveno" role="img" aria-label="Upraveno"></span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    @* Template editor *@
+    @if (_isLoadingDetail)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+        </div>
+    }
+    else if (_selectedTemplate != null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-6" data-editor="true"
+             role="tabpanel"
+             id="@EditorPanelId"
+             aria-labelledby="@TabId(_selectedCode ?? string.Empty)">
+            @* Template name and when the e-mail goes out *@
+            <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0">
+                    <h2 class="text-xl font-bold text-text-primary">@_selectedTemplate.Name</h2>
+                    @if (TriggerOf(_selectedTemplate.Code) is { } trigger)
+                    {
+                        <p class="text-sm text-text-muted mt-1" data-template-trigger>@trigger</p>
+                    }
+                </div>
+                @if (_selectedTemplate.HasCustomVersion)
+                {
+                    <span class="shrink-0 text-xs font-medium text-primary-strong bg-primary/10 px-2 py-1 rounded-full">Vlastní verze</span>
+                }
+            </div>
+
+            @* Merge variables *@
+            @if (_selectedTemplate.AvailableVariables?.Length > 0)
+            {
+                <div>
+                    <label class="block text-sm font-medium text-text-secondary">Dostupné proměnné</label>
+                    <p class="text-xs text-text-muted mt-0.5 mb-2" data-variables-hint>Kliknutím vložíte proměnnou na místo kurzoru v předmětu nebo textu – podle toho, do kterého pole jste psali naposledy.</p>
+                    <div class="flex flex-wrap gap-2" data-variables="true">
+                        @foreach (var variable in _selectedTemplate.AvailableVariables)
+                        {
+                            var v = variable;
+                            <button type="button"
+                                    class="inline-flex items-center gap-1.5 min-h-9 text-xs px-2 py-1 rounded bg-bg-input border border-border-input text-text-primary hover:bg-primary/10 hover:border-primary-strong transition-colors cursor-pointer"
+                                    title="@($"Vložit {{{{{v}}}}}")"
+                                    data-variable="@v"
+                                    @onclick="() => InsertVariable(v)">
+                                <span class="font-medium">@EmailTemplateVariables.Label(v)</span>
+                                <span class="font-mono text-text-muted">@($"{{{{{v}}}}}")</span>
+                            </button>
+                        }
+                    </div>
+                    @if (_selectedTemplate.AvailableVariables.Contains(CampParentInfoVariable))
+                    {
+                        @* The text is written on the event, not here: say where, so the organizer does not look for it in this editor. *@
+                        <p class="text-xs text-text-muted mt-2" data-parent-info-hint>
+                            Proměnná „@EmailTemplateVariables.Label(CampParentInfoVariable)“ vloží text, který píšete u akce v záložce
+                            <a href="@($"/organizer/camps/{CampId}?tab=parent-info")" class="text-link underline">Informace pro rodiče</a>.
+                            Když tam nic není, v e-mailu po ní nezůstane nic.
+                        </p>
+                    }
+                </div>
+            }
+
+            @* Subject field *@
+            <div>
+                <label class="block text-sm font-medium text-text-secondary mb-2" for="template-subject">Předmět</label>
+                <input type="text"
+                       id="template-subject"
+                       @ref="_subjectRef"
+                       class="w-full h-12 px-4 rounded-lg bg-bg-input border @(_subjectError is null ? "border-border-input" : "border-status-error-text") text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                       placeholder="Předmět e-mailu..."
+                       maxlength="200"
+                       value="@_editSubject"
+                       aria-invalid="@(_subjectError is null ? null : "true")"
+                       aria-describedby="@(_subjectError is null ? null : "template-subject-error")"
+                       @oninput="OnSubjectChanged"
+                       @onfocus="() => OnFieldFocused(FocusedField.Subject)" />
+                @if (_subjectError is not null)
+                {
+                    <p id="template-subject-error" class="mt-1.5 text-xs text-status-error-text font-medium" data-subject-error>@_subjectError</p>
+                }
+            </div>
+
+            @* Body field *@
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-sm font-medium text-text-secondary" for="template-body">Tělo e-mailu</label>
+                    <button type="button"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-border text-text-secondary hover:bg-bg-input transition-colors"
+                            data-mode-toggle="true"
+                            @onclick="ToggleHtmlMode">
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">@(_isHtmlMode ? "text_fields" : "code")</span>
+                        @(_isHtmlMode ? "Textový režim" : "HTML režim")
+                    </button>
+                </div>
+                @if (_isHtmlMode && _htmlWarningShown)
+                {
+                    <div class="mb-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-xs" data-html-warning="true">
+                        <span class="material-symbols-outlined text-[14px] align-middle mr-1" aria-hidden="true">warning</span>
+                        Úpravy v HTML režimu přepíší systémovou šablonu. Po uložení bude použita vaše vlastní HTML verze.
+                    </div>
+                }
+                @* Grows with its text (field-sizing; a fixed 16 rem with resize where the browser cannot), up to most of the
+                   screen, instead of a ~200 px box with its own scrollbar (B-091). *@
+                <textarea id="template-body"
+                          @ref="_bodyRef"
+                          class="w-full min-h-64 max-h-[70vh] field-sizing-content px-4 py-3 rounded-lg bg-bg-input border @(_bodyError is null ? "border-border-input" : "border-status-error-text") text-text-primary text-sm leading-relaxed @(_isHtmlMode ? "font-mono" : "") focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none resize-y"
+                          placeholder="@(_isHtmlMode ? "HTML obsah e-mailu..." : "Obsah e-mailu...")"
+                          maxlength="10000"
+                          aria-invalid="@(_bodyError is null ? null : "true")"
+                          aria-describedby="@(_bodyError is null ? null : "template-body-error")"
+                          @oninput="OnBodyChanged"
+                          @onfocus="() => OnFieldFocused(FocusedField.Body)">@_editBody</textarea>
+                @if (_bodyError is not null)
+                {
+                    <p id="template-body-error" class="mt-1.5 text-xs text-status-error-text font-medium" data-body-error>@_bodyError</p>
+                }
+            </div>
+
+            @* Why the server refused the template (e.g. a variable the e-mail cannot fill in). *@
+            @if (_saveError is not null)
+            {
+                <div class="px-3 py-2 rounded-lg bg-status-error-bg text-status-error-text text-sm font-medium" role="alert" data-save-error>@_saveError</div>
+            }
+
+            @* Action buttons: stuck to the bottom of the screen while the editor is longer than it, so Uložit is not two
+               screens away on a phone (B-091). *@
+            <div class="sticky bottom-0 z-10 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-bg-card/95 backdrop-blur-sm border-t border-border space-y-2" data-editor-actions>
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@(!HasChanges || _isSaving)"
+                        @onclick="HandleSave">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                    @(_isSaving ? "Ukládám..." : "Uložit")
+                </button>
+
+                @if (_selectedTemplate.HasCustomVersion)
+                {
+                    <button type="button"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled="@_isResetting"
+                            @onclick="() => _showResetConfirm = true"
+                            data-reset-default>
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+                        @(_isResetting ? "Obnovuji..." : "Obnovit výchozí")
+                    </button>
+                }
+
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@(_isPreviewing || HasChanges)"
+                        title="@(HasChanges ? PreviewNeedsSaveHint : null)"
+                        aria-describedby="@(HasChanges ? "email-template-preview-hint" : null)"
+                        @onclick="HandlePreview"
+                        data-preview-button>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                    @(_isPreviewing ? "Načítám..." : "Náhled")
+                </button>
+            </div>
+            @if (HasChanges)
+            {
+                @* The preview renders the saved template on the server, not the text being edited. *@
+                <p id="email-template-preview-hint" class="text-xs text-text-muted" data-preview-hint>@PreviewNeedsSaveHint</p>
+            }
+            </div>
+        </div>
+    }
+}
+
+} @* end else (no error) *@
+
+<ConfirmDialog IsOpen="_showDiscardConfirm"
+               IsOpenChanged="@(value => _showDiscardConfirm = value)"
+               Title="Zahodit neuložené změny?"
+               Message="Šablona obsahuje neuložené změny. Při přepnutí na jinou šablonu se ztratí."
+               ConfirmText="Zahodit změny"
+               CancelText="Zůstat u úprav"
+               Danger="true"
+               OnConfirm="ConfirmDiscardAndSwitch"
+               OnCancel="CancelSwitch" />
+
+<ConfirmDialog IsOpen="_showResetConfirm"
+               IsOpenChanged="@(value => _showResetConfirm = value)"
+               Title="Obnovit výchozí šablonu?"
+               Message="Vaše vlastní verze této šablony bude nevratně smazána a nahrazena výchozím textem."
+               ConfirmText="Obnovit výchozí"
+               CancelText="Zrušit"
+               Danger="true"
+               OnConfirm="HandleResetDefault" />
+
+@* Preview modal *@
+@if (_showPreviewModal && _previewResult != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="email-preview-title">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-4xl mx-4 max-h-[80vh] flex flex-col">
+            @* Header *@
+            <div class="p-6 border-b border-border flex items-center justify-between">
+                <h3 id="email-preview-title" class="text-lg font-bold text-text-primary">Náhled e-mailu</h3>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        @onclick="ClosePreviewModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            @* Body *@
+            <div class="p-6 space-y-4 overflow-y-auto">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-1">Předmět</label>
+                    <p class="text-text-primary font-medium" data-preview-subject="true">@_previewResult.Subject</p>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-1">Tělo</label>
+                    <iframe srcdoc="@_previewResult.Body"
+                            sandbox="allow-same-origin"
+                            class="w-full min-h-[400px] rounded-lg border border-border bg-white"
+                            data-preview-body="true"
+                            title="Náhled e-mailu"></iframe>
+                </div>
+            </div>
+            @* Footer *@
+            <div class="p-6 border-t border-border flex justify-end">
+                <button type="button"
+                        class="px-5 py-2.5 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all"
+                        @onclick="ClosePreviewModal">
+                    Zavřít
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid CampId { get; set; }
+
+    /// <summary>The type of the event, for the wording of the texts ("Pro tento tábor ...", "z detailu tábora").</summary>
+    [Parameter] public EventType EventType { get; set; } = EventType.Camp;
+
+    private bool _isLoading = true;
+    private bool _isLoadingDetail;
+    private bool _isSaving;
+    private bool _isResetting;
+    private bool _isPreviewing;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+
+    private List<CampEmailTemplateListResponse> _templates = new();
+    private string? _selectedCode;
+    private CampEmailTemplateDetailResponse? _selectedTemplate;
+
+    private string _editSubject = string.Empty;
+    private string _editBody = string.Empty;
+    private bool _isHtmlMode;
+    private bool _htmlWarningShown;
+
+    private bool _showPreviewModal;
+    private RenderedEmailResponse? _previewResult;
+
+    private bool _showDiscardConfirm;
+    private bool _showResetConfirm;
+    private string? _pendingTemplateCode;
+
+    private const string CampParentInfoVariable = "campParentInfo";
+    private const string PreviewNeedsSaveHint = "Náhled zobrazuje uloženou verzi šablony – nejdříve uložte změny.";
+
+    private string? _subjectError;
+    private string? _bodyError;
+    private string? _saveError;
+
+    private FocusedField _lastFocusedField = FocusedField.Body;
+
+    // The field has had the focus since the template was loaded: only then does its caret say where the organizer is
+    // (a freshly drawn field reports position 0, which would put the variable at the start of the text).
+    private bool _caretKnown;
+
+    private void OnFieldFocused(FocusedField field)
+    {
+        _lastFocusedField = field;
+        _caretKnown = true;
+    }
+
+    private enum FocusedField { Subject, Body }
+
+    private bool HasChanges =>
+        _selectedTemplate != null &&
+        (_editSubject != _selectedTemplate.Subject ||
+         _editBody != (_isHtmlMode ? _selectedTemplate.Body : _selectedTemplate.TextBody) ||
+         _isHtmlMode != _selectedTemplate.IsHtmlMode);
+
+    /// <summary>The editor holds edits that are not saved; the camp detail asks before it leaves this tab (O19).</summary>
+    public bool HasUnsavedChanges => HasChanges;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTemplatesAsync();
+    }
+
+    private async Task LoadTemplatesAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var result = await ApiClient.GetEmailTemplatesAsync(CampId);
+            _templates = result?.ToList() ?? new List<CampEmailTemplateListResponse>();
+
+            if (_templates.Count > 0)
+            {
+                // The first tab as drawn (groups in lifecycle order), not the first code of the API list.
+                await SelectTemplate(GroupedTemplates.First().First().Code);
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ApiErrorHandler.GetErrorMessage(ex);
+            _isNetworkError = ApiErrorHandler.IsNetworkError(ex);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // Switching templates replaces the editor content – ask before throwing away unsaved edits.
+    private async Task RequestSelectTemplate(string code)
+    {
+        if (code != _selectedCode && HasChanges)
+        {
+            _pendingTemplateCode = code;
+            _showDiscardConfirm = true;
+            return;
+        }
+
+        await SelectTemplate(code);
+    }
+
+    private void CancelSwitch()
+    {
+        _pendingTemplateCode = null;
+        _templateSelectVersion++; // the phone's select back on the open template
+    }
+
+    private async Task ConfirmDiscardAndSwitch()
+    {
+        var code = _pendingTemplateCode;
+        _pendingTemplateCode = null;
+        if (code is not null)
+        {
+            await SelectTemplate(code);
+        }
+    }
+
+    private async Task SelectTemplate(string code)
+    {
+        if (_selectedCode == code && _selectedTemplate != null)
+            return;
+
+        _selectedCode = code;
+        _isLoadingDetail = true;
+
+        try
+        {
+            _selectedTemplate = await ApiClient.GetEmailTemplateAsync(CampId, code);
+            _editSubject = _selectedTemplate.Subject;
+            _isHtmlMode = _selectedTemplate.IsHtmlMode;
+            _editBody = _isHtmlMode ? _selectedTemplate.Body : _selectedTemplate.TextBody;
+            _htmlWarningShown = false;
+            _subjectError = _bodyError = _saveError = null;
+            _lastFocusedField = FocusedField.Body;
+            _caretKnown = false;
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+            _selectedTemplate = null;
+        }
+        finally
+        {
+            _isLoadingDetail = false;
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        if (_selectedTemplate == null || !HasChanges) return;
+
+        // The server refuses an empty subject or body with a validation problem; say it at the field, in Czech.
+        _subjectError = string.IsNullOrWhiteSpace(_editSubject) ? "Předmět je povinný." : null;
+        _bodyError = string.IsNullOrWhiteSpace(_editBody) ? "Text e-mailu je povinný." : null;
+        _saveError = null;
+        if (_subjectError is not null || _bodyError is not null) return;
+
+        _isSaving = true;
+        try
+        {
+            var request = new UpsertCampEmailTemplateRequest
+            {
+                Subject = _editSubject,
+                Body = _editBody,
+                IsHtmlMode = _isHtmlMode
+            };
+            var result = await ApiClient.UpsertEmailTemplateAsync(CampId, _selectedTemplate.Code, request);
+            _selectedTemplate = result;
+            _editSubject = result.Subject;
+            _isHtmlMode = result.IsHtmlMode;
+            _editBody = _isHtmlMode ? result.Body : result.TextBody;
+
+            // Update list item
+            var listItem = _templates.FirstOrDefault(t => t.Code == result.Code);
+            if (listItem != null)
+            {
+                listItem.Subject = result.Subject;
+                listItem.HasCustomVersion = result.HasCustomVersion;
+            }
+
+            NotificationService.ShowSuccess("Šablona byla uložena.");
+        }
+        catch (Exception ex)
+        {
+            _saveError = ApiErrorHandler.GetErrorMessage(ex);
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task HandleResetDefault()
+    {
+        if (_selectedTemplate == null) return;
+
+        _isResetting = true;
+        try
+        {
+            await ApiClient.DeleteEmailTemplateAsync(CampId, _selectedTemplate.Code);
+
+            // Reload the template to get the default version
+            _selectedTemplate = await ApiClient.GetEmailTemplateAsync(CampId, _selectedTemplate.Code);
+            _editSubject = _selectedTemplate.Subject;
+            _isHtmlMode = false;
+            _editBody = _selectedTemplate.TextBody;
+            _htmlWarningShown = false;
+            _subjectError = _bodyError = _saveError = null;
+
+            // Update list item
+            var listItem = _templates.FirstOrDefault(t => t.Code == _selectedTemplate.Code);
+            if (listItem != null)
+            {
+                listItem.Subject = _selectedTemplate.Subject;
+                listItem.HasCustomVersion = false;
+            }
+
+            NotificationService.ShowSuccess("Šablona byla obnovena na výchozí.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isResetting = false;
+        }
+    }
+
+    private async Task HandlePreview()
+    {
+        if (_selectedTemplate == null) return;
+
+        _isPreviewing = true;
+        try
+        {
+            _previewResult = await ApiClient.PreviewEmailTemplateAsync(CampId, _selectedTemplate.Code);
+            _showPreviewModal = true;
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isPreviewing = false;
+        }
+    }
+
+    private void ClosePreviewModal()
+    {
+        _showPreviewModal = false;
+        _previewResult = null;
+    }
+
+    private ElementReference _subjectRef;
+    private ElementReference _bodyRef;
+    private int _templateSelectVersion;
+
+    // The variable goes in at the caret (or over the selection) of the field typed in last, which keeps the focus
+    // (B-091); the browser hands back the field's new text. Before the organizer has been in a field of the template,
+    // or without an answer, the variable goes at the end of the text.
+    private async Task InsertVariable(string variable)
+    {
+        var variableText = $"{{{{{variable}}}}}";
+        var subject = _lastFocusedField == FocusedField.Subject;
+        var updated = _caretKnown
+            ? await JS.InvokeAsync<string?>("Tabormat.insertAtCursor", subject ? _subjectRef : _bodyRef, variableText)
+            : null;
+        if (subject)
+        {
+            _editSubject = updated ?? _editSubject + variableText;
+            _subjectError = null;
+        }
+        else
+        {
+            _editBody = updated ?? _editBody + variableText;
+            _bodyError = null;
+        }
+
+        _saveError = null;
+    }
+
+    // The phone's template select: the same question as the tabs; staying re-creates the select on the open template.
+    private async Task OnTemplateSelected(ChangeEventArgs e)
+    {
+        if (e.Value?.ToString() is not { Length: > 0 } code)
+        {
+            return;
+        }
+
+        await RequestSelectTemplate(code);
+        if (_pendingTemplateCode is not null)
+        {
+            _templateSelectVersion++;
+        }
+    }
+
+    private void ToggleHtmlMode()
+    {
+        if (_selectedTemplate == null) return;
+
+        _isHtmlMode = !_isHtmlMode;
+        if (_isHtmlMode)
+        {
+            _editBody = _selectedTemplate.Body;
+            _htmlWarningShown = true;
+        }
+        else
+        {
+            _editBody = _selectedTemplate.TextBody;
+        }
+    }
+
+    private void OnSubjectChanged(ChangeEventArgs e)
+    {
+        _editSubject = e.Value?.ToString() ?? string.Empty;
+        _subjectError = null;
+        _saveError = null;
+    }
+
+    private void OnBodyChanged(ChangeEventArgs e)
+    {
+        _editBody = e.Value?.ToString() ?? string.Empty;
+        _bodyError = null;
+        _saveError = null;
+    }
+
+    private const string EditorPanelId = "email-template-editor";
+
+    // Groups in the order of a camp's life; a code the list does not know yet goes to "Ostatní" (never hidden).
+    private static readonly string[] GroupOrder = ["Přihláška", "Dokumenty", "Faktury a platby", "Hromadné", "Ostatní"];
+
+    private static string GroupOf(string code) => code switch
+    {
+        _ when code.StartsWith("application_", StringComparison.Ordinal) || code == "waitlist_offer" => "Přihláška",
+        _ when code.StartsWith("document_", StringComparison.Ordinal) => "Dokumenty",
+        _ when code.StartsWith("invoice_", StringComparison.Ordinal) || code.StartsWith("payment_", StringComparison.Ordinal) => "Faktury a platby",
+        "bulk_email" => "Hromadné",
+        _ => "Ostatní",
+    };
+
+    // Within a group in the order things happen to an application or an invoice (the API lists them by code).
+    private static readonly string[] LifecycleOrder =
+    [
+        "application_confirmed", "application_waitlisted", "waitlist_offer", "application_pending_completion", "application_approved", "application_rejected",
+        "application_cancelled", "document_received", "document_approved", "document_rejected", "document_missing_reminder", "invoice_sent", "invoice_reminder",
+        "invoice_cancelled", "payment_confirmed", "payment_refunded",
+    ];
+
+    private static int LifecycleIndex(string code)
+    {
+        var index = Array.IndexOf(LifecycleOrder, code);
+        return index < 0 ? int.MaxValue : index;
+    }
+
+    private IEnumerable<IGrouping<string, CampEmailTemplateListResponse>> GroupedTemplates =>
+        _templates.OrderBy(t => LifecycleIndex(t.Code))
+            .GroupBy(t => GroupOf(t.Code))
+            .OrderBy(g => Array.IndexOf(GroupOrder, g.Key));
+
+    // When the e-mail is sent (docs/FEATURES.md §6); the recipient is always the parent.
+    private string? TriggerOf(string code) => code switch
+    {
+        "application_confirmed" => "Posílá se rodiči hned po odeslání přihlášky.",
+        "application_waitlisted" => "Posílá se rodiči hned po odeslání přihlášky, která místo nedostala (akce je plná, nebo na volná místa čekají dřívější náhradníci), a když zamítnutého náhradníka vrátíte mezi náhradníky: říká, že je náhradník, a které je v pořadí.",
+        "waitlist_offer" => "Posílá se rodiči náhradníkovi, když mu nabídnete místo: místo je mu rezervované do konce platnosti nabídky.",
+        "application_pending_completion" => "Posílá se rodiči, když přihlášku vrátíte k doplnění.",
+        "application_approved" => "Posílá se rodiči, když přihlášku schválíte.",
+        "application_rejected" => "Posílá se rodiči, když přihlášku zamítnete.",
+        "application_cancelled" => "Posílá se rodiči, když přihlášku zrušíte vy nebo rodič sám.",
+        "document_received" => "Posílá se rodiči, když mu dorazí dokument ke kontrole (nahraje ho sám nebo ho uložíte z e-mailu). Vypnout ho lze na záložce Dokumenty.",
+        "document_approved" => "Posílá se rodiči, když schválíte jeho dokument.",
+        "document_rejected" => "Posílá se rodiči, když jeho dokument zamítnete.",
+        "document_missing_reminder" => "Posílá se rodičům, když na záložce Připravenost zvolíte Urgovat chybějící dokumenty; každý v něm dostane seznam svých dokumentů.",
+        "invoice_sent" => "Posílá se rodiči s fakturou v PDF, když ji odešlete.",
+        "invoice_reminder" => "Posílá se rodiči s fakturou v PDF, když pošlete upomínku.",
+        "invoice_cancelled" => "Posílá se rodiči, když stornujete odeslanou fakturu.",
+        "payment_confirmed" => "Posílá se rodiči, když zaznamenáte platbu faktury.",
+        "payment_refunded" => "Posílá se rodiči, když zaznamenáte vrácení platby.",
+        "bulk_email" => $"Výchozí text hromadného e-mailu vybraným rodičům z detailu {EventTypeLabelService.GetName(EventType, CzechCase.Genitive)}.",
+        _ => null,
+    };
+
+    private static string TabId(string code) => $"email-template-tab-{code}";
+
+    private string GetTabClass(string code)
+    {
+        var baseClass = "px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap";
+        return _selectedCode == code
+            ? $"{baseClass} bg-primary/10 text-primary-strong"
+            : $"{baseClass} text-text-secondary hover:bg-bg-input hover:text-text-primary";
+    }
+}

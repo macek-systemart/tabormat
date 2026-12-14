@@ -1,0 +1,215 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+
+@* Step „Zákonní zástupci“ of the application wizard (Pages/Parent/ApplicationWizard.razor). A field change goes through
+   the page (OnFieldChange): it dispatches the action, refreshes the step's errors and re-renders. *@
+
+<section class="space-y-6" data-step="guardians">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Zákonní zástupci</h1>
+        <p class="text-text-secondary">Vyplňte kontaktní údaje zákonných zástupců. Druhý zástupce je volitelný.</p>
+    </div>
+
+    <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-8" data-primary-guardian>
+        <div class="space-y-1">
+            <h2 class="text-xl font-bold text-text-primary">Zástupce 1 (povinný)</h2>
+            <p class="text-sm text-text-secondary">Primární kontakt pro komunikaci o přihlášce.</p>
+        </div>
+
+        <TextInput Label="Jméno"
+                   Placeholder="např. Jana"
+                   Value="@WizardState.Value.PrimaryGuardianFirstName"
+                   ValueChanged="OnPrimaryGuardianFirstNameChanged"
+                   Required="true"
+                   MaxLength="50"
+                   ErrorMessage="@GetValidationError("PrimaryGuardianFirstName")" />
+
+        <TextInput Label="Příjmení"
+                   Placeholder="např. Nováková"
+                   Value="@WizardState.Value.PrimaryGuardianLastName"
+                   ValueChanged="OnPrimaryGuardianLastNameChanged"
+                   Required="true"
+                   MaxLength="50"
+                   ErrorMessage="@GetValidationError("PrimaryGuardianLastName")" />
+
+        <Select Label="Vztah k dítěti"
+                Placeholder="Vyberte vztah"
+                Value="@GetPrimaryGuardianRelationshipValue()"
+                ValueChanged="OnPrimaryGuardianRelationshipChanged"
+                Options="_relationshipOptions"
+                Required="true"
+                ErrorMessage="@GetValidationError("PrimaryGuardianRelationship")" />
+
+        <TextInput Label="E-mail"
+                   Placeholder="např. rodic@example.cz"
+                   Value="@WizardState.Value.PrimaryGuardianEmail"
+                   ValueChanged="OnPrimaryGuardianEmailChanged"
+                   Type="email"
+                   Required="true"
+                   MaxLength="100"
+                   Disabled="true"
+                   HelperText="E-mail je převzatý z vašeho účtu a nelze ho změnit."
+                   ErrorMessage="@GetValidationError("PrimaryGuardianEmail")" />
+
+        <TextInput Label="Telefon"
+                   Placeholder="+420 123 456 789"
+                   Value="@WizardState.Value.PrimaryGuardianPhone"
+                   ValueChanged="OnPrimaryGuardianPhoneChanged"
+                   Type="tel"
+                   Required="true"
+                   MaxLength="20"
+                   ErrorMessage="@GetValidationError("PrimaryGuardianPhone")" />
+
+        <TextInput Label="Adresa"
+                   Placeholder="např. U Lesa 12, Praha"
+                   Value="@WizardState.Value.PrimaryGuardianAddress"
+                   ValueChanged="OnPrimaryGuardianAddressChanged"
+                   MaxLength="200"
+                   ErrorMessage="@GetValidationError("PrimaryGuardianAddress")" />
+    </div>
+
+    <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-4">
+        <Checkbox Label="Přidat druhého zákonného zástupce"
+                  Checked="@WizardState.Value.HasSecondaryGuardian"
+                  CheckedChanged="OnHasSecondaryGuardianChanged" />
+        <p class="text-xs text-text-muted">Pokud dítě zastupuje více osob, doplňte také údaje druhého zástupce.</p>
+    </div>
+
+    @if (WizardState.Value.HasSecondaryGuardian)
+    {
+        <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-8" data-secondary-guardian>
+            <div class="space-y-1">
+                <h2 class="text-xl font-bold text-text-primary">Zástupce 2 (volitelný)</h2>
+                <p class="text-sm text-text-secondary">Doplňující kontakt pro přihlášku.</p>
+            </div>
+
+            <TextInput Label="Jméno"
+                       Placeholder="např. Petr"
+                       Value="@WizardState.Value.SecondaryGuardianFirstName"
+                       ValueChanged="OnSecondaryGuardianFirstNameChanged"
+                       Required="true"
+                       MaxLength="50"
+                       ErrorMessage="@GetValidationError("SecondaryGuardianFirstName")" />
+
+            <TextInput Label="Příjmení"
+                       Placeholder="např. Novák"
+                       Value="@WizardState.Value.SecondaryGuardianLastName"
+                       ValueChanged="OnSecondaryGuardianLastNameChanged"
+                       Required="true"
+                       MaxLength="50"
+                       ErrorMessage="@GetValidationError("SecondaryGuardianLastName")" />
+
+            <Select Label="Vztah k dítěti"
+                    Placeholder="Vyberte vztah"
+                    Value="@GetSecondaryGuardianRelationshipValue()"
+                    ValueChanged="OnSecondaryGuardianRelationshipChanged"
+                    Options="_relationshipOptions"
+                    Required="true"
+                    ErrorMessage="@GetValidationError("SecondaryGuardianRelationship")" />
+
+            <TextInput Label="E-mail"
+                       Placeholder="např. rodic2@example.cz"
+                       Value="@WizardState.Value.SecondaryGuardianEmail"
+                       ValueChanged="OnSecondaryGuardianEmailChanged"
+                       Type="email"
+                       Required="true"
+                       MaxLength="100"
+                       ErrorMessage="@GetValidationError("SecondaryGuardianEmail")" />
+
+            <TextInput Label="Telefon"
+                       Placeholder="+420 777 888 999"
+                       Value="@WizardState.Value.SecondaryGuardianPhone"
+                       ValueChanged="OnSecondaryGuardianPhoneChanged"
+                       Type="tel"
+                       Required="true"
+                       MaxLength="20"
+                       ErrorMessage="@GetValidationError("SecondaryGuardianPhone")" />
+
+            <TextInput Label="Adresa"
+                       Placeholder="např. Nádražní 25, Brno"
+                       Value="@WizardState.Value.SecondaryGuardianAddress"
+                       ValueChanged="OnSecondaryGuardianAddressChanged"
+                       MaxLength="200"
+                       ErrorMessage="@GetValidationError("SecondaryGuardianAddress")" />
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>The camp and what the wizard loaded for it; a reference type, so the step re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>The page's DispatchFieldChange: dispatches the action and refreshes the step's errors.</summary>
+    [Parameter]
+    public EventCallback<object> OnFieldChange { get; set; }
+
+    private static readonly List<Select.SelectOption> _relationshipOptions =
+        new Relationship[] { Relationship.Mother, Relationship.Father, Relationship.Guardian, Relationship.Other }
+            .Select(relationship => new Select.SelectOption(relationship.ToString(), CzechLabels.ForRelationship(relationship)!))
+            .ToList();
+
+    private Task OnPrimaryGuardianFirstNameChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetPrimaryGuardianFirstNameAction(value?.Trim() ?? string.Empty));
+
+    private Task OnPrimaryGuardianLastNameChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetPrimaryGuardianLastNameAction(value?.Trim() ?? string.Empty));
+
+    private Task OnPrimaryGuardianRelationshipChanged(string? value)
+    {
+        if (Enum.TryParse<Relationship>(value, ignoreCase: true, out var relationship))
+        {
+            return OnFieldChange.InvokeAsync(new SetPrimaryGuardianRelationshipAction(relationship));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetPrimaryGuardianRelationshipAction(null));
+    }
+
+    private Task OnPrimaryGuardianEmailChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetPrimaryGuardianEmailAction(value?.Trim() ?? string.Empty));
+
+    private Task OnPrimaryGuardianPhoneChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetPrimaryGuardianPhoneAction(value?.Trim() ?? string.Empty));
+
+    private Task OnPrimaryGuardianAddressChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetPrimaryGuardianAddressAction(value?.Trim()));
+
+    private Task OnHasSecondaryGuardianChanged(bool value)
+        => OnFieldChange.InvokeAsync(new SetHasSecondaryGuardianAction(value));
+
+    private Task OnSecondaryGuardianFirstNameChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetSecondaryGuardianFirstNameAction(value?.Trim()));
+
+    private Task OnSecondaryGuardianLastNameChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetSecondaryGuardianLastNameAction(value?.Trim()));
+
+    private Task OnSecondaryGuardianRelationshipChanged(string? value)
+    {
+        if (Enum.TryParse<Relationship>(value, ignoreCase: true, out var relationship))
+        {
+            return OnFieldChange.InvokeAsync(new SetSecondaryGuardianRelationshipAction(relationship));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetSecondaryGuardianRelationshipAction(null));
+    }
+
+    private Task OnSecondaryGuardianEmailChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetSecondaryGuardianEmailAction(value?.Trim()));
+
+    private Task OnSecondaryGuardianPhoneChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetSecondaryGuardianPhoneAction(value?.Trim()));
+
+    private Task OnSecondaryGuardianAddressChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetSecondaryGuardianAddressAction(value?.Trim()));
+
+    private string? GetValidationError(string fieldName)
+        => WizardState.Value.ValidationErrors.TryGetValue(fieldName, out var error) ? error : null;
+
+    private string? GetPrimaryGuardianRelationshipValue()
+        => WizardState.Value.PrimaryGuardianRelationship?.ToString();
+
+    private string? GetSecondaryGuardianRelationshipValue()
+        => WizardState.Value.SecondaryGuardianRelationship?.ToString();
+}

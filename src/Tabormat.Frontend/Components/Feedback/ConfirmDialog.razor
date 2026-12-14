@@ -1,0 +1,112 @@
+@namespace Tabormat.Frontend.Components.Feedback
+
+<Modal IsOpen="@IsOpen" IsOpenChanged="@OnModalIsOpenChanged" Title="@Title" Size="Modal.ModalSize.Sm">
+    <ChildContent>
+        <p class="text-sm text-text-secondary">@Message</p>
+        @ChildContent
+    </ChildContent>
+    <Footer>
+        <div class="flex items-center justify-end gap-3">
+            <button type="button"
+                    class="px-4 py-2 min-h-11 text-sm font-medium text-text-primary bg-bg-card border border-border rounded-lg hover:bg-bg-input transition-colors"
+                    data-cancel
+                    @onclick="OnCancelClicked">
+                @CancelText
+            </button>
+            <button type="button"
+                    class="@GetConfirmButtonClass()"
+                    data-confirm
+                    disabled="@ConfirmDisabled"
+                    @onclick="OnConfirmClicked">
+                @ConfirmText
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsOpenChanged { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public string ConfirmText { get; set; } = "Potvrdit";
+
+    [Parameter]
+    public string CancelText { get; set; } = "Zrušit";
+
+    [Parameter]
+    public bool Danger { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    /// <summary>More of the dialog under the message (a field the confirmation needs).</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The confirmation cannot be pressed yet (the field it needs is empty).</summary>
+    [Parameter]
+    public bool ConfirmDisabled { get; set; }
+
+    /// <summary>
+    /// The confirmation leaves the dialog open and its owner closes it (<see cref="IsOpen"/>) once the action succeeded: an action the server can refuse
+    /// (a wrong password) says why in the dialog, next to the field. Cancelling still closes it.
+    /// </summary>
+    [Parameter]
+    public bool KeepOpenOnConfirm { get; set; }
+
+    private string GetConfirmButtonClass()
+    {
+        var baseClass = "px-4 py-2 min-h-11 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+        return Danger
+            ? $"{baseClass} text-on-danger bg-danger hover:bg-danger-strong"
+            : $"{baseClass} text-on-primary bg-primary hover:brightness-90";
+    }
+
+    private async Task OnConfirmClicked()
+    {
+        if (ConfirmDisabled)
+            return;
+
+        if (!KeepOpenOnConfirm)
+        {
+            IsOpen = false;
+            await IsOpenChanged.InvokeAsync(false);
+        }
+
+        if (OnConfirm.HasDelegate)
+            await OnConfirm.InvokeAsync();
+    }
+
+    private async Task OnCancelClicked()
+    {
+        IsOpen = false;
+        await IsOpenChanged.InvokeAsync(false);
+        if (OnCancel.HasDelegate)
+            await OnCancel.InvokeAsync();
+    }
+
+    private async Task OnModalIsOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            // Modal closed via backdrop click, ESC, or X button - treat as cancel
+            IsOpen = false;
+            await IsOpenChanged.InvokeAsync(false);
+            if (OnCancel.HasDelegate)
+                await OnCancel.InvokeAsync();
+        }
+    }
+}

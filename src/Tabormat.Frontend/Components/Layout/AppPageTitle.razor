@@ -1,0 +1,22 @@
+@* The title of a page (the tab of the browser): "{Text} – {the short name of the organization, its name, or Tabormat}". Every page uses it instead of
+   PageTitle (PageTitleGuardTests). The facts of the instance come from the root cascading value (AddInstanceInfo); without them (before the answer, in a test) the title names the
+   software. *@
+<PageTitle>@Title</PageTitle>
+
+@code {
+    /// <summary>The name of the software, the end of every title of an instance without a brand.</summary>
+    public const string SoftwareName = "Tabormat";
+
+    /// <summary>What the page is, e.g. „Přihlášení“.</summary>
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    private string Title => $"{Text} – {Suffix(Instance)}";
+
+    /// <summary>The end of the title: the short name of the organization, its name, or the name of the software.</summary>
+    public static string Suffix(InstanceInfoResponse? instance) =>
+        NonBlank(instance?.ShortName) ?? NonBlank(instance?.OrganizationName) ?? SoftwareName;
+
+    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

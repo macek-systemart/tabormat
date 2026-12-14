@@ -1,0 +1,418 @@
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+
+@* The Nástup tab of the event (D-141): the children whose applications are approved, each with the payment, the documents and the paper originals, so the organizer at the door ticks
+   "Předložen" and, after the event, "Vrácen". Above the table the originals that were presented and are still to be given back, and the two printed lists. Other parts of the application
+   add their own columns (the transport, who may pick a child up); they arrive in the same answer. An older upload of a type whose paper original is still with the organizer
+   (a new document was uploaded since) is on the return list and in its row as well, so it is given back with the same "Vráceno". The server decides everything that is shown here (which children, the payment, the validity
+   of a document); no birth number, health datum or insurance company is on this page. The tab loads its own data (D-063) and keeps its own state (D-084). *@
+<div data-tab="check-in" class="space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1">
+            <h2 class="text-lg font-bold text-text-primary">Nástup</h2>
+            <p class="text-sm text-text-secondary">Děti ze schválených přihlášek: platba, dokumenty a papírové originály. Při nástupu zaškrtněte předložený originál, po akci ho vraťte.</p>
+        </div>
+        @if (_data is not null)
+        {
+            <div class="flex flex-wrap gap-2">
+                <button type="button"
+                        class="inline-flex items-center gap-2 min-h-11 px-4 rounded-lg border border-border-input bg-bg-input text-text-primary text-sm font-semibold hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                        data-check-in-print
+                        disabled="@(_downloading || _data.Rows.Count == 0)"
+                        @onclick='() => DownloadAsync("entry")'>
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
+                    Tisk seznamu (PDF)
+                </button>
+                <button type="button"
+                        class="inline-flex items-center gap-2 min-h-11 px-4 rounded-lg border border-border-input bg-bg-input text-text-primary text-sm font-semibold hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                        data-check-in-print-returns
+                        disabled="@(_downloading || ToReturn == 0)"
+                        @onclick='() => DownloadAsync("return")'>
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment_return</span>
+                    Originály k vrácení (PDF)
+                </button>
+            </div>
+        }
+    </div>
+
+    @if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_data is null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-check-in-skeleton>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (_data.Rows.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="how_to_reg"
+                        Title="Zatím není koho kontrolovat"
+                        Description="Na seznamu jsou děti ze schválených přihlášek. Až nějakou schválíte, objeví se tady." />
+        </div>
+    }
+    else
+    {
+        <section class="bg-bg-card rounded-xl border border-border shadow-sm p-4 sm:p-6 space-y-3" aria-labelledby="check-in-summary-title" data-check-in-summary>
+            <h3 id="check-in-summary-title" class="text-sm font-semibold text-text-primary">
+                @CzechPlural.Format(Children.Count, "dítě", "děti", "dětí")@(Expected == 0 ? "." : $", originály: {Presented} z {Expected} předloženo, {ToReturn} k vrácení.")
+            </h3>
+            @if (Expected > 0)
+            {
+                <ul class="flex flex-wrap gap-2" aria-label="Filtr podle originálů">
+                    <li><button type="button" class="@FilterClass(_filter == Filter.All)" aria-pressed="@(_filter == Filter.All ? "true" : "false")" data-check-in-filter="all" @onclick="() => _filter = Filter.All">Všichni</button></li>
+                    <li><button type="button" class="@FilterClass(_filter == Filter.Missing)" aria-pressed="@(_filter == Filter.Missing ? "true" : "false")" data-check-in-filter="missing" @onclick="() => _filter = Filter.Missing"><strong class="tabular-nums">@(Expected - Presented)</strong> bez předloženého originálu</button></li>
+                    <li><button type="button" class="@FilterClass(_filter == Filter.ToReturn)" aria-pressed="@(_filter == Filter.ToReturn ? "true" : "false")" data-check-in-filter="to-return" @onclick="() => _filter = Filter.ToReturn"><strong class="tabular-nums">@ToReturn</strong> k vrácení</button></li>
+                </ul>
+            }
+        </section>
+
+        @if (ToReturn > 0)
+        {
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm p-4 sm:p-6 space-y-3" aria-labelledby="check-in-return-title" data-check-in-return-list>
+                <h3 id="check-in-return-title" class="text-sm font-semibold text-text-primary">Vrátit originály (@ToReturn)</h3>
+                <ul class="divide-y divide-border">
+                    @foreach (var row in _data.Rows)
+                    {
+                        foreach (var document in OriginalsToReturnOf(row))
+                        {
+                            <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-check-in-return-item="@document.DocumentId">
+                                <span class="text-sm text-text-primary"><strong>@NameOf(row)</strong> – @document.Name <span class="text-text-muted">(@(IsPrevious(row, document) ? "starší nahrání, " : "")předloženo @PragueTime.FormatDateTime(document.OriginalPresentedAt!.Value))</span></span>
+                                <button type="button"
+                                        class="min-h-11 px-4 rounded-lg border border-border-input bg-bg-input text-sm font-semibold text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                                        data-check-in-return
+                                        disabled="@IsBusy(document)"
+                                        aria-label="@($"Vrátit originál {document.Name}: {NameOf(row)}")"
+                                        @onclick="() => SetAsync(row, document, DocumentOriginalState.Returned)">
+                                    Vráceno
+                                </button>
+                                @if (_errors.TryGetValue(document.DocumentId!.Value, out var returnError))
+                                {
+                                    <p class="basis-full text-xs text-status-error-text" role="alert" data-check-in-return-error>@returnError</p>
+                                }
+                            </li>
+                        }
+                    }
+                </ul>
+            </section>
+        }
+
+        <div class="w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card" data-check-in-wrapper>
+            <div class="overflow-x-auto">
+                @* The originals follow the name: the tick is what the organizer does at the door, and on a phone it stays on screen while the payment and the documents scroll (UX review W1). *@
+                <table class="w-full text-left text-sm" data-check-in-table>
+                    <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                        <tr>
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Originály</th>
+                            @if (!_data.IsFree)
+                            {
+                                <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Platba</th>
+                            }
+                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dokumenty</th>
+                            @foreach (var column in _data.Columns)
+                            {
+                                <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col" data-check-in-column="@column.Key">@column.Title</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border">
+                        @foreach (var row in Visible)
+                        {
+                            var previous = PreviousToReturnOf(row).ToList();
+                            <tr class="align-top hover:bg-bg-page dark:hover:bg-white/5 transition-colors" data-check-in-row="@row.ApplicationId">
+                                <td class="px-4 py-4">
+                                    <a href="@($"/organizer/camps/{_data.CampId}/participants/{row.ApplicationId}")" class="font-bold text-text-primary hover:underline focus-visible:underline" data-row-link>@NameOf(row)</a>
+                                    @if (!string.IsNullOrWhiteSpace(row.GuardianName))
+                                    {
+                                        <div class="text-xs text-text-muted">@row.GuardianName</div>
+                                    }
+                                </td>
+                                <td class="px-4 py-4">
+                                    @if (row.Documents.Any(IsOriginalToCheck))
+                                    {
+                                        <ul class="space-y-2" data-check-in-originals>
+                                            @foreach (var document in row.Documents.Where(IsOriginalToCheck))
+                                            {
+                                                <li class="space-y-1" data-check-in-original="@document.DocumentId">
+                                                    <div class="text-text-primary">@document.Name</div>
+                                                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                                        <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+                                                            <input type="checkbox"
+                                                                   class="w-5 h-5 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary"
+                                                                   data-original-presented
+                                                                   checked="@(document.OriginalState != DocumentOriginalState.None)"
+                                                                   disabled="@(IsBusy(document) || document.OriginalState == DocumentOriginalState.Returned)"
+                                                                   @onchange="e => SetAsync(row, document, IsChecked(e) ? DocumentOriginalState.Presented : DocumentOriginalState.None)" />
+                                                            <span>Předložen</span>
+                                                        </label>
+                                                        <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+                                                            <input type="checkbox"
+                                                                   class="w-5 h-5 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary"
+                                                                   data-original-returned
+                                                                   checked="@(document.OriginalState == DocumentOriginalState.Returned)"
+                                                                   disabled="@(IsBusy(document) || document.OriginalState == DocumentOriginalState.None)"
+                                                                   @onchange="e => SetAsync(row, document, IsChecked(e) ? DocumentOriginalState.Returned : DocumentOriginalState.Presented)" />
+                                                            <span>Vrácen</span>
+                                                        </label>
+                                                    </div>
+                                                    @if (_errors.TryGetValue(document.DocumentId!.Value, out var error))
+                                                    {
+                                                        <p class="text-xs text-status-error-text" role="alert" data-check-in-error>@error</p>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    @if (previous.Count > 0)
+                                    {
+                                        <ul class="space-y-2 mt-2" data-check-in-previous-originals>
+                                            @foreach (var document in previous)
+                                            {
+                                                <li class="space-y-1" data-check-in-previous-original="@document.DocumentId">
+                                                    <div class="text-text-primary">@document.Name <span class="text-text-muted">(starší nahrání, předloženo @PragueTime.FormatDateTime(document.OriginalPresentedAt!.Value))</span></div>
+                                                    <button type="button"
+                                                            class="min-h-11 px-4 rounded-lg border border-border-input bg-bg-input text-sm font-semibold text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                                                            data-check-in-previous-return
+                                                            disabled="@IsBusy(document)"
+                                                            aria-label="@($"Vrátit starší originál {document.Name}: {NameOf(row)}")"
+                                                            @onclick="() => SetAsync(row, document, DocumentOriginalState.Returned)">
+                                                        Vráceno
+                                                    </button>
+                                                    @if (_errors.TryGetValue(document.DocumentId!.Value, out var error))
+                                                    {
+                                                        <p class="text-xs text-status-error-text" role="alert" data-check-in-error>@error</p>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    @if (previous.Count == 0 && !row.Documents.Any(IsOriginalToCheck))
+                                    {
+                                        <span class="text-text-muted" data-check-in-no-original>—</span>
+                                    }
+                                </td>
+                                @if (!_data.IsFree)
+                                {
+                                    <td class="px-4 py-4" data-check-in-payment="@row.Payment">
+                                        <Badge Text="@PaymentText(row)" Variant="@PaymentVariant(row.Payment)" Size="Badge.BadgeSize.Sm" />
+                                    </td>
+                                }
+                                <td class="px-4 py-4">
+                                    <ul class="space-y-1.5" data-check-in-documents>
+                                        @foreach (var document in row.Documents)
+                                        {
+                                            <li class="flex flex-wrap items-center gap-1.5" data-check-in-document="@document.RequiredDocumentId">
+                                                <span class="text-text-primary">@document.Name</span>
+                                                @DocumentBadge(document)
+                                                <DocumentValidityBadge Validity="@document.Validity" AcceptedAnyway="@document.ValidityAcceptedAnyway" />
+                                            </li>
+                                        }
+                                    </ul>
+                                </td>
+                                @foreach (var column in _data.Columns)
+                                {
+                                    <td class="px-4 py-4" data-check-in-cell="@column.Key">
+                                        @if (row.Cells.TryGetValue(column.Key, out var cell))
+                                        {
+                                            <span class="@CellClass(cell.State)">@cell.Text</span>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (Visible.Count == 0)
+            {
+                <p class="px-4 py-6 text-sm text-text-secondary" role="status" data-check-in-filter-empty>Žádné dítě neodpovídá filtru.</p>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private enum Filter
+    {
+        All,
+        Missing,
+        ToReturn,
+    }
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    private CampCheckInResponse? _data;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private Filter _filter = Filter.All;
+    private bool _downloading;
+
+    // The documents whose tick is being saved (a second click waits for the first) and the reason a refused tick gives.
+    private readonly HashSet<Guid> _busy = [];
+    private readonly Dictionary<Guid, string> _errors = [];
+
+    private IReadOnlyList<CheckInRowResponse> Children => _data?.Rows ?? [];
+
+    // The counts are those of the rows on the screen, so a tick moves them at once without asking the server again (the server counts the same way).
+    private IEnumerable<CheckInDocumentResponse> Originals => Children.SelectMany(r => r.Documents).Where(d => d.RequiresOriginal && d.DocumentId is not null);
+
+    private int Expected => Originals.Count(IsOriginalToCheck);
+
+    private int Presented => Originals.Count(d => d.OriginalState != DocumentOriginalState.None);
+
+    private int ToReturn => Originals.Count(IsToReturn) + Children.Sum(r => PreviousToReturnOf(r).Count());
+
+    private List<CheckInRowResponse> Visible => _filter switch
+    {
+        Filter.Missing => [.. Children.Where(r => r.Documents.Any(d => IsOriginalToCheck(d) && d.OriginalState == DocumentOriginalState.None))],
+        Filter.ToReturn => [.. Children.Where(r => OriginalsToReturnOf(r).Any())],
+        _ => [.. Children],
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            _data = await ApiClient.GetCheckInAsync(CampId);
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nástupní kontrolu se nepodařilo načíst.");
+        }
+    }
+
+    // A tick is saved at once. The row changes only by what the server answered (its clock, its rules), so a refused tick leaves the box as it was and says why.
+    private async Task SetAsync(CheckInRowResponse row, CheckInDocumentResponse document, DocumentOriginalState state)
+    {
+        if (document.DocumentId is not { } documentId || !_busy.Add(documentId))
+        {
+            return;
+        }
+
+        _errors.Remove(documentId);
+        try
+        {
+            var saved = await ApiClient.SetDocumentOriginalAsync(row.ApplicationId, documentId, new SetDocumentOriginalRequest { State = state });
+            document.OriginalPresentedAt = saved.OriginalPresentedAt;
+            document.OriginalReturnedAt = saved.OriginalReturnedAt;
+            document.OriginalState = saved.OriginalReturnedAt is not null ? DocumentOriginalState.Returned
+                : saved.OriginalPresentedAt is not null ? DocumentOriginalState.Presented
+                : DocumentOriginalState.None;
+        }
+        catch (Exception ex)
+        {
+            _errors[documentId] = ApiServerError.Describe(ex, "Originál se nepodařilo zapsat.").Message;
+        }
+        finally
+        {
+            _busy.Remove(documentId);
+        }
+    }
+
+    private async Task DownloadAsync(string mode)
+    {
+        _downloading = true;
+        try
+        {
+            await FileDownloadService.DownloadFileAsync(
+                $"api/camps/{CampId}/check-in/pdf?mode={mode}",
+                mode == "return" ? "originaly-k-vraceni.pdf" : "nastupni-kontrola.pdf");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Seznam se nepodařilo stáhnout.").Message);
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+
+    private bool IsBusy(CheckInDocumentResponse document) => document.DocumentId is { } id && _busy.Contains(id);
+
+    private static bool IsChecked(ChangeEventArgs e) => e.Value is true || string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
+    // An original is checked for a document that was uploaded and not rejected, of a type that asks for it.
+    private static bool IsOriginalToCheck(CheckInDocumentResponse d) =>
+        d.RequiresOriginal && d.DocumentId is not null && d.Status != ApplicationDocumentStatus.Rejected;
+
+    private static bool IsToReturn(CheckInDocumentResponse d) => d.OriginalState == DocumentOriginalState.Presented;
+
+    // The older uploads whose original is still with the organizer (the server lists them next to the newest upload of the type that the row shows).
+    private static IEnumerable<CheckInDocumentResponse> PreviousToReturnOf(CheckInRowResponse row) => row.PreviousOriginalsToReturn.Where(IsToReturn);
+
+    private static IEnumerable<CheckInDocumentResponse> OriginalsToReturnOf(CheckInRowResponse row) => row.Documents.Where(IsToReturn).Concat(PreviousToReturnOf(row));
+
+    private static bool IsPrevious(CheckInRowResponse row, CheckInDocumentResponse document) => row.PreviousOriginalsToReturn.Contains(document);
+
+    private static string NameOf(CheckInRowResponse row)
+    {
+        var name = $"{row.ChildFirstName} {row.ChildLastName}".Trim();
+        return name.Length == 0 ? "Bez jména" : name;
+    }
+
+    private static string PaymentText(CheckInRowResponse row) => row.Payment switch
+    {
+        CheckInPaymentState.Paid => "Uhrazeno",
+        CheckInPaymentState.PartiallyPaid => $"Částečně, zbývá {Money.Format(row.AmountDue ?? 0m, row.Currency)}",
+        CheckInPaymentState.Overdue => $"Po splatnosti, zbývá {Money.Format(row.AmountDue ?? 0m, row.Currency)}",
+        CheckInPaymentState.Unpaid => $"Neuhrazeno, zbývá {Money.Format(row.AmountDue ?? 0m, row.Currency)}",
+        CheckInPaymentState.NoInvoice => "Faktura není vystavena",
+        _ => "Bez poplatku",
+    };
+
+    private static Badge.BadgeVariant PaymentVariant(CheckInPaymentState state) => state switch
+    {
+        CheckInPaymentState.Paid => Badge.BadgeVariant.Success,
+        CheckInPaymentState.PartiallyPaid => Badge.BadgeVariant.Partial,
+        CheckInPaymentState.Overdue => Badge.BadgeVariant.Error,
+        CheckInPaymentState.Unpaid => Badge.BadgeVariant.Warning,
+        _ => Badge.BadgeVariant.Neutral,
+    };
+
+    private static RenderFragment DocumentBadge(CheckInDocumentResponse document) => builder =>
+    {
+        var (text, variant) = document.Status switch
+        {
+            null => ("Chybí", Badge.BadgeVariant.Warning),
+            ApplicationDocumentStatus.Approved => ("Přijat", Badge.BadgeVariant.Success),
+            ApplicationDocumentStatus.Rejected => ("Zamítnut", Badge.BadgeVariant.Error),
+            _ => ("Čeká na kontrolu", Badge.BadgeVariant.Info),
+        };
+        builder.OpenComponent<Badge>(0);
+        builder.AddAttribute(1, nameof(Badge.Text), text);
+        builder.AddAttribute(2, nameof(Badge.Variant), variant);
+        builder.AddAttribute(3, nameof(Badge.Size), Badge.BadgeSize.Sm);
+        builder.CloseComponent();
+    };
+
+    private static string CellClass(CheckInCellState state) => state switch
+    {
+        CheckInCellState.Attention => "text-status-warning-text font-semibold",
+        CheckInCellState.Ok => "text-status-success-text",
+        _ => "text-text-primary",
+    };
+
+    private static string FilterClass(bool active) =>
+        "inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border text-sm transition-colors "
+        + (active
+            ? "border-primary-strong bg-primary/10 text-text-primary font-semibold"
+            : "border-border bg-bg-input text-text-secondary hover:bg-bg-page");
+}

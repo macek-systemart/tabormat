@@ -1,0 +1,141 @@
+@page "/ai-asistent"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Store.Auth
+
+@inject ApiUrlProvider ApiUrls
+@inject IState<AuthState> AuthState
+@inject IInstanceFeatures InstanceFeatures
+
+<AppPageTitle Text="AI asistent" />
+
+@* The tab of the AI assistant (D-108, D-119) for every signed-in user: how to connect an AI application (Claude, ChatGPT, Claude Code) to the
+   account, the applications that are connected and their disconnection, the latest actions of the AI, instructions to start with, and what the AI never sees. The consent itself
+   is the page /pripojeni-ai, where the application sends the user. *@
+<div class="max-w-3xl space-y-6" data-ai-assistant-page>
+    <div class="space-y-2">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">AI asistent</h1>
+        <p class="text-sm md:text-base text-text-secondary">
+            AI aplikace (Claude, ChatGPT a další) za vás umí číst údaje v aplikaci @AiConnect.ConnectorName(Instance) a podle toho, co povolíte, i něco udělat. Připojíte ji jednou
+            a kdykoli ji můžete odpojit.
+        </p>
+        @if (_role == UserRole.Organizer)
+        {
+            @* The owner of the instance turns the AI assistant and its tools on and off (phase 6). *@
+            <a href="/ai-asistent/nastroje" class="inline-flex items-center gap-1 min-h-11 text-sm font-medium text-link hover:underline" data-ai-tools-link>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+                Nastavení a nástroje
+            </a>
+        }
+    </div>
+
+    @* The guide comes first and the address of the server closes it (UX review M4): Claude needs only its button, the address is for the step that asks
+       for it (ChatGPT, a connector Claude did not fill in), so a parent or a leader of a camp does not meet a technical address before knowing what to do. *@
+    @* What the assistants proposed waits first: a person decides it, and until then nothing changed (D-123). Nothing is shown while nothing waits. *@
+    <McpProposals HideWhenEmpty="true" IncludeAutoApplied="true" />
+
+    @if (_mcpAvailable is false)
+    {
+        @* The AI assistant is off on this instance (the owner, the operator or the demo): no guide to a connection that would get nothing; what the user does with
+           his connections, the proposals and the audit stay. *@
+        <section class="@CardClass" aria-labelledby="ai-off" data-mcp-off>
+            <h2 id="ai-off" class="text-lg font-bold text-text-primary">AI asistent je vypnutý</h2>
+            @if (_isDemo)
+            {
+                @* The demo keeps it off for good (no switch turns it on): no promise of a later connection, no way to the switch. *@
+                <p class="text-sm text-text-secondary">
+                    @AiTools.NotConfiguredText(McpNotConfiguredReasons.Demo) AI aplikace se k ukázce nepřipojí. Co by uměly, ukazují pokyny níže.
+                </p>
+            }
+            else
+            {
+                <p class="text-sm text-text-secondary">
+                    Na této instanci se teď AI aplikace nepřipojí a připojené nic nedostanou. Připojení zůstávají a po zapnutí budou fungovat dál.
+                </p>
+                @if (_role == UserRole.Organizer)
+                {
+                    <p class="text-sm text-text-secondary">Zapnout ho můžete v <a href="/ai-asistent/nastroje" class="text-link underline">nastavení a nástrojích</a>.</p>
+                }
+            }
+        </section>
+    }
+    else if (_mcpAvailable is true)
+    {
+    <section class="@CardClass" aria-labelledby="ai-connect" data-connect-guide>
+        <h2 id="ai-connect" class="text-lg font-bold text-text-primary">Jak připojit</h2>
+        <AiConnectGuide McpUrl="@_mcpUrl" />
+        <div class="space-y-2 pt-4 border-t border-border" data-mcp-address>
+            <div class="space-y-1">
+                <h3 class="text-sm font-bold text-text-primary">Adresa serveru</h3>
+                <p class="text-sm text-text-secondary">Když ji po vás AI aplikace chce, vložte ji jako vlastní konektor (server MCP).</p>
+            </div>
+            <CopyField Value="@_mcpUrl" Monospace="true" AriaLabel="Kopírovat adresu serveru" CopiedMessage="Adresa zkopírována do schránky" data-mcp-url="true" />
+        </div>
+    </section>
+    }
+
+    <AiConnectedApps GuideShown="@(_mcpAvailable is true)" />
+
+    <AiRecentActions />
+
+    <AiSamplePrompts Role="@_role" />
+
+    <section class="@CardClass" aria-labelledby="ai-never" data-never-seen>
+        <h2 id="ai-never" class="text-lg font-bold text-text-primary">Co AI nikdy neuvidí</h2>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+            @foreach (var item in AiConsent.NeverSeen)
+            {
+                <li>@item</li>
+            }
+        </ul>
+        <p class="text-sm text-text-secondary">
+            Co AI aplikace přečte, zpracovává její poskytovatel podle svých podmínek; zvažte to hlavně u údajů o dětech.
+        </p>
+    </section>
+</div>
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    private string _mcpUrl = string.Empty;
+
+    private UserRole? _role;
+
+    // Whether the instance offers the AI assistant now; null until the answer comes (neither the guide nor the notice is shown meanwhile).
+    private bool? _mcpAvailable;
+
+    // The public demo, which keeps the AI assistant off for good.
+    private bool _isDemo;
+
+    private StateChangeListener? _authListener;
+
+    protected override void OnInitialized()
+    {
+        _mcpUrl = AiConnect.McpUrl(ApiUrls.BaseUrl);
+        ReadRole();
+        // The role comes from the sign-in state, which a restored session fills a moment after the page is shown.
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, () =>
+        {
+            ReadRole();
+            StateHasChanged();
+            return Task.CompletedTask;
+        });
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var features = await InstanceFeatures.GetAsync();
+        _isDemo = features.Demo is not null;
+        _mcpAvailable = features.McpAvailable;
+    }
+
+    private void ReadRole() => _role = Enum.TryParse<UserRole>(AuthState.Value.Role, out var role) ? role : null;
+
+    public void Dispose() => _authListener?.Dispose();
+}

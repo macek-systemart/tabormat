@@ -1,0 +1,51 @@
+---
+title: Render
+description: Tabormat na platformě Render z Blueprintu render.yaml – placená služba s diskem a databáze PostgreSQL 17.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import InstallButtons from '../../../components/InstallButtons.astro';
+
+[Render](https://render.com/) nasadí Tabormat podle souboru
+[`render.yaml`](https://github.com/macek-systemart/tabormat/blob/main/render.yaml) v kořeni repozitáře (Blueprint): službu
+z image `ghcr.io/macek-systemart/tabormat`, disk pro `/data` a databázi Render Postgres 17 v regionu Frankfurt. Údaje
+o Renderu pocházejí z jeho dokumentace ověřené 11. 12. 2026.
+
+<InstallButtons targets={['render']} />
+
+<Aside type="caution" title="Plán Free nestačí">
+  Služba Free usne po 15 minutách bez provozu (pošta z fronty pak neodchází), nemá trvalý disk a blokuje odchozí porty
+  465 a 587. Databáze Free zanikne 30 dní po vytvoření a nemá zálohy ([Free](https://render.com/docs/free)).
+</Aside>
+
+## Co to stojí
+
+Blueprint nastavuje nejlevnější použitelnou sestavu ([Pricing](https://render.com/pricing)): služba `0.5c-512mb`
+7 USD, disk 10 GB za 2,50 USD (0,25 USD za GB a měsíc) a databáze `0.1c-256mb` 6 USD, zhruba **15,50 USD měsíčně**.
+Jestli Tabormatu stačí 512 MB paměti při běžném provozu, ověřené není; když ho Render ukončí pro nedostatek paměti,
+zvyšte plán služby na `1c-2g`.
+
+## Po nasazení
+
+<Steps>
+
+1. Otevřete adresu služby (`https://<jméno>.onrender.com`) s cestou `/setup`.
+2. Setup token je v proměnné `Setup__Token` služby `tabormat` (Environment), Render ho vygeneroval při založení.
+3. Projděte [první spuštění](/dokumentace/prvni-spusteni/).
+4. Klíč k heslům pošty si aplikace při prvním startu vygeneruje do `/data/secrets.json` na disku. Ten soubor patří do
+   každé zálohy, bez něj po obnově nepůjdou přečíst uložená hesla k poště.
+
+</Steps>
+
+- **Vlastní doména:** aplikace bere adresu z `RENDER_EXTERNAL_URL`. U vlastní domény nastavte `Frontend__BaseUrl`
+  a `PublicUrls__Api` na `https://vase-domena.cz`.
+- **Disk:** služba s diskem nejde škálovat na víc instancí a nasazuje se s krátkým výpadkem. Render dělá jednou denně
+  snímek disku a drží ho 7 dní ([Disks](https://render.com/docs/disks)).
+- **Zálohy databáze:** obnova k bodu v čase 3 dny (Hobby) nebo 7 dní (Pro), logické exporty se drží 7 dní
+  ([PostgreSQL Backups](https://render.com/docs/postgresql-backups)).
+
+## Aktualizace
+
+Služba z image se po vydání nové verze sama nenasadí. Novou verzi nasadí „Manual Deploy“ v dashboardu nebo
+[deploy hook](https://render.com/docs/deploy-hooks). Blueprint používá značku hlavní verze `:1`, takže nasazení vezme
+nejnovější verzi 1.x. Postup s tlačítkem v aplikaci je v [Aktualizacích](/dokumentace/aktualizace/#render).

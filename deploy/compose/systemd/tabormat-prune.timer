@@ -1,0 +1,12 @@
+# Denní retence záloh Tabormatu (tabormat-prune.service). Zapíná ho install.sh: systemctl enable --now tabormat-prune.timer
+[Unit]
+Description=Tabormat: denní smazání záloh starších než 90 dní
+
+[Timer]
+# Ráno s náhodným posunem do hodiny; zmeškaný běh (vypnutý server) se dohoní po startu.
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Integrační testy API: skutečná ASP.NET pipeline (auth, autorizace, rate limiting, controllery) nad PostgreSQL
+       v Testcontaineru. Vyžaduje Docker. Spouští je full gate (tools/gate.sh full). -->
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Skutečné malé obrázky pro nahrání fotky a loga (D-057), sdílené s unit testy. -->
+    <Compile Include="..\Tabormat.Tests\TestDoubles\TestImages.cs" Link="Infrastructure\TestImages.cs" />
+    <!-- A real SMTP server on the loopback that keeps what it was sent: the mail settings of the box are tested against the wire (BoxMailTests). -->
+    <Compile Include="..\Tabormat.Tests\TestDoubles\ScriptedSmtpServer.cs" Link="Infrastructure\ScriptedSmtpServer.cs" />
+    <!-- What each write tool can reach (D-120): one list for the step gate, which checks that no tool lacks it, and for the sweep of the text channels, which calls the tools that reach parents. -->
+    <Compile Include="..\Tabormat.Tests\Mcp\McpWriteReach.cs" Link="Mcp\McpWriteReach.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tabormat.Api\Tabormat.Api.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,60 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@* Instructions to start with, by the role of the user (D-108): what to ask the AI once it is connected, ready to copy, and what holds it back.
+   Nothing is shown for a role the page does not know (its sign-in state is still being restored). *@
+@if (_prompts.Count > 0)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-sample-prompts>
+        <div class="space-y-1">
+            <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Ukázkové pokyny</h2>
+            <p class="text-sm text-text-secondary">
+                Zkopírujte pokyn do AI aplikace a upravte ho podle sebe. Co přesně aplikace zvládne, záleží na oprávnění, které jste jí dali.
+            </p>
+        </div>
+
+        <ul class="space-y-4">
+            @foreach (var prompt in _prompts)
+            {
+                <li class="space-y-2" data-sample-prompt="@prompt.Key">
+                    <h3 class="text-sm font-bold text-text-primary">@prompt.Title</h3>
+                    <CopyField Value="@prompt.Text" AriaLabel="@($"Kopírovat pokyn: {prompt.Title}")" CopiedMessage="Pokyn zkopírován do schránky" />
+                </li>
+            }
+        </ul>
+
+        <div class="space-y-1" data-prompt-safeguards>
+            <h3 class="text-sm font-bold text-text-primary">Co AI hlídá</h3>
+            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                <li>Cokoli měnit smí jen aplikace s oprávněním Čtení i zápis; s oprávněním Jen čtení nic nezmění.</li>
+                @if (Role == UserRole.Organizer)
+                {
+                    @* Only what the server holds (UX review B-417): a reply is a draft that a person sends in the app; reminders, the sending of invoices and the other bulk
+                       tools need a preview first and do only what it held. Who agrees with the real call after the preview the server cannot know, so the page does not promise it. *@
+                    <li data-prompt-safeguard-reply>Odpověď na e-mail AI jen uloží jako koncept; odešlete ji vy v aplikaci.</li>
+                    <li data-prompt-safeguard-preview>Upomínky, odeslání faktur a hromadné změny musí AI nejdřív připravit jako náhled a provede jen to, co v náhledu bylo.</li>
+                    @* The whole list of D-120 (fourth round) and D-121 (fifth round: a number or a date is shown to a family as well as a text is), after the colon and not in brackets in the middle of the sentence: the
+                       organizer reads what is meant without decoding it (UX review B-417); grouped by what it belongs to, so "akce" is said once (UX review D-121). *@
+                    <li data-prompt-safeguard-texts>Texty a hodnoty, které čtou rodiče a návštěvníci webu, AI nepíše sama: název, popis, místo, web, typ, cenu, kapacitu, věk a termíny akce, podmínky, otázky a požadované dokumenty přihlášky, číslování a splatnost faktur, e-mailové šablony, podpis a profil. Navrhne je jako „Návrh od AI asistenta“ a vy je v aplikaci použijete jedním kliknutím, nebo zahodíte. Když v <a href="/ai-asistent/nastroje" class="text-link underline">nastavení</a> zapnete automatické použití návrhů, návrh bez varování se použije hned; platby, faktury a koncepty e-mailů ne.</li>
+                    <li data-prompt-safeguard-bulk>Hromadný e-mail rodičům AI jen připraví jako koncept; upravíte a odešlete ho vy v aplikaci.</li>
+                }
+                <li>Každý zápis se zaznamená.</li>
+            </ul>
+        </div>
+    </section>
+}
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private readonly string _titleId = $"ai-prompts-{Guid.NewGuid():N}";
+
+    private IReadOnlyList<AiSamplePrompt> _prompts = [];
+
+    /// <summary>The role of the user; the instructions are the ones that fit it.</summary>
+    [Parameter]
+    public UserRole? Role { get; set; }
+
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    protected override void OnParametersSet() => _prompts = Role is { } role ? AiConnect.SamplePrompts(role, AiConnect.ConnectorName(Instance)) : [];
+}

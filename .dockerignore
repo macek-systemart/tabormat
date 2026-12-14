@@ -1,0 +1,25 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.vs/
+**/uploads/
+src/Tabormat.Api/data/
+.git/
+tests/
+web/
+docs/
+artifacts/
+test-results/
+screenshots/
+.claude/
+*.md
+# Licence komponent třetích stran jde do image (/app/THIRD-PARTY-NOTICES.md).
+!THIRD-PARTY-NOTICES.md
+*.user
+**/*.env
+.env.*
+.gitignore
+.mcp.json
+.playwright-mcp/
+.codex/
+AGENTS.md

@@ -1,0 +1,275 @@
+using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using MimeKit;
+using Tabormat.Api.IntegrationTests.Infrastructure;
+using Tabormat.Application.Interfaces;
+using Tabormat.Application.Services.InboundMail;
+using Tabormat.Domain.Entities;
+using Tabormat.Infrastructure.MailboxPolling;
+using Tabormat.Infrastructure.MailProcessing;
+using Tabormat.Application.Settings;
+using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
+
+namespace Tabormat.Api.IntegrationTests;
+
+/// <summary>
+/// A message downloaded from an organizer's own mailbox (E5, D-100): it is stored by the store of the mailbox (as <see cref="InboundMessageSource.Imap"/>)
+/// and processed without an envelope. What the processing then does with it: whose it is, which application it belongs to (the reply to our e-mail,
+/// also one that went through SES), and that our own notification coming back through the mailbox is dropped.
+/// </summary>
+public class MailboxMailProcessingTests
+{
+    // The domain our Message-Ids carry (a reply points to the id before it).
+    private const string SentDomain = "smtp.tabormat.test";
+
+    private readonly ScriptedSenderVerifier _verifier = new();
+
+    private string _root = null!;
+    private TabormatApiFactory _factory = null!;
+    private ApiSession _organizer = null!;
+    private Guid _campId;
+    private Guid _applicationId;
+    private Guid _sentMessageId;
+    private DbMailboxPollStore _store = null!;
+    private MailboxPollJob _job = null!;
+    private long _uid = 100;
+
+    private string Uploads => Path.Combine(_root, "uploads");
+
+    private IInboundMailProcessor Processor => _factory.Services.GetRequiredService<IInboundMailProcessor>();
+
+    [OneTimeSetUp]
+    public async Task SetUp()
+    {
+        _root = InboundMailTestDelivery.NewRoot();
+        _factory = new TabormatApiFactory(
+            new Dictionary<string, string?>
+            {
+                ["FileStorage:BasePath"] = Uploads,
+            },
+            configureServices: services => services.Replace(ServiceDescriptor.Singleton<ISenderVerifier>(_verifier)));
+
+        // What the other fixtures left in the queue would come due while these tests run (their files are gone with their folders).
+        await _factory.DisableAllMailboxesAsync();
+        await _factory.WithDbAsync(db => db.InboundMessages
+            .Where(m => m.Status == InboundMessageStatus.Received || m.Status == InboundMessageStatus.Processing)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, InboundMessageStatus.Failed).SetProperty(m => m.LastError, "TestLeftover")));
+
+        _organizer = await _factory.RegisterReadyOrganizerAsync();
+        _campId = await _organizer.CreateOpenCampAsync();
+
+        // An application and the e-mail sent about it: its id is what a reply points to.
+        var parent = await _factory.RegisterParentAsync();
+        _applicationId = await parent.SubmitNewApplicationAsync(_campId);
+        var sent = await _factory.EmailQueue.WaitForEmailAsync(parent.Email);
+        _sentMessageId = sent.MessageId;
+
+        // The mailbox of the organizer that the messages come through, claimed once: the lease of the job is the fence of every store.
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        _store = new DbMailboxPollStore(
+            _factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            _factory.Services.GetRequiredService<InboundMessageWriter>(),
+            _factory.Services.GetRequiredService<IInboundMailSignal>(),
+            Options.Create(new MailboxPollingSettings { RoundTimeoutSeconds = 3000 }),
+            time);
+        var now = time.GetUtcNow().UtcDateTime;
+        await _factory.WithDbAsync(async db =>
+        {
+            db.OrganizerMailboxes.Add(new OrganizerMailbox
+            {
+                Id = Guid.NewGuid(),
+                OrganizerId = _organizer.OrganizerId!.Value,
+                Protocol = MailboxProtocol.Imap,
+                Host = "imap.orlici.example",
+                Port = 993,
+                Security = OwnSmtpSecurity.SslOnConnect,
+                Username = "tabor@orlici.example",
+                PasswordCipher = "cipher",
+                Enabled = true,
+                EnabledAt = now,
+                VerifiedAt = now,
+                BaselineAt = now,
+                UidValidity = 7,
+                LastUid = _uid,
+                CreatedAt = now,
+                UpdatedAt = now,
+            });
+            await db.SaveChangesAsync();
+        });
+        _job = (await _store.ClaimDueAsync(1000, CancellationToken.None)).Single(j => j.OrganizerId == _organizer.OrganizerId);
+    }
+
+    [OneTimeTearDown]
+    public async Task TearDown()
+    {
+        await _factory.DisableAllMailboxesAsync();
+        _factory.Dispose();
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    [SetUp]
+    public async Task EmptyQueue()
+    {
+        _verifier.Handler = null;
+        await DrainAsync();
+    }
+
+    // ---------- helpers ----------
+
+    private static string NewSender() => $"sender-{Guid.NewGuid():N}@sender.example.test";
+
+    private static string NewMessageId() => $"<{Guid.NewGuid():N}@mail.example.test>";
+
+    private static byte[] Raw(string to, Action<MimeMessage>? headers = null)
+    {
+        var message = new MimeMessage();
+        message.From.Add(MailboxAddress.Parse($"Jana Nováková <{NewSender()}>"));
+        message.To.Add(MailboxAddress.Parse(to));
+        message.Subject = "Dotaz na tábor";
+        message.Date = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(1));
+        message.MessageId = NewMessageId().Trim('<', '>');
+        message.Body = new TextPart("plain") { Text = "Dobrý den, ptám se na tábor." };
+        headers?.Invoke(message);
+        message.Prepare(EncodingConstraint.SevenBit);
+        var options = FormatOptions.Default.Clone();
+        options.NewLineFormat = NewLineFormat.Dos;
+        using var stream = new MemoryStream();
+        message.WriteTo(options, stream);
+        return stream.ToArray();
+    }
+
+    /// <summary>Stores the raw message as the download of the mailbox does and returns the queue row.</summary>
+    private async Task<InboundMessage> DownloadAsync(byte[] raw)
+    {
+        await _store.StoreImapAsync(_job, ++_uid, raw, CancellationToken.None);
+        // The queue is empty before every test (SetUp), so the one waiting row is the message just stored.
+        return await _factory.WithDbAsync(db => db.InboundMessages.AsNoTracking().SingleAsync(m =>
+            m.OrganizerId == _organizer.OrganizerId && m.Source == InboundMessageSource.Imap && m.Status == InboundMessageStatus.Received));
+    }
+
+    private async Task DrainAsync()
+    {
+        for (var round = 0; round < 100; round++)
+        {
+            if (await Processor.ProcessPendingAsync() == 0)
+            {
+                return;
+            }
+        }
+
+        Assert.Fail("the queue does not get empty");
+    }
+
+    private Task<InboundMessage> MessageAsync(Guid id) =>
+        _factory.WithDbAsync(db => db.InboundMessages.AsNoTracking().SingleAsync(m => m.Id == id));
+
+    private async Task<InboundEmail> ProcessedAsync(InboundMessage stored)
+    {
+        await DrainAsync();
+        Assert.That((await MessageAsync(stored.Id)).Status, Is.EqualTo(InboundMessageStatus.Processed));
+        return await _factory.WithDbAsync(db => db.InboundEmails.AsNoTracking().SingleAsync(e => e.InboundMessageId == stored.Id));
+    }
+
+    // ---------- the processing of a message that came through the mailbox ----------
+
+    [Test]
+    public async Task AMessageOfTheMailbox_BecomesAnInboundEmailOfItsOrganizer_WithoutAnEnvelope()
+    {
+        var stored = await DownloadAsync(Raw("tabor@orlici.example"));
+
+        var email = await ProcessedAsync(stored);
+
+        var message = await MessageAsync(stored.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.Source, Is.EqualTo(InboundMessageSource.Imap));
+            Assert.That(email.OrganizerId, Is.EqualTo(_organizer.OrganizerId));
+            Assert.That(email.Source, Is.EqualTo(InboundMessageSource.Imap));
+            Assert.That(email.To, Is.EqualTo("tabor@orlici.example"));
+            Assert.That(email.Subject, Is.EqualTo("Dotaz na tábor"));
+            Assert.That(email.TextBody.TrimEnd(), Is.EqualTo("Dobrý den, ptám se na tábor."));
+            Assert.That(message.LastError, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task AReplyToOurEmail_ThatCameThroughTheOrganizersOwnMailbox_IsAssignedByInReplyTo()
+    {
+        var stored = await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{_sentMessageId:N}@{SentDomain}"));
+
+        var email = await ProcessedAsync(stored);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(email.ApplicationId, Is.EqualTo(_applicationId));
+            Assert.That(email.AssignmentSource, Is.EqualTo(InboundAssignmentSource.Thread));
+        });
+    }
+
+    [Test]
+    public async Task AReplyToAnEmailThatWentThroughSes_IsAssignedByTheIdentifierSesGaveIt()
+    {
+        // SES rewrites the Message-ID of what it sends to <id@region.amazonses.com>; the platform kept the id it gave (ProviderMessageId).
+        var sesId = "0102019a" + Guid.NewGuid().ToString("N")[..16] + "-ab12cd34-0000";
+        await _factory.WithDbAsync(db => db.ApplicationEmailLogs
+            .Where(l => l.EmailMessageId == _sentMessageId)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.ProviderMessageId, sesId)));
+        var stored = await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{sesId}@eu-central-1.amazonses.com"));
+
+        var email = await ProcessedAsync(stored);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(email.ApplicationId, Is.EqualTo(_applicationId));
+            Assert.That(email.AssignmentSource, Is.EqualTo(InboundAssignmentSource.Thread));
+        });
+    }
+
+    [Test]
+    public async Task AReplyThatPointsToAnIdentifierNobodyKnows_IsNotAssignedToAnyApplication()
+    {
+        var stored = await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = "unknown-identifier@eu-central-1.amazonses.com"));
+
+        var email = await ProcessedAsync(stored);
+
+        Assert.That(email.ApplicationId, Is.Null);
+    }
+
+    [TestCase("X-Tabormat-Notification")]
+    [TestCase("X-Tabormat-Loop")]
+    public async Task OurOwnNotification_ComingBackThroughTheMailbox_IsDropped_AndItsFileIsDeleted(string headerName)
+    {
+        var stored = await DownloadAsync(Raw("tabor@orlici.example", m => m.Headers.Add(headerName, "x")));
+
+        await DrainAsync();
+
+        var message = await MessageAsync(stored.Id);
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(message.Status, Is.EqualTo(InboundMessageStatus.Dropped));
+            Assert.That(message.LastError, Is.EqualTo("LoopHeader"));
+            Assert.That(File.Exists(Path.Combine(Uploads, stored.RawPath)), Is.False);
+            Assert.That(await _factory.WithDbAsync(db => db.InboundEmails.AnyAsync(e => e.InboundMessageId == stored.Id)), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ASenderOfTheMailbox_IsNotCheckedAgainstAnEnvelope()
+    {
+        _verifier.Calls.Clear();
+        var stored = await DownloadAsync(Raw("tabor@orlici.example"));
+
+        await ProcessedAsync(stored);
+
+        // The mailbox has no envelope to check the sender against (D-100): the verifier is asked for the signatures in the message, without one.
+        Assert.That(_verifier.Calls.Select(c => c.Envelope), Is.Not.Empty.And.All.Null);
+    }
+}

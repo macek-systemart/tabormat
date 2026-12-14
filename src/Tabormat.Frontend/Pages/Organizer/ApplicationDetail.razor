@@ -1,0 +1,372 @@
+@page "/organizer/camps/{CampId:guid}/participants/{ApplicationId:guid}"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Components.Organizer.ApplicationDetail
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IState<AuthState> AuthState
+
+@* The organizer's application detail is a frame: breadcrumb, Previous / Next along the list it was opened from (B-032),
+   header, tabs and the status change (its dialogs and the request). Each tab is its own component and loads its own
+   data when it is shown (Components/Organizer/ApplicationDetail). Previous / Next keep this page and change its
+   parameters, so the page loads the application whenever its id changes and the tabs are keyed by it. *@
+
+<AppPageTitle Text="@(_application?.ChildSummary is not null ? $"{_application.ChildSummary.FirstName} {_application.ChildSummary.LastName}" : "Detail přihlášky")" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, CzechCase.Nominative)</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="@($"/organizer/camps/{CampId}")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@CampCrumb</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="@($"/organizer/camps/{CampId}?tab=participants")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Účastníci</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">@(_application?.ChildSummary is not null ? $"{_application.ChildSummary.FirstName} {_application.ChildSummary.LastName}" : "Detail")</span>
+    </div>
+
+    <ApplicationNavigator CampId="@CampId" ApplicationId="@ApplicationId" ActiveTab="@_activeTab" />
+
+    @if (_isLoading)
+    {
+        <div class="flex items-center justify-center py-16">
+            <span class="material-symbols-outlined animate-spin text-primary-strong text-3xl" aria-hidden="true">progress_activity</span>
+            <span class="ml-3 text-text-muted">Načítání přihlášky...</span>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div role="alert">
+            <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadApplicationAsync" />
+        </div>
+    }
+    else if (_application is not null)
+    {
+        <ApplicationDetailHeader Application="@_application"
+                                 ApplicationId="@ApplicationId"
+                                 SelectedStatusAction="@_selectedStatusAction"
+                                 IsChangingStatus="@_isChangingStatus"
+                                 OnStatusActionSelected="OnStatusActionSelected" />
+
+        @* A request of the parent to correct the core of the child waits here until it is decided (D-144); the page loads again after the decision. *@
+        <ApplicationChangeRequestsCard @key="@($"change-requests-{ApplicationId}")" ApplicationId="@ApplicationId" OnDecided="LoadApplicationAsync" />
+
+        @* Nine tabs: dense (no icons), so the row fits a 1366 px laptop and Historie změn is not hidden past its edge (UX review W2). *@
+        <Tabs Items="@_tabs" Dense="true" ActiveTab="@_activeTab" OnTabChanged="OnTabChanged" />
+
+        @* Tab content. The wrapper keeps the tabs' dialogs (fixed overlays next to the tab's content) out of this list's
+           spacing, which would shift or shorten them; its key recreates the tab (and its data) for another application. *@
+        <div @key="ApplicationId">
+            @switch (_activeTab)
+            {
+                case "child":
+                    <ApplicationChildTab ApplicationId="@ApplicationId" />
+                    break;
+                case "guardians":
+                    <ApplicationGuardiansTab ApplicationId="@ApplicationId" />
+                    break;
+                case "consents":
+                    <ApplicationConsentsTab ApplicationId="@ApplicationId" EventType="@_eventType" />
+                    break;
+                case "documents":
+                    <ApplicationDocumentsReviewTab ApplicationId="@ApplicationId" />
+                    break;
+                case "custom-fields":
+                    <ApplicationCustomFieldsTab ApplicationId="@ApplicationId" EventType="@_eventType" />
+                    break;
+                case "logistics":
+                    <ApplicationLogisticsTab ApplicationId="@ApplicationId" CampId="@CampId" />
+                    break;
+                case "invoice":
+                    <ApplicationInvoiceTab Application="@_application" CampId="@CampId" OnRefunded="HandleRefunded" />
+                    break;
+                case "emails":
+                    <ApplicationEmailLogTab ApplicationId="@ApplicationId" />
+                    break;
+                case "history":
+                    <ApplicationChangeHistoryTab ApplicationId="@ApplicationId" />
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@if (ShowsApplication)
+{
+    @* Status change confirmation dialog *@
+    <ConfirmDialog IsOpen="@_isStatusDialogOpen"
+                   IsOpenChanged="@((bool open) => { _isStatusDialogOpen = open; if (!open) { _rejectionReason = string.Empty; _selectedStatusAction = string.Empty; } })"
+                   Title="@_statusDialogTitle"
+                   Message="@_statusDialogMessage"
+                   ConfirmText="Potvrdit"
+                   CancelText="Zrušit"
+                   Danger="@(_pendingStatus is ApplicationStatus.Rejected or ApplicationStatus.Cancelled)"
+                   OnConfirm="HandleStatusChangeConfirmed"
+                   OnCancel="HandleStatusChangeCancelled" />
+
+    <RejectApplicationDialog IsOpen="@_isRejectionModalOpen"
+                             IsOpenChanged="@((bool open) => { _isRejectionModalOpen = open; if (!open) { _rejectionReason = string.Empty; _selectedStatusAction = string.Empty; } })"
+                             Reason="@_rejectionReason"
+                             ReasonChanged="@((string? v) => _rejectionReason = v ?? string.Empty)"
+                             IsChangingStatus="@_isChangingStatus"
+                             OnConfirm="HandleRejectionConfirmed"
+                             OnCancel="HandleRejectionCancelled" />
+
+    <RequestCompletionDialog IsOpen="@_isCompletionModalOpen"
+                             IsOpenChanged="@((bool open) => { _isCompletionModalOpen = open; if (!open) { _completionMessage = string.Empty; _selectedStatusAction = string.Empty; } })"
+                             Message="@_completionMessage"
+                             MessageChanged="@((string? v) => _completionMessage = v ?? string.Empty)"
+                             IsChangingStatus="@_isChangingStatus"
+                             OnConfirm="HandleCompletionConfirmed"
+                             OnCancel="HandleCompletionCancelled" />
+}
+
+@code {
+    [Parameter] public Guid CampId { get; set; }
+    [Parameter] public Guid ApplicationId { get; set; }
+
+    /// <summary>The tab to open (<c>?tab=documents</c> from the documents to review, <c>?tab=invoice</c> from the unpaid invoices, B-032).</summary>
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private EventType _eventType = EventType.Camp;
+
+    private ApplicationDetailResponse? _application;
+
+    private bool _isLoading = true;
+    private bool _isChangingStatus;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private string _activeTab = "child";
+
+    private string _selectedStatusAction = string.Empty;
+    private bool _isStatusDialogOpen;
+    private bool _isRejectionModalOpen;
+    private bool _isCompletionModalOpen;
+    private string _statusDialogTitle = string.Empty;
+    private string _statusDialogMessage = string.Empty;
+    private ApplicationStatus? _pendingStatus;
+
+    private string CancelApplicationMessage =>
+        $"Opravdu chcete zrušit přihlášku? Zrušení nelze vrátit zpět, dítě přijde o místo na {EventTypeLabelService.GetName(_eventType, CzechCase.Locative)} a rodič dostane e-mail. " +
+        "Neuhrazené faktury k přihlášce se zruší, faktura s platbou (i částečnou) zůstane (platby je třeba vrátit zvlášť).";
+    private string _rejectionReason = string.Empty;
+    private string _completionMessage = string.Empty;
+
+    private static readonly IReadOnlyList<Tabs.TabItem> _tabs = new List<Tabs.TabItem>
+    {
+        new("Údaje o dítěti", "child", "child_care"),
+        new("Zákonní zástupci", "guardians", "family_restroom"),
+        new("Souhlasy", "consents", "handshake"),
+        new("Dokumenty", "documents", "description"),
+        new("Vlastní pole", "custom-fields", "tune"),
+        new("Doprava a předání", "logistics", "directions_bus"),
+        new("Faktura", "invoice", "receipt_long"),
+        new("E-maily", "emails", "mail"),
+        new("Historie změn", "history", "history"),
+    };
+
+    // The status dialogs belong to a shown application (not while it loads or failed to load).
+    private bool ShowsApplication => !_isLoading && string.IsNullOrEmpty(_errorMessage) && _application is not null;
+
+    private Guid? _loadedApplicationId;
+
+    // The first open and Previous / Next (the same page with another application): the application loads, on the tab of
+    // ?tab= (the neighbour keeps the tab), and nothing of the previous one's status change stays open.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedApplicationId == ApplicationId)
+        {
+            return;
+        }
+
+        _loadedApplicationId = ApplicationId;
+        _activeTab = _tabs.Any(t => t.Key == Tab) ? Tab! : "child";
+        _application = null;
+        _isStatusDialogOpen = false;
+        _isRejectionModalOpen = false;
+        _isCompletionModalOpen = false;
+        _selectedStatusAction = string.Empty;
+        _pendingStatus = null;
+        _rejectionReason = string.Empty;
+        _completionMessage = string.Empty;
+        await LoadApplicationAsync();
+    }
+
+    private async Task LoadApplicationAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var campTask = ApiClient.GetCampDetailAsync(CampId);
+            _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
+            // The camp only words the labels (the event type): without it they keep the default.
+            try { _eventType = (await campTask).EventType; } catch { /* keep default */ }
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst přihlášku.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // The refund returns the payment, not the invoice: reload to show the invoice and payment states. Called by the
+    // invoice tab (Func, D-063), so the page renders here once the application is loaded again.
+    private async Task HandleRefunded(RefundPaymentResponse _)
+    {
+        await LoadApplicationAsync();
+        StateHasChanged();
+    }
+
+    private void OnTabChanged(string tab)
+    {
+        _activeTab = tab;
+    }
+
+    private void OnStatusActionSelected(string? value)
+    {
+        _selectedStatusAction = value ?? string.Empty;
+        // The select offers only the targets of the status, so a value is a name of the enum.
+        if (!Enum.TryParse<ApplicationStatus>(value, out var target)) return;
+
+        _pendingStatus = target;
+
+        if (target == ApplicationStatus.Rejected)
+        {
+            _isRejectionModalOpen = true;
+        }
+        else if (target == ApplicationStatus.PendingCompletion)
+        {
+            _isCompletionModalOpen = true;
+        }
+        else
+        {
+            if (target == ApplicationStatus.Cancelled)
+            {
+                _statusDialogTitle = "Zrušit přihlášku";
+                _statusDialogMessage = CancelApplicationMessage;
+                _isStatusDialogOpen = true;
+                return;
+            }
+
+            if (target == ApplicationStatus.Waitlisted)
+            {
+                // D-133: a substitute rejected by mistake goes back to the line, to the place it had; the parent is told by e-mail.
+                _statusDialogTitle = "Vrátit mezi náhradníky";
+                _statusDialogMessage = "Přihláška se vrátí na čekací listinu na pořadí, které měla, a rodič o tom dostane e-mail. Místo nedrží, nabídnout mu ho můžete později.";
+                _isStatusDialogOpen = true;
+                return;
+            }
+
+            var label = target switch
+            {
+                ApplicationStatus.Approved => "schválení",
+                _ => "změnu stavu"
+            };
+            _statusDialogTitle = "Potvrzení změny stavu";
+            _statusDialogMessage = $"Opravdu chcete provést {label} přihlášky?";
+            _isStatusDialogOpen = true;
+        }
+    }
+
+    private async Task HandleStatusChangeConfirmed()
+    {
+        _isStatusDialogOpen = false;
+        await ChangeStatusAsync(_pendingStatus!.Value, null);
+    }
+
+    private void HandleStatusChangeCancelled()
+    {
+        _isStatusDialogOpen = false;
+        _pendingStatus = null;
+        _selectedStatusAction = string.Empty;
+    }
+
+    private async Task HandleRejectionConfirmed()
+    {
+        _isRejectionModalOpen = false;
+        await ChangeStatusAsync(ApplicationStatus.Rejected, _rejectionReason);
+    }
+
+    private void HandleRejectionCancelled()
+    {
+        _isRejectionModalOpen = false;
+        _rejectionReason = string.Empty;
+        _pendingStatus = null;
+        _selectedStatusAction = string.Empty;
+    }
+
+    private async Task HandleCompletionConfirmed()
+    {
+        _isCompletionModalOpen = false;
+        await ChangeStatusAsync(ApplicationStatus.PendingCompletion, null, _completionMessage);
+    }
+
+    private void HandleCompletionCancelled()
+    {
+        _isCompletionModalOpen = false;
+        _completionMessage = string.Empty;
+        _pendingStatus = null;
+        _selectedStatusAction = string.Empty;
+    }
+
+    private async Task ChangeStatusAsync(ApplicationStatus newStatus, string? rejectionReason, string? completionMessage = null)
+    {
+        _isChangingStatus = true;
+        try
+        {
+            var request = new UpdateApplicationStatusRequest
+            {
+                NewStatus = newStatus,
+                RejectionReason = rejectionReason,
+                CompletionMessage = completionMessage
+            };
+            await ApiClient.UpdateApplicationStatusAsync(ApplicationId, request);
+
+            _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
+
+            var label = newStatus switch
+            {
+                ApplicationStatus.Approved => "Přihláška schválena",
+                ApplicationStatus.Rejected => "Přihláška zamítnuta",
+                ApplicationStatus.PendingCompletion => "Přihláška čeká na doplnění",
+                ApplicationStatus.Cancelled => "Přihláška zrušena",
+                ApplicationStatus.Waitlisted => "Přihláška je znovu mezi náhradníky",
+                _ => "Stav přihlášky změněn"
+            };
+            NotificationService.ShowSuccess(label);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Nepodařilo se změnit stav přihlášky.").Message);
+        }
+        finally
+        {
+            _isChangingStatus = false;
+            _pendingStatus = null;
+            _rejectionReason = string.Empty;
+            _completionMessage = string.Empty;
+            _selectedStatusAction = string.Empty;
+        }
+    }
+
+    private string CampCrumb => _application?.Camp?.Name is { Length: > 0 } name ? name : "Detail";
+}

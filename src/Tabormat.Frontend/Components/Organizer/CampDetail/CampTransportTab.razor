@@ -1,0 +1,330 @@
+@namespace Tabormat.Frontend.Components.Organizer.CampDetail
+
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Doprava: the ways to get to the event and home from it, which the parent picks from in the application (D-145). The organizer keeps the list: the way there (the first day),
+   the way back (the last day), the place and the hour. An option that somebody chose is not deleted (the server answers 409); change it and tell those who chose it by a bulk e-mail
+   (the segment "doprava" of the participants). Loads its own data (D-063) and keeps its own state (D-084). *@
+<div class="space-y-4" data-tab="transport">
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <div class="space-y-1">
+            <h2 class="text-lg font-bold text-text-primary">Doprava na akci a zpět</h2>
+            <p class="text-sm text-text-secondary max-w-3xl">
+                Nabídněte rodičům autobus, místo srazu nebo vyzvednutí u brány. Rodič si v přihlášce vybere jednu možnost tam a jednu zpět, nebo napíše, že dítě vozí sám.
+                Přehled, kdo jak přijede, a hromadný e-mail podle dopravy najdete v záložce Účastníci.
+            </p>
+        </div>
+        @if (!_formOpen)
+        {
+            <button type="button"
+                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all"
+                    data-add-transport
+                    @onclick="OpenAdd">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                Přidat možnost
+            </button>
+        }
+    </div>
+
+    @if (_formOpen)
+    {
+        <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_formTitleId" data-transport-form>
+            <h3 id="@_formTitleId" class="text-base font-bold text-text-primary">@(_editingId is null ? "Nová možnost dopravy" : "Upravit možnost dopravy")</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @if (_editingId is null)
+                {
+                    <Select Label="Směr" Options="_directionOptions" Required="true" Value="@_direction" ValueChanged="OnDirectionChanged" />
+                }
+                else
+                {
+                    <p class="text-sm text-text-secondary self-end pb-3" data-transport-direction>Směr: <strong>@DirectionText(_directionOf)</strong> (směr se nemění)</p>
+                }
+                <TextInput Label="Název" Required="true" MaxLength="100" Placeholder="např. Autobus z Prahy" @bind-Value="_name" ErrorMessage="@_nameError" />
+                <TextInput Label="Místo" MaxLength="200" Placeholder="např. Praha, Florenc, stání 12" @bind-Value="_place" />
+                <TextInput Label="Čas" Type="time" Required="true" @bind-Value="_time" ErrorMessage="@_timeError" />
+            </div>
+
+            @if (_error is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-transport-error />
+            }
+
+            <div class="flex flex-wrap gap-3">
+                <button type="button"
+                        class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                        data-save-transport
+                        disabled="@_isSaving"
+                        @onclick="SaveAsync">
+                    @(_isSaving ? "Ukládání…" : "Uložit")
+                </button>
+                <button type="button"
+                        class="h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                        data-cancel-transport
+                        disabled="@_isSaving"
+                        @onclick="CloseForm">
+                    Zrušit
+                </button>
+            </div>
+        </section>
+    }
+
+    @if (_listError is not null)
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_listError" data-transport-list-error />
+    }
+
+    @if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+        </div>
+    }
+    else if (_options.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="directions_bus"
+                        Title="Žádná doprava"
+                        Description="Akce zatím nenabízí žádnou dopravu, rodiče se na ni v přihlášce neptáme. Přidejte první možnost tlačítkem výše." />
+        </div>
+    }
+    else
+    {
+        @foreach (var direction in new[] { TransportDirection.Outbound, TransportDirection.Return })
+        {
+            var group = _options.Where(o => o.Direction == direction).ToList();
+            if (group.Count == 0)
+            {
+                continue;
+            }
+
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden" data-transport-group="@direction">
+                <h3 class="px-4 sm:px-6 py-3 text-sm font-bold text-text-primary bg-bg-input">@DirectionText(direction)</h3>
+                <ul class="divide-y divide-border">
+                    @foreach (var option in group)
+                    {
+                        var o = option;
+                        <li @key="o.Id" class="px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3" data-transport-option="@o.Id">
+                            <div class="min-w-0">
+                                <p class="font-medium text-text-primary break-words">@o.Name</p>
+                                <p class="text-sm text-text-secondary break-words">
+                                    @o.Time.ToString("HH':'mm")@(string.IsNullOrWhiteSpace(o.Place) ? "" : $" · {o.Place}")
+                                </p>
+                                <p class="text-xs text-text-muted" data-transport-chosen>@ChosenText(o.Chosen ?? 0)</p>
+                            </div>
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button"
+                                        class="h-11 w-11 rounded-lg hover:bg-bg-input flex items-center justify-center text-text-muted hover:text-text-primary transition-colors"
+                                        title="Upravit"
+                                        aria-label="@($"Upravit dopravu {o.Name}")"
+                                        data-edit-transport="@o.Id"
+                                        @onclick="() => OpenEdit(o)">
+                                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                                </button>
+                                <button type="button"
+                                        class="h-11 w-11 rounded-lg hover:bg-status-error-bg flex items-center justify-center text-text-muted hover:text-status-error-text transition-colors"
+                                        title="Smazat"
+                                        aria-label="@($"Smazat dopravu {o.Name}")"
+                                        data-delete-transport="@o.Id"
+                                        @onclick="() => AskDelete(o)">
+                                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                                </button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+</div>
+
+<ConfirmDialog IsOpen="@(_deleting is not null)"
+               Title="Smazat dopravu"
+               Message="@($"Opravdu chcete smazat možnost „{_deleting?.Name}“? Tato akce je nevratná.")"
+               ConfirmText="Smazat"
+               Danger="true"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => _deleting = null" />
+
+@code {
+    private readonly string _formTitleId = $"transport-form-title-{Guid.NewGuid():N}";
+
+    private static readonly List<Select.SelectOption> _directionOptions =
+    [
+        new(nameof(TransportDirection.Outbound), "Tam (první den akce)"),
+        new(nameof(TransportDirection.Return), "Zpět (poslední den akce)"),
+    ];
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    private List<TransportOptionResponse> _options = [];
+    private TransportOptionResponse? _deleting;
+    private Guid? _editingId;
+    private TransportDirection _directionOf = TransportDirection.Outbound;
+    private string _direction = nameof(TransportDirection.Outbound);
+    private string? _name;
+    private string? _place;
+    private string? _time;
+    private string? _nameError;
+    private string? _timeError;
+    private string? _error;
+    private string? _listError;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _formOpen;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            _options = (await ApiClient.GetTransportOptionsAsync(CampId)).ToList();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst dopravu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string DirectionText(TransportDirection direction) => direction == TransportDirection.Outbound ? "Tam" : "Zpět";
+
+    private static string ChosenText(int count) => count switch
+    {
+        0 => "Zatím ji nikdo nezvolil.",
+        1 => "Zvolila ji 1 přihláška.",
+        >= 2 and <= 4 => $"Zvolily ji {count} přihlášky.",
+        _ => $"Zvolilo ji {count} přihlášek.",
+    };
+
+    private void OpenAdd()
+    {
+        Reset();
+        _formOpen = true;
+    }
+
+    private void OpenEdit(TransportOptionResponse option)
+    {
+        Reset();
+        _editingId = option.Id;
+        _directionOf = option.Direction;
+        _name = option.Name;
+        _place = option.Place;
+        _time = option.Time.ToString("HH':'mm");
+        _formOpen = true;
+    }
+
+    private void CloseForm()
+    {
+        Reset();
+        _formOpen = false;
+    }
+
+    private void Reset()
+    {
+        _editingId = null;
+        _directionOf = TransportDirection.Outbound;
+        _direction = nameof(TransportDirection.Outbound);
+        _name = null;
+        _place = null;
+        _time = null;
+        _nameError = null;
+        _timeError = null;
+        _error = null;
+    }
+
+    private Task OnDirectionChanged(string? value)
+    {
+        _direction = value ?? nameof(TransportDirection.Outbound);
+        _directionOf = Enum.TryParse<TransportDirection>(_direction, out var parsed) ? parsed : TransportDirection.Outbound;
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _error = null;
+        _nameError = string.IsNullOrWhiteSpace(_name) ? "Název je povinný." : _name.Trim().Length < 2 ? "Název musí mít alespoň 2 znaky." : null;
+        TimeOnly? time = TimeOnly.TryParse(_time, out var parsed) ? parsed : null;
+        _timeError = time is null ? "Zadejte čas, například 07:30." : null;
+        if (_nameError is not null || time is null)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            var place = string.IsNullOrWhiteSpace(_place) ? null : _place.Trim();
+            if (_editingId is { } id)
+            {
+                await ApiClient.UpdateTransportOptionAsync(CampId, id, new UpdateTransportOptionRequest { Name = _name!.Trim(), Place = place, Time = time.Value });
+            }
+            else
+            {
+                await ApiClient.CreateTransportOptionAsync(CampId, new CreateTransportOptionRequest { Direction = _directionOf, Name = _name!.Trim(), Place = place, Time = time.Value });
+            }
+
+            NotificationService.ShowSuccess("Doprava je uložená.");
+            CloseForm();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Dopravu se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void AskDelete(TransportOptionResponse option) => _deleting = option;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleting is not { } option)
+        {
+            return;
+        }
+
+        _deleting = null;
+        _listError = null;
+        try
+        {
+            await ApiClient.DeleteTransportOptionAsync(CampId, option.Id);
+            NotificationService.ShowSuccess("Doprava je smazaná.");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            // A 409 says that somebody chose the option; the server's sentence is what the organizer needs to read.
+            _listError = ApiServerError.Describe(ex, "Dopravu se nepodařilo smazat.").Message;
+        }
+    }
+}

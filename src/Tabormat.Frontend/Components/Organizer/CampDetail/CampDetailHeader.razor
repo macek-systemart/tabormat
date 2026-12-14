@@ -1,0 +1,227 @@
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Organizer
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject NavigationManager Navigation
+@inject INotificationService NotificationService
+@inject IJSRuntime JS
+@inject ApiUrlProvider ApiUrl
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+@inject TimeProvider TimeProvider
+
+@* The header card of the camp detail: photo, name, dates and place, the registration toggle and the actions (edit,
+   share links, poster). The page owns the store: the toggle is reported back through OnToggleRegistration. *@
+<div class="bg-bg-card rounded-xl border border-border shadow-sm">
+    <div class="flex flex-col md:flex-row gap-6 p-6">
+        @* Photo *@
+        @* Without a photo the placeholder only fills space; on phones it would push the tabs below the fold. *@
+        <div class="@(string.IsNullOrEmpty(Camp.PhotoUrl) ? "hidden md:flex" : "flex") w-full md:w-48 h-32 md:h-32 rounded-lg bg-bg-input border border-border items-center justify-center overflow-hidden shrink-0" data-camp-photo>
+            @if (!string.IsNullOrEmpty(Camp.PhotoUrl))
+            {
+                <img src="@ApiUrl.ToAbsoluteUrl(Camp.PhotoUrl)" alt="@Camp.Name" class="w-full h-full object-cover" loading="lazy" />
+            }
+            else
+            {
+                <span class="material-symbols-outlined text-text-muted text-4xl" aria-hidden="true">camping</span>
+            }
+        </div>
+
+        @* Info *@
+        <div class="flex-1 min-w-0 flex flex-col justify-between">
+            <div>
+                <h1 class="text-2xl md:text-3xl font-black tracking-tight text-text-primary line-clamp-2 break-words" title="@Camp.Name">@Camp.Name</h1>
+                <div class="flex flex-wrap items-center gap-4 mt-2 text-sm text-text-secondary">
+                    <span class="inline-flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">calendar_today</span>
+                        @CzechFormat.Term(Camp.StartDate, Camp.EndDate)
+                    </span>
+                    @if (!string.IsNullOrEmpty(Camp.Location))
+                    {
+                        <span class="inline-flex items-center gap-1">
+                            <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">location_on</span>
+                            @Camp.Location
+                        </span>
+                    }
+                    @* The registration schedule the scheduler follows (B-014), in Prague time. *@
+                    @if (ScheduleText is { } schedule)
+                    {
+                        <span class="inline-flex items-center gap-1" data-registration-schedule>
+                            <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">schedule</span>
+                            <span data-registration-schedule-text>@schedule</span>
+                        </span>
+                    }
+                </div>
+            </div>
+
+            @* Registration toggle + Actions *@
+            <div class="flex flex-wrap items-center gap-4 mt-4">
+                <Toggle Label="Registrace"
+                        Value="@Camp.IsRegistrationOpen"
+                        ValueChanged="OnToggleRegistration"
+                        Loading="@IsTogglingRegistration" />
+                @* The one place of the registration state next to the toggle (B-092: the Přehled tab no longer repeats it). *@
+                <span data-registration-state>
+                    @if (Camp.IsRegistrationOpen)
+                    {
+                        <Badge Text="Otevřená" Variant="Badge.BadgeVariant.Success" DotIndicator="true" />
+                    }
+                    else
+                    {
+                        <Badge Text="Uzavřená" Variant="Badge.BadgeVariant.Neutral" />
+                    }
+                </span>
+            </div>
+
+            @* What still blocks opening the registration (B-027): with the toggle, so a refused opening lists everything at
+               once instead of one toast. *@
+            @if (!Camp.IsRegistrationOpen)
+            {
+                <div class="mt-4">
+                    <RegistrationReadinessBox Readiness="Readiness" Announce="AnnounceReadiness" Lead="@ReadinessLead" />
+                </div>
+            }
+        </div>
+
+        @* Action buttons *@
+        @* Phones: two compact rows instead of three full-width buttons. *@
+        <div class="grid grid-cols-2 md:flex md:flex-col gap-2 shrink-0" data-camp-actions>
+            <a href="@($"/organizer/camps/{CampId}/edit")"
+               class="flex items-center justify-center rounded-lg h-10 px-5 bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all shadow-sm">
+                <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">edit</span>
+                Upravit
+            </a>
+            @* Escape closes the menu and gives the focus back to "Sdílet" (keydown bubbles from the items). *@
+            <div class="relative" @onkeydown="OnShareMenuKeyDown">
+                <button type="button"
+                        class="flex items-center justify-center rounded-lg h-10 px-5 w-full bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                        aria-haspopup="true"
+                        aria-expanded="@(_isShareMenuOpen ? "true" : "false")"
+                        aria-controls="camp-share-menu"
+                        @ref="_shareButton"
+                        @onclick="ToggleShareMenu">
+                    <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">share</span>
+                    Sdílet
+                </button>
+                @if (_isShareMenuOpen)
+                {
+                    <div class="fixed inset-0 z-40" @onclick="CloseShareMenu"></div>
+                    <div id="camp-share-menu" class="absolute right-0 top-full mt-1 w-64 bg-bg-card rounded-lg border border-border shadow-lg z-50 py-1" data-share-menu>
+                        <button type="button"
+                                class="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors text-left"
+                                @onclick="() => CopyToClipboard(GetCampLink())">
+                            <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">link</span>
+                            Kopírovat link na @EventTypeLabelService.GetName(Camp.EventType, CzechCase.Accusative)
+                        </button>
+                        <button type="button"
+                                class="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors text-left"
+                                @onclick="() => CopyToClipboard(GetRegistrationLink())">
+                            <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">how_to_reg</span>
+                            Kopírovat link na přihlášku
+                        </button>
+                    </div>
+                }
+            </div>
+            <button type="button"
+                    class="col-span-2 flex items-center justify-center rounded-lg h-10 px-5 bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    disabled="@_isDownloadingPoster"
+                    @onclick="HandleDownloadPoster">
+                <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">picture_as_pdf</span>
+                @(_isDownloadingPoster ? "Stahování..." : "Stáhnout plakát")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CampDetailResponse Camp { get; set; } = null!;
+
+    /// <summary>The camp of the route (the links and the poster use it, as the page did).</summary>
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    [Parameter]
+    public bool IsTogglingRegistration { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnToggleRegistration { get; set; }
+
+    /// <summary>The conditions of opening the registration (B-027); null shows no box.</summary>
+    [Parameter]
+    public RegistrationReadinessResponse? Readiness { get; set; }
+
+    /// <summary>The readiness answers a refused opening: the box is announced.</summary>
+    [Parameter]
+    public bool AnnounceReadiness { get; set; }
+
+    private bool _isDownloadingPoster;
+
+    // A planned opening that has not happened yet: the scheduler opens the registration only when the conditions are
+    // met (and tries again every 15 minutes), so the box says the plan waits for them. Nothing once the plan is over.
+    private string? ReadinessLead =>
+        Camp.RegistrationOpenFrom.HasValue
+        && (Camp.RegistrationOpenTo is not { } to || to > TimeProvider.GetUtcNow().UtcDateTime)
+            ? "Plánované otevření registrace proběhne, až vyřídíte:"
+            : null;
+
+    // "Plán registrace: od 01.03.2027 08:00 do 30.04.2027 20:00" – only the times that are set.
+    private string? ScheduleText => (PragueTime.FormatDateTime(Camp.RegistrationOpenFrom), PragueTime.FormatDateTime(Camp.RegistrationOpenTo)) switch
+    {
+        ({ } from, { } to) => $"Plán registrace: od {from} do {to}",
+        ({ } from, null) => $"Plán registrace: od {from}",
+        (null, { } to) => $"Plán registrace: do {to}",
+        _ => null
+    };
+
+    private async Task HandleDownloadPoster()
+    {
+        _isDownloadingPoster = true;
+        try
+        {
+            await FileDownloadService.DownloadFileAsync(
+                $"api/camps/{CampId}/poster",
+                "plakat.pdf");
+            NotificationService.ShowSuccess("Plakát byl stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isDownloadingPoster = false;
+        }
+    }
+
+    private bool _isShareMenuOpen;
+
+    private void ToggleShareMenu() => _isShareMenuOpen = !_isShareMenuOpen;
+
+    private void CloseShareMenu() => _isShareMenuOpen = false;
+
+    private ElementReference _shareButton;
+
+    private async Task OnShareMenuKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape" || !_isShareMenuOpen) return;
+        _isShareMenuOpen = false;
+        await _shareButton.FocusAsync();
+    }
+
+    private string GetCampLink() =>
+        $"{Navigation.BaseUri}parent/camps/{CampId}";
+
+    private string GetRegistrationLink() =>
+        $"{Navigation.BaseUri}parent/camps/{CampId}/apply";
+
+    private async Task CopyToClipboard(string text)
+    {
+        await JS.InvokeVoidAsync("Tabormat.copyToClipboard", text);
+        NotificationService.ShowSuccess("Link zkopírován do schránky");
+        _isShareMenuOpen = false;
+    }
+}

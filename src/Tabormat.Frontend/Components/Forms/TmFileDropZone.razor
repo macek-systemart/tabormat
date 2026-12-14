@@ -1,0 +1,235 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+@using Microsoft.AspNetCore.Components.Forms
+
+<div class="space-y-1.5" @attributes="AdditionalAttributes">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white">
+            @Label
+        </label>
+    }
+
+    @* The real file input stays in the DOM for the whole lifetime of the component (the selected IBrowserFile is
+       read later by the consumer). While no file is selected it transparently covers the drop zone, so a click,
+       Enter/Space after tabbing to it and a dropped file all reach the browser's native file input. *@
+    <div class="@AreaCssClass"
+         @ondragenter="OnDragEnter"
+         @ondragover="OnDragOver"
+         @ondragleave="OnDragLeave"
+         @ondrop="OnDrop"
+         data-dropzone-area>
+    @if (!HasSelectedFile)
+    {
+        @* Drop zone - shown when no file is selected *@
+        <div class="@DropZoneCssClass" data-dropzone>
+
+            <div class="size-12 rounded-full bg-white dark:bg-white/10 mx-auto flex items-center justify-center mb-3 shadow-sm">
+                <span class="material-symbols-outlined text-primary-strong text-2xl" aria-hidden="true">upload_file</span>
+            </div>
+
+            <p class="text-text-primary dark:text-white font-medium mb-1" data-dropzone-text>
+                @if (Multiple)
+                {
+                    <span>Přetáhněte soubory nebo klikněte pro výběr</span>
+                }
+                else
+                {
+                    <span>Přetáhněte soubor nebo klikněte pro výběr</span>
+                }
+            </p>
+            <p class="text-text-secondary dark:text-gray-400 text-xs" data-dropzone-hint>
+                @AcceptDisplay, max. @FormatMaxSize
+            </p>
+        </div>
+    }
+    else
+    {
+        @* File info - shown when file(s) are selected *@
+        <div class="border border-border rounded-xl bg-bg-input p-4 flex items-center gap-3" data-file-info>
+            <div class="size-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-primary-strong text-xl" aria-hidden="true">description</span>
+            </div>
+            <div class="flex-1 min-w-0">
+                @if (Multiple && SelectedFileCount > 0)
+                {
+                    <p class="text-sm font-medium text-text-primary truncate" data-file-name>
+                        @SelectedFileCount @(SelectedFileCount == 1 ? "soubor" : SelectedFileCount >= 2 && SelectedFileCount <= 4 ? "soubory" : "souborů")
+                    </p>
+                }
+                else if (!string.IsNullOrEmpty(SelectedFileName))
+                {
+                    <p class="text-sm font-medium text-text-primary truncate" data-file-name>@SelectedFileName</p>
+                    @if (SelectedFileSize.HasValue)
+                    {
+                        <p class="text-xs text-text-muted" data-file-size>@FileSize.Format(SelectedFileSize.Value)</p>
+                    }
+                }
+            </div>
+            @if (!Multiple)
+            {
+                <button type="button"
+                        class="size-8 rounded-full flex items-center justify-center text-text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                        title="Odebrat soubor"
+                        @onclick="HandleRemoveFile"
+                        @onclick:stopPropagation="true"
+                        data-remove-file>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                </button>
+            }
+        </div>
+    }
+
+        <InputFile @ref="_inputFile"
+                   OnChange="HandleFileChange"
+                   accept="@Accept"
+                   multiple="@Multiple"
+                   disabled="@Disabled"
+                   class="@InputCssClass"
+                   tabindex="@(HasSelectedFile ? "-1" : null)"
+                   id="@_inputId"
+                   title="@InputLabel"
+                   aria-label="@InputLabel"
+                   aria-hidden="@(HasSelectedFile ? "true" : null)"
+                   data-dropzone-input />
+    </div>
+
+    @if (!string.IsNullOrEmpty(HelpText))
+    {
+        <p class="text-xs text-text-muted" data-help-text>@HelpText</p>
+    }
+</div>
+
+@code {
+    private string _inputId = $"filedrop-{Guid.NewGuid():N}";
+
+    // An empty Label (the caller renders its own heading) must not leave the file input without a name.
+    private string InputLabel => string.IsNullOrWhiteSpace(Label) ? "Nahrát soubor" : Label;
+    private InputFile? _inputFile;
+    private bool _isDragOver;
+
+    [Parameter]
+    public string? Accept { get; set; }
+
+    [Parameter]
+    public bool Multiple { get; set; }
+
+    [Parameter]
+    public long MaxSizeBytes { get; set; } = 10L * 1024 * 1024;
+
+    [Parameter]
+    public EventCallback<InputFileChangeEventArgs> OnFilesSelected { get; set; }
+
+    [Parameter]
+    public EventCallback OnFileRemoved { get; set; }
+
+    [Parameter]
+    public string? SelectedFileName { get; set; }
+
+    [Parameter]
+    public long? SelectedFileSize { get; set; }
+
+    [Parameter]
+    public int SelectedFileCount { get; set; }
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public string? HelpText { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool HasSelectedFile =>
+        (!Multiple && !string.IsNullOrEmpty(SelectedFileName)) ||
+        (Multiple && SelectedFileCount > 0);
+
+    private string AcceptDisplay
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(Accept)) return "Všechny soubory";
+            return string.Join(", ", Accept.Split(',')
+                .Select(t => t.Trim().TrimStart('.').ToUpperInvariant()));
+        }
+    }
+
+    private string FormatMaxSize
+    {
+        get
+        {
+            var mb = MaxSizeBytes / (1024.0 * 1024.0);
+            return mb >= 1 ? $"{mb:F0} MB" : $"{MaxSizeBytes / 1024.0:F0} KB";
+        }
+    }
+
+    private string AreaCssClass => HasSelectedFile || Disabled
+        ? "relative"
+        : "relative group rounded-xl focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2";
+
+    private string InputCssClass
+    {
+        get
+        {
+            if (HasSelectedFile)
+                return "sr-only";
+
+            return Disabled
+                ? "absolute inset-0 z-10 h-full w-full cursor-not-allowed opacity-0"
+                : "absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0";
+        }
+    }
+
+    private string DropZoneCssClass
+    {
+        get
+        {
+            var baseClasses = "border-2 border-dashed rounded-xl p-6 transition-colors text-center";
+
+            if (Disabled)
+                return $"{baseClasses} border-border bg-bg-input opacity-50 cursor-not-allowed";
+
+            // The overlaid input receives the pointer, so hover is styled through the area's "group".
+            var stateClasses = _isDragOver
+                ? "border-primary-strong bg-primary/5 cursor-pointer"
+                : "border-border bg-bg-input group-hover:border-primary/50 cursor-pointer";
+
+            return $"{baseClasses} {stateClasses}";
+        }
+    }
+
+    private void OnDragEnter(DragEventArgs e)
+    {
+        if (!Disabled) _isDragOver = true;
+    }
+
+    private void OnDragOver(DragEventArgs e)
+    {
+        if (!Disabled) _isDragOver = true;
+    }
+
+    private void OnDragLeave(DragEventArgs e)
+    {
+        _isDragOver = false;
+    }
+
+    private void OnDrop(DragEventArgs e)
+    {
+        // The dropped file lands in the overlaid native file input, which raises InputFile.OnChange.
+        _isDragOver = false;
+    }
+
+    private async Task HandleFileChange(InputFileChangeEventArgs e)
+    {
+        await OnFilesSelected.InvokeAsync(e);
+    }
+
+    private async Task HandleRemoveFile()
+    {
+        await OnFileRemoved.InvokeAsync();
+    }
+}

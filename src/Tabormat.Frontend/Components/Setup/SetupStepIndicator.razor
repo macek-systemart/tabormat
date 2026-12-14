@@ -1,0 +1,34 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@* Where the owner is in the wizard: the visible words "Krok 3 z 6" on every width, and from the small breakpoint up the list of the steps with the
+   finished ones ticked. The list is a plain ordered list (a step cannot be jumped to: the data of the earlier ones has to be there first), and the
+   current step carries aria-current. *@
+<div class="space-y-3" data-setup-progress>
+    <p class="text-sm text-text-secondary" data-setup-step-of>Krok @(Current + 1) z @Titles.Count: <span class="font-semibold text-text-primary">@Titles[Current]</span></p>
+    <ol class="hidden sm:flex items-start gap-2" aria-label="Kroky prvního nastavení">
+        @for (var i = 0; i < Titles.Count; i++)
+        {
+            var index = i;
+            var done = index < Current;
+            var active = index == Current;
+            <li class="flex-1" aria-current="@(active ? "step" : null)">
+                <div class="@($"h-1.5 rounded-full {(done || active ? "bg-primary" : "bg-border")}")" aria-hidden="true"></div>
+                <span class="@($"mt-1.5 block text-xs {(active ? "font-semibold text-text-primary" : "text-text-muted")}")">
+                    @Titles[index]@if (done)
+                    {
+                        <span class="sr-only"> (dokončeno)</span>
+                    }
+                </span>
+            </li>
+        }
+    </ol>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Titles { get; set; } = [];
+
+    /// <summary>Index of the current step in <see cref="Titles"/>.</summary>
+    [Parameter]
+    public int Current { get; set; }
+}

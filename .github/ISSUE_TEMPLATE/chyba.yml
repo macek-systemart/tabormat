@@ -1,0 +1,73 @@
+name: Chyba
+description: Něco nefunguje, jak má.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Díky za hlášení. **Bezpečnostní problém sem nepatří**, hlaste ho soukromě podle SECURITY.md.
+        Do hlášení nikdy nevkládejte skutečné osobní údaje dětí ani rodičů (jména, rodná čísla, zdravotní údaje, dokumenty), hesla ani tokeny.
+        Snímky obrazovky a výpisy jen se smyšlenými daty.
+  - type: textarea
+    id: popis
+    attributes:
+      label: Co se stalo
+      description: Stručný popis chyby.
+    validations:
+      required: true
+  - type: textarea
+    id: kroky
+    attributes:
+      label: Jak chybu vyvolat
+      description: Kroky jeden po druhém, včetně role (pořadatel, rodič, nepřihlášený návštěvník).
+      placeholder: |
+        1. Přihlásit se jako pořadatel
+        2. Otevřít …
+        3. Kliknout na …
+    validations:
+      required: true
+  - type: textarea
+    id: ocekavani
+    attributes:
+      label: Co jste čekali
+    validations:
+      required: true
+  - type: input
+    id: verze
+    attributes:
+      label: Verze Tabormatu
+      description: Značka image (např. 1.0.0) nebo commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: nasazeni
+    attributes:
+      label: Způsob nasazení
+      options:
+        - Docker Compose na vlastním serveru (deploy/compose)
+        - Render
+        - Railway
+        - Lokální vývoj (AppHost)
+        - Jiný
+    validations:
+      required: true
+  - type: input
+    id: prohlizec
+    attributes:
+      label: Prohlížeč a zařízení
+      description: Jen když jde o chybu v uživatelském rozhraní, např. Firefox na Windows, Safari na iPhonu.
+  - type: textarea
+    id: log
+    attributes:
+      label: Výpis z logu
+      description: Jen relevantní řádky (docker compose logs tabormat). Před vložením odstraňte osobní údaje, e-mailové adresy, tokeny a hesla.
+      render: shell
+  - type: checkboxes
+    id: kontrola
+    attributes:
+      label: Kontrola
+      options:
+        - label: Hlášení neobsahuje skutečné osobní údaje, hesla ani tokeny.
+          required: true
+        - label: Nejde o bezpečnostní problém (ten hlásím podle SECURITY.md).
+          required: true

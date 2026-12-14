@@ -1,0 +1,17 @@
+namespace Tabormat.Shared;
+
+/// <summary>
+/// The Czech sentences of the public demo that the API says when it refuses something and the pages say before anyone tries: one text for both, so the
+/// notice above a disabled form and the answer of the server agree.
+/// </summary>
+public static class DemoTexts
+{
+    /// <summary>The accounts of a demo are the published ones: no registration, no new password, no deletion.</summary>
+    public const string Accounts = "V ukázce se účty nezakládají ani nemění, použijte ukázkový účet.";
+
+    /// <summary>An organizer of a demo erases no parent account (the parents of a demo are its published accounts).</summary>
+    public const string ParentErasure = "V ukázce se účty rodičů nemažou.";
+
+    /// <summary>The mail settings of a demo stay as they are, and a demo connects to no mail server.</summary>
+    public const string MailSettings = "V ukázce se nastavení pošty nemění a Tabormat se k cizím serverům nepřipojuje.";
+}

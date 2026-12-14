@@ -1,0 +1,264 @@
+@namespace Tabormat.Frontend.Components.Layout
+@implements IDisposable
+
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject NavigationManager NavigationManager
+@inject IState<AuthState> AuthState
+
+<div class="flex flex-col h-full">
+    @* Logo section: a link to the role's first page, not a heading (an h2 before every page's h1 broke the outline, B-074). *@
+    <div class="h-16 flex items-center px-6 border-b border-border flex-shrink-0">
+        <a href="@HomeHref" class="flex items-center gap-3 min-w-0 min-h-11 rounded-lg" data-sidebar-logo>
+            <BrandMark />
+        </a>
+    </div>
+
+    @* Navigation *@
+    <nav class="flex-1 px-3 py-6 space-y-1 overflow-y-auto" aria-label="Hlavní navigace">
+        @if (RolePending)
+        {
+            @* Whose menu this is is not known yet (right after a reload, before the store knows the user): placeholders
+               instead of another role's items that would be swapped a moment later (UX review B-233). Three rows, the
+               shortest menu (a parent's), so a longer menu only grows below them. *@
+            <span class="sr-only">Načítání…</span>
+            @for (var i = 0; i < 3; i++)
+            {
+                <div class="flex items-center gap-3 px-3 py-2.5 min-h-[44px]" aria-hidden="true" data-nav-pending>
+                    <span class="size-5 rounded bg-border animate-pulse"></span>
+                    <span class="h-4 w-24 rounded bg-border animate-pulse"></span>
+                </div>
+            }
+        }
+        @foreach (var item in RolePending ? new List<NavItem>() : NavigationItems)
+        {
+            var isActive = IsActive(item.Href);
+            <a href="@item.Href"
+               class="@NavItemCssClass(isActive)"
+               aria-current="@(isActive ? "page" : null)">
+                <Icon Name="@item.Icon" Class="@NavIconCssClass(isActive)" />
+                @if (item.Pending)
+                {
+                    @* The word is not known yet (D-092): a placeholder instead of a label that would change. *@
+                    <span class="h-4 w-16 rounded bg-border animate-pulse" aria-hidden="true" data-nav-pending></span>
+                    <span class="sr-only">Načítání…</span>
+                }
+                else
+                {
+                    <span>@item.Label</span>
+                    @if (item.Badge > 0)
+                    {
+                        @* The number is part of the link's name for a screen reader ("Pošta 3 nepřečtené zprávy"); what is drawn is the short form. *@
+                        <span class="@BadgeCssClass" aria-hidden="true" data-nav-badge>@BadgeText(item.Badge)</span>
+                        <span class="sr-only">@CzechPlural.Format(item.Badge, "nepřečtená zpráva", "nepřečtené zprávy", "nepřečtených zpráv")</span>
+                    }
+                }
+            </a>
+        }
+    </nav>
+
+    @* User profile *@
+    <div class="p-4 border-t border-border flex-shrink-0" data-user-profile>
+        <div class="flex items-center gap-3 px-3 py-3 rounded-lg bg-gray-50 dark:bg-white/5 border border-border">
+            <div class="size-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs flex-shrink-0"
+                 aria-hidden="true" data-user-avatar>
+                @UserInitials
+            </div>
+            @* Both lines keep their height while the name and the role are not known yet, so the card does not grow. *@
+            <div class="flex-1 overflow-hidden">
+                <p class="text-xs font-semibold text-text-primary truncate min-h-4" data-user-name>@UserName</p>
+                <p class="text-[10px] text-text-muted truncate min-h-[1.5em]" data-user-role>@UserRoleLabel</p>
+            </div>
+        </div>
+    </div>
+
+    @* The facts of the software under the card of the user (R16). *@
+    <AppInfoFooter Class="px-4 pb-2 flex-shrink-0" Stacked="true" />
+</div>
+
+@code {
+    [Parameter]
+    public SidebarRole Role { get; set; } = SidebarRole.Organizer;
+
+    [Parameter]
+    public string UserName { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? UserRole { get; set; }
+
+    [Parameter]
+    public string? AvatarUrl { get; set; }
+
+    /// <summary>
+    /// The type that names the events in the menu (D-092): the types of the organizer's own events, of the whole platform
+    /// for the admin, of the catalog for a parent. AppShell decides once for the whole menu; without it „akce“ is right.
+    /// </summary>
+    [Parameter]
+    public EventType EventContext { get; set; } = EventTypeLabelService.Neutral;
+
+    /// <summary>The type is not known yet (right after a reload): the item waits with a placeholder instead of changing its word.</summary>
+    [Parameter]
+    public bool EventContextPending { get; set; }
+
+    /// <summary>
+    /// The role is not known yet (right after a reload, before the store knows the user): the menu shows placeholders and
+    /// no role label instead of the organizer's menu that an admin or a parent would see swapped a moment later.
+    /// </summary>
+    [Parameter]
+    public bool RolePending { get; set; }
+
+    /// <summary>
+    /// The number of unread e-mails in the organizer's mailbox (D-101), the badge of „Pošta“; zero or null (not known yet, a
+    /// failed request) shows none. A parameter like the rest of the menu's facts: AppShell reads the store.
+    /// </summary>
+    [Parameter]
+    public int? InboxUnreadCount { get; set; }
+
+    /// <summary>
+    /// Whether the instance offers the AI assistant now (phase 6). A parent has nothing to do on its page while it is off, so the item goes; the organizer keeps it to turn it
+    /// on again. Unknown counts as on, so an ordinary instance does not lose the item for a moment.
+    /// </summary>
+    [Parameter]
+    public bool McpAvailable { get; set; } = true;
+
+    /// <summary>
+    /// The instance is the public demo (phase 6): every menu ends with the mail the demo kept instead of sending it, so a visitor sees what the e-mails say.
+    /// AppShell reads it once; unknown counts as no demo.
+    /// </summary>
+    [Parameter]
+    public bool Demo { get; set; }
+
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    // Like AppShell: re-render on the dispatcher; no async void (A21).
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+        => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+
+    private string UserInitials => string.IsNullOrWhiteSpace(UserName)
+        ? "?"
+        : string.Concat(UserName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2)
+            .Select(w => char.ToUpper(w[0])));
+
+    private string UserRoleLabel => RolePending ? "" : Role switch
+    {
+        SidebarRole.Organizer => "Pořadatel",
+        SidebarRole.Parent => "Rodič",
+        SidebarRole.Admin => "Administrátor",
+        _ => ""
+    };
+
+    private string CampsLabel => EventTypeLabelService.GetPluralNameCapitalized(EventContext, CzechCase.Nominative);
+
+    private string HomeHref => NavigationItems.FirstOrDefault()?.Href ?? "/";
+
+    private List<NavItem> NavigationItems => Demo ? [.. RoleNavigationItems, new("Odeslaná pošta (ukázka)", "outgoing_mail", Tabormat.Frontend.Pages.Demo.DemoMail.Href)] : RoleNavigationItems;
+
+    private List<NavItem> RoleNavigationItems => Role switch
+    {
+        SidebarRole.Organizer => OrganizerNavigationItems(),
+        SidebarRole.Parent => ParentNavigationItems(),
+        // The administration pages are switched off (no administrator is created), so the admin menu has only what is left.
+        SidebarRole.Admin => new()
+        {
+            new("AI asistent", "smart_toy", "/ai-asistent"),
+        },
+        _ => new()
+    };
+
+    private List<NavItem> ParentNavigationItems()
+    {
+        var items = new List<NavItem>
+        {
+            new(CampsLabel, "camping", "/parent/camps", EventContextPending),
+            new("Moje přihlášky", "description", "/parent/applications"),
+            new("Moje děti", "child_care", "/parent/children"),
+        };
+        if (McpAvailable)
+        {
+            items.Add(new("AI asistent", "smart_toy", "/ai-asistent"));
+        }
+
+        return items;
+    }
+
+    private List<NavItem> OrganizerNavigationItems()
+    {
+        return new List<NavItem>
+        {
+            new("Přehled", "dashboard", "/organizer/dashboard"),
+            new(CampsLabel, "camping", "/organizer/camps", EventContextPending),
+            // Applications of all camps (B-032); the documents to review and the unpaid invoices open from the dashboard tiles.
+            new("Přihlášky", "description", "/organizer/applications"),
+            // The mailbox (E3b, D-101); the mail settings are linked from its header and from the profile.
+            new("Pošta", "mail", "/organizer/inbox", Badge: InboxUnreadCount ?? 0),
+            // The AI assistant (D-108): the tab for connecting an AI application, next to the mail it works with.
+            new("AI asistent", "smart_toy", "/ai-asistent"),
+            new("Profil", "person", "/organizer/profile"),
+            new("Ochrana údajů", "privacy_tip", "/organizer/privacy-policy"),
+            // The backups of the instance (phase 6): its owner downloads the whole instance; the admin never.
+            new("Zálohy", "backup", "/organizer/backups"),
+        };
+    }
+
+    private bool IsActive(string href)
+    {
+        // The path only: a query (?status=Pending from the admin dashboard tile, ?organizer=…) keeps the item active.
+        // Completing an application in the wizard (?completion=) is part of "Moje přihlášky", not "Tábory" (B-200).
+        var relative = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        var currentUri = CompletionRoute.ApplicationId(relative) is { } completedApplication
+            ? $"parent/applications/{completedApplication}"
+            : relative.Split('?', '#')[0];
+        var normalizedHref = href.TrimStart('/');
+
+        if (string.IsNullOrEmpty(normalizedHref))
+            return string.IsNullOrEmpty(currentUri);
+
+        return currentUri.Equals(normalizedHref, StringComparison.OrdinalIgnoreCase)
+            || currentUri.StartsWith(normalizedHref + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string NavItemCssClass(bool isActive)
+    {
+        const string baseClasses = "flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg transition-colors group";
+
+        if (isActive)
+            return $"{baseClasses} bg-primary-10 text-text-primary font-semibold";
+
+        return $"{baseClasses} text-text-muted hover:bg-gray-50 dark:hover:bg-white/5 hover:text-text-primary";
+    }
+
+    private string NavIconCssClass(bool isActive)
+    {
+        if (isActive)
+            return "text-primary-strong";
+
+        return "text-text-muted group-hover:text-primary-strong transition-colors";
+    }
+
+    public enum SidebarRole
+    {
+        Organizer,
+        Parent,
+        Admin
+    }
+
+    // The badge of an item (the unread e-mails): a number above zero is drawn, 100 and more as "99+" so it keeps its width.
+    private static string BadgeText(int count) => count > 99 ? "99+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private const string BadgeCssClass =
+        "ml-auto inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary text-on-primary text-xs font-bold tabular-nums";
+
+    public record NavItem(string Label, string Icon, string Href, bool Pending = false, int Badge = 0);
+}

@@ -1,0 +1,58 @@
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<ErrorBoundary @ref="_errorBoundary">
+    <ChildContent>
+        @ChildContent
+    </ChildContent>
+    <ErrorContent Context="exception">
+        <div class="flex items-center justify-center min-h-screen bg-bg-page">
+            <div class="bg-bg-card rounded-xl shadow-sm p-8 max-w-md w-full mx-4 text-center border border-border">
+                <span class="material-symbols-outlined text-5xl text-status-error-text mb-4" aria-hidden="true">error</span>
+                <h1 class="text-2xl font-bold text-text-primary mb-2">Něco se pokazilo</h1>
+                <p class="text-text-secondary mb-6">
+                    @ApiServerError.Unexpected
+                </p>
+                <button @onclick="Recover"
+                        class="inline-flex items-center gap-2 px-6 py-3 bg-primary text-on-primary font-semibold rounded-lg hover:opacity-90 transition-opacity">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">refresh</span>
+                    Zkusit znovu
+                </button>
+                <div class="mt-4">
+                    <a href="/" class="text-sm text-text-secondary hover:text-primary-strong transition-colors">
+                        Zpět na úvodní stránku
+                    </a>
+                </div>
+            </div>
+        </div>
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    private ErrorBoundary? _errorBoundary;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized()
+    {
+        // The boundary wraps the whole Router: without recovering on navigation, "Zpět na úvodní stránku"
+        // (an in-app link) or the browser back button only changed the URL and the error screen stayed.
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(Recover);
+
+    private void Recover()
+    {
+        _errorBoundary?.Recover();
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

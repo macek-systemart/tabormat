@@ -1,0 +1,136 @@
+@* The application wizard's screen after a successful submission (Pages/Parent/ApplicationWizard.razor). The heading is
+   the confirmation (no toast repeating it); what matters next is what happens now, not the record. A completed
+   application (B-056) goes back to the organizer: the screen says so and leads back to its detail. *@
+
+<section class="max-w-2xl mx-auto space-y-6 py-8" data-submit-success>
+    <div class="bg-bg-card rounded-xl border border-border p-8 space-y-6 shadow-sm">
+        <div class="text-center space-y-3">
+            <span class="material-symbols-outlined text-status-success-text text-5xl" aria-hidden="true">check_circle</span>
+            <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">@(IsCompletion ? "Doplněná přihláška byla odeslána" : IsWaitlisted ? "Jste na čekací listině" : "Přihláška byla úspěšně odeslána")</h1>
+            <p class="text-text-secondary">
+                @if (Wizard.Camp is not null)
+                {
+                    <span>@(IsCompletion ? "Odeslali jste doplněnou přihlášku" : "Odeslali jste přihlášku") na @Wizard.EventAccusative <span class="font-semibold text-text-primary">@Wizard.Camp.Name</span>.</span>
+                }
+                else
+                {
+                    <span>Přihláška čeká na zpracování pořadatelem.</span>
+                }
+            </p>
+        </div>
+
+        <div class="border-t border-border pt-5 space-y-3" data-next-steps>
+            <h2 class="text-sm font-semibold text-text-primary">Co bude dál</h2>
+            <ol class="space-y-2.5 text-sm text-text-secondary">
+                <li class="flex gap-3">
+                    <span class="material-symbols-outlined text-[18px] text-primary-strong shrink-0" aria-hidden="true">mail</span>
+                    <span>
+                        Potvrzení jsme poslali na e-mail
+                        @if (!string.IsNullOrWhiteSpace(Email))
+                        {
+                            <span class="font-semibold text-text-primary break-all">@Email</span>
+                        }
+                        else
+                        {
+                            <span>zákonného zástupce</span>
+                        }.
+                    </span>
+                </li>
+                @if (IsWaitlisted)
+                {
+                    @* D-128, D-133: no place was for this application, so it waits and holds none; the order shows in the detail. *@
+                    <li class="flex gap-3" data-next-step-waitlist>
+                        <span class="material-symbols-outlined text-[18px] text-primary-strong shrink-0" aria-hidden="true">hourglass_top</span>
+                        <span>Místa jsou obsazená, nebo na volná čekají dřívější náhradníci, a jste náhradník. Místo vám pořadatel nabídne e-mailem, jakmile bude moct. Pořadí uvidíte v detailu přihlášky.</span>
+                    </li>
+                }
+                else
+                {
+                    <li class="flex gap-3">
+                        <span class="material-symbols-outlined text-[18px] text-primary-strong shrink-0" aria-hidden="true">fact_check</span>
+                        <span>Pořadatel přihlášku @(IsCompletion ? "znovu " : "")posoudí a o výsledku vám dá vědět e-mailem.</span>
+                    </li>
+                }
+                @if (HasMissingDocuments)
+                {
+                    <li class="flex gap-3" data-next-step-documents>
+                        <span class="material-symbols-outlined text-[18px] text-primary-strong shrink-0" aria-hidden="true">upload_file</span>
+                        <span>Chybějící dokumenty nahrajete v detailu přihlášky.</span>
+                    </li>
+                }
+                @if (Wizard.Camp is { } camp && Tabormat.Shared.FreeEvent.IsFree(camp.Price))
+                {
+                    @* D-052: a free event has no invoice to wait for. *@
+                    <li class="flex gap-3" data-next-step-free>
+                        <span class="material-symbols-outlined text-[18px] text-primary-strong shrink-0" aria-hidden="true">money_off</span>
+                        <span>Účast je zdarma, nic neplatíte.</span>
+                    </li>
+                }
+                else
+                {
+                    <li class="flex gap-3">
+                        <span class="material-symbols-outlined text-[18px] text-primary-strong shrink-0" aria-hidden="true">receipt_long</span>
+                        <span>Po schválení najdete v detailu přihlášky fakturu a platební údaje.</span>
+                    </li>
+                }
+            </ol>
+        </div>
+
+        @* The application's number stays readable as a reference, but quietly. *@
+        <dl class="border-t border-border pt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-text-muted">
+            @* SubmittedAt stays the first submission: after a completion it would date the resubmission wrongly. *@
+            @if (!IsCompletion)
+            {
+                <dt>Odesláno</dt>
+                <dd>@PragueTime.FormatDateTime(Response.SubmittedAt)</dd>
+            }
+            <dt>Číslo přihlášky</dt>
+            <dd><p class="break-all">@Response.ApplicationId</p></dd>
+        </dl>
+    </div>
+
+    <div class="flex justify-center">
+        @if (IsCompletion)
+        {
+            <a href="@($"/parent/applications/{Response.ApplicationId}")"
+               class="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-lg bg-primary text-on-primary font-bold text-sm hover:brightness-90 transition-all shadow-sm cursor-pointer focus:ring-2 focus:ring-primary focus:ring-offset-2"
+               data-application-detail-button>
+                <span>Zpět na detail přihlášky</span>
+                <span class="material-symbols-outlined text-xl" aria-hidden="true">arrow_forward</span>
+            </a>
+        }
+        else
+        {
+            <a href="/parent/applications"
+               class="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-lg bg-primary text-on-primary font-bold text-sm hover:brightness-90 transition-all shadow-sm cursor-pointer focus:ring-2 focus:ring-primary focus:ring-offset-2"
+               data-my-applications-button>
+                <span>Přejít na moje přihlášky</span>
+                <span class="material-symbols-outlined text-xl" aria-hidden="true">arrow_forward</span>
+            </a>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>The camp the application was sent to.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public SubmitApplicationResponse Response { get; set; } = null!;
+
+    /// <summary>The signed-in parent's e-mail the confirmation went to.</summary>
+    [Parameter]
+    public string? Email { get; set; }
+
+    /// <summary>A document the camp asks for was not uploaded in the wizard.</summary>
+    [Parameter]
+    public bool HasMissingDocuments { get; set; }
+
+    /// <summary>The parent resubmitted an application the organizer returned for completion (B-056).</summary>
+    [Parameter]
+    public bool IsCompletion { get; set; }
+
+    // The event was full: the application waits for an offered place and holds none (D-128).
+    private bool IsWaitlisted => !IsCompletion && Response.Status == Tabormat.Shared.Enums.ApplicationStatus.Waitlisted;
+}

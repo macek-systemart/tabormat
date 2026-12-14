@@ -1,0 +1,232 @@
+@namespace Tabormat.Frontend.Components.Navigation
+@inject IJSRuntime JS
+
+@* Menu button (WAI-ARIA APG pattern). Click, Enter, Space or ArrowDown opens the menu (from the keyboard the focus lands
+   on the first item, ArrowUp on the last); arrows, Home and End move between the items, Enter or Space runs one, Escape
+   and Tab close the menu. Closing returns the focus to the trigger; when the item's action disables the trigger (an
+   export in progress), the focus returns once it is enabled again. A click outside lands on a transparent backdrop,
+   so there is no focusout race with the click on an item and no JS is needed. A Floating menu (one in a scrolling
+   table, where an absolute panel would be clipped) is fixed to the viewport and placed next to its trigger by script,
+   above it when there is no room below (Tabormat.placeMenu, B-103). *@
+<div class="relative" @attributes="AdditionalAttributes">
+    <button type="button"
+            @ref="_trigger"
+            id="@_triggerId"
+            class="@TriggerClass"
+            aria-haspopup="menu"
+            aria-expanded="@(_isOpen ? "true" : "false")"
+            aria-controls="@(_isOpen ? _menuId : null)"
+            disabled="@Disabled"
+            @onclick="OnTriggerClick"
+            @onkeydown="OnTriggerKeyDown"
+            @attributes="TriggerAttributes">
+        @TriggerContent
+    </button>
+
+    @if (_isOpen)
+    {
+        <div class="fixed inset-0 z-40" aria-hidden="true" data-dropdown-backdrop @onclick="Close"></div>
+        <div id="@_menuId"
+             @ref="_menu"
+             role="menu"
+             aria-labelledby="@_triggerId"
+             class="@MenuClass"
+             @onkeydown="OnMenuKeyDown"
+             @onkeydown:preventDefault="true"
+             @attributes="MenuAttributes">
+            @for (var i = 0; i < Items.Count; i++)
+            {
+                var index = i;
+                var item = Items[i];
+                <button type="button"
+                        role="menuitem"
+                        tabindex="-1"
+                        class="@ItemClass"
+                        @ref="_itemRefs[index]"
+                        @onfocus="() => _activeIndex = index"
+                        @onclick="() => SelectAsync(item)"
+                        @attributes="item.Attributes">
+                    @if (!string.IsNullOrEmpty(item.Icon))
+                    {
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@item.Icon</span>
+                    }
+                    <span>@item.Label</span>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Content of the trigger button (icon, text); the button itself is rendered by the menu.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment TriggerContent { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MenuItem> Items { get; set; } = [];
+
+    [Parameter]
+    public string TriggerClass { get; set; } = "flex items-center gap-1.5 rounded-lg h-10 px-4 bg-bg-page text-text-primary text-sm font-medium border border-border hover:bg-gray-100 dark:hover:bg-white/10 transition-all";
+
+    /// <summary>Classes of the menu panel, including its position (z-index above the z-40 backdrop).</summary>
+    [Parameter]
+    public string MenuClass { get; set; } = "absolute right-0 mt-1 w-48 bg-bg-card rounded-lg border border-border dark:border-white/10 shadow-lg z-50 py-1";
+
+    [Parameter]
+    public string ItemClass { get; set; } = "flex items-center gap-2 w-full px-4 py-2 text-sm text-text-primary hover:bg-primary/5 focus:bg-primary/5 transition-colors";
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// The menu is fixed to the viewport and placed next to the trigger by script on every opening, so a scrolling or
+    /// clipping ancestor (a table) does not cut it off. MenuClass then positions it with <c>fixed</c>, not <c>absolute</c>.
+    /// </summary>
+    [Parameter]
+    public bool Floating { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, object>? TriggerAttributes { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, object>? MenuAttributes { get; set; }
+
+    /// <summary>Attributes of the wrapping element (e.g. data-* hooks).</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _triggerId = $"menu-trigger-{Guid.NewGuid():N}";
+    private readonly string _menuId = $"menu-{Guid.NewGuid():N}";
+    private ElementReference _trigger;
+    private ElementReference _menu;
+    private bool _placePending;
+    private ElementReference[] _itemRefs = [];
+    private bool _isOpen;
+    private int _activeIndex;
+    private int? _pendingItemFocus;
+    private bool _pendingTriggerFocus;
+
+    protected override void OnParametersSet()
+    {
+        if (_itemRefs.Length != Items.Count)
+        {
+            _itemRefs = new ElementReference[Items.Count];
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_isOpen && _placePending)
+        {
+            // Placed before an item takes the focus, so the focus does not scroll to where the menu was first drawn.
+            _placePending = false;
+            await JS.InvokeVoidAsync("Tabormat.placeMenu", _trigger, _menu);
+        }
+
+        if (_isOpen && _pendingItemFocus is int index && index < _itemRefs.Length)
+        {
+            _pendingItemFocus = null;
+            await _itemRefs[index].FocusAsync();
+        }
+        else if (_pendingTriggerFocus && !Disabled)
+        {
+            // A disabled button cannot take focus (the browser leaves it on <body>), so the request waits for the
+            // render that enables the trigger again.
+            _pendingTriggerFocus = false;
+            await _trigger.FocusAsync();
+        }
+    }
+
+    private void OnTriggerClick(MouseEventArgs e)
+    {
+        if (_isOpen)
+        {
+            Close();
+            return;
+        }
+
+        // Detail 0: the click came from Enter/Space, so the keyboard user continues in the menu.
+        Open(e.Detail == 0 ? 0 : null);
+    }
+
+    private void OnTriggerKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                Open(0);
+                break;
+            case "ArrowUp":
+                Open(Items.Count - 1);
+                break;
+            case "Escape" when _isOpen:
+                Close();
+                break;
+            case "Tab" when _isOpen:
+                // Tabbing away from the trigger closes the menu; the focus moves on as usual.
+                _isOpen = false;
+                break;
+        }
+    }
+
+    private async Task OnMenuKeyDown(KeyboardEventArgs e)
+    {
+        var count = Items.Count;
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                _pendingItemFocus = (_activeIndex + 1) % count;
+                break;
+            case "ArrowUp":
+                _pendingItemFocus = (_activeIndex - 1 + count) % count;
+                break;
+            case "Home":
+                _pendingItemFocus = 0;
+                break;
+            case "End":
+                _pendingItemFocus = count - 1;
+                break;
+            case "Enter" or " ":
+                await SelectAsync(Items[_activeIndex]);
+                break;
+            case "Escape" or "Tab":
+                Close();
+                break;
+        }
+    }
+
+    private void Open(int? focusItem)
+    {
+        if (Disabled || Items.Count == 0)
+        {
+            return;
+        }
+
+        _isOpen = true;
+        _activeIndex = focusItem ?? 0;
+        _pendingItemFocus = focusItem;
+        _placePending = Floating;
+    }
+
+    private void Close()
+    {
+        _isOpen = false;
+        _pendingItemFocus = null;
+        _pendingTriggerFocus = true;
+    }
+
+    private async Task SelectAsync(MenuItem item)
+    {
+        // Close first: the action may take a while (download) and the menu must not stay open meanwhile.
+        Close();
+        StateHasChanged();
+        await item.OnSelect.InvokeAsync();
+    }
+
+    /// <summary>
+    /// One action of the menu; <paramref name="Attributes"/> carries data-* hooks of the item button. OnSelect is an
+    /// EventCallback created by the owning page (EventCallback.Factory.Create(this, ...)) so the page re-renders
+    /// while and after the action runs (e.g. a disabled trigger during an export).
+    /// </summary>
+    public sealed record MenuItem(string Label, string? Icon, EventCallback OnSelect, IReadOnlyDictionary<string, object>? Attributes = null);
+}

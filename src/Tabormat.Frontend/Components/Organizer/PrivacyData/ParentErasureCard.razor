@@ -1,0 +1,161 @@
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IInstanceFeatures Features
+
+@* The erasure of a parent's account at the parent's request (art. 17 GDPR, the API is api/organizers/{id}/parent-erasure): the parent writes to the
+   organizer, the organizer types the e-mail of the parent's account into the dialog, chooses whether the data of the submitted applications go too and
+   confirms. An irreversible action, so it is set apart in red and
+   asks first; the answer of the server (no such parent at this organizer, an application on an event that has not ended) stays in the dialog. *@
+<section class="bg-bg-card rounded-xl border border-status-error-text/40 p-6 space-y-4" aria-labelledby="@_headingId" data-parent-erasure-card>
+    <div class="space-y-2">
+        <h2 id="@_headingId" class="flex items-center gap-2 text-lg font-bold text-status-error-text">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">warning</span>
+            Smazání účtu rodiče
+        </h2>
+        <p class="text-sm text-text-secondary">
+            Rodič vás může požádat o smazání svého účtu. Smaže se jeho e-mail, heslo a rozpracované (neodeslané) přihlášky.
+            Odeslané přihlášky a faktury zůstávají u vás jako u správce údajů. Údaje z odeslaných přihlášek (dítě, zástupci, dokumenty)
+            můžete při smazání vymazat také, faktury a platby zůstanou vždy.
+        </p>
+        <p class="text-sm text-text-secondary">
+            Rodič s odeslanou přihláškou na akci, která ještě neskončila, smazat nejde: přihlášku nejprve zamítněte.
+        </p>
+        <p class="text-sm font-semibold text-text-primary">Smazání je nevratné.</p>
+    </div>
+
+    @if (_isDemo)
+    {
+        <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.ParentErasure" data-demo-notice />
+    }
+
+    <button type="button"
+            class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-danger text-on-danger text-sm font-semibold hover:bg-danger-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled="@_isDemo"
+            data-parent-erasure-open
+            @onclick="Open">
+        Smazat účet rodiče…
+    </button>
+</section>
+
+<Modal IsOpen="@_isOpen" IsOpenChanged="OnOpenChanged" Title="Smazat účet rodiče" Size="Modal.ModalSize.Sm">
+    <ChildContent>
+        <div class="space-y-4" data-parent-erasure-dialog>
+            <p class="text-sm text-text-secondary">
+                Zadejte e-mail, kterým se rodič přihlašuje. Účet se nevratně anonymizuje a rodič se k němu už nepřihlásí.
+            </p>
+            <TextInput Label="E-mail účtu rodiče"
+                       Type="email"
+                       Placeholder="rodic@example.cz"
+                       Value="@_email"
+                       ValueChanged="@((string? v) => { _email = v ?? string.Empty; _error = null; })"
+                       Required="true"
+                       Disabled="_isErasing"
+                       MaxLength="254"
+                       Autocomplete="off" />
+            <div class="space-y-1" data-parent-erasure-application-data>
+                <Checkbox Label="Vymazat i údaje z odeslaných přihlášek"
+                          Checked="@_eraseApplicationData"
+                          CheckedChanged="@((bool v) => _eraseApplicationData = v)"
+                          Disabled="@_isErasing"
+                          DescribedBy="@_applicationDataHintId" />
+                <p id="@_applicationDataHintId" class="text-xs text-text-secondary pl-6">
+                    Jméno a datum narození dítěte, rodné číslo, zdravotní údaje a pojišťovna, kontakty zástupců, dokumenty, soubory, odpovědi
+                    na otázky, doprava a osoby k vyzvednutí, žádosti o opravu, historie změn a záznamy e-mailů. Faktury a platby zůstanou.
+                </p>
+            </div>
+            @if (_error is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-parent-erasure-error>@_error</p>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex items-center justify-end gap-3">
+            <button type="button"
+                    class="px-4 py-2 min-h-11 text-sm font-medium text-text-primary bg-bg-card border border-border rounded-lg hover:bg-bg-input transition-colors"
+                    data-cancel
+                    disabled="@_isErasing"
+                    @onclick="Close">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="px-4 py-2 min-h-11 text-sm font-medium rounded-lg text-on-danger bg-danger hover:bg-danger-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    data-confirm
+                    disabled="@(_isErasing || string.IsNullOrWhiteSpace(_email))"
+                    @onclick="EraseAsync">
+                @(_isErasing ? "Mazání…" : "Smazat účet")
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    private readonly string _headingId = $"parent-erasure-title-{Guid.NewGuid():N}";
+    private readonly string _applicationDataHintId = $"parent-erasure-data-hint-{Guid.NewGuid():N}";
+
+    private bool _isOpen;
+    private bool _isErasing;
+    private string _email = string.Empty;
+    private bool _eraseApplicationData;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    // The public demo erases no parent (the API refuses it): the button stays, disabled, with the reason.
+    private bool _isDemo;
+
+    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
+
+    private void Open()
+    {
+        if (_isDemo) return;
+        _email = string.Empty;
+        _eraseApplicationData = false;
+        _error = null;
+        _isOpen = true;
+    }
+
+    private void Close()
+    {
+        if (!_isErasing)
+        {
+            _isOpen = false;
+        }
+    }
+
+    private void OnOpenChanged(bool open)
+    {
+        if (!open)
+        {
+            Close();
+        }
+    }
+
+    private async Task EraseAsync()
+    {
+        if (_isErasing || string.IsNullOrWhiteSpace(_email))
+        {
+            return;
+        }
+
+        _isErasing = true;
+        _error = null;
+        try
+        {
+            await ApiClient.EraseParentAccountAsync(OrganizerId,
+                new EraseParentAccountRequest { ParentEmail = _email.Trim(), EraseApplicationData = _eraseApplicationData });
+            _isOpen = false;
+            _email = string.Empty;
+            NotificationService.ShowSuccess(_eraseApplicationData ? "Účet rodiče i údaje z jeho přihlášek byly smazány." : "Účet rodiče byl smazán.");
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.MessageWithValidationOr(ex, "Účet rodiče se nepodařilo smazat. Zkuste to prosím znovu.");
+        }
+        finally
+        {
+            _isErasing = false;
+        }
+    }
+}

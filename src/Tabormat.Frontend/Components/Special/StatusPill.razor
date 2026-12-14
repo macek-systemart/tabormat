@@ -1,0 +1,128 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@{
+    var (text, variant) = GetStatusInfo();
+    var origin = GetInvoiceOrigin();
+}
+
+<Badge Text="@text" Variant="@variant" DotIndicator="@DotIndicator" />
+@if (origin is not null)
+{
+    <span class="ml-2 text-xs text-text-muted" data-invoice-origin>@origin</span>
+}
+
+@code {
+    [Parameter]
+    public Tabormat.Shared.Enums.ApplicationStatus? ApplicationStatus { get; set; }
+
+    [Parameter]
+    public Tabormat.Shared.Enums.InvoiceStatus? InvoiceStatus { get; set; }
+
+    [Parameter]
+    public Tabormat.Shared.Enums.ApplicationDocumentStatus? DocumentStatus { get; set; }
+
+    [Parameter]
+    public Tabormat.Shared.Enums.PaymentStatus? PaymentStatus { get; set; }
+
+    [Parameter]
+    public bool DotIndicator { get; set; }
+
+    [Parameter]
+    public bool? IsGenerated { get; set; }
+
+    /// <summary>
+    /// The application was never submitted (SubmittedAt is null): the organizer does not see it, so its status
+    /// („Nová“) would mislead the parent into thinking it was sent.
+    /// </summary>
+    [Parameter]
+    public bool IsDraft { get; set; }
+
+    /// <summary>Label of an application that was never submitted.</summary>
+    public const string DraftLabel = "Neodeslaná";
+
+    /// <summary>The place of a substitute in the line (D-128): "Náhradník — pořadí 3". Read only for a waitlisted application.</summary>
+    [Parameter]
+    public int? WaitlistPosition { get; set; }
+
+
+    private (string Text, Badge.BadgeVariant Variant) GetStatusInfo()
+    {
+        if (IsDraft && ApplicationStatus == Tabormat.Shared.Enums.ApplicationStatus.New)
+        {
+            return (DraftLabel, Badge.BadgeVariant.Neutral);
+        }
+
+        if (ApplicationStatus.HasValue)
+        {
+            // The words are shared with the status filters, the parent's detail and the exports (Tabormat.Shared.CzechLabels).
+            var variant = ApplicationStatus.Value switch
+            {
+                Tabormat.Shared.Enums.ApplicationStatus.New => Badge.BadgeVariant.Info,
+                Tabormat.Shared.Enums.ApplicationStatus.PendingCompletion => Badge.BadgeVariant.Warning,
+                Tabormat.Shared.Enums.ApplicationStatus.Approved => Badge.BadgeVariant.Success,
+                Tabormat.Shared.Enums.ApplicationStatus.Rejected => Badge.BadgeVariant.Error,
+                // A substitute (D-128) is neither a decision nor a cancellation: its own color, not the grey of "Zrušená".
+                Tabormat.Shared.Enums.ApplicationStatus.Waitlisted => Badge.BadgeVariant.Partial,
+                _ => Badge.BadgeVariant.Neutral
+            };
+            if (ApplicationStatus.Value == Tabormat.Shared.Enums.ApplicationStatus.Waitlisted)
+            {
+                return (Tabormat.Shared.CzechLabels.ForWaitlisted(WaitlistPosition), variant);
+            }
+
+            return (Tabormat.Shared.CzechLabels.ForApplicationStatus(ApplicationStatus.Value) ?? "Neznámý", variant);
+        }
+
+        if (InvoiceStatus.HasValue)
+        {
+            // The same words as the invoice filters and the participant exports (Tabormat.Shared.CzechLabels).
+            var variant = InvoiceStatus.Value switch
+            {
+                Tabormat.Shared.Enums.InvoiceStatus.Issued => Badge.BadgeVariant.Info,
+                Tabormat.Shared.Enums.InvoiceStatus.Sent => Badge.BadgeVariant.Warning,
+                // Not the blue of "Vystaveno": paid in part is a state of its own on the way to "Uhrazeno" (B-196).
+                Tabormat.Shared.Enums.InvoiceStatus.PartiallyPaid => Badge.BadgeVariant.Partial,
+                Tabormat.Shared.Enums.InvoiceStatus.Paid => Badge.BadgeVariant.Success,
+                Tabormat.Shared.Enums.InvoiceStatus.Overdue => Badge.BadgeVariant.Error,
+                _ => Badge.BadgeVariant.Neutral
+            };
+            return (Tabormat.Shared.CzechLabels.ForInvoiceStatus(InvoiceStatus.Value) ?? "Neznámý", variant);
+        }
+
+        if (DocumentStatus.HasValue)
+        {
+            return DocumentStatus.Value switch
+            {
+                Tabormat.Shared.Enums.ApplicationDocumentStatus.PendingReview => ("Čeká na kontrolu", Badge.BadgeVariant.Warning),
+                Tabormat.Shared.Enums.ApplicationDocumentStatus.Approved => ("Schváleno", Badge.BadgeVariant.Success),
+                Tabormat.Shared.Enums.ApplicationDocumentStatus.Rejected => ("Zamítnuto", Badge.BadgeVariant.Error),
+                _ => ("Neznámý", Badge.BadgeVariant.Neutral)
+            };
+        }
+
+        if (PaymentStatus.HasValue)
+        {
+            return PaymentStatus.Value switch
+            {
+                Tabormat.Shared.Enums.PaymentStatus.Unpaid => ("Neuhrazeno", Badge.BadgeVariant.Warning),
+                Tabormat.Shared.Enums.PaymentStatus.Paid => ("Uhrazeno", Badge.BadgeVariant.Success),
+                Tabormat.Shared.Enums.PaymentStatus.Refunded => ("Vráceno", Badge.BadgeVariant.Neutral),
+                _ => ("Neznámý", Badge.BadgeVariant.Neutral)
+            };
+        }
+
+        return ("Neznámý", Badge.BadgeVariant.Neutral);
+    }
+
+    /// <summary>
+    /// An issued invoice is always „Vystaveno“, the word of the status filter; how it came to be (generated by the app,
+    /// uploaded by the organizer) is secondary information next to the badge. Only while the invoice status is what the
+    /// badge shows, and only while the invoice is issued.
+    /// </summary>
+    private string? GetInvoiceOrigin()
+        => !ApplicationStatus.HasValue
+            && InvoiceStatus == Tabormat.Shared.Enums.InvoiceStatus.Issued
+            && IsGenerated.HasValue
+            ? (IsGenerated.Value ? "Vygenerovaná" : "Nahraná")
+            : null;
+}

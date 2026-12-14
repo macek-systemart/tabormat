@@ -1,0 +1,178 @@
+@namespace Tabormat.Frontend.Components.Organizer.CampDetail
+
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Změny po odeslání: until which day parents change the sent applications of the event themselves (D-143). Until the deadline a parent changes the contacts of the
+   guardians and the questions marked "měnit po odeslání" (in the tab Vlastní pole); the name, the date of birth, the birth number and the health insurance company of
+   the child only by a request for a correction the organizer approves (D-144). The deadline is a calendar day, inclusive; the default is three days before the start.
+   Loads its own data (D-063) and keeps its own state (D-084): the day is a draft until "Uložit". *@
+@if (_isLoading)
+{
+    <section class="@CardClass" data-parent-changes-skeleton>
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-56" Height="h-7" />
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Height="h-24" />
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section class="@CardClass" data-parent-changes="error">
+        <h2 class="text-lg font-bold text-text-primary">Uzávěrka změn pro rodiče</h2>
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+else if (_deadline is not null)
+{
+    <div class="space-y-4" data-tab="changes">
+        <section class="@CardClass" aria-labelledby="@_titleId" data-parent-changes>
+            <div class="space-y-1">
+                <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Uzávěrka změn pro rodiče</h2>
+                <p class="text-sm text-text-secondary">
+                    Do tohoto dne včetně mohou rodiče po odeslání přihlášky sami měnit kontakty zákonných zástupců a odpovědi, které v záložce Vlastní pole označíte
+                    „Rodič může měnit i po odeslání“. Potom změnu napíší vám. Jméno, datum narození, rodné číslo a pojišťovnu dítěte rodič po odeslání mění jen žádostí
+                    o opravu, kterou schvalujete vy. O každé změně se dozvíte podle nastavení upozornění v <a href="/organizer/mail-settings" class="text-link underline">nastavení e-mailů</a>.
+                </p>
+            </div>
+
+            <p class="text-sm text-text-primary" data-parent-changes-effective>
+                @if (_deadline.IsDefault)
+                {
+                    <text>Teď platí výchozí uzávěrka: <strong>@_deadline.EffectiveDeadline.ToString("d. M. yyyy")</strong> (tři dny před začátkem).</text>
+                }
+                else
+                {
+                    <text>Teď platí uzávěrka, kterou jste nastavili: <strong>@_deadline.EffectiveDeadline.ToString("d. M. yyyy")</strong>.</text>
+                }
+            </p>
+
+            <DatePicker Label="Poslední den pro změny rodičů"
+                        Value="@_day"
+                        ValueChanged="OnDayChanged"
+                        Max="@MaxDay"
+                        Disabled="_isSaving"
+                        HelperText="Nejpozději v den konce akce. Ve vybraný den ještě rodič změnit může, od půlnoci už ne." />
+
+            @if (_error is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-parent-changes-error>@_error</p>
+            }
+
+            <div class="flex flex-wrap gap-3">
+                <button type="button"
+                        class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                        data-save-deadline
+                        disabled="@(_isSaving || _day is null)"
+                        @onclick="SaveAsync">
+                    Uložit uzávěrku
+                </button>
+                <button type="button"
+                        class="h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                        data-reset-deadline
+                        disabled="@(_isSaving || _deadline.IsDefault)"
+                        @onclick="ResetAsync">
+                    Vrátit výchozí
+                </button>
+            </div>
+        </section>
+
+        <CampChangeRequestsList CampId="@CampId" />
+    </div>
+}
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private readonly string _titleId = $"parent-changes-title-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>The last day of the event: the deadline cannot be later (the server refuses it too).</summary>
+    [Parameter]
+    public DateTime? CampEnd { get; set; }
+
+    private ParentEditDeadlineResponse? _deadline;
+    private DateOnly? _day;
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _isNetworkError;
+    private string? _loadError;
+    private string? _error;
+
+    private DateOnly? MaxDay => CampEnd is { } end ? DateOnly.FromDateTime(end) : null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _error = null;
+        try
+        {
+            Apply(await ApiClient.GetParentEditDeadlineAsync(CampId));
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst uzávěrku změn.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Apply(ParentEditDeadlineResponse deadline)
+    {
+        _deadline = deadline;
+        _day = DateOnly.FromDateTime(deadline.EffectiveDeadline);
+    }
+
+    private Task OnDayChanged(DateOnly? day)
+    {
+        _day = day;
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_day is not { } day)
+        {
+            return;
+        }
+
+        // The calendar day itself, as every date of the app is sent (a date without an offset).
+        await SendAsync(day.ToDateTime(TimeOnly.MinValue), "Uzávěrka změn je uložená.");
+    }
+
+    private Task ResetAsync() => SendAsync(null, "Platí výchozí uzávěrka, tři dny před začátkem.");
+
+    private async Task SendAsync(DateTime? day, string success)
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            Apply(await ApiClient.UpdateParentEditDeadlineAsync(CampId, new UpdateParentEditDeadlineRequest { Deadline = day }));
+            NotificationService.ShowSuccess(success);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Uzávěrku se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

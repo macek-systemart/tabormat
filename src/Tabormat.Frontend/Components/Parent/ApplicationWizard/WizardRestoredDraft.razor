@@ -1,0 +1,27 @@
+@* B-023: the wizard continues the parent's unsent draft of the camp (Pages/Parent/ApplicationWizard.razor restores it);
+   say so on the first step and offer to start over, which deletes the draft. *@
+<div class="rounded-xl border border-border bg-bg-input p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+     data-restored-draft>
+    <div class="space-y-1 text-sm">
+        <p class="font-semibold text-text-primary">Pokračujete v rozpracované přihlášce</p>
+        <p class="text-text-secondary">Načetli jsme z ní nahrané dokumenty a údaje, které se uložily. Zkontrolujte je a pokračujte, nebo začněte znovu.</p>
+    </div>
+    <button type="button"
+            class="shrink-0 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg border border-border bg-bg-card text-text-primary text-sm font-semibold hover:bg-bg-input transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled="@IsStartingOver"
+            data-start-over
+            @onclick="OnStartOver">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+        @(IsStartingOver ? "Mazání…" : "Začít znovu")
+    </button>
+</div>
+
+@code {
+    /// <summary>The draft is being deleted ("Začít znovu" confirmed).</summary>
+    [Parameter]
+    public bool IsStartingOver { get; set; }
+
+    /// <summary>"Začít znovu": the page asks for confirmation, then deletes the draft.</summary>
+    [Parameter]
+    public EventCallback OnStartOver { get; set; }
+}

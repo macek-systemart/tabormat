@@ -1,0 +1,510 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@inherits LayoutComponentBase
+@implements IDisposable
+
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.CampDetail
+@using Tabormat.Frontend.Store.Inbox
+@using Tabormat.Frontend.Store.Catalog
+@using Tabormat.Frontend.Store.UI
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject IState<UIState> UIState
+@inject IState<AuthState> AuthState
+@inject IState<CampDetailState> CampDetailState
+@inject IState<CatalogState> CatalogState
+@inject IState<InboxState> InboxState
+@inject IDispatcher Dispatcher
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JS
+@inject IInstanceFeatures InstanceFeatures
+
+<div class="h-screen flex overflow-hidden bg-bg-page text-text-primary">
+    @* Sidebar overlay on mobile *@
+    @if (_isSidebarOpen)
+    {
+        <div class="fixed inset-0 bg-black/50 z-30 lg:hidden" data-sidebar-overlay
+             @onclick="CloseSidebar"></div>
+    }
+
+    @* Sidebar *@
+    <aside class="@SidebarCssClass" @onkeydown="OnSidebarKeyDown">
+        @if (_isSidebarOpen)
+        {
+            @* The open mobile menu covers the header's menu button, so it has its own close button (B-042). *@
+            <button type="button"
+                    class="lg:hidden absolute top-2.5 right-2 z-10 h-11 w-11 flex items-center justify-center rounded-lg text-text-primary hover:bg-primary-10 transition-colors"
+                    @ref="_closeButton"
+                    @onclick="CloseSidebar"
+                    aria-label="Zavřít menu"
+                    data-sidebar-close>
+                <span class="material-symbols-outlined text-[24px]" aria-hidden="true">close</span>
+            </button>
+        }
+        @if (SidebarContent != null)
+        {
+            @SidebarContent
+        }
+        else
+        {
+            <Sidebar Role="@CurrentSidebarRole" UserName="@CurrentUserName"
+                     EventContext="@ContextEventType" EventContextPending="@ContextPending" RolePending="@RolePending"
+                     InboxUnreadCount="@InboxUnreadCount" McpAvailable="@_mcpAvailable" Demo="@_isDemo" />
+        }
+    </aside>
+
+    @* Main area *@
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <DemoBanner />
+        @* Header *@
+        @* Opaque, not sticky and without z-index or backdrop-blur: nothing scrolls under this header (the content has
+           its own scroller), and a stacking context here would trap the user menu's click-outside backdrop below the
+           sidebar and the pages' sticky bars. *@
+        <header class="h-16 bg-bg-header border-b border-border flex items-center justify-between px-4 sm:px-6 relative flex-shrink-0">
+            @* While the menu is open the overlay covers this button and the menu has its own "Zavřít menu": inert keeps a
+               second, unreachable "Zavřít menu" out of the tab order and the accessibility tree (B-074). *@
+            <button class="lg:hidden -ml-2 h-11 w-11 shrink-0 flex items-center justify-center text-text-primary hover:bg-primary-10 rounded-lg transition-colors"
+                    @ref="_menuButton"
+                    inert="@_isSidebarOpen"
+                    @onclick="ToggleSidebar"
+                    aria-label="@(_isSidebarOpen ? "Zavřít menu" : "Otevřít menu")"
+                    aria-expanded="@(_isSidebarOpen ? "true" : "false")">
+                <span class="material-symbols-outlined text-[24px]" aria-hidden="true">@(_isSidebarOpen ? "close" : "menu")</span>
+            </button>
+
+            @if (HeaderContent != null)
+            {
+                @HeaderContent
+            }
+            else
+            {
+                <Header UserName="@CurrentUserName"
+                        ProfileHref="@CurrentProfileHref"
+                        PasswordItemLabel="@(CurrentSidebarRole == Sidebar.SidebarRole.Parent ? "Heslo a účet" : "Změna hesla")"
+                        OnLogout="@(EventCallback.Factory.Create(this, OnLogout))">
+                    <Breadcrumbs>
+                        <Breadcrumb Items="@CurrentBreadcrumbs" />
+                    </Breadcrumbs>
+                </Header>
+            }
+        </header>
+
+        @* Scrollable content. scroll-pb reserves the bottom for sticky action bars (edit forms, wizard): a field
+           reached by Tab is scrolled above the bar, not under it (WCAG 2.4.11), also with a three-line save error.
+           The browser brings in only the line with the caret of a textarea; wwwroot/js/tabormat.js then brings in
+           the whole box when it fits between the top of the view and the reserved bottom. *@
+        <div class="flex-1 overflow-y-auto scroll-smooth scroll-pb-36" data-app-scroll @ref="_scroller">
+            <div class="px-4 sm:px-6 md:px-10 py-6 sm:py-8 md:py-10 max-w-[1600px] mx-auto">
+                @if (AuthState.Value.IsStoreInitialized)
+                {
+                    @Body
+                }
+                else
+                {
+                    @* After F5 / a direct link the user (OrganizerId, role) is loaded by the store-initialized effect.
+                       Pages read it in OnInitialized, so they are rendered only once it is known. *@
+                    <div class="flex items-center justify-center py-24" role="status" aria-live="polite" data-app-shell-loading>
+                        <span class="material-symbols-outlined text-4xl text-primary-strong animate-spin" aria-hidden="true">progress_activity</span>
+                        <span class="sr-only">Načítání…</span>
+                    </div>
+                }
+            </div>
+        </div>
+    </main>
+</div>
+
+@code {
+    [Parameter]
+    public RenderFragment? SidebarContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? HeaderContent { get; set; }
+
+    private bool _isSidebarOpen;
+    // Whether the instance offers the AI assistant (the item of a parent's menu); on until the answer comes.
+    private bool _mcpAvailable = true;
+    // Whether the instance is the public demo (the item of its kept mail in every menu); off until the answer comes.
+    private bool _isDemo;
+    private ElementReference _scroller;
+    private ElementReference _menuButton;
+    private ElementReference _closeButton;
+    private bool _focusMenuButton;
+    private bool _focusCloseButton;
+    private string? _currentPath;
+    private bool _resetScroll;
+
+    private string SidebarCssClass
+    {
+        get
+        {
+            var baseClasses = "w-64 flex-shrink-0 flex flex-col h-full bg-bg-sidebar border-r border-border z-40";
+
+            if (_isSidebarOpen)
+            {
+                return $"{baseClasses} fixed inset-y-0 left-0 lg:static lg:translate-x-0";
+            }
+
+            return $"{baseClasses} hidden lg:flex";
+        }
+    }
+
+    private string CurrentUserName => !string.IsNullOrWhiteSpace(AuthState.Value.FullName)
+        ? AuthState.Value.FullName
+        : AuthState.Value.Email ?? string.Empty;
+
+    // D-092: the menu and the breadcrumbs name the events after the types of the user's own events (an organizer's, the
+    // whole platform's for the admin) or of the catalog (a parent). A word that would change after the answer comes
+    // (right after a reload) waits for it: the menu shows a placeholder, the breadcrumbs leave the item out.
+    private EventType ContextEventType => CurrentSidebarRole == Sidebar.SidebarRole.Parent
+        ? CatalogState.Value.CatalogEventType
+        : AuthState.Value.ContextEventType;
+
+    // Right after a reload the role comes with the user (AuthEffects): until then the menu would be the organizer's (the
+    // default below) and an admin or a parent would see it swapped for their own, so it waits with placeholders.
+    private bool RolePending => !AuthState.Value.IsStoreInitialized && string.IsNullOrEmpty(AuthState.Value.Role);
+
+    // The badge of "Pošta" (D-101): only an organizer has a mailbox, and the number is shown once the server has told it.
+    private int? InboxUnreadCount => IsOrganizer && InboxState.Value.IsLoaded ? InboxState.Value.UnreadCount : null;
+
+    private bool IsOrganizer => string.Equals(AuthState.Value.Role, "Organizer", StringComparison.OrdinalIgnoreCase)
+        && AuthState.Value.OrganizerId is { } id && id != Guid.Empty;
+
+    private bool ContextPending => !AuthState.Value.IsStoreInitialized
+        || (CurrentSidebarRole == Sidebar.SidebarRole.Parent && !CatalogState.Value.IsResolved);
+
+    private Sidebar.SidebarRole CurrentSidebarRole => AuthState.Value.Role?.ToLowerInvariant() switch
+    {
+        "admin" => Sidebar.SidebarRole.Admin,
+        "parent" => Sidebar.SidebarRole.Parent,
+        _ => Sidebar.SidebarRole.Organizer
+    };
+
+    // Only the organizer has a profile page; every role reaches the password page from the user menu.
+    private string? CurrentProfileHref => CurrentSidebarRole switch
+    {
+        Sidebar.SidebarRole.Organizer => "/organizer/profile",
+        _ => null
+    };
+
+    private IReadOnlyList<Breadcrumb.BreadcrumbItem> CurrentBreadcrumbs => BuildBreadcrumbs();
+
+    private static readonly Dictionary<string, string> SegmentLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["organizer"] = "Pořadatel",
+        ["parent"] = "Rodič",
+        ["dashboard"] = "Přehled",
+        ["create"] = "Vytvořit",
+        ["edit"] = "Upravit",
+        ["profile"] = "Profil",
+        ["participants"] = "Účastníci",
+        ["invoices"] = "Faktury",
+        ["email-templates"] = "E-mailové šablony",
+        ["custom-fields"] = "Vlastní pole",
+        ["applications"] = "Moje přihlášky",
+        ["children"] = "Moje děti",
+        ["apply"] = "Přihláška",
+        ["change-password"] = "Změna hesla",
+        ["privacy-policy"] = "Ochrana osobních údajů",
+        ["mail-settings"] = "Nastavení pošty",
+        ["inbox"] = "Pošta",
+        ["nastroje"] = "Nástroje a nastavení",
+        ["posta"] = "Odeslaná pošta (ukázka)",
+        ["backups"] = "Zálohy",
+    };
+
+    // The organizer's lists across camps (B-032) right after the role: "applications" and "invoices" mean something else
+    // elsewhere (the parent's applications, the camp's invoices).
+    private static readonly Dictionary<string, string> OrganizerPageLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["applications"] = "Přihlášky",
+        ["documents"] = "Dokumenty ke kontrole",
+        ["invoices"] = "Neuhrazené faktury",
+        ["change-requests"] = "Žádosti o opravu",
+    };
+
+    // A GUID segment names the record of the collection before it; a camp shows its name once loaded (and "Detail
+    // tábora", "Detail soustředění" … until then, see CampDetailLabel).
+    private static readonly Dictionary<string, string> DetailLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["inbox"] = "Detail zprávy",
+        ["applications"] = "Detail přihlášky",
+        ["participants"] = "Detail přihlášky",
+    };
+
+    private static readonly Dictionary<string, string> TabLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["participants"] = "Účastníci",
+        ["documents"] = "Dokumenty",
+        ["invoices"] = "Faktury",
+        ["email-templates"] = "E-mailové šablony",
+        ["custom-fields"] = "Vlastní pole",
+    };
+
+    private string CampsSegmentLabel => EventTypeLabelService.GetPluralNameCapitalized(ContextEventType, CzechCase.Nominative);
+
+    private string CampDetailLabel => $"Detail {EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)}";
+
+    private static bool IsCampsSegment(string segment) => string.Equals(segment, "camps", StringComparison.OrdinalIgnoreCase);
+
+    private List<Breadcrumb.BreadcrumbItem> BuildBreadcrumbs()
+    {
+        var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+
+        // Completing an application (the wizard with ?completion=, B-056) continues its detail, which the parent came
+        // from, not the camp catalog (B-200).
+        if (CompletionRoute.ApplicationId(relativePath) is { } completedApplication)
+        {
+            return
+            [
+                new Breadcrumb.BreadcrumbItem { Label = "Moje přihlášky", Href = "/parent/applications" },
+                new Breadcrumb.BreadcrumbItem { Label = "Detail přihlášky", Href = $"/parent/applications/{completedApplication}" },
+                new Breadcrumb.BreadcrumbItem { Label = "Doplnění" },
+            ];
+        }
+
+        // Strip query string to prevent it from contaminating segment parsing
+        var queryIndex = relativePath.IndexOf('?');
+        if (queryIndex >= 0)
+            relativePath = relativePath[..queryIndex];
+
+        var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (segments.Length < 2)
+            return new List<Breadcrumb.BreadcrumbItem>();
+
+        var items = new List<Breadcrumb.BreadcrumbItem>();
+        var pathSoFar = "";
+        var isOnCampDetailPage = false;
+
+        // Skip the role prefix segment (organizer/parent) - it's not useful as breadcrumb
+        for (var i = 1; i < segments.Length; i++)
+        {
+            var segment = segments[i];
+            pathSoFar = "/" + string.Join("/", segments[0..(i + 1)]);
+
+            if (Guid.TryParse(segment, out var id))
+            {
+                // Only the GUID right after "camps" is a camp, and only the camp currently loaded in the store
+                // (same id) has a name to show. Other GUIDs (application, organizer, a camp from an earlier visit)
+                // are skipped instead of being labelled with an unrelated camp name.
+                var camp = CampDetailState.Value.Camp;
+                var isCampSegment = string.Equals(segments[i - 1], "camps", StringComparison.OrdinalIgnoreCase);
+                if (isCampSegment && camp is not null && camp.Id == id && !string.IsNullOrEmpty(camp.Name))
+                {
+                    items.Add(new Breadcrumb.BreadcrumbItem
+                    {
+                        Label = camp.Name,
+                        Href = pathSoFar
+                    });
+                    // Track if the URL ends with the camp GUID (camp detail page, not a sub-page)
+                    isOnCampDetailPage = i == segments.Length - 1;
+                }
+                else if (isCampSegment && !ContextPending)
+                {
+                    items.Add(new Breadcrumb.BreadcrumbItem { Label = CampDetailLabel, Href = pathSoFar });
+                }
+                else if (!isCampSegment && DetailLabels.TryGetValue(segments[i - 1], out var detailLabel))
+                {
+                    items.Add(new Breadcrumb.BreadcrumbItem { Label = detailLabel, Href = pathSoFar });
+                }
+                continue;
+            }
+
+            // The word of the events is not known yet (right after a reload): the item waits for it (D-092).
+            if (IsCampsSegment(segment) && ContextPending)
+            {
+                continue;
+            }
+
+            var label = i == 1
+                        && string.Equals(segments[0], "organizer", StringComparison.OrdinalIgnoreCase)
+                        && OrganizerPageLabels.TryGetValue(segment, out var page)
+                ? page
+                : IsCampsSegment(segment) ? CampsSegmentLabel
+                : SegmentLabels.TryGetValue(segment, out var czech) ? czech : segment;
+
+            // "participants" is a tab of the camp detail, not a page of its own.
+            var href = string.Equals(segment, "participants", StringComparison.OrdinalIgnoreCase)
+                ? pathSoFar[..pathSoFar.LastIndexOf('/')] + "?tab=participants"
+                : pathSoFar;
+
+            // From a message the way back leads to the list as the organizer left it (its filters and page), not to the unfiltered one (D-101).
+            if (i == 1 && segments.Length > 2 && string.Equals(segments[0], "organizer", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(segment, "inbox", StringComparison.OrdinalIgnoreCase) && InboxState.Value.ListUri is { Length: > 0 } listUri)
+            {
+                href = listUri;
+            }
+
+            items.Add(new Breadcrumb.BreadcrumbItem
+            {
+                Label = label,
+                Href = href
+            });
+        }
+
+        // On camp detail page, show active tab as last breadcrumb segment
+        if (isOnCampDetailPage)
+        {
+            var activeTab = CampDetailState.Value.ActiveTab;
+            if (activeTab != "overview" && TabLabels.TryGetValue(activeTab, out var tabLabel))
+            {
+                items.Add(new Breadcrumb.BreadcrumbItem { Label = tabLabel, Href = null });
+            }
+        }
+
+        // Last item should not have a link (it's the current page)
+        if (items.Count > 0)
+            items[^1] = new Breadcrumb.BreadcrumbItem { Label = items[^1].Label, Href = null };
+
+        return items;
+    }
+
+    protected override void OnInitialized()
+    {
+        _currentPath = CurrentPath();
+        UIState.StateChanged += OnUIStateChanged;
+        AuthState.StateChanged += OnAuthStateChanged;
+        CatalogState.StateChanged += OnCatalogStateChanged;
+        CampDetailState.StateChanged += OnCampDetailStateChanged;
+        InboxState.StateChanged += OnInboxStateChanged;
+        NavigationManager.LocationChanged += OnLocationChanged;
+        RefreshInbox();
+    }
+
+    // The unread count is asked for when a page of the organizer opens (a change of the path, not of a filter in the query) and
+    // when the organizer becomes known after a reload; the store skips the request while the last answer is fresh (no polling).
+    private void RefreshInbox()
+    {
+        if (IsOrganizer)
+        {
+            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction());
+        }
+    }
+
+    private void OnLogout()
+    {
+        Dispatcher.Dispatch(new LogoutAction());
+        NavigationManager.NavigateTo("/auth/login");
+    }
+
+    private void OnUIStateChanged(object? sender, EventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnAuthStateChanged(object? sender, EventArgs e)
+    {
+        RefreshInbox();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnInboxStateChanged(object? sender, EventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnCatalogStateChanged(object? sender, EventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnCampDetailStateChanged(object? sender, EventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        // The layout instance survives navigation between AppShell pages: close the mobile menu after a link click,
+        // otherwise it keeps covering the new page.
+        _isSidebarOpen = false;
+
+        // ...and its content scroller keeps the scroll position: a new page starts at the top. A change of the query
+        // alone (a tab of the camp detail, a filter) stays on the same page and keeps the position.
+        var path = CurrentPath();
+        if (!string.Equals(path, _currentPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _currentPath = path;
+            _resetScroll = true;
+            RefreshInbox();
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    private string CurrentPath() => new Uri(NavigationManager.Uri).AbsolutePath;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusMenuButton)
+        {
+            _focusMenuButton = false;
+            await _menuButton.FocusAsync();
+        }
+
+        if (_focusCloseButton)
+        {
+            _focusCloseButton = false;
+            await _closeButton.FocusAsync();
+        }
+
+        if (_resetScroll)
+        {
+            _resetScroll = false;
+            try
+            {
+                await JS.InvokeVoidAsync("Tabormat.resetScroll", _scroller);
+            }
+            catch
+            {
+                // JS interop may not be available during prerendering
+            }
+        }
+
+        // What the instance offers is read after the first render, so the page is not held up by it; the answer is kept for the session.
+        if (firstRender && await InstanceFeatures.GetAsync() is var features
+            && (features.McpAvailable != _mcpAvailable || (features.Demo is not null) != _isDemo))
+        {
+            _mcpAvailable = features.McpAvailable;
+            _isDemo = features.Demo is not null;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleSidebar()
+    {
+        _isSidebarOpen = !_isSidebarOpen;
+        // The opened menu covers the button that opened it: the focus moves into the menu, to its close button.
+        _focusCloseButton = _isSidebarOpen;
+    }
+
+    // The overlay or the menu's close button: the focus was inside the closing menu, so it returns to the menu button.
+    private void CloseSidebar()
+    {
+        _isSidebarOpen = false;
+        _focusMenuButton = true;
+    }
+
+    // Escape closes the open mobile menu and returns the focus to the menu button.
+    private void OnSidebarKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _isSidebarOpen)
+        {
+            _isSidebarOpen = false;
+            _focusMenuButton = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        UIState.StateChanged -= OnUIStateChanged;
+        AuthState.StateChanged -= OnAuthStateChanged;
+        CatalogState.StateChanged -= OnCatalogStateChanged;
+        CampDetailState.StateChanged -= OnCampDetailStateChanged;
+        InboxState.StateChanged -= OnInboxStateChanged;
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

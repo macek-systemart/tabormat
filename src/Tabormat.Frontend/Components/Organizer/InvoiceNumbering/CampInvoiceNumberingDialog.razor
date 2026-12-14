@@ -1,0 +1,232 @@
+@using Tabormat.Frontend.Components.Feedback
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The numbering of one camp's invoices (D-054): its own series (template and next number) or the organizer's, and the
+   event code {AKCE} renders. The invoice panel renders it only while it is open, so every opening loads fresh data. *@
+<Modal IsOpen="true" Title="Číslování faktur akce" Size="Modal.ModalSize.Lg" OnClose="OnClose">
+    <ChildContent>
+        <div class="space-y-5" data-camp-invoice-numbering>
+            @if (_isLoading)
+            {
+                <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Count="4" />
+            }
+            else if (_loadError is not null)
+            {
+                <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+            }
+            else
+            {
+                @* The code first: either series may use {AKCE}, and a template that does needs it before the preview means
+                   anything (below the series it was under the fold on a phone and the save failed on the server). *@
+                <div class="max-w-xs" data-camp-event-code>
+                    <TextInput Label="Zkratka akce"
+                               Placeholder="Např. LT2026"
+                               Value="@_eventCode"
+                               ValueChanged="OnEventCodeChanged"
+                               MaxLength="InvoiceNumberTemplate.MaxEventCodeLength"
+                               Disabled="_isSaving"
+                               ErrorMessage="@EventCodeError"
+                               HelperText="Nahradí značku {AKCE} v šabloně čísla faktury. Nepovinná, pokud šablona {AKCE} nepoužívá." />
+                </div>
+
+                <div data-camp-own-series>
+                    <Toggle Label="Vlastní řada faktur pro tuto akci"
+                            Value="_ownSeries"
+                            ValueChanged="OnOwnSeriesChanged"
+                            Disabled="_isSaving" />
+                </div>
+
+                @if (_ownSeries)
+                {
+                    <InvoiceNumberTemplateFields Template="@_template"
+                                                 TemplateChanged="OnTemplateChanged"
+                                                 NextNumber="_nextNumber"
+                                                 NextNumberChanged="OnNextNumberChanged"
+                                                 Year="_year"
+                                                 EventCode="@_eventCode"
+                                                 ForCamp="true"
+                                                 Disabled="_isSaving" />
+                }
+                else
+                {
+                    <p class="text-sm text-text-secondary" data-camp-organizer-series>
+                        Faktury akce dostávají čísla z řady pořadatele (šablona <code class="font-mono text-text-primary">@_organizerTemplate</code>),
+                        společné pro všechny akce bez vlastní řady. Řadu pořadatele nastavíte v
+                        <a href="/organizer/profile" class="text-link font-medium hover:underline">Profilu organizace</a>, záložka Fakturační údaje.
+                    </p>
+                }
+
+                @if (_nextInvoiceNumber is not null)
+                {
+                    <p class="text-sm text-text-secondary" data-camp-next-invoice-number>
+                        Podle uloženého nastavení dostane příští faktura akce číslo <strong class="font-mono text-text-primary">@_nextInvoiceNumber</strong>.
+                    </p>
+                }
+                else if (_nextInvoiceNumberError is not null)
+                {
+                    <p class="text-sm text-status-error-text" data-camp-next-invoice-number-error>@_nextInvoiceNumberError</p>
+                }
+
+                @if (_saveError is not null)
+                {
+                    <p class="text-sm text-status-error-text" role="alert" data-camp-invoice-numbering-error>@_saveError</p>
+                }
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button"
+                    class="@DialogButton.Secondary"
+                    data-camp-invoice-numbering-cancel
+                    @onclick="OnClose">
+                Zrušit
+            </button>
+            @if (!_isLoading && _loadError is null)
+            {
+                <button type="button"
+                        class="@DialogButton.Primary"
+                        disabled="@(_isSaving || !CanSave)"
+                        data-camp-invoice-numbering-save
+                        @onclick="SaveAsync">
+                    @(_isSaving ? "Ukládání..." : "Uložit")
+                </button>
+            }
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>The numbering was saved (the toast is shown); the panel closes the dialog and shows the new next number.</summary>
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private string? _saveError;
+
+    private bool _ownSeries;
+    private string? _template;
+    private string? _storedOwnTemplate;
+    private int? _nextNumber;
+    private int _year;
+    private string? _eventCode;
+    private string _organizerTemplate = string.Empty;
+    private string? _nextInvoiceNumber;
+    private string? _nextInvoiceNumberError;
+
+    /// <summary>
+    /// The code's own format, then the rule the server checks on save: the template the camp's invoices are numbered by
+    /// (its own while switched on, otherwise the organizer's) uses {AKCE}, so the camp needs a code.
+    /// </summary>
+    private string? EventCodeError =>
+        InvoiceNumberTemplate.ValidateEventCode(_eventCode)
+        ?? (EffectiveTemplateUsesEventCode && InvoiceNumberTemplate.NormalizeEventCode(_eventCode) is null
+            ? InvoiceNumberTemplate.EventCodeRequiredError
+            : null);
+
+    private bool EffectiveTemplateUsesEventCode =>
+        InvoiceNumberTemplate.TryParse(_ownSeries ? _template : _organizerTemplate, out var effective, out _) && effective.UsesEventCode;
+
+    private bool CanSave =>
+        EventCodeError is null
+        && (!_ownSeries
+            || (InvoiceNumberTemplate.Validate(_template) is null
+                && _nextNumber is >= 1 and <= InvoiceNumberTemplate.MaxSequence));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            var response = await ApiClient.GetCampInvoiceNumberingAsync(CampId);
+            _ownSeries = response.OwnSeriesEnabled;
+            // Without an own template yet the form suggests one with the event code; the server gives its next number (1).
+            _template = response.OwnTemplate ?? InvoiceNumberTemplate.DefaultCamp;
+            _storedOwnTemplate = response.OwnTemplate;
+            _nextNumber = response.OwnNextNumber;
+            _year = response.Year;
+            _eventCode = response.EventCode;
+            _organizerTemplate = response.OrganizerTemplate;
+            _nextInvoiceNumber = response.NextInvoiceNumber;
+            _nextInvoiceNumberError = response.NextInvoiceNumberError;
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Číslování faktur akce se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OnOwnSeriesChanged(bool value)
+    {
+        _ownSeries = value;
+        _saveError = null;
+    }
+
+    private void OnTemplateChanged(string? value)
+    {
+        _template = value;
+        _saveError = null;
+    }
+
+    private void OnNextNumberChanged(int? value)
+    {
+        _nextNumber = value;
+        _saveError = null;
+    }
+
+    private void OnEventCodeChanged(string? value)
+    {
+        _eventCode = value;
+        _saveError = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        _saveError = null;
+        try
+        {
+            await ApiClient.UpdateCampInvoiceNumberingAsync(CampId, new UpdateCampInvoiceNumberingRequest
+            {
+                OwnSeriesEnabled = _ownSeries,
+                // A switched-off series keeps its stored template for the next time (the form only showed it).
+                Template = _ownSeries ? _template!.Trim() : _storedOwnTemplate,
+                NextNumber = _ownSeries ? _nextNumber : null,
+                EventCode = InvoiceNumberTemplate.NormalizeEventCode(_eventCode),
+            });
+            NotificationService.ShowSuccess("Číslování faktur akce bylo uloženo.");
+            await OnSaved.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            // The server's reason (invalid template or code, a next number another invoice has) stays in the dialog.
+            (_saveError, _) = ApiServerError.Describe(ex, "Číslování faktur akce se nepodařilo uložit.");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

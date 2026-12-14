@@ -1,0 +1,242 @@
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+@inject IJSRuntime JS
+
+@* Další soubory: the files of the application that answer no required document (D-098): saved by the organizer from the
+   attachment of an e-mail of his mailbox, added by him by hand (B-291) or added by the parent (B-290, no notification to anyone).
+   The parent reads the list too (without the note) and takes back only what he added; the organizer deletes any of them.
+   Loaded with the tab, apart from the documents: its failure does not hide them. A deleted file takes its button with it: the focus goes to
+   "Přidat soubor", not to the top of the page. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden" aria-labelledby="application-files-heading" data-application-files>
+    <div class="p-6 border-b border-border flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div>
+            <h2 id="application-files-heading" class="text-xl font-bold text-text-primary">Další soubory</h2>
+            <p class="text-sm text-text-secondary">Soubory k přihlášce, které nejsou odpovědí na požadovaný dokument. Rodič je vidí a může je stáhnout.</p>
+        </div>
+        <button type="button"
+                class="@DialogButton.Secondary shrink-0"
+                data-add-file
+                @ref="_addButton"
+                @onclick="OpenAddDialog">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            Přidat soubor
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="p-6" data-files-loading>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+        </div>
+    }
+    else if (_error is not null)
+    {
+        <div class="p-4">
+            <InlineLoadError Message="@_error" OnRetry="LoadAsync" />
+        </div>
+    }
+    else if (_files.Count == 0)
+    {
+        <EmptyState Icon="attach_file"
+                    Title="Žádné další soubory"
+                    Description="Soubor sem přidáte tlačítkem Přidat soubor, nebo ho uložíte z přílohy e-mailu v Poště: otevřete e-mail, který patří k této přihlášce, a zvolte uložení do Dalších souborů." />
+    }
+    else
+    {
+        <ul class="divide-y divide-border">
+            @foreach (var file in _files)
+            {
+                <li @key="file.Id" class="p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3" data-file-id="@file.Id">
+                    <div class="flex items-start gap-3 min-w-0">
+                        <span class="material-symbols-outlined text-text-muted mt-0.5" aria-hidden="true">attach_file</span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-text-primary break-all">@file.FileName</p>
+                            <p class="text-xs text-text-muted">
+                                @FileSize.Format(file.Size) · @SourceLabel(file.Source) · @PragueTime.FormatDateTime(file.CreatedAt)
+                            </p>
+                            @if (!string.IsNullOrWhiteSpace(file.Note))
+                            {
+                                <p class="mt-1 text-xs text-text-secondary break-words" data-file-note>Poznámka (vidíte jen vy): @file.Note</p>
+                            }
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button"
+                                class="h-11 sm:h-9 inline-flex items-center gap-1 px-3 rounded-lg border border-border text-sm font-semibold text-text-primary hover:text-primary-strong hover:bg-primary/10 transition-colors"
+                                aria-label="@($"Stáhnout soubor {file.FileName}")"
+                                data-download-file
+                                @onclick="@(() => HandleDownload(file))">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                            Stáhnout
+                        </button>
+                        <button type="button"
+                                class="h-11 sm:h-9 inline-flex items-center gap-1 px-3 rounded-lg border border-border text-sm font-semibold text-status-error-text hover:bg-status-error-bg transition-colors disabled:opacity-50"
+                                aria-label="@($"Smazat soubor {file.FileName}")"
+                                disabled="@_isDeleting"
+                                data-delete-file
+                                @onclick="@(() => OpenDeleteDialog(file))">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                            Smazat
+                        </button>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+<ApplicationFileAddDialog ApplicationId="@ApplicationId"
+                          IsOpen="@_showAddDialog"
+                          OnClose="CloseAddDialog"
+                          OnAdded="HandleAdded" />
+
+<ConfirmDialog IsOpen="@_showDeleteConfirm"
+               IsOpenChanged="@(v => _showDeleteConfirm = v)"
+               Title="Smazat soubor"
+               Message="@DeleteMessage"
+               ConfirmText="Smazat"
+               CancelText="Zrušit"
+               Danger="true"
+               OnConfirm="HandleDeleteConfirmed"
+               OnCancel="HandleDeleteCancelled" />
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    private List<ApplicationFileResponse> _files = [];
+    private bool _isLoading;
+    private string? _error;
+
+    private bool _showAddDialog;
+
+    private bool _isDeleting;
+    private bool _showDeleteConfirm;
+    private ApplicationFileResponse? _deletingFile;
+
+    private ElementReference _addButton;
+    private bool _focusAddPending;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusAddPending)
+        {
+            _focusAddPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", _addButton);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _files = (await ApiClient.GetApplicationFilesAsync(ApplicationId)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _files = [];
+            _error = ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler, "Další soubory");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string SourceLabel(ApplicationFileSource source) => source switch
+    {
+        ApplicationFileSource.InboundEmail => "Z e-mailu",
+        ApplicationFileSource.Organizer => "Přidáno ručně",
+        ApplicationFileSource.Parent => "Přidal rodič",
+        _ => source.ToString(),
+    };
+
+    private string DeleteMessage
+    {
+        get
+        {
+            var message = $"Opravdu chcete smazat soubor „{_deletingFile?.FileName}“? Soubor zmizí z přihlášky i rodiči a nelze ho vrátit zpět.";
+            return _deletingFile?.Source switch
+            {
+                ApplicationFileSource.InboundEmail => $"{message} Původní e-mail v Poště zůstane.",
+                ApplicationFileSource.Parent => $"{message} Soubor přidal rodič; o smazání se nedozví.",
+                _ => message,
+            };
+        }
+    }
+
+    private async Task HandleDownload(ApplicationFileResponse file)
+    {
+        try
+        {
+            await FileDownloadService.DownloadFileAsync($"api/applications/{ApplicationId}/files/{file.Id}/file", file.FileName);
+            NotificationService.ShowSuccess("Soubor byl stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+    }
+
+    private void OpenAddDialog() => _showAddDialog = true;
+
+    private void CloseAddDialog() => _showAddDialog = false;
+
+    private void HandleAdded(ApplicationFileResponse added)
+    {
+        _files.Add(added);
+        _showAddDialog = false;
+    }
+
+    private void OpenDeleteDialog(ApplicationFileResponse file)
+    {
+        _deletingFile = file;
+        _showDeleteConfirm = true;
+    }
+
+    private void HandleDeleteCancelled()
+    {
+        _showDeleteConfirm = false;
+        _deletingFile = null;
+    }
+
+    private async Task HandleDeleteConfirmed()
+    {
+        if (_deletingFile is not { } file)
+        {
+            return;
+        }
+
+        _showDeleteConfirm = false;
+        _isDeleting = true;
+        try
+        {
+            await ApiClient.DeleteApplicationFileAsync(ApplicationId, file.Id);
+            _files.RemoveAll(f => f.Id == file.Id);
+            _focusAddPending = true;
+            NotificationService.ShowSuccess("Soubor byl smazán.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Soubor se nepodařilo smazat.").Message);
+        }
+        finally
+        {
+            _isDeleting = false;
+            _deletingFile = null;
+        }
+    }
+}

@@ -1,0 +1,42 @@
+namespace Tabormat.Application.Interfaces;
+
+/// <summary>
+/// The audit of the instance: what a person did with the instance as a whole (backups, updates), not with the data of a tenant. Only human actions are
+/// recorded, never an automatic one (a dump before migrations is not recorded, its file is the record).
+/// </summary>
+public interface IInstanceAuditService
+{
+    /// <summary>
+    /// Records <paramref name="action"/> (one of <see cref="InstanceAuditActions"/>) of <paramref name="userId"/> with a short <paramref name="detail"/>
+    /// (at most 200 characters, never personal data or a secret) and the network of the client (<c>ClientNetwork.PartitionKey</c>, never the whole address).
+    /// </summary>
+    Task RecordAsync(string action, Guid? userId, string? detail, string? clientNetwork, CancellationToken cancellationToken = default);
+}
+
+/// <summary>The actions of <see cref="IInstanceAuditService"/> (at most 40 characters each).</summary>
+public static class InstanceAuditActions
+{
+    /// <summary>The owner was given a link to download a backup.</summary>
+    public const string BackupLink = "backup.link";
+
+    /// <summary>A backup was downloaded to the end (the detail carries its size).</summary>
+    public const string BackupDownloaded = "backup.downloaded";
+
+    /// <summary>A download of a backup broke off before the end.</summary>
+    public const string BackupAborted = "backup.aborted";
+
+    /// <summary>A wrong password was given for a backup.</summary>
+    public const string BackupWrongPassword = "backup.wrong-password";
+
+    /// <summary>The owner started the deploy hook of the hosting (an update).</summary>
+    public const string UpdateDeployHook = "update.deploy-hook";
+
+    /// <summary>The automatic use of AI proposals was turned on (after the warning and the password).</summary>
+    public const string AiAutoApplyOn = "ai.auto-apply.on";
+
+    /// <summary>The automatic use of AI proposals was turned off.</summary>
+    public const string AiAutoApplyOff = "ai.auto-apply.off";
+
+    /// <summary>A wrong password was given to turn the automatic use of AI proposals on.</summary>
+    public const string AiAutoApplyWrongPassword = "ai.auto-apply.wrong-password";
+}

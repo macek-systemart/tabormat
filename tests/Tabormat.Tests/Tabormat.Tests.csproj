@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tabormat.Api\Tabormat.Api.csproj" />
+    <ProjectReference Include="..\..\src\Tabormat.Application\Tabormat.Application.csproj" />
+    <ProjectReference Include="..\..\src\Tabormat.Domain\Tabormat.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Tabormat.Infrastructure\Tabormat.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,36 @@
+# gitleaks configuration of tools/leak-check.sh: all default rules plus exceptions for exact made-up values that the generic rule
+# reports in tests, the development settings and the local e2e stack. tools/leak-check.sh refuses a configuration that drops or
+# replaces default rules, adds rules, or allows anything other than whole values (^…$ regexes). A real secret is removed from its
+# source; it never goes here. Every value below is public on purpose: the code refuses each key outside its own environment or
+# uses the value only inside a test.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up values of tests and local environments"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+  # Mail-secrets key of local development (base64 of "dev-only-mail-secrets-key-32byte"): appsettings.Development.json and its test;
+  # MailSecretsSettingsValidator refuses it outside Development.
+  '''^ZGV2LW9ubHktbWFpbC1zZWNyZXRzLWtleS0zMmJ5dGU=$''',
+  # Mail-secrets key of the e2e stack (base64 of "e2e-only-mail-secrets-key-32by!!"): deploy/e2e/compose.yml and its tests;
+  # MailSecretsSettingsValidator refuses it outside E2E.
+  '''^ZTJlLW9ubHktbWFpbC1zZWNyZXRzLWtleS0zMmJ5ISE=$''',
+  # Mail-secrets key of the integration tests (base64 of "it-only-mail-secrets-key-32byte!"): TabormatApiFactory.
+  '''^aXQtb25seS1tYWlsLXNlY3JldHMta2V5LTMyYnl0ZSE=$''',
+  # JWT signing key of the unit tests of JwtService.
+  '''^Tabormat-Test-Secret-Key-For-JWT-Must-Be-At-Least-32-Characters$''',
+  # Made-up mailbox and SMTP password of the unit tests (mailbox polling, own SMTP).
+  '''^S3cret-Passw0rd-ZZ$''',
+  # Made-up passwords typed into forms in bUnit tests.
+  '''^Tajne-Heslo-123$''',
+  '''^StareHeslo123$''',
+  # Markers of the MCP integration tests: a value that must never appear in what an AI tool receives.
+  '''^TAJNE-HODNOTA-4711$''',
+  '''^TAJNA-ODPOVED-MARKER-4711$''',
+  # Ciphertext of a made-up mail password in the format v1.<key id>.<nonce>.<ciphertext>.<tag> (base64 of "nonce",
+  # "secret-ciphertext" and "tag"): OutboxDirectSendingMigrationTests.
+  '''^v1\.k1\.bm9uY2U\.c2VjcmV0LWNpcGhlcnRleHQ\.dGFn$''',
+]

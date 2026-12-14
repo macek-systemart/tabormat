@@ -1,0 +1,114 @@
+---
+title: Zálohy a obnova
+description: Stažení zálohy z aplikace, automatická záloha před aktualizací, zálohy na Railway a Renderu a postup obnovy.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Záloha Tabormatu má tři části: **databázi**, **nahrané soubory** (dokumenty, faktury, logo, stažená pošta) a **klíče
+instance** (`secrets.json`, na vlastním serveru i `.env`). Bez klíče k heslům pošty nepůjdou po obnově přečíst uložená
+hesla SMTP a schránky.
+
+<Aside type="danger" title="Záloha obsahuje osobní údaje dětí">
+  V záloze jsou všechny přihlášky včetně rodných čísel a zdravotních údajů, všechny dokumenty a klíče instance. Ukládejte
+  ji jen na šifrované úložiště, neposílejte ji e-mailem a staré kopie mažte.
+</Aside>
+
+## Záloha z aplikace
+
+Stránka **Zálohy** v menu pořadatele je jen pro vlastníka instance.
+
+- Před stažením znovu zadáte heslo a potvrdíte, že rozumíte obsahu zálohy. Stažení se zapíše do přehledu posledních
+  akcí na téže stránce.
+- Stáhne se ZIP: `manifest.json` (verze aplikace a databáze), `database.dump` (databáze ve formátu `pg_dump -Fc`),
+  `uploads/` (nahrané soubory) a `secrets.json` (klíče, ať pocházejí ze souboru, nebo z proměnných prostředí).
+- Na stránce jsou i zálohy pořízené automaticky před aktualizací (níže), dají se stáhnout stejně.
+- Stažení zálohy jde vypnout proměnnou `Backups__DownloadEnabled=false`. V demu je vypnuté.
+
+Zálohujte pravidelně, třeba po uzavření přihlášek a před každou akcí, a vyzkoušejte si obnovu na zkušební instalaci.
+
+## Automatická záloha před aktualizací
+
+Když nová verze přináší změnu databáze, Tabormat ji před změnou sám zazálohuje (`pg_dump`) do
+`/data/backups/pre-migration-*.dump` a nechá posledních 5 takových záloh.
+
+- Když se záloha nepovede (chybí místo, databáze je novější než PostgreSQL 17), aplikace **nenastartuje** a v logu řekne
+  proč. Databázi bez zálohy neaktualizuje. Vědomě to obejde `Backups__DumpBeforeMigrations=false`.
+- Volné místo ve složce `/data` musí být aspoň 1,2× velikost databáze.
+- Na vlastním serveru navíc `update.sh` před každou aktualizací zálohuje databázi, `/data` a `.env` do složky
+  `backups/<čas UTC>_<verze>/` a nechá posledních 10 záloh (`TABORMAT_BACKUP_KEEP`). Žádnou nedrží déle než 90 dní:
+  denně je maže časovač systemd `tabormat-prune` (`update.sh prune`), který zapíná `install.sh` ve složce, kterou smí měnit
+  jen root; jinak a bez systemd install.sh vypíše řádek pro cron. Zálohu, kterou chcete držet déle, přesuňte mimo složku `backups/` (na šifrované úložiště).
+
+## Zálohy platformy
+
+- **Railway:** zálohy databáze zapnete u služby Postgres funkcí Backups. Na plánu Pro Railway před automatickou
+  aktualizací zálohuje svazky služby ([Image Auto Updates](https://docs.railway.com/deployments/image-auto-updates)).
+- **Render:** databáze má obnovu k bodu v čase 3 dny (Hobby) nebo 7 dní (Pro) a logické exporty drží 7 dní
+  ([PostgreSQL Backups](https://render.com/docs/postgresql-backups)). Disk má denní snímek, který se drží 7 dní
+  ([Disks](https://render.com/docs/disks)).
+
+Zálohy platformy nenahradí vlastní kopii mimo platformu: zrušení účtu nebo služby je smaže.
+
+## Obnova
+
+Obnova ze ZIPu z aplikace běží příkazem `restore` v image Tabormatu. Do prázdné databáze obnoví data, rozbalí soubory
+do `/data` a zapíše `secrets.json`, pak stačí aplikaci restartovat.
+
+- Zálohu z novější verze odmítne: nainstalujte nejdřív aspoň verzi uvedenou v záloze.
+- Do databáze, která už data má, obnoví jen s volbou `--force` (data v ní nahradí).
+- Když prostředí nastavuje jiný `MAIL_SECRETS_KEY` než ten v záloze, obnova se zastaví s pokynem, co upravit.
+
+<Tabs>
+  <TabItem label="Vlastní server">
+
+V instalační složce:
+
+```sh
+cd /opt/tabormat
+./restore.sh /cesta/k/zaloze.zip            # do čerstvé instalace
+./restore.sh /cesta/k/zaloze.zip --force    # přepíše existující data
+```
+
+Skript zastaví aplikaci, počká na databázi, obnoví zálohu a aplikaci znovu spustí. Na novém serveru nejdřív spusťte
+`install.sh` a pak obnovte.
+
+**Obnova zálohy z `update.sh`** (`ZALOHA` = jméno složky v `backups/`). Běžící verze aplikace musí být stejná jako verze
+v názvu zálohy, nebo novější:
+
+```sh
+cd /opt/tabormat
+ZALOHA=20261211T120000Z_1.4.1
+docker compose stop tabormat
+docker compose exec -T postgres dropdb -U tabormat --force tabormat
+docker compose exec -T postgres createdb -U tabormat tabormat
+docker compose exec -T postgres pg_restore -U tabormat -d tabormat < "backups/$ZALOHA/tabormat.dump"
+docker compose run --rm --no-deps -T --entrypoint bash tabormat -c 'find /data -mindepth 1 -maxdepth 1 ! -name backups -exec rm -rf {} + && tar -C /data -xf -' < "backups/$ZALOHA/data.tar"
+docker compose up -d
+```
+
+Při návratu na starší verzi nejdřív v `.env` nastavte `TABORMAT_VERSION` na verzi ze jména zálohy. Na novém serveru
+nejdřív zkopírujte `env` ze zálohy jako `.env` (stejné klíče), spusťte `install.sh` a pak obnovte.
+
+  </TabItem>
+  <TabItem label="Railway a Render">
+
+Postup zatím není na platformách vyzkoušený (neověřeno):
+
+1. Nahrajte ZIP na svazek nebo disk služby do `/data` (Railway: `railway ssh`, Render: Shell služby).
+2. Ve stejném shellu spusťte `dotnet Tabormat.Api.dll restore /data/zaloha.zip --force`.
+3. Restartujte službu a ZIP z `/data` smažte.
+
+Obnovu databáze k bodu v čase nabízí i sama platforma, viz výše.
+
+  </TabItem>
+</Tabs>
+
+<Aside title="Smazané účty se obnovou vrátí" type="caution">
+  Záloha neví, co se smazalo po jejím pořízení: účty smazané potom (výmaz rodiče na žádost, smazání účtu) se obnovou
+  vrátí i s e-mailem, heslem a koncepty přihlášek. Příkaz obnovy na to upozorní; výmaz po obnově zopakujte.
+</Aside>
+
+<Aside title="Verze PostgreSQL">
+  Tabormat podporuje PostgreSQL 17. Zálohy používají `pg_dump` 17, který server novější hlavní verze nezazálohuje.
+</Aside>

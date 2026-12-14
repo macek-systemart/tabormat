@@ -1,0 +1,372 @@
+@namespace Tabormat.Frontend.Components.Data
+@typeparam TItem
+
+@if (Columns != null)
+{
+    <CascadingValue Value="this" IsFixed="true">
+        <div style="display:none">@Columns</div>
+    </CascadingValue>
+}
+
+<div class="bg-bg-card dark:bg-bg-card rounded-xl shadow-sm border border-border-input dark:border-white/10 flex flex-col overflow-hidden">
+    @if (Loading)
+    {
+        @* The skeleton table is a busy loading status, like LoadingSkeleton (a11y and the e2e readiness check). *@
+        <div class="overflow-auto flex-1" role="status" aria-label="Načítání" aria-busy="true" data-table-loading>
+            <table class="min-w-full text-left border-collapse">
+                <thead class="bg-bg-page dark:bg-white/5 sticky top-0 z-10">
+                    <tr>
+                        @if (Selectable)
+                        {
+                            <th class="p-4 w-12 border-b border-border-input dark:border-white/10" scope="col">
+                                <div class="flex items-center">
+                                    <input type="checkbox" disabled
+                                           aria-label="Vybrat vše"
+                                           class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary" />
+                                </div>
+                            </th>
+                        }
+                        @for (int i = 0; i < _skeletonColumns; i++)
+                        {
+                            <th class="py-3 px-4 border-b border-border-input dark:border-white/10" scope="col">
+                                <div class="h-3 bg-bg-input dark:bg-white/10 rounded w-20 animate-pulse"></div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-input dark:divide-white/10 text-sm">
+                    @for (int row = 0; row < _skeletonRows; row++)
+                    {
+                        <tr>
+                            @if (Selectable)
+                            {
+                                <td class="p-4 w-12">
+                                    <div class="flex items-center">
+                                        <div class="w-4 h-4 bg-bg-input dark:bg-white/10 rounded animate-pulse"></div>
+                                    </div>
+                                </td>
+                            }
+                            @for (int col = 0; col < _skeletonColumns; col++)
+                            {
+                                <td class="py-4 px-4">
+                                    <div class="h-4 bg-bg-input dark:bg-white/10 rounded animate-pulse" style="width: @(_skeletonWidths[col % _skeletonWidths.Length])"></div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (Items == null || !Items.Any())
+    {
+        <div class="overflow-auto flex-1">
+            <table class="min-w-full text-left border-collapse">
+                <thead class="bg-bg-page dark:bg-white/5 sticky top-0 z-10">
+                    <tr>
+                        @foreach (var colDef in _allColumns)
+                        {
+                            <th class="@GetHeaderCssClass(colDef)" scope="col">
+                                <div class="flex items-center gap-1">
+                                    @colDef.Title
+                                </div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+            </table>
+        </div>
+        <div class="flex flex-col items-center justify-center py-16 text-text-muted">
+            <span class="material-symbols-outlined text-4xl mb-2" aria-hidden="true">inbox</span>
+            <p class="text-sm font-medium">@(EmptyMessage ?? "Žádná data k zobrazení")</p>
+        </div>
+    }
+    else
+    {
+        <div class="overflow-auto flex-1">
+            <table class="min-w-full text-left border-collapse">
+                <thead class="bg-bg-page dark:bg-white/5 sticky top-0 z-10">
+                    <tr>
+                        @if (Selectable)
+                        {
+                            <th class="p-4 w-12 border-b border-border-input dark:border-white/10" scope="col">
+                                <div class="flex items-center">
+                                    <input type="checkbox"
+                                           checked="@_allSelected"
+                                           @onchange="OnSelectAllChanged"
+                                           class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary"
+                                           aria-label="Vybrat vše" />
+                                </div>
+                            </th>
+                        }
+                        @foreach (var colDef in _allColumns)
+                        {
+                            var col = colDef;
+                            <th class="@GetHeaderCssClass(col)" scope="col" aria-sort="@GetAriaSort(col)"
+                                @onclick="() => OnHeaderClick(col)">
+                                <div class="flex items-center gap-1">
+                                    @col.Title
+                                    @if (col.Sortable)
+                                    {
+                                        <span class="material-symbols-outlined text-[16px] text-text-muted @GetSortIconVisibility(col)" aria-hidden="true">
+                                            @GetSortIcon(col)
+                                        </span>
+                                    }
+                                </div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-input dark:divide-white/10 text-sm">
+                    @foreach (var item in GetSortedItems())
+                    {
+                        var currentItem = item;
+                        <tr class="@GetRowCssClass(currentItem)"
+                            data-selected="@(Selectable && IsSelected(currentItem))"
+                            @onclick="() => OnRowClicked(currentItem)">
+                            @if (Selectable)
+                            {
+                                <td class="p-4 w-12">
+                                    <div class="flex items-center">
+                                        <input type="checkbox"
+                                               aria-label="Vybrat řádek"
+                                               checked="@IsSelected(currentItem)"
+                                               @onchange="(e) => OnItemSelectionChanged(currentItem, e)"
+                                               @onclick:stopPropagation="true"
+                                               class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary" />
+                                    </div>
+                                </td>
+                            }
+                            @foreach (var colDef in _allColumns)
+                            {
+                                <td class="py-4 px-4" style="@(colDef.Width != null ? $"width: {colDef.Width}" : "")">
+                                    @if (colDef.CellTemplate != null)
+                                    {
+                                        @colDef.CellTemplate(currentItem)
+                                    }
+                                    else if (colDef.PropertyFunc != null)
+                                    {
+                                        @colDef.PropertyFunc(currentItem)?.ToString()
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ColumnDefinition<TItem>> _cascadedColumns = new();
+    private string? _sortColumn;
+    private bool _sortAscending = true;
+    private HashSet<TItem> _selectedItemsSet = new();
+    private bool _allSelected;
+
+    private const int _skeletonColumns = 4;
+    private const int _skeletonRows = 5;
+    private static readonly string[] _skeletonWidths = { "60%", "40%", "30%", "50%" };
+
+    private List<ColumnDefinition<TItem>> _allColumns =>
+        (ColumnDefinitions != null && ColumnDefinitions.Any()) ? ColumnDefinitions : _cascadedColumns;
+
+    [Parameter]
+    public IEnumerable<TItem>? Items { get; set; }
+
+    [Parameter]
+    public RenderFragment? Columns { get; set; }
+
+    [Parameter]
+    public List<ColumnDefinition<TItem>>? ColumnDefinitions { get; set; }
+
+    [Parameter]
+    public bool Selectable { get; set; }
+
+    [Parameter]
+    public List<TItem>? SelectedItems { get; set; }
+
+    [Parameter]
+    public EventCallback<List<TItem>> SelectedItemsChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<TItem> OnRowClick { get; set; }
+
+    [Parameter]
+    public bool Loading { get; set; }
+
+    [Parameter]
+    public string? EmptyMessage { get; set; }
+
+    public void AddColumn(ColumnDefinition<TItem> column)
+    {
+        if (!_cascadedColumns.Contains(column))
+        {
+            _cascadedColumns.Add(column);
+            StateHasChanged();
+        }
+    }
+
+    public void RemoveColumn(ColumnDefinition<TItem> column)
+    {
+        _cascadedColumns.Remove(column);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (SelectedItems != null)
+        {
+            _selectedItemsSet = new HashSet<TItem>(SelectedItems);
+        }
+        UpdateAllSelectedState();
+    }
+
+    private void UpdateAllSelectedState()
+    {
+        if (Items != null && Items.Any() && _selectedItemsSet.Count > 0)
+        {
+            _allSelected = Items.All(item => _selectedItemsSet.Contains(item));
+        }
+        else
+        {
+            _allSelected = false;
+        }
+    }
+
+    private bool IsSelected(TItem item)
+    {
+        return _selectedItemsSet.Contains(item);
+    }
+
+    private async Task OnSelectAllChanged(ChangeEventArgs e)
+    {
+        var isChecked = (bool)(e.Value ?? false);
+        if (isChecked && Items != null)
+        {
+            _selectedItemsSet = new HashSet<TItem>(Items);
+        }
+        else
+        {
+            _selectedItemsSet.Clear();
+        }
+        _allSelected = isChecked;
+        await NotifySelectionChanged();
+    }
+
+    private async Task OnItemSelectionChanged(TItem item, ChangeEventArgs e)
+    {
+        var isChecked = (bool)(e.Value ?? false);
+        if (isChecked)
+        {
+            _selectedItemsSet.Add(item);
+        }
+        else
+        {
+            _selectedItemsSet.Remove(item);
+        }
+        UpdateAllSelectedState();
+        await NotifySelectionChanged();
+    }
+
+    private async Task NotifySelectionChanged()
+    {
+        SelectedItems = _selectedItemsSet.ToList();
+        await SelectedItemsChanged.InvokeAsync(SelectedItems);
+    }
+
+    private async Task OnRowClicked(TItem item)
+    {
+        await OnRowClick.InvokeAsync(item);
+    }
+
+    private void OnHeaderClick(ColumnDefinition<TItem> column)
+    {
+        if (!column.Sortable) return;
+
+        if (_sortColumn == column.Title)
+        {
+            _sortAscending = !_sortAscending;
+        }
+        else
+        {
+            _sortColumn = column.Title;
+            _sortAscending = true;
+        }
+    }
+
+    private IEnumerable<TItem> GetSortedItems()
+    {
+        if (Items == null) return Enumerable.Empty<TItem>();
+
+        if (_sortColumn == null) return Items;
+
+        var column = _allColumns.FirstOrDefault(c => c.Title == _sortColumn);
+        if (column?.PropertyFunc == null) return Items;
+
+        return _sortAscending
+            ? Items.OrderBy(item => column.PropertyFunc(item))
+            : Items.OrderByDescending(item => column.PropertyFunc(item));
+    }
+
+    private string GetHeaderCssClass(ColumnDefinition<TItem> column)
+    {
+        var baseClass = "py-3 px-4 text-xs font-semibold uppercase tracking-wider text-text-muted border-b border-border-input dark:border-white/10";
+
+        if (column.Sortable)
+        {
+            baseClass += " cursor-pointer hover:bg-bg-page dark:hover:bg-white/5 group";
+        }
+
+        if (!string.IsNullOrEmpty(column.HeaderClass))
+        {
+            baseClass += $" {column.HeaderClass}";
+        }
+
+        return baseClass;
+    }
+
+    private string GetSortIcon(ColumnDefinition<TItem> column)
+    {
+        if (_sortColumn == column.Title)
+        {
+            return _sortAscending ? "arrow_upward" : "arrow_downward";
+        }
+        return "unfold_more";
+    }
+
+    private string GetSortIconVisibility(ColumnDefinition<TItem> column)
+    {
+        if (_sortColumn == column.Title)
+        {
+            return "";
+        }
+        return "opacity-0 group-hover:opacity-100";
+    }
+
+    private string? GetAriaSort(ColumnDefinition<TItem> column)
+    {
+        if (!column.Sortable) return null;
+        if (_sortColumn != column.Title) return "none";
+        return _sortAscending ? "ascending" : "descending";
+    }
+
+    private string GetRowCssClass(TItem item)
+    {
+        if (Selectable && IsSelected(item))
+        {
+            return "bg-primary/10 hover:bg-primary/20 dark:hover:bg-primary/20 transition-colors cursor-pointer";
+        }
+        return "hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer";
+    }
+
+    public class ColumnDefinition<T>
+    {
+        public string Title { get; set; } = "";
+        public Func<T, object?>? PropertyFunc { get; set; }
+        public bool Sortable { get; set; }
+        public string? Width { get; set; }
+        public string? HeaderClass { get; set; }
+        public RenderFragment<T>? CellTemplate { get; set; }
+    }
+}

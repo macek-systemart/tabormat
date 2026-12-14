@@ -1,0 +1,117 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+@using System.Globalization
+@using Tabormat.Frontend.Services
+
+@* A point in time picked as Prague wall-clock time (B-014: the registration schedule), whatever the browser's time zone.
+   The value is UTC in and out; a value the user did not touch is handed on exactly as it came (the native input knows
+   only minutes, so it is converted only when the user changes it). "Vymazat" clears it: an icon button (its aria-label
+   and title name it), because with a text label the input of a half-width column (create form at 1366–1440 px, phone)
+   cut the time off. min-w-0: in a grid column the picker must not grow to the input's natural width. *@
+<div class="space-y-1.5 min-w-0">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_inputId">@Label</label>
+    }
+
+    <div class="flex items-center gap-2">
+        <input id="@_inputId"
+               type="datetime-local"
+               step="60"
+               class="@InputCssClass"
+               value="@FormatValue"
+               @onchange="OnChange"
+               disabled="@Disabled"
+               aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+               aria-describedby="@AriaDescribedBy"
+               data-datetime-input />
+        @if (Value.HasValue && !Disabled)
+        {
+            <button type="button"
+                    class="h-12 w-12 shrink-0 inline-flex items-center justify-center rounded-lg border border-border-input text-text-secondary hover:bg-bg-input transition-colors"
+                    aria-label="@($"Vymazat: {Label}")"
+                    title="Vymazat"
+                    data-datetime-clear
+                    @onclick="Clear">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(HelperText) && string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_helperId" class="text-xs text-text-muted font-medium">@HelperText</p>
+    }
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+</div>
+
+@code {
+    private const string InputFormat = "yyyy-MM-ddTHH:mm";
+
+    private readonly string _inputId = $"datetime-{Guid.NewGuid():N}";
+    private readonly string _errorId = $"error-{Guid.NewGuid():N}";
+    private readonly string _helperId = $"helper-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>The instant (UTC), or null for none.</summary>
+    [Parameter]
+    public DateTime? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<DateTime?> ValueChanged { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private string? FormatValue => Value is { } value ? PragueTime.ToPrague(value).ToString(InputFormat, CultureInfo.InvariantCulture) : null;
+
+    private string InputCssClass
+    {
+        get
+        {
+            var baseClasses = "w-full min-w-0 h-12 px-4 rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white focus:ring-2 transition-all outline-none";
+            var cursorClass = Disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer";
+            // B-142: an invalid field keeps its error colour also with the focus.
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+            return $"{baseClasses} {cursorClass} {borderClass}";
+        }
+    }
+
+    private string? AriaDescribedBy => !string.IsNullOrEmpty(ErrorMessage) ? _errorId
+        : !string.IsNullOrEmpty(HelperText) ? _helperId : null;
+
+    // The browser hands over "2027-03-01T08:00" (or with seconds) once the value is complete, "" when it is cleared.
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString();
+        DateTime? value = null;
+        if (!string.IsNullOrEmpty(text)
+            && DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            value = PragueTime.FromPrague(local);
+        }
+
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+
+    private async Task Clear()
+    {
+        Value = null;
+        await ValueChanged.InvokeAsync(null);
+    }
+}

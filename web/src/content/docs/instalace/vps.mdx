@@ -1,0 +1,162 @@
+---
+title: Vlastní server (VPS)
+description: Instalace Tabormatu na server s Dockerem – jedním příkazem nebo bezpečněji stáhnout, prohlédnout a spustit – s HTTPS přes Caddy.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Složka [`deploy/compose`](https://github.com/macek-systemart/tabormat/tree/main/deploy/compose) v repozitáři nasadí na server
+s Dockerem tři kontejnery: Tabormat, databázi PostgreSQL 17 a [Caddy](https://caddyserver.com), který sám získá
+certifikát Let's Encrypt a obsluhuje HTTPS. Instaluje skript `install.sh`, aktualizuje `update.sh`. Oba jde pustit
+opakovaně, nic nepřepíšou.
+
+## Požadavky
+
+- **Server s Linuxem** a veřejnou IP adresou, stačí VPS. Image je pro `linux/amd64` i `linux/arm64`.
+- **Docker Engine s pluginem Docker Compose v2** (příkaz `docker compose`) podle
+  [návodu Dockeru](https://docs.docker.com/engine/install/), dále `curl`, `flock` (balík util-linux) a `sha256sum`.
+  Skripty jsou ověřené s Docker Engine 29.2 a Docker Compose 5.0, starší verze ověřené nejsou.
+- **Doména** (např. `tabor.example.cz`), jejíž záznam A (případně AAAA) míří na server **ještě před instalací**. Záznam AAAA
+  jen s IPv6 v síti kontejnerů (Docker 27 nebo novější a jádro s IPv6): install.sh zkusí vytvořit síť s IPv6 a jen když to
+  jde, nastaví `TABORMAT_IPV6=true`.
+- **Porty 80 a 443 otevřené z internetu** (TCP, pro HTTP/3 i 443/UDP).
+- **Odchozí SMTP** k poštovnímu serveru organizace, nejlépe port 587 se STARTTLS. Někteří poskytovatelé serverů odchozí
+  poštu blokují, například Hetzner Cloud porty 25 a 465 a DigitalOcean i port 587. Přehled je v
+  [Limitech hostingů a pošty](/instalace/limity-hostingu/#vps-vlastní-server).
+- **Paměť:** kontejnery mají horní meze 2 GB (aplikace), 1 GB (databáze) a 256 MB (Caddy), nastavitelné v `.env`.
+  Zkušební instalace bez dat zabrala 132 MiB (aplikace), 114 MiB (PostgreSQL) a 16 MiB (Caddy). Spotřebu při běžném
+  provozu jsme zatím neměřili, bude vyšší. Image aplikace zabere na disku asi 400 MB.
+
+## Instalace
+
+Instaluje se jako root (nebo uživatel ve skupině `docker`) do vlastní složky, doporučená je `/opt/tabormat`. Skript se
+zeptá na doménu a e-mail pro certifikát.
+
+<Tabs>
+  <TabItem label="Stáhnout, prohlédnout, spustit">
+    Bezpečnější cesta: skript nejdřív ověříte proti kontrolním součtům vydání a přečtete si ho. Číslo verze najdete na
+    [stránce vydání](https://github.com/macek-systemart/tabormat/releases).
+
+    ```sh
+    mkdir -p /opt/tabormat && cd /opt/tabormat
+    VERZE=x.y.z
+    curl -fsSLO "https://github.com/macek-systemart/tabormat/releases/download/v$VERZE/install.sh"
+    curl -fsSLO "https://github.com/macek-systemart/tabormat/releases/download/v$VERZE/SHA256SUMS"
+    sha256sum --check --ignore-missing SHA256SUMS     # install.sh: OK
+    less install.sh                                   # prohlédnout, co skript udělá
+    bash install.sh --version "$VERZE"
+    ```
+
+    Ostatní soubory (`compose.yml`, `caddy/Caddyfile`, `env.example`, `update.sh`, `restore.sh`, `systemd/…`) si skript
+    stáhne pro stejnou verzi a ověří je proti `SHA256SUMS`. Při neshodě nic neinstaluje.
+  </TabItem>
+  <TabItem label="Jedním příkazem">
+    Stáhne skript a kontrolní součty nejnovějšího vydání, skript ověří (při neshodě se nespustí) a nainstaluje nejnovější
+    vydanou verzi. Soubory, které si skript stáhne, ověří proti stejným součtům.
+
+    ```sh
+    mkdir -p /opt/tabormat && cd /opt/tabormat && curl -fsSLO https://github.com/macek-systemart/tabormat/releases/latest/download/install.sh && curl -fsSLO https://github.com/macek-systemart/tabormat/releases/latest/download/SHA256SUMS && sha256sum --check --ignore-missing SHA256SUMS && bash install.sh
+    ```
+  </TabItem>
+  <TabItem label="Z klonu repozitáře">
+    ```sh
+    git clone --branch "v$VERZE" https://github.com/macek-systemart/tabormat.git
+    cd tabormat/deploy/compose
+    ./install.sh --version "$VERZE"                         # instalace přímo v této složce
+    ./install.sh --version "$VERZE" --dir /opt/tabormat     # nebo zkopírovat soubory jinam a instalovat tam
+    ```
+
+    Denní časovač retence záloh běží jako root, proto ho skript zapne jen ve složce, kterou smí měnit jen root. Klon
+    v domovské složce to nesplní: instalujte jako root s `--dir /opt/tabormat`, jinak skript vypíše řádek pro crontab
+    vlastníka složky.
+  </TabItem>
+</Tabs>
+
+**Bez dotazů** (např. z automatizace) zadejte doménu a e-mail volbami nebo proměnnými prostředí:
+
+```sh
+bash install.sh --domain tabor.example.cz --email spravce@example.cz --version "$VERZE"
+TABORMAT_DOMAIN=tabor.example.cz TABORMAT_ACME_EMAIL=spravce@example.cz TABORMAT_VERSION="$VERZE" bash install.sh
+```
+
+Bez `--version` se nainstaluje nejnovější vydaná verze. `--project` mění jméno projektu Docker Compose (výchozí
+`tabormat`), `--no-prune-timer` nezapne denní časovač retence záloh (skript pak vypíše řádek pro cron).
+
+**Za vlastní TLS proxy** vypne `--http-only` HTTPS v Caddy. Porty 80 a 443 drží proxy, proto Caddy publikuje HTTP na
+`127.0.0.1:8080` a nepoužívaný port HTTPS na volném portu loopbacku (jiné porty: `TABORMAT_HTTP_PORT`,
+`TABORMAT_HTTPS_PORT`). Caddy věří `X-Forwarded-For` jen z brány sítě projektu, odkud Docker předává spojení od proxy na
+tomto serveru (ta posílá požadavky na `http://127.0.0.1:8080`). Proxy na jiném stroji potřebuje port na dosažitelné
+adrese a svou adresu jako jedinou důvěryhodnou, jinak by adresu návštěvníka mohl podvrhnout kdokoli, kdo se na port
+dostane; bez ní install.sh port mimo loopback odmítne a rozsah, který obsahuje bránu sítě projektu (např.
+`172.16.0.0/12`), odmítne Caddy při startu:
+
+```sh
+TABORMAT_HTTP_ONLY=1 TABORMAT_HTTP_BIND=10.0.0.2 TABORMAT_TRUSTED_PROXIES=10.0.0.5/32 bash install.sh
+```
+
+### Co install.sh udělá
+
+<Steps>
+
+1. Zkontroluje Docker a plugin Compose (verze 2 a novější).
+2. Když `.env` neexistuje, vytvoří ho s právy 600: doména, e-mail, verze a vygenerované heslo databáze, `JWT_SECRET`
+   a `MAIL_SECRETS_KEY`. **Existující `.env` nikdy nepřepíše.**
+3. Zapne denní časovač systemd `tabormat-prune` (u jiného projektu `tabormat-prune-<projekt>`), který maže zálohy
+   `update.sh` starší než 90 dní, jen ve složce, kterou smí měnit jen root (jinak, a bez systemd, vypíše řádek pro cron).
+4. Stáhne image, spustí `docker compose up -d` a počká, až aplikace odpoví na `/health`. Když se změnila síť projektu
+   (`TABORMAT_IPV6`), vytvoří všechny kontejnery znovu.
+5. Vyzkouší `https://DOMÉNA/health`. Když ještě neodpovídá (DNS, porty, certifikát), jen varuje: Caddy certifikát vydá
+   sám, jakmile doménu uvidí.
+6. Vypíše adresu průvodce `https://DOMÉNA/setup` a **setup token**.
+
+</Steps>
+
+Pak pokračujte [prvním spuštěním](/dokumentace/prvni-spusteni/). Token zjistíte i později:
+`docker compose exec tabormat cat /data/setup-token` (po dokončení průvodce soubor zmizí). Když jste token zadali sami
+do `SETUP_TOKEN` v `.env`, soubor nevznikne a platí hodnota z `.env`.
+
+<Aside type="caution" title="Kontrolní součty chrání cestu, ne zdroj">
+  `SHA256SUMS` chrání před poškozeným nebo podvrženým souborem cestou ze serveru k vám, ne před napadením samotného
+  repozitáře, ze kterého pochází i `SHA256SUMS`.
+</Aside>
+
+## Kde jsou data
+
+| Co | Kde |
+|---|---|
+| konfigurace, heslo databáze a klíče | `.env` v instalační složce (práva 600) |
+| databáze | svazek Dockeru `tabormat_postgres` |
+| nahrané soubory, setup token, případně vygenerované klíče `secrets.json` | svazek `tabormat_data` (v kontejneru `/data`) |
+| certifikáty a účet ACME | svazek `tabormat_caddy_data` (nemazat, jinak se certifikáty vydávají znovu) |
+| zálohy z `update.sh` | `backups/<čas UTC>_<verze>/` v instalační složce |
+
+Zálohy i `.env` obsahují osobní údaje dětí a klíče. Kopie mimo server patří na šifrované úložiště. Postup zálohy
+a obnovy popisuje stránka [Zálohy a obnova](/dokumentace/zalohy/), aktualizace [Aktualizace](/dokumentace/aktualizace/).
+
+## Řešení potíží
+
+- **Certifikát se nevydá:** `docker compose logs caddy`. Nejčastěji DNS ještě nemíří na server, nebo porty 80 a 443
+  blokuje firewall serveru či poskytovatele.
+- **Aplikace nenaběhne:** `docker compose ps` a `docker compose logs tabormat`. Neplatná hodnota v `.env` zastaví start
+  aplikace, důvod je v logu.
+- **Průvodce neodešle zkušební e-mail:** odchozí SMTP blokuje poskytovatel serveru nebo poštovní server, zkuste port 587
+  se STARTTLS.
+- **Změna `.env`:** `./install.sh` nebo `docker compose up -d` (kontejnery se znovu vytvoří; `docker compose restart` nové
+  hodnoty nenačte).
+- **Změna sítě projektu** (`TABORMAT_IPV6`): holé `docker compose up -d` vrátí kontejnery do nové sítě bez jmen služeb
+  a aplikace nenajde databázi. Spusťte `./install.sh`, nebo `docker compose down && docker compose up -d`.
+
+## Odinstalace
+
+```sh
+cd /opt/tabormat
+systemctl disable --now tabormat-update.timer tabormat-prune.timer 2>/dev/null   # jiný projekt: tabormat-prune-<projekt>.timer
+rm -f /etc/systemd/system/tabormat-update.* /etc/systemd/system/tabormat-prune.* && systemctl daemon-reload
+docker compose down            # zastaví a smaže kontejnery; data zůstanou ve svazcích
+docker compose down -v         # smaže i svazky: databázi, nahrané soubory a certifikáty (nevratné)
+docker image rm $(docker image ls ghcr.io/macek-systemart/tabormat -q)
+cd / && rm -rf /opt/tabormat   # .env a zálohy (nevratné; zálohy si předtím zkopírujte)
+```
+
+Úplný popis včetně proměnných v `.env` je v
+[`deploy/compose/README.md`](https://github.com/macek-systemart/tabormat/blob/main/deploy/compose/README.md).

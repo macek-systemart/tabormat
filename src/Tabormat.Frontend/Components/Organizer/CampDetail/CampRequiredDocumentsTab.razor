@@ -1,0 +1,649 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IJSRuntime JS
+
+@* The Dokumenty tab of the camp detail: the uploaded documents waiting for review (B-032) above the documents a parent
+   uploads with the application (add, edit, delete). It loads them whenever it is shown. The dialogs follow the tab's
+   list: they are fixed overlays and must not get the list's spacing. *@
+<div data-tab="documents" class="space-y-4">
+    <div class="pb-4">
+        <CampDocumentReviewQueue CampId="@CampId" OrganizerId="@OrganizerId" />
+    </div>
+
+    @* Header with add button *@
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <h2 class="text-lg font-bold text-text-primary">Požadované dokumenty</h2>
+        <button type="button"
+                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all"
+                data-add-document="true"
+                @onclick="OpenAddDocumentModal">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            Přidat dokument
+        </button>
+    </div>
+
+    @* The confirmation of a received document (D-139): on by default; the wording is the template "Přijetí dokumentu" of the E-mailové šablony tab under Nastavení. *@
+    @if (_settings is not null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-4" data-document-settings="true">
+            <label class="inline-flex items-start gap-3 cursor-pointer">
+                <input type="checkbox"
+                       class="sr-only peer"
+                       @key="_settingsRevision"
+                       checked="@_settings.SendDocumentReceivedEmail"
+                       disabled="@_isSavingSettings"
+                       @onchange="OnSendReceivedChanged"
+                       data-send-document-received-toggle="true" />
+                <div class="mt-0.5 shrink-0 w-11 h-6 bg-gray-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-primary peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-700 relative"></div>
+                <span>
+                    <span class="block text-sm font-medium text-text-primary">Potvrzovat rodičům přijetí dokumentu e-mailem</span>
+                    <span class="block text-xs text-text-muted mt-0.5">Rodič dostane e-mail, když mu dorazí dokument ke kontrole (nahraje ho sám, nebo ho uložíte z e-mailu). Znění upravíte v Nastavení na záložce E-mailové šablony, šablona „Přijetí dokumentu“.</span>
+                </span>
+            </label>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadDocumentsAsync" />
+    }
+    else if (_isLoading || !_dataLoaded)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+        </div>
+    }
+    else if (_documents.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState Icon="description"
+                        Title="Žádné požadované dokumenty"
+                        Description="@($"Pro {EventTypeLabelService.GetName(EventType, CzechCase.Accusative)} zatím nejsou definovány žádné požadované dokumenty. Přidejte první dokument tlačítkem výše.")" />
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+            @* Phones: the type and required columns are hidden and follow the name, so the row actions stay on
+               screen (the card clips, the actions used to be cut off at 390 px). *@
+            <table class="w-full text-sm text-left" data-documents-table="true">
+                <thead class="bg-bg-input text-text-secondary text-xs uppercase tracking-wider">
+                    <tr>
+                        <th class="px-4 sm:px-6 py-3 font-semibold">Název</th>
+                        <th class="px-4 sm:px-6 py-3 font-semibold hidden sm:table-cell">Typ</th>
+                        <th class="px-4 sm:px-6 py-3 font-semibold hidden sm:table-cell">Povinný</th>
+                        <th class="px-4 sm:px-6 py-3 font-semibold text-right">Akce</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                    @foreach (var doc in _documents)
+                    {
+                        var d = doc;
+                        <tr class="hover:bg-bg-input/50 transition-colors" data-document-row="@d.Id">
+                            <td class="px-4 sm:px-6 py-4">
+                                <div class="font-medium text-text-primary break-words">@d.Name</div>
+                                @if (!string.IsNullOrEmpty(d.Description))
+                                {
+                                    <div class="text-xs text-text-muted mt-0.5 break-words">@d.Description</div>
+                                }
+                                <div class="sm:hidden text-xs text-text-muted mt-1" data-document-mobile-meta>
+                                    @GetDocumentTypeLabel(d.DocumentType)@(d.SubmissionRequired ? " · povinný" : "")
+                                </div>
+                                @* The rules of the validity and of the original (D-138, D-141): what the parent and the entry check ask for. *@
+                                @if (RulesText(d) is { } rules)
+                                {
+                                    <div class="text-xs text-text-muted mt-0.5" data-document-rules>@rules</div>
+                                }
+                            </td>
+                            <td class="px-4 sm:px-6 py-4 hidden sm:table-cell">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary-strong" data-document-type="@d.DocumentType">
+                                    @GetDocumentTypeLabel(d.DocumentType)
+                                </span>
+                            </td>
+                            <td class="px-4 sm:px-6 py-4 hidden sm:table-cell">
+                                @* The icon alone said nothing to a screen reader (aria-hidden, empty cell). *@
+                                @if (d.SubmissionRequired)
+                                {
+                                    <span class="material-symbols-outlined text-[18px] text-status-success-text" data-submission-required="true" aria-hidden="true">check_circle</span>
+                                    <span class="sr-only">Ano</span>
+                                }
+                                else
+                                {
+                                    <span class="material-symbols-outlined text-[18px] text-text-muted" data-submission-required="false" aria-hidden="true">cancel</span>
+                                    <span class="sr-only">Ne</span>
+                                }
+                            </td>
+                            <td class="px-4 sm:px-6 py-4 text-right">
+                                <div class="inline-flex items-center gap-1">
+                                    <button type="button"
+                                            class="h-11 w-11 rounded-lg hover:bg-bg-input flex items-center justify-center text-text-muted hover:text-text-primary transition-colors"
+                                            title="Upravit"
+                                            aria-label="@($"Upravit dokument {d.Name}")"
+                                            data-edit-document="@d.Id"
+                                            @onclick="() => OpenEditDocumentModal(d)">
+                                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                                    </button>
+                                    <button type="button"
+                                            class="h-11 w-11 rounded-lg hover:bg-status-error-bg flex items-center justify-center text-text-muted hover:text-status-error-text transition-colors"
+                                            title="Smazat"
+                                            aria-label="@($"Smazat dokument {d.Name}")"
+                                            data-delete-document="@d.Id"
+                                            @onclick="() => OpenDeleteDocumentConfirm(d)">
+                                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@* Document Add/Edit modal *@
+@if (_showModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="document-modal-title" data-document-modal="true">
+        <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col" @ref="_dialogRef">
+            @* Header *@
+            <div class="p-6 border-b border-border flex items-center justify-between">
+                <h3 id="document-modal-title" class="text-lg font-bold text-text-primary">@(_editingDocument != null ? "Upravit dokument" : "Přidat dokument")</h3>
+                <button type="button"
+                        aria-label="Zavřít"
+                        class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                        @onclick="CloseDocumentModal">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+                </button>
+            </div>
+            @* Body *@
+            <div class="p-6 space-y-4 overflow-y-auto">
+                @* Name *@
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary" for="doc-name">Název dokumentu <span class="text-status-error-text">*</span></label>
+                    @* A refused save marks the name and ties the message to it; the focus moves there (B-094). *@
+                    <input type="text"
+                           id="doc-name"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border @(_formNameError is null ? "border-border-input" : "border-status-error-text") text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           placeholder="Název dokumentu..."
+                           maxlength="100"
+                           value="@_formName"
+                           aria-invalid="@(_formNameError is null ? null : "true")"
+                           aria-describedby="@(_formNameError is null ? null : "doc-name-error")"
+                           data-doc-name-input="true"
+                           @oninput="OnNameInput" />
+                    @if (!string.IsNullOrEmpty(_formNameError))
+                    {
+                        <p id="doc-name-error" class="text-xs text-status-error-text font-medium" data-doc-name-error="true">@_formNameError</p>
+                    }
+                </div>
+
+                @* Description *@
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary" for="doc-description">Popis</label>
+                    <input type="text"
+                           id="doc-description"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           placeholder="Krátký popis dokumentu..."
+                           maxlength="500"
+                           value="@_formDescription"
+                           data-doc-description-input="true"
+                           @oninput="e => _formDescription = e.Value?.ToString() ?? string.Empty" />
+                </div>
+
+                @* Document type *@
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary">Typ dokumentu</label>
+                    <select class="w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary appearance-none focus:ring-2 focus:ring-primary focus:outline-none"
+                            aria-label="Typ dokumentu"
+                            value="@_formDocumentType.ToString()"
+                            data-doc-type-select="true"
+                            @onchange="OnDocumentTypeChanged">
+                        <option value="Jine">Jiný</option>
+                        <option value="ZdravotniPosudek">Zdravotní posudek</option>
+                    </select>
+                </div>
+
+                @* Submission required toggle *@
+                <div class="flex items-center gap-3" data-doc-submission-required-wrapper="true">
+                    <label class="inline-flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox"
+                               class="sr-only peer"
+                               checked="@_formSubmissionRequired"
+                               @onchange="e => _formSubmissionRequired = (bool)(e.Value ?? false)"
+                               data-doc-submission-required-toggle="true" />
+                        <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-primary peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-700 relative"></div>
+                        <span class="text-sm font-medium text-text-primary">Povinný pro odeslání přihlášky</span>
+                    </label>
+                </div>
+
+                @* Allowed file types *@
+                @* Validity (D-138): the document has to be valid on the last day of the event; the months count from the issue date the parent enters. *@
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary" for="doc-validity-months">Platnost dokumentu (měsíce)</label>
+                    <input type="number"
+                           id="doc-validity-months"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border @(_formValidityError is null ? "border-border-input" : "border-status-error-text") text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           min="1" max="120" step="1"
+                           placeholder="Bez omezení platnosti"
+                           value="@_formValidityMonths"
+                           aria-invalid="@(_formValidityError is null ? null : "true")"
+                           aria-describedby="doc-validity-months-help"
+                           data-doc-validity-months-input="true"
+                           @oninput="OnValidityMonthsInput" />
+                    @if (!string.IsNullOrEmpty(_formValidityError))
+                    {
+                        <p class="text-xs text-status-error-text font-medium" data-doc-validity-error="true">@_formValidityError</p>
+                    }
+                    <p id="doc-validity-months-help" class="text-xs text-text-muted">Dokument musí platit do posledního dne akce. Rodič zadá datum vystavení a platnost se spočítá od něj. Nechte prázdné, když dokument neexpiruje.</p>
+                </div>
+
+                <div class="flex items-center gap-3" data-doc-requires-issue-date-wrapper="true">
+                    <label class="inline-flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox"
+                               class="sr-only peer"
+                               checked="@(_formRequiresIssueDate || _formValidityMonths is not null)"
+                               disabled="@(_formValidityMonths is not null)"
+                               @onchange="e => _formRequiresIssueDate = (bool)(e.Value ?? false)"
+                               data-doc-requires-issue-date-toggle="true" />
+                        <div class="shrink-0 w-11 h-6 bg-gray-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-primary peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-700 relative"></div>
+                        <span class="text-sm font-medium text-text-primary">Vyžadovat datum vystavení@(_formValidityMonths is not null ? " (platnost ho vyžaduje)" : "")</span>
+                    </label>
+                </div>
+
+                <div class="flex items-center gap-3" data-doc-requires-original-wrapper="true">
+                    <label class="inline-flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox"
+                               class="sr-only peer"
+                               checked="@_formRequiresOriginal"
+                               @onchange="e => _formRequiresOriginal = (bool)(e.Value ?? false)"
+                               data-doc-requires-original-toggle="true" />
+                        <div class="shrink-0 w-11 h-6 bg-gray-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-primary peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-700 relative"></div>
+                        <span class="text-sm font-medium text-text-primary">Originál se předkládá při nástupu</span>
+                    </label>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary" for="doc-file-types">Povolené typy souborů</label>
+                    <input type="text"
+                           id="doc-file-types"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           placeholder=".pdf, .jpg, .png"
+                           value="@(_formAllowedFileTypes != null ? string.Join(", ", _formAllowedFileTypes) : "")"
+                           data-doc-file-types-input="true"
+                           @oninput="e => _formAllowedFileTypes = ParseFileTypes(e.Value?.ToString())" />
+                    <p class="text-xs text-text-muted">Oddělte čárkou, např. .pdf, .jpg, .png</p>
+                </div>
+
+            </div>
+            @* Footer *@
+            <div class="p-6 border-t border-border flex justify-end gap-3">
+                <button type="button"
+                        class="px-5 py-2.5 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all"
+                        @onclick="CloseDocumentModal">
+                    Zrušit
+                </button>
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@_isSaving"
+                        data-save-document="true"
+                        @onclick="HandleSaveDocument">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                    @(_isSaving ? "Ukládám..." : "Uložit")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Document delete confirm dialog *@
+<ConfirmDialog IsOpen="@_showDeleteConfirm"
+               IsOpenChanged="@(v => _showDeleteConfirm = v)"
+               Title="Smazat dokument"
+               Message="@($"Opravdu chcete smazat dokument \"{_deletingDocument?.Name}\"? Tato akce je nevratná.")"
+               ConfirmText="Smazat"
+               Danger="true"
+               OnConfirm="HandleDeleteDocument"
+               OnCancel="() => { _showDeleteConfirm = false; _deletingDocument = null; }" />
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>The organizer of the camp, for the queue of documents to review (the list across camps filtered to the camp).</summary>
+    [Parameter]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The type of the event, for the wording of the empty list ("Pro tábor ...").</summary>
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    private bool _isLoading;
+    private bool _isSaving;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private bool _dataLoaded;
+    private CampDocumentSettingsResponse? _settings;
+    private bool _isSavingSettings;
+    // A refused save leaves the setting as it was; a new key makes the checkbox show that again instead of the state the click gave it.
+    private int _settingsRevision;
+
+    private List<RequiredDocumentResponse> _documents = new();
+
+    // Modal state
+    private bool _showModal;
+    private RequiredDocumentResponse? _editingDocument;
+
+    // Delete confirm state
+    private bool _showDeleteConfirm;
+    private RequiredDocumentResponse? _deletingDocument;
+
+    // Form fields
+    private string _formName = string.Empty;
+    private string? _formDescription;
+    private DocumentType _formDocumentType = DocumentType.Jine;
+    private bool _formSubmissionRequired = true;
+    private string[]? _formAllowedFileTypes;
+    private string? _formNameError;
+    private int? _formValidityMonths;
+    private bool _formRequiresIssueDate;
+    private bool _formRequiresOriginal;
+    private string? _formValidityError;
+
+    // The dialog, for moving the focus to its first invalid field after a refused save (B-094).
+    private ElementReference _dialogRef;
+    private bool _focusInvalidPending;
+
+    protected override Task OnInitializedAsync() => LoadDocumentsAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending && _showModal)
+        {
+            _focusInvalidPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _dialogRef);
+        }
+    }
+
+    private void OnNameInput(ChangeEventArgs e)
+    {
+        _formName = e.Value?.ToString() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(_formName))
+        {
+            _formNameError = null;
+        }
+    }
+
+    private async Task LoadDocumentsAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var result = await ApiClient.GetRequiredDocumentsAsync(CampId);
+            _documents = result?.ToList() ?? new List<RequiredDocumentResponse>();
+            _settings = await ApiClient.GetCampDocumentSettingsAsync(CampId);
+            _dataLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Načtení dokumentů se nezdařilo.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OnSendReceivedChanged(ChangeEventArgs e)
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        var wanted = (bool)(e.Value ?? false);
+        _isSavingSettings = true;
+        try
+        {
+            _settings = await ApiClient.UpdateCampDocumentSettingsAsync(CampId, new UpdateCampDocumentSettingsRequest { SendDocumentReceivedEmail = wanted });
+            NotificationService.ShowSuccess(_settings.SendDocumentReceivedEmail ? "Rodiče budou o přijetí dokumentu informovat e-mailem." : "Potvrzení přijetí dokumentu e-mailem je vypnuté.");
+        }
+        catch (Exception ex)
+        {
+            _settingsRevision++;
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Nastavení se nepodařilo uložit.").Message);
+        }
+        finally
+        {
+            _isSavingSettings = false;
+        }
+    }
+
+    private void OpenAddDocumentModal()
+    {
+        _editingDocument = null;
+        ResetDocumentForm();
+        _showModal = true;
+    }
+
+    private void OpenEditDocumentModal(RequiredDocumentResponse doc)
+    {
+        _editingDocument = doc;
+        _formName = doc.Name;
+        _formDescription = doc.Description;
+        _formDocumentType = doc.DocumentType;
+        _formSubmissionRequired = doc.SubmissionRequired;
+        _formAllowedFileTypes = doc.AllowedFileTypes.Length > 0 ? doc.AllowedFileTypes : null;
+        _formNameError = null;
+        _formValidityMonths = doc.ValidityMonths;
+        _formRequiresIssueDate = doc.RequiresIssueDate;
+        _formRequiresOriginal = doc.RequiresOriginal;
+        _formValidityError = null;
+        _showModal = true;
+    }
+
+    private void CloseDocumentModal()
+    {
+        _showModal = false;
+        _editingDocument = null;
+    }
+
+    private void OpenDeleteDocumentConfirm(RequiredDocumentResponse doc)
+    {
+        _deletingDocument = doc;
+        _showDeleteConfirm = true;
+    }
+
+    private void ResetDocumentForm()
+    {
+        _formName = string.Empty;
+        _formDescription = null;
+        _formDocumentType = DocumentType.Jine;
+        _formSubmissionRequired = true;
+        _formAllowedFileTypes = null;
+        _formNameError = null;
+        _formValidityMonths = null;
+        _formRequiresIssueDate = false;
+        _formRequiresOriginal = false;
+        _formValidityError = null;
+    }
+
+    // An empty field is a type without a validity; anything else has to be a whole number of months the server accepts.
+    private void OnValidityMonthsInput(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _formValidityMonths = null;
+            _formValidityError = null;
+        }
+        else if (int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var months) && months is >= 1 and <= 120)
+        {
+            _formValidityMonths = months;
+            _formValidityError = null;
+        }
+        else
+        {
+            _formValidityMonths = null;
+            _formValidityError = "Platnost musí být celé číslo od 1 do 120 měsíců.";
+        }
+    }
+
+    private static string? RulesText(RequiredDocumentResponse d)
+    {
+        var parts = new List<string>();
+        if (d.ValidityMonths is { } months)
+        {
+            parts.Add($"platnost {PluralForms.Months(months)} od vystavení");
+        }
+        else if (d.RequiresIssueDate)
+        {
+            parts.Add("datum vystavení");
+        }
+
+        if (d.RequiresOriginal)
+        {
+            parts.Add("originál při nástupu");
+        }
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    private bool ValidateDocumentForm()
+    {
+        _formNameError = null;
+
+        if (string.IsNullOrWhiteSpace(_formName))
+        {
+            _formNameError = "Název dokumentu je povinný.";
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        if (_formValidityError is not null)
+        {
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task HandleSaveDocument()
+    {
+        if (!ValidateDocumentForm()) return;
+
+        _isSaving = true;
+        try
+        {
+            if (_editingDocument != null)
+            {
+                var request = new UpdateRequiredDocumentRequest
+                {
+                    Name = _formName,
+                    Description = _formDescription,
+                    DocumentType = _formDocumentType,
+                    SubmissionRequired = _formSubmissionRequired,
+                    AllowedFileTypes = _formAllowedFileTypes,
+                    ValidityMonths = _formValidityMonths,
+                    RequiresIssueDate = _formRequiresIssueDate || _formValidityMonths is not null,
+                    RequiresOriginal = _formRequiresOriginal
+                };
+
+                var updated = await ApiClient.UpdateRequiredDocumentAsync(CampId, _editingDocument.Id, request);
+                var idx = _documents.FindIndex(d => d.Id == _editingDocument.Id);
+                if (idx >= 0) _documents[idx] = updated;
+
+                NotificationService.ShowSuccess("Dokument byl aktualizován.");
+            }
+            else
+            {
+                var request = new CreateRequiredDocumentRequest
+                {
+                    Name = _formName,
+                    Description = _formDescription,
+                    DocumentType = _formDocumentType,
+                    SubmissionRequired = _formSubmissionRequired,
+                    AllowedFileTypes = _formAllowedFileTypes,
+                    ValidityMonths = _formValidityMonths,
+                    RequiresIssueDate = _formRequiresIssueDate || _formValidityMonths is not null,
+                    RequiresOriginal = _formRequiresOriginal
+                };
+
+                var created = await ApiClient.CreateRequiredDocumentAsync(CampId, request);
+                _documents.Add(created);
+
+                NotificationService.ShowSuccess("Dokument byl vytvořen.");
+            }
+
+            CloseDocumentModal();
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Uložení dokumentu se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Uložení dokumentu se nezdařilo.");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task HandleDeleteDocument()
+    {
+        if (_deletingDocument == null) return;
+
+        _showDeleteConfirm = false;
+
+        try
+        {
+            await ApiClient.DeleteRequiredDocumentAsync(CampId, _deletingDocument.Id);
+            _documents.RemoveAll(d => d.Id == _deletingDocument.Id);
+            NotificationService.ShowSuccess("Dokument byl smazán.");
+        }
+        catch (ApiException<ProblemDetails> ex)
+        {
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Smazání dokumentu se nezdařilo."));
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Smazání dokumentu se nezdařilo.");
+        }
+        finally
+        {
+            _deletingDocument = null;
+        }
+    }
+
+    private void OnDocumentTypeChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<DocumentType>(e.Value?.ToString(), out var dt))
+            _formDocumentType = dt;
+    }
+
+    private static string[]? ParseFileTypes(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private static string GetDocumentTypeLabel(DocumentType type) => type switch
+    {
+        DocumentType.ZdravotniPosudek => "Zdravotní posudek",
+        DocumentType.Jine => "Jiný",
+        _ => type.ToString()
+    };
+}

@@ -1,0 +1,338 @@
+@page "/organizer/privacy-policy"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Organizer.PrivacyData
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared.DTOs
+@using Fluxor
+
+@inject IState<AuthState> AuthState
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+@inject Tabormat.Frontend.Services.INotificationService NotificationService
+
+<AppPageTitle Text="Ochrana osobních údajů" />
+
+@* The texts live only in the editor and the card of the consent texts until they are saved: leaving the page (menu, logo, Back, reload) would silently
+   throw away the edits, so ask first. *@
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" ConfirmExternalNavigation="@IsDirty" />
+
+<ConfirmDialog IsOpen="@_isLeaveDialogOpen"
+               IsOpenChanged="OnLeaveDialogChanged"
+               Title="Odejít bez uložení?"
+               Message="Na stránce jsou neuložené změny. Když odejdete, ztratí se."
+               ConfirmText="Odejít"
+               CancelText="Zůstat u úprav"
+               Danger="true"
+               OnConfirm="ConfirmLeave"
+               OnCancel="CancelLeave" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">Ochrana osobních údajů</span>
+    </div>
+
+    @* Page heading *@
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Ochrana osobních údajů</h1>
+    </div>
+
+    @* Info box *@
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-5">
+        <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined text-primary-strong text-xl mt-0.5" aria-hidden="true">info</span>
+            <div class="text-sm text-text-secondary space-y-2" data-policy-info>
+                <p>Jako pořadatel jste <strong>správcem osobních údajů</strong> účastníků svých @(EventTypeLabelService.GetPluralName(_et, CzechCase.Genitive)). Poskytovatel hostingu a e-mailových služeb pro vás údaje zpracovává jako váš <strong>zpracovatel</strong> ve smyslu GDPR.</p>
+                <p>Zde můžete vytvořit a spravovat své zásady ochrany osobních údajů, které budou zobrazeny rodičům při registraci na vaše @(EventTypeLabelService.GetPluralName(_et, CzechCase.Accusative)).</p>
+                <p>Před otevřením registrace na @(EventTypeLabelService.GetName(_et, CzechCase.Accusative)) musíte mít vyplněné zásady ochrany osobních údajů i texty souhlasů.</p>
+            </div>
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+        </div>
+    }
+    else if (_hasNoOrganizer)
+    {
+        @* E.g. an admin account: no organizer owns a policy here, so no editor – its save would target an empty organizer id. *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-no-organizer>
+            <EmptyState Icon="info"
+                        Title="Zásady upravuje pořadatel ve svém účtu."
+                        Description="Tento účet nepatří žádnému pořadateli, proto zde žádné zásady ochrany osobních údajů nemá." />
+        </div>
+    }
+    else if (_loadFailed)
+    {
+        @* Never an empty editor here: saving it would overwrite the stored policy with a new version. *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadPolicyAsync" />
+        </div>
+    }
+    else
+    {
+        @* Editor card *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5">
+            @if (_version > 0)
+            {
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-muted" data-policy-version>
+                    <span class="whitespace-nowrap">Verze: @_version</span>
+                    @if (_updatedAt.HasValue)
+                    {
+                        <span class="whitespace-nowrap">Naposledy upraveno: @PragueTime.FormatDateTime(_updatedAt.Value)</span>
+                    }
+                </div>
+            }
+
+            @* Tabormat ships no wording of the policy: the organizer writes or pastes its own. *@
+            @if (IsBlank)
+            {
+                <p class="text-sm text-text-secondary" data-policy-empty-hint>Tabormat žádné znění zásad nedodává. Vložte text, který pro vaši organizaci připravil nebo schválil právník; rodiče ho uvidí v přihlášce a na stránce akce.</p>
+            }
+
+            <div>
+                <label class="block text-sm font-medium text-text-primary mb-1.5" for="privacy-policy-content">
+                    Zásady ochrany osobních údajů
+                    <span class="text-status-error-text">*</span>
+                </label>
+                @* oninput as well as onchange: "unsaved changes" must be known while the text is still being typed
+                   (a reload from the field never fires onchange). *@
+                <textarea id="privacy-policy-content"
+                          class="w-full min-h-[400px] p-4 bg-white dark:bg-white/5 border border-border rounded-lg text-sm text-text-primary font-mono resize-y focus:ring-2 focus:ring-primary focus:border-primary-strong"
+                          value="@_content"
+                          @oninput="OnContentInput"
+                          @onchange="OnContentInput"
+                          disabled="@_isSaving"
+                          maxlength="50000"
+                          placeholder="Zadejte zásady ochrany osobních údajů..."></textarea>
+                <div class="flex justify-between text-xs text-text-muted mt-1">
+                    <span>Minimálně 100 znaků</span>
+                    <span>@(_content?.Length ?? 0) / 50 000 znaků</span>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_errorMessage" />
+            }
+
+            @* Warning about legal review: standing advice, not an event (no role=alert, B-122) *@
+            <Alert Variant="Alert.AlertVariant.Warning"
+                   Note="true"
+                   Message="Doporučujeme nechat zásady ochrany osobních údajů zkontrolovat právníkem. Tabormat neposkytuje právní poradenství." />
+
+            <div class="flex flex-wrap gap-3">
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        @onclick="SavePolicy"
+                        disabled="@_isSaving">
+                    @if (_isSaving)
+                    {
+                        <span class="inline-block size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                        <span>Ukládání...</span>
+                    }
+                    else
+                    {
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                        <span>Uložit</span>
+                    }
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(_content))
+                {
+                    <button type="button"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-primary-10 transition-colors"
+                            @onclick="TogglePreview">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(_showPreview ? "edit" : "visibility")</span>
+                        @(_showPreview ? "Zpět k úpravám" : "Náhled")
+                    </button>
+                }
+            </div>
+        </div>
+
+        @* Preview section *@
+        @if (_showPreview && !string.IsNullOrWhiteSpace(_content))
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+                <h2 class="heading-2 mb-4">Náhled zásad</h2>
+                @* A paragraph is one line of the text, wrapped with the width like the public page shows it; a long word (an address) breaks rather than overflow a phone. *@
+                <div class="prose dark:prose-invert max-w-none whitespace-pre-wrap break-words body-text text-text-secondary" data-policy-preview>@_content</div>
+            </div>
+        }
+
+    }
+
+    @* What the organizer of the instance does about data protection besides the policy: the texts of the consents, and the erasure of a
+       parent's account at the parent's request. Cards with their own data (D-063); they stand under the editor, so a page whose policy failed to load shows
+       only its error and retry. *@
+    @if (!_isLoading && !_hasNoOrganizer && !_loadFailed && AuthState.Value.OrganizerId is { } organizerId)
+    {
+        <ConsentTextsCard OrganizerId="organizerId" DirtyChanged="@(dirty => _consentTextsDirty = dirty)" />
+        <ParentErasureCard OrganizerId="organizerId" />
+    }
+</div>
+
+@code {
+    private EventType _et => AuthState.Value.ContextEventType;
+    private string? _content;
+    // The text as stored on the server: what "unsaved changes" is measured against.
+    private string? _savedContent;
+    private int _version;
+    // No policy saved and nothing typed: the empty state.
+    private bool IsBlank => _version == 0 && string.IsNullOrWhiteSpace(_content);
+    private DateTime? _updatedAt;
+    private bool _isLoading = true;
+    private bool _hasNoOrganizer;
+    private bool _loadFailed;
+    private bool _isNetworkError;
+    private bool _isSaving;
+    private bool _showPreview;
+    private string? _errorMessage;
+
+    private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (OrganizerId == Guid.Empty)
+        {
+            // e.g. an admin account: there is no organizer whose policy could be edited – never leave the skeleton spinning.
+            _isLoading = false;
+            _hasNoOrganizer = true;
+            return;
+        }
+
+        await LoadPolicyAsync();
+    }
+
+    private async Task LoadPolicyAsync()
+    {
+        _isLoading = true;
+        _loadFailed = false;
+        _isNetworkError = false;
+        _errorMessage = null;
+
+        try
+        {
+            // A new organizer gets an empty policy (version 0), not an error.
+            var policy = await ApiClient.GetOrganizerPrivacyPolicyAsync(OrganizerId);
+            _content = policy.Content;
+            _savedContent = policy.Content;
+            _version = policy.Version;
+            _updatedAt = policy.UpdatedAt;
+        }
+        catch (Exception ex)
+        {
+            _loadFailed = true;
+            _isNetworkError = ex is HttpRequestException or TaskCanceledException;
+            _errorMessage = "Nepodařilo se načíst zásady ochrany osobních údajů.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // The card of the consent texts saves by itself and reports whether it holds unsaved changes.
+    private bool _consentTextsDirty;
+
+    private bool IsDirty => Normalize(_content) != Normalize(_savedContent) || _consentTextsDirty;
+
+    private static string Normalize(string? text) => (text ?? string.Empty).Replace("\r\n", "\n").Trim();
+
+    private void OnContentInput(ChangeEventArgs e) => _content = e.Value?.ToString();
+
+    // Leaving with unsaved changes asks first; saving (or loading) makes the text the stored one, so nothing is lost.
+    private bool _isLeaveDialogOpen;
+    private bool _leaveConfirmed;
+    private string? _pendingNavigation;
+
+    private void OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_leaveConfirmed || !IsDirty)
+        {
+            return;
+        }
+
+        context.PreventNavigation();
+        _pendingNavigation = context.TargetLocation;
+        _isLeaveDialogOpen = true;
+        StateHasChanged();
+    }
+
+    private Task OnLeaveDialogChanged(bool isOpen)
+    {
+        _isLeaveDialogOpen = isOpen;
+        return Task.CompletedTask;
+    }
+
+    private Task CancelLeave()
+    {
+        _isLeaveDialogOpen = false;
+        _pendingNavigation = null;
+        return Task.CompletedTask;
+    }
+
+    private Task ConfirmLeave()
+    {
+        _isLeaveDialogOpen = false;
+        if (_pendingNavigation is { } target)
+        {
+            _leaveConfirmed = true;
+            _pendingNavigation = null;
+            Navigation.NavigateTo(target);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task SavePolicy()
+    {
+        _errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_content) || _content.Trim().Length < 100)
+        {
+            _errorMessage = "Zásady ochrany osobních údajů musí mít alespoň 100 znaků.";
+            return;
+        }
+
+        _isSaving = true;
+
+        try
+        {
+            var request = new UpdateOrganizerPrivacyPolicyRequest { Content = _content.Trim() };
+            var result = await ApiClient.UpdateOrganizerPrivacyPolicyAsync(OrganizerId, request);
+            _version = result.Version;
+            _updatedAt = result.UpdatedAt;
+            _content = result.Content;
+            _savedContent = result.Content;
+            NotificationService.ShowSuccess("Zásady ochrany osobních údajů uloženy");
+            _showPreview = false;
+        }
+        catch (ApiException)
+        {
+            _errorMessage = "Nepodařilo se uložit zásady. Zkontrolujte, zda je text dostatečně dlouhý (min. 100 znaků).";
+        }
+        catch
+        {
+            _errorMessage = "Nepodařilo se uložit zásady ochrany osobních údajů.";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void TogglePreview()
+    {
+        _showPreview = !_showPreview;
+    }
+}

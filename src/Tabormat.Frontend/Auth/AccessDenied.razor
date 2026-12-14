@@ -1,0 +1,51 @@
+@using System.Security.Claims
+@inject NavigationManager Navigation
+
+@* Signed-in user opened a page meant for another role. The API stays the real enforcement;
+   this only replaces the page with an explanation and a way back to the user's own area. *@
+@if (_homeUrl is not null)
+{
+    <AppPageTitle Text="Přístup odepřen" />
+
+    <div class="flex items-center justify-center min-h-[60vh] px-4" data-access-denied>
+        <div class="max-w-md text-center">
+            <div class="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-status-error-bg">
+                <span class="material-symbols-outlined text-2xl text-status-error-text" aria-hidden="true">lock</span>
+            </div>
+            <h1 class="text-2xl font-bold text-text-primary">Přístup odepřen</h1>
+            <p class="mt-2 text-sm text-text-muted">
+                Tato stránka je určena pro jiný typ účtu, a proto ji nemůžete zobrazit.
+            </p>
+            <a href="@_homeUrl"
+               class="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-bold text-on-primary hover:brightness-90">
+                Přejít na můj přehled
+            </a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public AuthenticationState? AuthState { get; set; }
+
+    private string? _homeUrl;
+
+    public static string? GetHomeUrl(string? role) => role switch
+    {
+        "Organizer" => "/organizer/dashboard",
+        "Parent" => "/parent/camps",
+        "Admin" => "/ai-asistent",
+        _ => null
+    };
+
+    protected override void OnParametersSet()
+    {
+        _homeUrl = GetHomeUrl(AuthState?.User.FindFirst(ClaimTypes.Role)?.Value);
+
+        if (_homeUrl is null)
+        {
+            // Token without a known role cannot use any protected page – start over at login.
+            Navigation.NavigateTo("/auth/login", forceLoad: false);
+        }
+    }
+}

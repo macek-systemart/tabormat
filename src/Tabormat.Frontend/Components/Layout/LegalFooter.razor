@@ -1,0 +1,16 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@* Legal link of the public pages (catalog, camp detail, legal text) and the sign-in pages: the privacy policy of the organization that runs the instance;
+   under it the facts of the software (AppInfoFooter, R16). *@
+<footer class="@($"px-4 sm:px-6 flex-shrink-0 {Class}")" data-legal-footer>
+    <div class="max-w-[1200px] mx-auto flex flex-wrap items-center justify-center gap-x-6 text-xs text-text-muted">
+        <a href="/zasady-ochrany-osobnich-udaju" class="inline-flex items-center min-h-11 hover:text-text-secondary transition-colors">Zásady ochrany osobních údajů</a>
+    </div>
+    <AppInfoFooter Class="max-w-[1200px] mx-auto" />
+</footer>
+
+@code {
+    /// <summary>Extra classes of the footer (border, background, spacing).</summary>
+    [Parameter]
+    public string? Class { get; set; }
+}

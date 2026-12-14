@@ -1,0 +1,114 @@
+@namespace Tabormat.Frontend.Components.Data
+
+<div class="flex flex-col gap-1">
+    @if (ShowLabel)
+    {
+        <div class="flex justify-between text-xs font-medium text-gray-600 dark:text-gray-300">
+            <span>@Value / @Max</span>
+        </div>
+    }
+    @if (Segments != null && Segments.Count > 0)
+    {
+        <div class="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden flex" role="progressbar" aria-label="@AriaLabel" aria-valuenow="@Value" aria-valuemin="0" aria-valuemax="@Max" data-segmented="true">
+            @foreach (var segment in Segments)
+            {
+                var pct = Max > 0 ? (double)segment.Value / Max * 100 : 0;
+                <div class="h-full transition-all duration-300 @segment.CssClass" style="width: @pct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%" data-segment="@segment.Label"></div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden" role="progressbar" aria-label="@AriaLabel" aria-valuenow="@Value" aria-valuemin="0" aria-valuemax="@Max">
+            <div class="@InnerClasses" style="width: @Percentage%"></div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Accessible name of the progressbar (what is measured, e.g. "Obsazenost").</summary>
+    [Parameter, EditorRequired]
+    public string AriaLabel { get; set; } = string.Empty;
+
+    [Parameter]
+    public int Value { get; set; }
+
+    [Parameter]
+    public int Max { get; set; } = 100;
+
+    [Parameter]
+    public bool ShowLabel { get; set; }
+
+    [Parameter]
+    public ProgressBarColor Color { get; set; } = ProgressBarColor.Primary;
+
+    [Parameter]
+    public List<ProgressBarSegment>? Segments { get; set; }
+
+    // An over-full camp (value above max) still fills the track exactly; a negative value shows an empty bar.
+    private int Percentage => Max > 0 ? Math.Clamp((int)Math.Round((double)Value / Max * 100), 0, 100) : 0;
+
+    private string InnerClasses
+    {
+        get
+        {
+            var baseClasses = "h-full rounded-full transition-all duration-300";
+            var colorClass = GetColorClass();
+            return $"{baseClasses} {colorClass}";
+        }
+    }
+
+    private string GetColorClass()
+    {
+        if (Max > 0 && (double)Value / Max > 0.9)
+        {
+            return "bg-red-500";
+        }
+
+        return Color switch
+        {
+            ProgressBarColor.Primary => "bg-primary",
+            ProgressBarColor.Success => "bg-green-500",
+            ProgressBarColor.Warning => "bg-yellow-400",
+            ProgressBarColor.Error => "bg-red-500",
+            ProgressBarColor.Info => "bg-blue-500",
+            _ => "bg-primary"
+        };
+    }
+
+    public enum ProgressBarColor
+    {
+        Primary,
+        Success,
+        Warning,
+        Error,
+        Info
+    }
+
+    public class ProgressBarSegment
+    {
+        public int Value { get; set; }
+        public string CssClass { get; set; } = "bg-primary";
+        public string Label { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// The occupancy of a camp split by the children's gender (boys blue, girls pink, others amber; <c>data-segment</c>
+    /// male / female / other), shared by the dashboard, the camp list and both camp details (audit A22). Null without
+    /// a breakdown, capacity or children: the bar is then one plain fill.
+    /// </summary>
+    public static List<ProgressBarSegment>? GenderSegments(Tabormat.Shared.DTOs.GenderBreakdownResponse? breakdown, int capacity)
+    {
+        if (breakdown == null || capacity <= 0) return null;
+        var total = breakdown.MaleCount + breakdown.FemaleCount + breakdown.OtherCount;
+        if (total == 0) return null;
+        var segments = new List<ProgressBarSegment>();
+        if (breakdown.MaleCount > 0)
+            segments.Add(new ProgressBarSegment { Value = breakdown.MaleCount, CssClass = "bg-blue-500", Label = "male" });
+        if (breakdown.FemaleCount > 0)
+            segments.Add(new ProgressBarSegment { Value = breakdown.FemaleCount, CssClass = "bg-pink-500", Label = "female" });
+        if (breakdown.OtherCount > 0)
+            segments.Add(new ProgressBarSegment { Value = breakdown.OtherCount, CssClass = "bg-amber-500", Label = "other" });
+        return segments;
+    }
+}

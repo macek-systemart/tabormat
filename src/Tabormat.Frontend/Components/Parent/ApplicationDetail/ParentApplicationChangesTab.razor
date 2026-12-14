@@ -1,0 +1,412 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Změny: what the parent may change in an application that is already sent, and until when (D-143). Until the deadline of the event he changes the contacts of the
+   guardians and the answers the organizer marked "měnit po odeslání"; after it, and for the name, the date of birth, the birth number and the health insurance company
+   of the child, he asks the organizer. Below, the history of the changes (D-144). The server decides every rule again: the tab only shows them. *@
+<section class="space-y-6" data-tab-content="changes">
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" OnRetry="LoadAsync" />
+    }
+    else if (_state is not null)
+    {
+        @if (_state.Mode == ApplicationEditMode.AfterSubmit)
+        {
+            <Alert Variant="Alert.AlertVariant.Info"
+                   Message="@($"Kontakty zástupců a vybrané odpovědi můžete měnit sami do {_state.Deadline:d. M. yyyy} včetně. Pořadatel se o změně dozví a vy ji uvidíte v historii níže. Potom změnu napište pořadateli.")"
+                   data-changes-open />
+
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-6" data-changes-guardians>
+                <div class="space-y-1">
+                    <h2 class="text-xl font-bold text-text-primary">Kontakty zákonných zástupců</h2>
+                    <p class="text-sm text-text-secondary">Jméno, datum narození, rodné číslo a pojišťovnu dítěte po odeslání měníte přes pořadatele.</p>
+                </div>
+
+                @if (_primary is not null)
+                {
+                    <div class="space-y-4" data-primary-guardian>
+                        <h3 class="text-sm font-semibold text-text-primary">@_primary.FirstName @_primary.LastName</h3>
+                        <TextInput Label="Telefon" Type="tel" MaxLength="20" Required="true" @bind-Value="_primaryPhone" ErrorMessage="@_phoneError" />
+                        <TextInput Label="Adresa" MaxLength="200" @bind-Value="_primaryAddress" />
+                    </div>
+                }
+
+                <div class="space-y-4" data-secondary-guardian>
+                    <Checkbox Label="Druhý zákonný zástupce" Checked="_hasSecondary" CheckedChanged="OnHasSecondaryChanged" />
+                    @if (_hasSecondary)
+                    {
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <TextInput Label="Jméno" MaxLength="50" Required="true" @bind-Value="_secondaryFirstName" />
+                            <TextInput Label="Příjmení" MaxLength="50" Required="true" @bind-Value="_secondaryLastName" />
+                            <Select Label="Vztah k dítěti" Placeholder="Vyberte vztah" Options="_relationshipOptions" Required="true"
+                                    Value="@_secondaryRelationship" ValueChanged="@(v => { _secondaryRelationship = v; return Task.CompletedTask; })" />
+                            <TextInput Label="E-mail" Type="email" MaxLength="100" Required="true" @bind-Value="_secondaryEmail" />
+                            <TextInput Label="Telefon" Type="tel" MaxLength="20" Required="true" @bind-Value="_secondaryPhone" />
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (_fields.Count > 0)
+            {
+                <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-6" data-changes-fields>
+                    <h2 class="text-xl font-bold text-text-primary">Další údaje</h2>
+                    @foreach (var field in _fields)
+                    {
+                        var draft = _drafts[field.Id];
+                        <div data-custom-field-id="@field.Id" data-custom-field-type="@field.FieldType">
+                            @switch (field.FieldType)
+                            {
+                                case CustomFieldType.ShortText:
+                                    <TextInput Label="@field.Label" HelperText="@field.Description" MaxLength="@(field.ValidationMaxLength ?? 0)" @bind-Value="draft.StringValue" />
+                                    break;
+                                case CustomFieldType.LongText:
+                                    <Textarea Label="@field.Label" Rows="4" MaxLength="@(field.ValidationMaxLength ?? 0)" @bind-Value="draft.StringValue" />
+                                    break;
+                                case CustomFieldType.Number:
+                                    <NumberInput Label="@field.Label" Min="@field.ValidationMinValue" Max="@field.ValidationMaxValue" @bind-Value="draft.NumberValue" />
+                                    break;
+                                case CustomFieldType.Date:
+                                    <DatePicker Label="@field.Label" @bind-Value="draft.DateValue" />
+                                    break;
+                                case CustomFieldType.Select:
+                                    <Select Label="@field.Label" Placeholder="Vyberte možnost" Options="@SelectOptions(field)"
+                                            Value="@draft.StringValue" ValueChanged="@(v => { draft.StringValue = v; return Task.CompletedTask; })" />
+                                    break;
+                                case CustomFieldType.MultiSelect:
+                                    <fieldset class="space-y-2">
+                                        <legend class="text-sm font-semibold text-text-primary">@field.Label</legend>
+                                        @foreach (var option in ApplicationWizardCustomFields.Options(field))
+                                        {
+                                            var value = ApplicationWizardCustomFields.OptionValue(option);
+                                            <div class="rounded-lg border border-border px-3 py-2">
+                                                <Checkbox Label="@option.Label"
+                                                          Checked="draft.MultiSelectValues.Contains(value)"
+                                                          CheckedChanged="@(on => ToggleOption(draft, value, on))" />
+                                            </div>
+                                        }
+                                    </fieldset>
+                                    break;
+                                case CustomFieldType.Checkbox:
+                                    <Checkbox Label="@field.Label" Checked="draft.BoolValue == true" CheckedChanged="@(on => { draft.BoolValue = on; return Task.CompletedTask; })" />
+                                    break;
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (_saveError is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_saveError" data-changes-error />
+            }
+
+            <div class="flex justify-end">
+                <button type="button"
+                        class="h-11 px-6 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                        data-save-changes
+                        disabled="@_isSaving"
+                        @onclick="SaveAsync">
+                    @(_isSaving ? "Ukládání…" : "Uložit změny")
+                </button>
+            </div>
+        }
+        else
+        {
+            <Alert Variant="Alert.AlertVariant.Warning" Message="@_state.ClosedReason" data-changes-closed />
+        }
+
+        @* The transport and the handover of the child (D-145), and the request to collect the child earlier (D-146): the card changes until the deadline and shows what it was after it. *@
+        <ApplicationLogisticsCard ApplicationId="@ApplicationId" CampId="@CampId" CampStart="@CampStart" CampEnd="@CampEnd" ShowEarlyPickup="true" OnSaved="ReloadHistoryAsync" />
+
+        @* The core of the child is not written after sending: the parent asks, the organizer decides (D-144). Open until the application is decided, also after the deadline. *@
+        <ParentChangeRequestCard ApplicationId="@ApplicationId" OnChanged="ReloadHistoryAsync" />
+
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+            <div>
+                <h2 class="text-xl font-bold text-text-primary">Úpravy údajů po odeslání</h2>
+                <p class="text-sm text-text-secondary">Co a kdy se v přihlášce změnilo. U rodného čísla, pojišťovny a zdravotních údajů se hodnoty neukládají.</p>
+            </div>
+            @if (_history.Count == 0)
+            {
+                <p class="text-sm text-text-muted" data-changes-no-history>Po odeslání se zatím nic nezměnilo.</p>
+            }
+            else
+            {
+                <ChangeHistoryList Items="@_history" />
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    /// <summary>The event of the application (the questions are the event's).</summary>
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>The first and the last day of the event (the earlier collection falls into them).</summary>
+    [Parameter]
+    public DateTime? CampStart { get; set; }
+
+    [Parameter]
+    public DateTime? CampEnd { get; set; }
+
+    /// <summary>The page reloads what depends on the changes (the history of the header), after a save.</summary>
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    /// <summary>What a question is while the parent edits it: only the property of its type is used.</summary>
+    private sealed class Draft
+    {
+        public string? StringValue { get; set; }
+
+        public decimal? NumberValue { get; set; }
+
+        public DateOnly? DateValue { get; set; }
+
+        public bool? BoolValue { get; set; }
+
+        public HashSet<string> MultiSelectValues { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Draft Copy() => new()
+        {
+            StringValue = StringValue, NumberValue = NumberValue, DateValue = DateValue, BoolValue = BoolValue,
+            MultiSelectValues = new HashSet<string>(MultiSelectValues, StringComparer.OrdinalIgnoreCase),
+        };
+    }
+
+    private static readonly List<Select.SelectOption> _relationshipOptions =
+        new Relationship[] { Relationship.Mother, Relationship.Father, Relationship.Guardian, Relationship.Other }
+            .Select(relationship => new Select.SelectOption(relationship.ToString(), CzechLabels.ForRelationship(relationship)!))
+            .ToList();
+
+    private ApplicationEditStateResponse? _state;
+    private PrimaryGuardianResponse? _primary;
+    private List<CustomFieldResponse> _fields = [];
+    private readonly Dictionary<Guid, Draft> _drafts = [];
+    private readonly Dictionary<Guid, Draft> _originals = [];
+    private List<ApplicationChangeLogItemResponse> _history = [];
+
+    private string? _primaryPhone;
+    private string? _primaryAddress;
+    private bool _hasSecondary;
+    private string? _secondaryFirstName;
+    private string? _secondaryLastName;
+    private string? _secondaryRelationship;
+    private string? _secondaryEmail;
+    private string? _secondaryPhone;
+    private string? _phoneError;
+
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private string? _loadError;
+    private string? _saveError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _saveError = null;
+        try
+        {
+            _state = await ApiClient.GetApplicationEditStateAsync(ApplicationId);
+            _history = (await ApiClient.GetApplicationChangeLogAsync(ApplicationId)).ToList();
+            if (_state.Mode == ApplicationEditMode.AfterSubmit)
+            {
+                await LoadFormAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _) = ApiServerError.Describe(ex, "Nepodařilo se načíst, co můžete v přihlášce změnit.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // A request was sent or taken back: the history says so, the form does not reload.
+    private async Task ReloadHistoryAsync()
+    {
+        try
+        {
+            _history = (await ApiClient.GetApplicationChangeLogAsync(ApplicationId)).ToList();
+        }
+        catch (Exception)
+        {
+            // The history is a courtesy next to the card; the card already told the parent what happened.
+        }
+    }
+
+    private async Task LoadFormAsync()
+    {
+        var guardians = await ApiClient.GetGuardiansAsync(ApplicationId);
+        _primary = guardians.PrimaryGuardian;
+        _primaryPhone = _primary?.Phone;
+        _primaryAddress = _primary?.Address;
+        var secondary = guardians.SecondaryGuardian;
+        _hasSecondary = secondary is { FirstName: not null } or { LastName: not null } or { Email: not null } or { Phone: not null };
+        _secondaryFirstName = secondary?.FirstName;
+        _secondaryLastName = secondary?.LastName;
+        _secondaryRelationship = secondary?.Relationship?.ToString();
+        _secondaryEmail = secondary?.Email;
+        _secondaryPhone = secondary?.Phone;
+
+        _drafts.Clear();
+        _originals.Clear();
+        _fields = [];
+        var editable = _state!.EditableCustomFieldIds.ToHashSet();
+        if (editable.Count == 0)
+        {
+            return;
+        }
+
+        var definitions = await ApiClient.GetCustomFieldsAsync(CampId);
+        _fields = definitions.Where(f => editable.Contains(f.Id) && f.FieldType != CustomFieldType.File).OrderBy(f => f.SortOrder).ToList();
+        var values = (await ApiClient.GetCustomFieldValuesAsync(ApplicationId)).Values.ToDictionary(v => v.CustomFieldId);
+        foreach (var field in _fields)
+        {
+            var draft = new Draft();
+            if (values.TryGetValue(field.Id, out var stored))
+            {
+                draft.StringValue = stored.StringValue;
+                draft.NumberValue = stored.NumberValue;
+                draft.DateValue = stored.DateValue is { } date ? DateOnly.FromDateTime(date) : null;
+                draft.BoolValue = stored.BoolValue;
+                draft.MultiSelectValues = new HashSet<string>(stored.MultiSelectValues ?? [], StringComparer.OrdinalIgnoreCase);
+            }
+
+            _drafts[field.Id] = draft;
+            _originals[field.Id] = draft.Copy();
+        }
+    }
+
+    private Task OnHasSecondaryChanged(bool on)
+    {
+        _hasSecondary = on;
+        return Task.CompletedTask;
+    }
+
+    private static void ToggleOption(Draft draft, string value, bool on)
+    {
+        if (on)
+        {
+            draft.MultiSelectValues.Add(value);
+        }
+        else
+        {
+            draft.MultiSelectValues.Remove(value);
+        }
+    }
+
+    private static List<Select.SelectOption> SelectOptions(CustomFieldResponse field) =>
+        ApplicationWizardCustomFields.Options(field).Select(o => new Select.SelectOption(ApplicationWizardCustomFields.OptionValue(o), o.Label)).ToList();
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving || _state is null || _primary is null)
+        {
+            return;
+        }
+
+        _saveError = null;
+        _phoneError = string.IsNullOrWhiteSpace(_primaryPhone) ? "Telefon je povinný." : null;
+        if (_phoneError is not null)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            await ApiClient.UpsertGuardiansAsync(ApplicationId, new UpsertGuardiansRequest
+            {
+                // The name, the relationship and the e-mail of the first guardian stay as they are: the e-mail is the account's.
+                PrimaryGuardian = new PrimaryGuardianRequest
+                {
+                    FirstName = _primary.FirstName,
+                    LastName = _primary.LastName,
+                    Relationship = _primary.Relationship,
+                    Email = _primary.Email,
+                    Phone = _primaryPhone!.Trim(),
+                    Address = string.IsNullOrWhiteSpace(_primaryAddress) ? null : _primaryAddress.Trim(),
+                },
+                SecondaryGuardian = _hasSecondary
+                    ? new SecondaryGuardianRequest
+                    {
+                        FirstName = _secondaryFirstName?.Trim(),
+                        LastName = _secondaryLastName?.Trim(),
+                        Relationship = Enum.TryParse<Relationship>(_secondaryRelationship, ignoreCase: true, out var relationship) ? relationship : null,
+                        Email = _secondaryEmail?.Trim(),
+                        Phone = _secondaryPhone?.Trim(),
+                    }
+                    : null,
+            });
+
+            var changed = _fields.Where(f => IsChanged(f)).ToList();
+            if (changed.Count > 0)
+            {
+                await ApiClient.UpdateCustomFieldValuesAsync(ApplicationId, new UpdateCustomFieldValuesRequest
+                {
+                    Values = changed.Select(f => new CustomFieldValueItemRequest { CustomFieldId = f.Id, Value = RequestValue(f, _drafts[f.Id]) }).ToList(),
+                });
+            }
+
+            NotificationService.ShowSuccess("Změny jsou uložené. Pořadatel se o nich dozví.");
+            await LoadAsync();
+            await OnSaved.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _saveError = ApiServerError.Describe(ex, "Změny se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private bool IsChanged(CustomFieldResponse field)
+    {
+        var now = _drafts[field.Id];
+        var before = _originals[field.Id];
+        return field.FieldType switch
+        {
+            CustomFieldType.Number => now.NumberValue != before.NumberValue,
+            CustomFieldType.Date => now.DateValue != before.DateValue,
+            CustomFieldType.Checkbox => now.BoolValue != before.BoolValue,
+            CustomFieldType.MultiSelect => !now.MultiSelectValues.SetEquals(before.MultiSelectValues),
+            _ => !string.Equals(now.StringValue?.Trim() ?? string.Empty, before.StringValue?.Trim() ?? string.Empty, StringComparison.Ordinal),
+        };
+    }
+
+    // The answer as PUT …/custom-fields takes it, like the wizard sends it; an emptied answer is null, which the server stores as no answer.
+    private static object? RequestValue(CustomFieldResponse field, Draft draft) => field.FieldType switch
+    {
+        CustomFieldType.Number => draft.NumberValue,
+        CustomFieldType.Date => draft.DateValue?.ToDateTime(TimeOnly.MinValue),
+        CustomFieldType.Checkbox => draft.BoolValue,
+        CustomFieldType.MultiSelect => draft.MultiSelectValues.ToArray(),
+        _ => string.IsNullOrWhiteSpace(draft.StringValue) ? null : draft.StringValue.Trim(),
+    };
+}

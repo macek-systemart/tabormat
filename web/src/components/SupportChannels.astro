@@ -1,0 +1,112 @@
+---
+// Donation channels and the bank transfer with a QR payment (SPD), all from web/src/data/support.json.
+// The QR code is drawn into the page at build time; the page loads no script for it.
+import qrcode from 'qrcode-generator';
+import { LinkButton } from '@astrojs/starlight/components';
+import raw from '../data/support.json';
+import { loadSupport } from '../lib/support.mjs';
+
+const { donations, bank } = loadSupport(raw);
+
+let qrSvg = '';
+if (bank) {
+  const qr = qrcode(0, 'M');
+  qr.addData(bank.spd);
+  qr.make();
+  qrSvg = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+}
+---
+
+{
+  donations.length > 0 && (
+    <ul class="tm-channels not-content">
+      {donations.map((d) => (
+        <li>
+          <LinkButton href={d.url} variant={d.key === 'github' ? 'primary' : 'secondary'} icon="external">
+            {d.label}
+          </LinkButton>
+          <span class="tm-note">{d.note}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+{
+  bank && (
+    <section class="tm-bank" aria-labelledby="prevod">
+      <h2 id="prevod">Převodem na účet</h2>
+      <p>Bez prostředníka a bez poplatku platební služby. QR kód načtěte v aplikaci své banky, částku zadáte sami.</p>
+      <div class="tm-bank-grid">
+        <div class="tm-qr" set:html={qrSvg} role="img" aria-label="QR platba na účet projektu" />
+        <dl>
+          {bank.account && (
+            <>
+              <dt>Číslo účtu</dt>
+              <dd>
+                <code>{bank.account}</code>
+              </dd>
+            </>
+          )}
+          <dt>IBAN</dt>
+          <dd>
+            <code>{bank.iban}</code>
+          </dd>
+          {bank.message && (
+            <>
+              <dt>Zpráva pro příjemce</dt>
+              <dd>{bank.message}</dd>
+            </>
+          )}
+          <dt>QR platba (SPD)</dt>
+          <dd>
+            <code class="tm-spd">{bank.spd}</code>
+          </dd>
+        </dl>
+      </div>
+    </section>
+  )
+}
+
+{donations.length === 0 && !bank && <p>Možnosti daru zatím nejsou nastavené.</p>}
+
+<style>
+  .tm-channels {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+  .tm-channels li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: center;
+  }
+  .tm-bank-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    align-items: flex-start;
+  }
+  .tm-qr {
+    width: 12rem;
+    padding: 0.5rem;
+    background: #ffffff;
+    border-radius: 0.5rem;
+  }
+  .tm-qr :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .tm-spd {
+    word-break: break-all;
+  }
+  dt {
+    font-weight: 600;
+  }
+  dd {
+    margin: 0 0 0.5rem;
+  }
+</style>

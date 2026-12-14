@@ -1,0 +1,57 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@if (SelectedCount > 0)
+{
+    @* Centred in the content area: on lg the AppShell sidebar (w-64 = 16rem) takes the left edge, so the centre moves
+       by half of it. On lg the box may be as wide as the content area (100vw - 16rem, at most 64rem), so the four
+       participant actions fit on one line at 1280+ px; the pill itself only takes the width its content needs. *@
+    <div class="fixed bottom-6 left-1/2 lg:left-[calc(50%+8rem)] -translate-x-1/2 w-full max-w-3xl lg:max-w-[min(64rem,calc(100vw-16rem))] px-4 z-40" data-floating-action-bar>
+        @* What an action has to say back without opening anything (nothing to do for the selection) stands above the bar, where the eye is after the click. *@
+        @if (Notice is not null)
+        {
+            <div class="mb-3 sm:max-w-xl sm:mx-auto" data-floating-action-notice>@Notice</div>
+        }
+        <div class="sm:w-fit sm:mx-auto bg-bg-card dark:bg-bg-card text-text-primary dark:text-white rounded-2xl sm:rounded-full shadow-2xl p-3 sm:p-2 sm:pl-6 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-6 border border-border dark:border-white/20" role="toolbar" aria-label="Hromadné akce">
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="bg-primary text-on-primary font-bold text-xs size-6 flex items-center justify-center rounded-full" data-selected-count>@SelectedCount</span>
+                    <span class="font-medium text-sm whitespace-nowrap" data-selected-label>@SelectedLabel</span>
+                </div>
+                <div class="h-4 w-px bg-border dark:bg-white/20"></div>
+                <button type="button"
+                        class="text-sm text-text-muted hover:text-text-primary dark:hover:text-white transition-colors whitespace-nowrap"
+                        @onclick="HandleDeselectAll">
+                    Zrušit výběr
+                </button>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap justify-center">
+                @Actions
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int SelectedCount { get; set; }
+
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>A short answer to an action of the bar (rendered above it; the page decides when it has something to say).</summary>
+    [Parameter]
+    public RenderFragment? Notice { get; set; }
+
+    [Parameter]
+    public EventCallback OnDeselectAll { get; set; }
+
+    private string SelectedLabel => CzechPlural.Select(SelectedCount, "položka vybrána", "položky vybrány", "položek vybráno");
+
+    private async Task HandleDeselectAll()
+    {
+        if (OnDeselectAll.HasDelegate)
+        {
+            await OnDeselectAll.InvokeAsync();
+        }
+    }
+}

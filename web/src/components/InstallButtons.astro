@@ -1,0 +1,49 @@
+---
+// Install buttons from web/src/data/support.json: Railway only when the template code is set, Render and the own server always.
+// Own buttons (no images from other domains).
+import { LinkButton } from '@astrojs/starlight/components';
+import raw from '../data/support.json';
+import { RENDER_DEPLOY_URL, loadSupport } from '../lib/support.mjs';
+
+type Target = 'vps' | 'railway' | 'render';
+interface Props {
+  targets?: Target[];
+}
+
+const { targets = ['vps', 'railway', 'render'] } = Astro.props;
+const { railway } = loadSupport(raw);
+---
+
+<div class="tm-actions not-content">
+  {
+    targets.map((target) => {
+      if (target === 'vps')
+        return (
+          <LinkButton href="/instalace/vps/" icon="right-arrow">
+            Vlastní server (Docker)
+          </LinkButton>
+        );
+      if (target === 'railway' && railway.templateUrl)
+        return (
+          <LinkButton href={railway.templateUrl} variant="secondary" icon="external">
+            Nasadit na Railway
+          </LinkButton>
+        );
+      if (target === 'render')
+        return (
+          <LinkButton href={RENDER_DEPLOY_URL} variant="secondary" icon="external">
+            Nasadit na Render
+          </LinkButton>
+        );
+      return null;
+    })
+  }
+</div>
+{
+  targets.includes('railway') && railway.templateUrl && (
+    <p class="tm-note">
+      Tlačítko Railway je <span class="tm-partner">partnerský odkaz</span>: Railway vyplácí autorovi šablony podíl z útraty za
+      služby, které z ní vzniknou.
+    </p>
+  )
+}

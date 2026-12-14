@@ -1,0 +1,128 @@
+@page "/organizer/documents"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Tabormat.Frontend.Components.Organizer.Overview.OverviewListPage<OrganizerPendingDocumentListItemResponse>
+
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.ApplicationNavigation
+
+@* Uploaded documents of all the organizer's camps waiting for review (B-032), the longest waiting first; the dashboard
+   tile "Dokumenty ke kontrole" links here. A row opens the application on its Dokumenty tab, where the document is
+   approved or rejected. *@
+
+<AppPageTitle Text="Dokumenty ke kontrole" />
+
+<div class="space-y-6">
+    <div>
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Dokumenty ke kontrole</h1>
+        <p class="text-sm text-text-muted mt-1">Dokumenty, které rodiče nahráli k přihláškám a které čekají na vaši kontrolu</p>
+    </div>
+
+    <OverviewFilterBar Camps="@Camps"
+                       EventType="@ContextEventType"
+                       CampId="@CampId"
+                       OnCampChanged="OnCampChanged"
+                       SortOptions="@SortOptions"
+                       Sort="@Sort"
+                       OnSortChanged="OnSortChanged"
+                       HasActiveFilters="@HasActiveFilters"
+                       OnClear="ClearFilters" />
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <ErrorState Message="@ErrorMessage" IsNetworkError="IsNetworkError" OnRetry="RetryAsync" />
+    }
+    else if (IsLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (Items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-overview-empty>
+            <EmptyState Icon="task_alt"
+                        Title="Žádné dokumenty ke kontrole"
+                        Description="@(CampId.HasValue ? $"U {EventTypeLabelService.GetDemonstrativeName(FilteredEventType, CzechCase.Genitive)} žádný nahraný dokument nečeká na kontrolu." : "Všechny nahrané dokumenty jsou zkontrolované.")" />
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+            <table class="w-full text-left text-sm" data-overview-table="documents">
+                <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                    <tr>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dokument</th>
+                        <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@EventTypeLabelService.GetNameCapitalized(ContextEventType, CzechCase.Nominative)</th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Nahráno</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                    @foreach (var item in Items)
+                    {
+                        var row = item;
+                        <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
+                            data-document-id="@row.DocumentId"
+                            data-application-id="@row.ApplicationId"
+                            @onclick="() => OpenDetail(DetailUrl(row))">
+                            <td class="px-4 py-4">
+                                <a href="@DetailUrl(row)"
+                                   class="font-bold text-text-primary hover:underline focus-visible:underline"
+                                   data-row-link
+                                   @onclick="RememberOrder"
+                                   @onclick:stopPropagation="true">@ChildName(row.ChildFirstName, row.ChildLastName)</a>
+                                <div class="md:hidden text-xs text-text-muted mt-0.5 break-words" data-row-camp>@row.CampName</div>
+                            </td>
+                            <td class="px-4 py-4 text-text-primary break-words" data-row-document>
+                                @row.DocumentName
+                                <DocumentValidityBadge Validity="@row.Validity" DateMissing="@(row.RequiresIssueDate && row.IssuedOn is null)" />
+                                <div class="sm:hidden text-xs text-text-muted mt-0.5 tabular-nums">Nahráno @PragueTime.FormatDateTime(row.UploadedAt)</div>
+                            </td>
+                            <td class="hidden md:table-cell px-4 py-4 text-text-secondary break-words" data-row-camp>@row.CampName</td>
+                            <td class="hidden sm:table-cell px-4 py-4 text-text-secondary text-right tabular-nums whitespace-nowrap">
+                                @PragueTime.FormatDateTime(row.UploadedAt)
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (TotalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@CurrentPage"
+                                TotalPages="@TotalPages"
+                                TotalItems="@TotalCount"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<OverviewFilterBar.SortOption> SortOptions =>
+    [
+        new(null, "Řazení: Nejdéle čekající"),
+        new("uploadedAt_desc", "Řazení: Nejnovější"),
+        new("camp", $"Řazení: Podle {EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)}"),
+    ];
+
+    protected override string LoadErrorMessage => "Nepodařilo se načíst dokumenty ke kontrole.";
+
+    protected override string NavigationLabel => "Dokumenty ke kontrole";
+
+    protected override ApplicationNavigationItem NavigationItemOf(OrganizerPendingDocumentListItemResponse item) => new(item.CampId, item.ApplicationId);
+
+    protected override async Task<PaginatedResponse<OrganizerPendingDocumentListItemResponse>> FetchAsync(Guid organizerId) =>
+        await ApiClient.GetOrganizerPendingDocumentsAsync(organizerId, campId: CampId, page: CurrentPage, pageSize: PageSize, sortBy: Sort!);
+
+    /// <summary>The application on its Dokumenty tab, where the document is reviewed.</summary>
+    public static string DetailUrl(OrganizerPendingDocumentListItemResponse row) =>
+        ApplicationDetailLink.For(row.CampId, row.ApplicationId, ApplicationDetailLink.DocumentsTab);
+
+    private static string ChildName(string? firstName, string? lastName) =>
+        $"{firstName} {lastName}".Trim() is { Length: > 0 } name ? name : "—";
+}

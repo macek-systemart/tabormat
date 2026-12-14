@@ -1,0 +1,50 @@
+@page "/organizer/camps/{CampId:guid}/email-templates"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject ITabormatApiClient ApiClient
+@inject IState<AuthState> AuthState
+
+<AppPageTitle Text="E-mailové šablony" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@LabelPlural(CzechCase.Nominative)</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="@($"/organizer/camps/{CampId}")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Detail</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">E-mailové šablony</span>
+    </div>
+
+    @* Page heading *@
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">E-mailové šablony</h1>
+    </div>
+
+    <EmailTemplatePanel CampId="@CampId" EventType="@_eventType" />
+</div>
+
+@code {
+    [Parameter] public Guid CampId { get; set; }
+
+    private EventType _eventType = EventType.Camp;
+    private string Label(CzechCase c) => EventTypeLabelService.GetName(_eventType, c);
+    // The breadcrumb names the list the way the sidebar does, after the events of the organizer (D-092), not after this event.
+    private string LabelPlural(CzechCase c) => EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, c);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _eventType = (await ApiClient.GetCampDetailAsync(CampId)).EventType; } catch { /* keep default */ }
+    }
+}

@@ -1,0 +1,61 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Údaje o dítěti: loads the child's details whenever the tab is shown. *@
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+}
+else if (_error is not null)
+{
+    <ErrorState Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_childInfo is not null)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-bold text-text-primary">Údaje o dítěti</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <ApplicationInfoRow Label="Jméno" Value="@_childInfo.FirstName" />
+            <ApplicationInfoRow Label="Příjmení" Value="@_childInfo.LastName" />
+            <ApplicationInfoRow Label="Datum narození" Value="@(_childInfo.DateOfBirth?.ToString("dd.MM.yyyy"))" />
+            <ApplicationInfoRow Label="Věk" Value="@(_childInfo.Age?.ToString())" />
+            <ApplicationInfoRow Label="Pohlaví" Value="@(CzechLabels.ForGender(_childInfo.Gender))" />
+            <ApplicationInfoRow Label="Rodné číslo" Value="@_childInfo.BirthNumber" />
+            <ApplicationInfoRow Label="Zdravotní pojišťovna" Value="@(_childInfo.HealthInsuranceCompany?.Name ?? _childInfo.HealthInsuranceCompanyOther)" />
+            <ApplicationInfoRow Label="Zdravotní omezení" Value="@_childInfo.HealthRestrictions" />
+        </div>
+    </div>
+}
+else
+{
+    <EmptyState Icon="child_care" Title="Žádné údaje o dítěti" Description="Údaje o dítěti nebyly vyplněny." />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    private GetChildInfoResponse? _childInfo;
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _childInfo = await ApiClient.GetChildInfoAsync(ApplicationId);
+        }
+        catch (Exception ex) { _error = ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler); }
+        finally { _isLoading = false; }
+    }
+}

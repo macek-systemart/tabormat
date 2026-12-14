@@ -1,0 +1,56 @@
+@namespace Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@* The history of the changes of a sent application (D-144), newest first: when, who, which field and, where the field is not sensitive, from what to what.
+   A sensitive field (the birth number, the health insurance company, the health text, a question marked sensitive) says only "změněno": its values are
+   not kept. The organizer reads it in the application, the parent in his own. *@
+<ol class="space-y-3" aria-label="Historie změn přihlášky" data-change-history>
+    @foreach (var item in Items)
+    {
+        <li @key="item.Id" class="rounded-lg border border-border p-4 space-y-1" data-change-history-item>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="text-sm font-semibold text-text-primary" data-change-field>@item.FieldLabel</span>
+                <Badge Text="@ActorText(item.Actor)" Variant="@ActorVariant(item.Actor)" />
+                <span class="text-xs text-text-muted" data-change-time>@PragueTime.FormatDateTime(item.ChangedAt)</span>
+            </div>
+            @if (item.ValuesHidden)
+            {
+                <p class="text-sm text-text-secondary" data-change-hidden>změněno</p>
+            }
+            else
+            {
+                <p class="text-sm text-text-secondary break-words" data-change-values>
+                    <span class="line-through decoration-text-muted">@Shown(item.OldValue)</span>
+                    <span aria-hidden="true">→</span>
+                    <span class="sr-only">změněno na</span>
+                    <span class="font-medium text-text-primary">@Shown(item.NewValue)</span>
+                </p>
+            }
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ApplicationChangeLogItemResponse> Items { get; set; } = [];
+
+    private static string Shown(string? value) => string.IsNullOrWhiteSpace(value) ? "(prázdné)" : value;
+
+    private static string ActorText(ChangeActor actor) => actor switch
+    {
+        ChangeActor.Parent => "Rodič",
+        ChangeActor.Organizer => "Pořadatel",
+        ChangeActor.Correction => "Schválená oprava",
+        _ => actor.ToString(),
+    };
+
+    private static Badge.BadgeVariant ActorVariant(ChangeActor actor) => actor switch
+    {
+        ChangeActor.Parent => Badge.BadgeVariant.Info,
+        ChangeActor.Organizer => Badge.BadgeVariant.Neutral,
+        ChangeActor.Correction => Badge.BadgeVariant.Success,
+        _ => Badge.BadgeVariant.Neutral,
+    };
+}

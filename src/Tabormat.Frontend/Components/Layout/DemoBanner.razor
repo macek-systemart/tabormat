@@ -1,0 +1,29 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@inject IInstanceFeatures Features
+
+@* The public demo (phase 6): a strip on every layout that says the data are not kept, and the page asks search engines to keep away (the server sends
+   X-Robots-Tag on every response as well). On every other instance nothing is rendered. *@
+@if (_isDemo)
+{
+    <HeadContent>
+        <meta name="robots" content="noindex, nofollow" />
+    </HeadContent>
+    <div role="status"
+         class="@($"flex items-center justify-center gap-2 bg-status-warning-bg text-status-warning-text px-4 py-1.5 text-center text-sm font-medium {Class}")"
+         data-demo-banner>
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">science</span>
+        <span>@Text</span>
+    </div>
+}
+
+@code {
+    public const string Text = "Demo — data se každou noc mažou";
+
+    /// <summary>Classes of the place: a strip across the layout by default, a rounded label in the frame of the sign-in pages.</summary>
+    [Parameter] public string Class { get; set; } = "w-full flex-shrink-0";
+
+    private bool _isDemo;
+
+    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
+}

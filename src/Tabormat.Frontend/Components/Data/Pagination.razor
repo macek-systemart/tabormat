@@ -1,0 +1,145 @@
+@namespace Tabormat.Frontend.Components.Data
+
+<nav class="flex flex-col sm:flex-row items-center sm:justify-between gap-3" aria-label="Stránkování">
+    <div class="text-sm text-text-muted dark:text-gray-400" data-pagination-info>
+        Zobrazeno @StartItem až @EndItem z @TotalItems @CzechPlural.Select(TotalItems, "výsledku", "výsledků", "výsledků")
+    </div>
+    <div class="flex flex-wrap items-center justify-center gap-1">
+        @* Previous button *@
+        <button class="@PrevButtonClasses" disabled="@IsOnFirstPage" @onclick="GoToPreviousPage" aria-label="Předchozí stránka">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+        </button>
+
+        @* Page numbers with ellipsis *@
+        @foreach (var pageNum in PageNumbers)
+        {
+            @if (pageNum == -1)
+            {
+                <span class="px-2 py-1 text-sm text-text-muted dark:text-gray-400">…</span>
+            }
+            else
+            {
+                var currentPageNum = pageNum;
+                var ariaCurrent = currentPageNum == CurrentPage ? "page" : null;
+                var ariaLabel = $"Stránka {currentPageNum}";
+                <button class="@(GetPageButtonClasses(currentPageNum))" @onclick="() => GoToPage(currentPageNum)" aria-label="@ariaLabel" aria-current="@ariaCurrent">
+                    @currentPageNum
+                </button>
+            }
+        }
+
+        @* Next button *@
+        <button class="@NextButtonClasses" disabled="@IsOnLastPage" @onclick="GoToNextPage" aria-label="Další stránka">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+        </button>
+    </div>
+</nav>
+
+@code {
+    [Parameter]
+    public int CurrentPage { get; set; } = 1;
+
+    [Parameter]
+    public int TotalPages { get; set; } = 1;
+
+    [Parameter]
+    public int TotalItems { get; set; }
+
+    [Parameter]
+    public int PageSize { get; set; } = 10;
+
+    [Parameter]
+    public EventCallback<int> OnPageChanged { get; set; }
+
+    private bool IsOnFirstPage => CurrentPage <= 1;
+    private bool IsOnLastPage => CurrentPage >= TotalPages;
+
+    private int StartItem => TotalItems == 0 ? 0 : (CurrentPage - 1) * PageSize + 1;
+    private int EndItem => Math.Min(CurrentPage * PageSize, TotalItems);
+
+    private string PrevButtonClasses
+    {
+        get
+        {
+            var baseClasses = "flex items-center justify-center h-11 w-11 sm:h-8 sm:w-8 rounded-md text-sm transition-colors";
+            if (IsOnFirstPage)
+                return $"{baseClasses} text-gray-300 dark:text-gray-600 cursor-not-allowed";
+            return $"{baseClasses} text-text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10";
+        }
+    }
+
+    private string NextButtonClasses
+    {
+        get
+        {
+            var baseClasses = "flex items-center justify-center h-11 w-11 sm:h-8 sm:w-8 rounded-md text-sm transition-colors";
+            if (IsOnLastPage)
+                return $"{baseClasses} text-gray-300 dark:text-gray-600 cursor-not-allowed";
+            return $"{baseClasses} text-text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10";
+        }
+    }
+
+    private string GetPageButtonClasses(int page)
+    {
+        var baseClasses = "flex items-center justify-center h-11 w-11 sm:h-8 sm:w-8 rounded-md text-sm font-medium transition-colors";
+        if (page == CurrentPage)
+            return $"{baseClasses} bg-primary text-on-primary";
+        return $"{baseClasses} text-text-muted dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10";
+    }
+
+    private IReadOnlyList<int> PageNumbers
+    {
+        get
+        {
+            if (TotalPages <= 7)
+            {
+                // Show all pages: 1 2 3 4 5 6 7
+                var all = new List<int>();
+                for (var i = 1; i <= TotalPages; i++)
+                    all.Add(i);
+                return all;
+            }
+
+            var pages = new List<int>();
+
+            // Always show first page
+            pages.Add(1);
+
+            if (CurrentPage > 3)
+                pages.Add(-1); // left ellipsis
+
+            // Pages around current
+            var start = Math.Max(2, CurrentPage - 1);
+            var end = Math.Min(TotalPages - 1, CurrentPage + 1);
+
+            for (var i = start; i <= end; i++)
+                pages.Add(i);
+
+            if (CurrentPage < TotalPages - 2)
+                pages.Add(-1); // right ellipsis
+
+            // Always show last page
+            pages.Add(TotalPages);
+
+            return pages;
+        }
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (page != CurrentPage && page >= 1 && page <= TotalPages)
+            await OnPageChanged.InvokeAsync(page);
+    }
+
+    private async Task GoToPreviousPage()
+    {
+        if (!IsOnFirstPage)
+            await OnPageChanged.InvokeAsync(CurrentPage - 1);
+    }
+
+    private async Task GoToNextPage()
+    {
+        if (!IsOnLastPage)
+            await OnPageChanged.InvokeAsync(CurrentPage + 1);
+    }
+}

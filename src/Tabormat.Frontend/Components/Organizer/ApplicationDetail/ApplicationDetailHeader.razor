@@ -1,0 +1,210 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* The header of the organizer's application detail: the child, the status, the camp and the actions (print, status
+   change, approve). The status change itself (its dialogs and the request) is the page's: this only reports the
+   chosen target. Under the status (B-100): why the application was rejected, and what was asked for completion and
+   whether the parent has answered, so another organizer (or the same one a week later) knows. *@
+<div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <div class="space-y-2">
+            <h1 class="text-2xl md:text-3xl font-black tracking-tight text-text-primary">
+                @if (Application.ChildSummary is not null)
+                {
+                    @($"{Application.ChildSummary.FirstName} {Application.ChildSummary.LastName}")
+                }
+                else
+                {
+                    <span>Přihláška</span>
+                }
+            </h1>
+            <div class="flex flex-wrap items-center gap-4 text-sm text-text-secondary">
+                <StatusPill ApplicationStatus="@Application.Status" WaitlistPosition="@Application.WaitlistPosition" />
+                @if (Application.SubmittedAt.HasValue)
+                {
+                    <span class="inline-flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">calendar_today</span>
+                        Podáno @PragueTime.FormatDate(Application.SubmittedAt.Value)
+                    </span>
+                }
+                @if (Application.Camp is not null)
+                {
+                    <span class="inline-flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">camping</span>
+                        @Application.Camp.Name
+                    </span>
+                }
+            </div>
+        </div>
+
+        @* Actions: approving is the decision made most often, so it is a button of its own; the select keeps every
+           transition (approve included) and disappears when the status is final. On phones approving comes first
+           at full width (CSS order, so the markup and the e2e locators stay). A rejected application is approved only
+           from the select (B-199): there it reverses a decision and must not be the page's primary action. *@
+        @{ var statusActions = GetAvailableStatusActions(); }
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button"
+                    class="inline-flex items-center gap-2 h-12 px-3 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-page dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                    title="Tisk přihlášky"
+                    disabled="@_isDownloadingPrintForm"
+                    @onclick="HandleDownloadPrintForm">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
+                Tisk
+            </button>
+            @if (statusActions.Count > 0)
+            {
+                <Select Label=""
+                        AriaLabel="Změnit stav přihlášky"
+                        Value="@SelectedStatusAction"
+                        ValueChanged="OnStatusActionSelected"
+                        Options="@statusActions"
+                        Placeholder="Změnit stav..." />
+            }
+            @if (Application.Status != ApplicationStatus.Rejected && statusActions.Any(a => a.Value == nameof(ApplicationStatus.Approved)))
+            {
+                <button type="button"
+                        class="order-first sm:order-none w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 px-5 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-all disabled:opacity-50"
+                        disabled="@IsChangingStatus"
+                        data-approve-application
+                        @onclick="@(() => OnStatusActionSelected.InvokeAsync(nameof(ApplicationStatus.Approved)))">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check</span>
+                    Schválit
+                </button>
+            }
+        </div>
+    </div>
+
+    @* What the organizer wrote is plain text from a textarea: shown as text with its line breaks. *@
+    @if (Application.Status == ApplicationStatus.Waitlisted)
+    {
+        @* D-128: a waiting application holds no place, so there is nothing to approve; the place is offered from the waitlist of the event. *@
+        <div class="mt-4 rounded-lg border border-border bg-bg-input p-4 text-sm space-y-1" data-waitlist-note>
+            <p class="font-semibold text-text-primary">Náhradník, přihláška nedrží místo</p>
+            <p class="text-text-secondary">
+                Schválit ji lze až po přijetí nabídnutého místa.
+                @if (Application.Camp is { } camp)
+                {
+                    <span>Místo nabídnete v záložce <a href="@($"/organizer/camps/{camp.Id}?tab=waitlist")" class="text-link font-medium hover:underline" data-waitlist-link>Náhradníci</a>.</span>
+                }
+            </p>
+        </div>
+    }
+    else if (RejectionReason is { } reason)
+    {
+        <div class="mt-4 rounded-lg border border-status-error-text/30 bg-status-error-bg p-4 text-sm space-y-1" data-rejection-reason>
+            <p class="font-semibold text-text-primary">Důvod zamítnutí</p>
+            <p class="text-text-primary whitespace-pre-line break-words">@reason</p>
+            @if (Application.RejectedFromWaitlist)
+            {
+                @* D-133: it was rejected while it waited, so it never held a place and goes back to the line, to the place it had, not to a decision about the child. *@
+                <p class="text-text-secondary" data-rejected-from-waitlist>Zamítnuto jako náhradník, přihláška nedržela místo. Zpět ji lze vrátit jen mezi náhradníky, na původní pořadí.</p>
+            }
+        </div>
+    }
+    else if (ShowsCompletionRequest && Application.CompletionRequestedAt is { } requestedAt)
+    {
+        <div class="mt-4 rounded-lg border border-border bg-bg-input p-4 text-sm space-y-1" data-completion-request>
+            <p class="font-semibold text-text-primary">Žádost o doplnění z @PragueTime.FormatDate(requestedAt)</p>
+            @if (string.IsNullOrWhiteSpace(Application.CompletionMessage))
+            {
+                <p class="text-text-secondary">Bez zprávy pro rodiče.</p>
+            }
+            else
+            {
+                <p class="text-text-primary whitespace-pre-line break-words" data-completion-message>@Application.CompletionMessage</p>
+            }
+            @if (Application.ResubmittedAt is { } resubmittedAt && resubmittedAt >= requestedAt)
+            {
+                @* The parent's answer is the news here: a success mark (outside the text hook) makes it findable at a glance. *@
+                <p class="flex items-start gap-1.5 pt-1 text-text-primary font-medium">
+                    <span class="material-symbols-outlined text-[18px] text-status-success-text" aria-hidden="true">check_circle</span>
+                    <span data-completion-resubmitted>Rodič přihlášku doplnil a znovu odeslal @PragueTime.FormatDate(resubmittedAt).</span>
+                </p>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    /// <summary>The target chosen in the status select ("" while none; the page resets it when its dialog closes).</summary>
+    [Parameter]
+    public string SelectedStatusAction { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool IsChangingStatus { get; set; }
+
+    /// <summary>A status target chosen in the select or with "Schválit"; the page asks for confirmation.</summary>
+    [Parameter]
+    public EventCallback<string?> OnStatusActionSelected { get; set; }
+
+    private bool _isDownloadingPrintForm;
+
+    /// <summary>The reason of a rejected application (the server clears it when the application is reopened).</summary>
+    private string? RejectionReason =>
+        Application.Status == ApplicationStatus.Rejected && !string.IsNullOrWhiteSpace(Application.RejectionReason)
+            ? Application.RejectionReason
+            : null;
+
+    /// <summary>
+    /// The latest completion request matters while the application waits for the parent and once the parent has sent
+    /// it back (New again); after the decision it is history.
+    /// </summary>
+    private bool ShowsCompletionRequest => Application.Status is ApplicationStatus.PendingCompletion or ApplicationStatus.New;
+
+    private List<Select.SelectOption> GetAvailableStatusActions()
+    {
+        // Exactly the targets the server allows for the current status (FEATURES §5.1), so no listed action fails.
+        return ApplicationStatusTransitions.OrganizerTargets(Application.Status, Application.RejectedFromWaitlist)
+            .Select(target => new Select.SelectOption(target.ToString(), StatusActionLabel(target)))
+            .ToList();
+    }
+
+    private static string StatusActionLabel(ApplicationStatus target) => target switch
+    {
+        ApplicationStatus.Approved => "Schválit",
+        ApplicationStatus.Rejected => "Zamítnout",
+        ApplicationStatus.PendingCompletion => "Čeká na doplnění",
+        ApplicationStatus.Cancelled => "Zrušit přihlášku",
+        ApplicationStatus.Waitlisted => "Vrátit mezi náhradníky",
+        _ => target.ToString()
+    };
+
+    private async Task HandleDownloadPrintForm()
+    {
+        _isDownloadingPrintForm = true;
+        try
+        {
+            var lastName = Application.ChildSummary?.LastName ?? "prihlaska";
+            var firstName = Application.ChildSummary?.FirstName ?? "";
+            var fileName = $"prihlaska-{lastName}-{firstName}.pdf";
+
+            await FileDownloadService.DownloadFileAsync(
+                $"api/applications/{ApplicationId}/print-form",
+                fileName);
+            NotificationService.ShowSuccess("Přihláška byla stažena.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isDownloadingPrintForm = false;
+        }
+    }
+}

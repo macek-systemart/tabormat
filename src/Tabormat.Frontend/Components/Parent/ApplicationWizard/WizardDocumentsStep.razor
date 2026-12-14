@@ -1,0 +1,278 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+@inject TimeProvider TimeProvider
+
+@* Step „Dokumenty“ of the application wizard (Pages/Parent/ApplicationWizard.razor). A picked document goes to the page
+   (OnDocumentFilesSelected), which uploads it right away into the draft application; „Odebrat“ next to an uploaded file
+   asks the page to remove it from the draft (OnRemoveDocument, B-066), after which the requirement is missing again.
+   Completing a submitted application (B-056), the server keeps what the organizer has: an uploaded document can be
+   neither removed nor replaced, only one the organizer rejected is uploaded again. *@
+
+<section class="space-y-6" data-step="documents">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Dokumenty</h1>
+        @if (Wizard.IsCompletion)
+        {
+            <p class="text-text-secondary">Nahrajte chybějící dokumenty a znovu ty, které pořadatel zamítl. Nahraný dokument se k přihlášce uloží hned.</p>
+        }
+        else
+        {
+            <p class="text-text-secondary">Povinné dokumenty nahrajte před odesláním přihlášky. Volitelné můžete doplnit i později v detailu přihlášky.</p>
+        }
+    </div>
+
+    @* B-147: announces a finished upload (the card then says "Nahráno: …"); a toast outlived the step. *@
+    <p class="sr-only" role="status" data-upload-announcement>@Wizard.DocumentUploadAnnouncement</p>
+
+    @{ var docErrors = WizardState.Value.ValidationErrors.Where(e => e.Key.StartsWith("Document_")).ToList(); }
+    @if (docErrors.Count > 0)
+    {
+        <Alert Variant="Alert.AlertVariant.Error"
+               Message="@string.Join(" ", docErrors.Select(e => e.Value))" />
+    }
+
+    @if (Wizard.IsRequiredDocumentsLoading)
+    {
+        <div class="space-y-4">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(Wizard.RequiredDocumentsLoadError))
+    {
+        <div class="space-y-4">
+            <Alert Variant="Alert.AlertVariant.Error" Message="@Wizard.RequiredDocumentsLoadError" />
+            <button type="button"
+                    class="px-4 h-10 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                    @onclick="OnReload">
+                Zkusit načíst dokumenty znovu
+            </button>
+        </div>
+    }
+    else if (Wizard.RequiredDocuments.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border p-6 text-center space-y-2">
+            <p class="text-lg font-bold text-text-primary">@Wizard.EventNominativeCapitalized nevyžaduje žádné dokumenty</p>
+            <p class="text-sm text-text-secondary">Můžete pokračovat na další krok.</p>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-4">
+            @foreach (var requiredDocument in Wizard.RequiredDocuments)
+            {
+                <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4"
+                         data-required-document-id="@requiredDocument.Id">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-lg font-bold text-text-primary">@requiredDocument.Name</h2>
+                        @if (requiredDocument.SubmissionRequired)
+                        {
+                            <span class="inline-flex items-center rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning-text">
+                                Povinný
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center rounded-full bg-status-neutral-bg px-2.5 py-0.5 text-xs font-semibold text-status-neutral-text">
+                                Volitelné – lze doplnit později
+                            </span>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(requiredDocument.Description))
+                    {
+                        <p class="text-sm text-text-secondary">@requiredDocument.Description</p>
+                    }
+
+                    @* The allowed types and the size limit are in the drop zone below (its hint), not repeated here. *@
+
+                    @if (WizardState.Value.UploadedDocuments.TryGetValue(requiredDocument.Id, out var uploaded) && uploaded.IsRejected)
+                    {
+                        @* B-056: the organizer rejected it; its comment says why. The parent uploads it again below. *@
+                        <div class="rounded-lg border border-status-error-text/30 bg-status-error-bg px-3 py-2 text-sm text-text-primary space-y-1"
+                             data-rejected-document="@requiredDocument.Id">
+                            <p>
+                                <span class="font-semibold">Pořadatel dokument zamítl:</span>
+                                <span class="break-all">@uploaded.FileName</span>
+                            </p>
+                            @if (!string.IsNullOrWhiteSpace(uploaded.ReviewComment))
+                            {
+                                <p class="whitespace-pre-line break-words" data-review-comment>@uploaded.ReviewComment</p>
+                            }
+                        </div>
+                    }
+                    else if (uploaded is not null && Wizard.IsCompletion)
+                    {
+                        @* Sent with the application already: the organizer has it, so it stays as it is, unless its validity ends before the end of the event (D-138): then a newer one is uploaded below. *@
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-bg-input px-3 py-2 text-sm text-text-primary"
+                             data-uploaded-document="@requiredDocument.Id">
+                            <span>Nahráno: <span class="font-semibold break-all">@uploaded.FileName</span></span>
+                            <StatusPill DocumentStatus="@uploaded.Status" />
+                        </div>
+                        @if (uploaded.IsExpired)
+                        {
+                            <p class="text-sm text-status-warning-text" data-document-expired="@requiredDocument.Id">@ExpiredText</p>
+                        }
+                    }
+                    else if (uploaded is not null)
+                    {
+                        var isRemoving = Wizard.RemovingDocumentIds.Contains(requiredDocument.Id);
+                        <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-lg border border-status-success-text/30 bg-status-success-bg px-3 py-2 text-sm text-status-success-text"
+                             data-uploaded-document="@requiredDocument.Id">
+                            <div class="min-w-0">
+                                Nahráno: <span class="font-semibold break-all">@uploaded.FileName</span>
+                                <span class="text-xs text-status-success-text">
+                                    (@PragueTime.FormatDateTime(uploaded.UploadedAt))
+                                </span>
+                                <p class="mt-1 text-xs text-status-success-text" data-replace-document-hint="@requiredDocument.Id">
+                                    Nahráli jste špatný soubor? Vyberte níže správný (původní se nahradí), nebo ho odeberte.
+                                </p>
+                                @if (uploaded.IsExpired)
+                                {
+                                    <p class="mt-1 text-sm font-medium text-status-warning-text" data-document-expired="@requiredDocument.Id">@ExpiredText</p>
+                                }
+                            </div>
+                            @* The file leaves the draft and the server (B-066); a required document is then missing again. *@
+                            <button type="button"
+                                    class="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-lg border border-border bg-bg-card text-text-primary text-sm font-medium hover:bg-bg-input transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled="@(isRemoving || Wizard.UploadingDocumentIds.Contains(requiredDocument.Id))"
+                                    data-remove-document="@requiredDocument.Id"
+                                    @onclick="() => OnRemoveDocument.InvokeAsync(requiredDocument.Id)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                                @(isRemoving ? "Odebírání…" : "Odebrat")<span class="sr-only"> dokument @requiredDocument.Name</span>
+                            </button>
+                        </div>
+                    }
+
+                    @if (Wizard.UploadingDocumentIds.Contains(requiredDocument.Id))
+                    {
+                        <p class="text-xs text-text-secondary" data-uploading-document="@requiredDocument.Id">Nahrávání dokumentu...</p>
+                    }
+
+                    @if (CanUpload(uploaded) && (uploaded is null || uploaded.IsRejected || uploaded.IsExpired) && OfferFor(requiredDocument.Id) is { } offer)
+                    {
+                        @* A document of the same child from an earlier application that is valid for this event (D-140). *@
+                        <ReusableDocumentOffer Offer="offer"
+                                               IsBusy="@Wizard.ReusingDocumentIds.Contains(requiredDocument.Id)"
+                                               Error="@ReuseError(requiredDocument.Id)"
+                                               OnUse="@(chosen => OnReuseDocument.InvokeAsync((requiredDocument.Id, chosen)))" />
+                    }
+
+                    @* A type with a validity asks for the date of issue first (D-138): the document has to be valid on the last day of the event, the date decides. *@
+                    @if (requiredDocument.RequiresIssueDate && CanUpload(uploaded))
+                    {
+                        <div data-issue-date-required-document-id="@requiredDocument.Id">
+                            <DatePicker Label="Datum vystavení dokumentu"
+                                        Required="true"
+                                        Max="@CalendarDate.TodayDate(TimeProvider)"
+                                        Value="@IssueDate(requiredDocument.Id)"
+                                        ValueChanged="@(day => SetIssueDate(requiredDocument.Id, day))"
+                                        HelperText="@IssueDateHelp(requiredDocument)" />
+                        </div>
+                    }
+
+                    @if (CanUpload(uploaded) && (!requiredDocument.RequiresIssueDate || IssueDate(requiredDocument.Id) is not null))
+                    {
+                        <FileUpload Label="@UploadLabel(uploaded)"
+                                    AcceptedFileTypes="@GetAcceptedFileTypes(requiredDocument)"
+                                    MaxFileSizeMB="20"
+                                    Multiple="false"
+                                    ErrorMessage="@GetDocumentUploadError(requiredDocument.Id)"
+                                    OnFilesSelected="@(files => OnDocumentFilesSelected.InvokeAsync((requiredDocument.Id, files)))" />
+                    }
+                </article>
+            }
+        </div>
+    }
+
+    @* Postponing makes sense only for an optional document that is still missing, with the documents required for the
+       submission uploaded (B-082, B-204); otherwise the card would repeat "Další" or its error. *@
+    @if (Wizard.CanPostponeDocuments(WizardState.Value))
+    {
+        <div class="bg-bg-card rounded-xl border border-border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p class="text-sm text-text-secondary">Volitelné dokumenty můžete nahrát i později v detailu přihlášky.</p>
+            <button type="button"
+                    class="h-11 px-4 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-bg-input transition-colors"
+                    data-skip-documents
+                    @onclick="OnSkip">
+                Nahrát později
+            </button>
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>The camp's required documents, their loading state and the uploads in progress; a reference type, so the
+    /// step re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>A file was picked for a required document.</summary>
+    [Parameter]
+    public EventCallback<(Guid RequiredDocumentId, IReadOnlyList<IBrowserFile> Files)> OnDocumentFilesSelected { get; set; }
+
+    /// <summary>„Odebrat“ next to the uploaded file of a required document (its id): the page removes it from the draft.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnRemoveDocument { get; set; }
+
+    /// <summary>The parent chose to use a document of an earlier application for a required document (D-140): the page copies it into the draft.</summary>
+    [Parameter]
+    public EventCallback<(Guid RequiredDocumentId, ReusableDocumentResponse Offer)> OnReuseDocument { get; set; }
+
+    /// <summary>The step is shown: the page asks which documents of earlier applications fit (D-140).</summary>
+    [Parameter]
+    public EventCallback OnLoadOffers { get; set; }
+
+    /// <summary>„Nahrát později“: continue without the optional documents.</summary>
+    [Parameter]
+    public EventCallback OnSkip { get; set; }
+
+    /// <summary>Loads the required documents again after a failed load.</summary>
+    [Parameter]
+    public EventCallback OnReload { get; set; }
+
+    protected override Task OnInitializedAsync() => OnLoadOffers.InvokeAsync();
+
+    private ReusableDocumentResponse? OfferFor(Guid requiredDocumentId) => Wizard.ReusableDocuments.FirstOrDefault(o => o.RequiredDocumentId == requiredDocumentId);
+
+    private string? ReuseError(Guid requiredDocumentId) => Wizard.ReuseErrors.TryGetValue(requiredDocumentId, out var error) ? error : null;
+
+    private const string ExpiredText = "Platnost tohoto dokumentu končí před koncem akce. Nahrajte novější.";
+
+    // A document of a submitted application stays as it is, apart from a rejected one and one whose validity ends before the end of the event.
+    private bool CanUpload(ApplicationWizardUploadedDocument? uploaded)
+        => uploaded is null || uploaded.IsRejected || !Wizard.IsCompletion || uploaded.IsExpired;
+
+    private DateOnly? IssueDate(Guid requiredDocumentId)
+        => Wizard.DocumentIssueDates.TryGetValue(requiredDocumentId, out var day) ? day : null;
+
+    private void SetIssueDate(Guid requiredDocumentId, DateOnly? day)
+    {
+        if (day is { } value)
+        {
+            Wizard.DocumentIssueDates[requiredDocumentId] = value;
+        }
+        else
+        {
+            Wizard.DocumentIssueDates.Remove(requiredDocumentId);
+        }
+    }
+
+    private static string IssueDateHelp(RequiredDocumentResponse requiredDocument) => requiredDocument.ValidityMonths is { } months
+        ? $"Dokument musí platit do konce akce. Platnost počítáme {PluralForms.Months(months)} od data vystavení. Soubor nahrajete po zadání data."
+        : "Soubor nahrajete po zadání data.";
+
+    private static string UploadLabel(ApplicationWizardUploadedDocument? uploaded) => uploaded switch
+    {
+        null => "Nahrát dokument",
+        { IsRejected: true } => "Nahrát znovu",
+        _ => "Nahradit jiným souborem",
+    };
+
+    private static string[] GetAcceptedFileTypes(RequiredDocumentResponse requiredDocument)
+        => ApplicationWizardCustomFields.AcceptedFileTypes(requiredDocument.AllowedFileTypes);
+
+    private string? GetDocumentUploadError(Guid requiredDocumentId)
+        => Wizard.DocumentUploadErrors.TryGetValue(requiredDocumentId, out var error) ? error : null;
+}

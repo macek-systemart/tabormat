@@ -1,0 +1,51 @@
+@using Tabormat.Frontend.Components.Parent.ApplicationDetail
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@* „Použít dokument z {akce}“ (D-140): a document of the same child from an earlier application of the parent that fits this required document. It is shown on the card of the
+   required document (the detail of the application and the step of the wizard share it). Using it copies the file as a new document; the organizer reviews it like any upload. *@
+<div class="rounded-lg border border-border bg-bg-input px-3 py-3 space-y-2"
+     data-reusable-document-offer="@Offer.RequiredDocumentId">
+    <p class="text-sm text-text-primary">
+        <span class="font-medium">Máte dokument z dřívější přihlášky:</span>
+        <span class="break-all" data-reusable-file-name>@Offer.FileName</span>
+        <span class="text-xs text-text-muted"> · nahráno @PragueTime.FormatDateTime(Offer.UploadedAt)</span>
+    </p>
+    @if (Offer.IssuedOn is not null)
+    {
+        <p class="text-xs text-text-muted" data-reusable-issued-on>
+            Vystaveno @ParentApplicationFormat.FormatDay(Offer.IssuedOn)@(Offer.ValidUntil is { } until ? $", platí do {ParentApplicationFormat.FormatDay(until)}" : "")
+        </p>
+    }
+    <p class="text-xs text-text-muted">Zkopíruje se jako nový dokument k této přihlášce a pořadatel ho zkontroluje jako každý jiný.</p>
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <p class="text-sm text-status-error-text" role="alert" data-reusable-error>@Error</p>
+    }
+    <button type="button"
+            class="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-lg border border-border bg-bg-card text-text-primary text-sm font-medium hover:bg-bg-input transition-colors disabled:opacity-50"
+            disabled="@IsBusy"
+            data-use-reusable-document="@Offer.SourceDocumentId"
+            @onclick="() => OnUse.InvokeAsync(Offer)">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">file_copy</span>
+        @(IsBusy ? "Používám…" : $"Použít dokument z {Offer.SourceCampName}")
+    </button>
+</div>
+
+@code {
+    /// <summary>The document of an earlier application and the required document it fits.</summary>
+    [Parameter, EditorRequired]
+    public ReusableDocumentResponse Offer { get; set; } = default!;
+
+    /// <summary>The copy is being made; the button waits.</summary>
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>Why the last use failed.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    /// <summary>The parent chose to use the document.</summary>
+    [Parameter]
+    public EventCallback<ReusableDocumentResponse> OnUse { get; set; }
+}

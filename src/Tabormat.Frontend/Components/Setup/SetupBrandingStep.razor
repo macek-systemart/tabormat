@@ -1,0 +1,183 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Microsoft.AspNetCore.Components.Forms
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject IFileUploadService FileUploadService
+@inject IBrandStyles BrandStyles
+
+@* Step 6, after the account exists: the logo and the color of the organization, both optional. They go through the endpoints of the organizer's
+   own profile (the logo upload, the profile with its color), so the owner can change them there later. The organization is the brand of the instance
+   from the completion of the setup on: when the step ends (saved or skipped) the page takes up its name, its logo and its colours without a reload. *@
+<form @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate class="space-y-6" data-setup-form="branding">
+    <p class="text-sm text-text-secondary">
+        Tento krok je nepovinný. Logo i barvu můžete kdykoli později změnit v profilu organizace.
+    </p>
+
+    <div class="space-y-1.5">
+        <p id="setup-logo-label" class="block text-sm font-semibold text-text-primary">Logo organizace</p>
+        @* A refused file is dropped and the field starts over (_logoFieldKey): its preview would look kept. *@
+        <FileUpload @key="_logoFieldKey"
+                    Label=""
+                    LabelledBy="setup-logo-label"
+                    AcceptedFileTypes="@(new[] { ".jpg", ".jpeg", ".png" })"
+                    MaxFileSizeMB="5"
+                    OnFilesSelected="OnLogoSelected"
+                    OnFilesRejected="OnLogoRejected" />
+        @if (!string.IsNullOrEmpty(_logoError))
+        {
+            <p class="text-sm text-status-error-text" role="alert" data-setup-logo-error>@_logoError</p>
+        }
+    </div>
+
+    <BrandColorField Value="@_color" ValueChanged="@OnColorChanged" ErrorMessage="@_colorError" />
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-setup-error />
+    }
+
+    <div class="flex justify-between pt-2">
+        <button type="button" class="@SetupStyles.SecondaryButton" data-setup-skip disabled="@(_busy || _finishing)" @onclick="FinishAsync">Přeskočit</button>
+        <button type="submit" class="@SetupStyles.PrimaryButton" data-setup-save disabled="@(_busy || _finishing)">
+            @if (_busy)
+            {
+                <span class="@SetupStyles.Spinner" aria-hidden="true"></span>
+                <span>Ukládám...</span>
+            }
+            else
+            {
+                <span>Uložit a dokončit</span>
+            }
+        </button>
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The step is over (saved or skipped): the wizard shows its last screen.</summary>
+    [Parameter]
+    public EventCallback OnFinish { get; set; }
+
+    private IBrowserFile? _logo;
+    private int _logoFieldKey;
+    private string? _logoError;
+    private string _color = string.Empty;
+    private string? _colorError;
+    private string? _error;
+    private bool _busy;
+
+    // The brand being read again at the end of the step: neither button starts the end a second time.
+    private bool _finishing;
+
+    private void OnLogoSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        _logoError = null;
+        _logo = files.FirstOrDefault();
+    }
+
+    private void OnLogoRejected()
+    {
+        _logo = null;
+        _logoFieldKey++;
+    }
+
+    private void OnColorChanged(string? value)
+    {
+        _color = value ?? string.Empty;
+        _colorError = null;
+    }
+
+    /// <summary>
+    /// The end of the step, saved or skipped: the organization made by the setup is the brand of the instance now, so the page reads its name, logo and
+    /// colours again before the last screen. A failure of that leaves the neutral brand until the next load and is no error of the setup.
+    /// </summary>
+    private async Task FinishAsync()
+    {
+        _finishing = true;
+        try
+        {
+            await BrandStyles.ApplySavedAsync();
+        }
+        catch (Exception)
+        {
+            // The brand is a convenience of the page; the setup itself is done.
+        }
+        finally
+        {
+            _finishing = false;
+        }
+
+        await OnFinish.InvokeAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _colorError = null;
+        var color = _color.Trim();
+        if (color.Length > 0 && !BrandColor.IsValid(color))
+        {
+            _colorError = BrandColor.InvalidMessage;
+            return;
+        }
+
+        if (_logo is null && color.Length == 0)
+        {
+            await FinishAsync();
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            if (_logo is not null)
+            {
+                var result = await FileUploadService.UploadLogoAsync(OrganizerId, _logo);
+                if (!result.Success)
+                {
+                    _logoError = result.ErrorMessage ?? "Logo se nepodařilo nahrát.";
+                    _logoFieldKey++;
+                    _logo = null;
+                    return;
+                }
+
+                _logo = null;
+            }
+
+            if (color.Length > 0)
+            {
+                // The profile is saved as a whole: what the setup made goes back as it is, and only the color is new.
+                var profile = await ApiClient.GetOrganizerProfileAsync(OrganizerId);
+                await ApiClient.UpdateOrganizerProfileAsync(OrganizerId, new UpdateOrganizerRequest
+                {
+                    OrganizationName = profile.OrganizationName,
+                    ShortName = profile.ShortName,
+                    Website = profile.Website,
+                    ContactEmail = profile.ContactEmail,
+                    ContactPhone = profile.ContactPhone,
+                    BrandColor = color.ToUpperInvariant()
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Změny se nepodařilo uložit. Zkuste to prosím znovu.").Message;
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await FinishAsync();
+    }
+}

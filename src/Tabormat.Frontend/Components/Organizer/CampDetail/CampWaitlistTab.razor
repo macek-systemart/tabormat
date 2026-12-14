@@ -1,0 +1,320 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject TimeProvider TimeProvider
+
+@* The Náhradníci tab of the camp detail (D-128, D-129): where the event stands (free places), the applications that wait for a
+   place in the order of the line, and "Nabídnout místo". An offer reserves a place for the parent for the days the event sets;
+   the organizer may offer it to anyone on the list, not only the first (the order is a hint, so the tab says so). It loads the
+   list whenever it is shown. The dialog follows the tab's content: it is a fixed overlay and must not get the list's spacing. *@
+<div data-tab="waitlist" class="space-y-4">
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <h2 class="text-lg font-bold text-text-primary">Náhradníci</h2>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_isLoading || _waitlist is null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-5 space-y-3" data-waitlist-summary>
+            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                    <dt class="text-xs font-medium text-text-muted">Volná místa</dt>
+                    <dd class="mt-1 text-lg font-bold @(_waitlist.FreePlaces > 0 ? "text-status-success-text" : "text-text-primary")" data-waitlist-free-places>@_waitlist.FreePlaces z @_waitlist.Capacity</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-medium text-text-muted">Náhradníků čeká</dt>
+                    <dd class="mt-1 text-lg font-bold text-text-primary" data-waitlist-count>@_waitlist.TotalCount</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-medium text-text-muted">Nabídka místa platí</dt>
+                    <dd class="mt-1 text-lg font-bold text-text-primary" data-waitlist-offer-days>@CzechPlural.Format(_waitlist.WaitlistOfferDays, "den", "dny", "dní")</dd>
+                </div>
+            </dl>
+            <p class="text-sm text-text-secondary" data-waitlist-help>
+                Místo můžete nabídnout komukoli z náhradníků, i mimo pořadí; pořadí podle času odeslání je jen vodítko.
+                Nabídka rodiči přijde e-mailem a místo se mu na dobu její platnosti zarezervuje. Neodpoví-li, nabídka vyprší a místo se uvolní:
+                další nabídku odesíláte vy, sama se neposílá.
+            </p>
+            @if (!_waitlist.AllowWaitlist)
+            {
+                <p class="text-sm text-status-warning-text" data-waitlist-disabled>
+                    Čekací listina je u @EventTypeLabelService.GetName(EventType, CzechCase.Genitive) vypnutá: nové přihlášky na zaplněnou akci se nepřijímají.
+                    Náhradníci, kteří už čekají, zůstávají na seznamu a můžete jim místo nabídnout.
+                </p>
+            }
+        </div>
+
+        @if (_waitlist.Items.Count == 0)
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+                <EmptyState Icon="hourglass_empty"
+                            Title="Nikdo nečeká na místo"
+                            Description="@EmptyDescription" />
+            </div>
+        }
+        else
+        {
+            <div class="w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm" data-waitlist-table>
+                        <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                            <tr>
+                                @* On a phone the place in the line stands before the name and the button keeps only its icon, so the offer and the button fit (UX review W3: they ran out of the table). *@
+                                <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Pořadí</th>
+                                <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Věk</th>
+                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Zákonný zástupce</th>
+                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Odesláno</th>
+                                <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Nabídka místa</th>
+                                <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Akce</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-border">
+                            @foreach (var entry in _waitlist.Items)
+                            {
+                                var e = entry;
+                                <tr class="hover:bg-bg-input/50 transition-colors" data-waitlist-row="@e.ApplicationId" data-waitlist-position="@e.Position">
+                                    <td class="hidden sm:table-cell px-4 py-4 font-bold text-text-primary tabular-nums">@e.Position.</td>
+                                    <td class="px-3 sm:px-4 py-4">
+                                        <span class="sm:hidden font-bold text-text-primary tabular-nums" data-waitlist-position-inline>@e.Position. </span>
+                                        <a href="@($"/organizer/camps/{CampId}/participants/{e.ApplicationId}")" class="font-bold text-text-primary hover:underline focus-visible:underline" data-row-link>@ChildName(e)</a>
+                                    </td>
+                                    <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">@(e.Age.HasValue ? e.Age.Value.ToString() : "—")</td>
+                                    <td class="hidden md:table-cell px-4 py-4 text-text-secondary">
+                                        @if (!string.IsNullOrWhiteSpace(e.GuardianName))
+                                        {
+                                            <div class="text-text-primary">@e.GuardianName</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(e.ParentEmail))
+                                        {
+                                            <div class="text-xs break-all">@e.ParentEmail</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(e.ParentPhone))
+                                        {
+                                            <div class="text-xs">@e.ParentPhone</div>
+                                        }
+                                    </td>
+                                    <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">@PragueTime.FormatDate(e.SubmittedAt)</td>
+                                    <td class="px-3 sm:px-4 py-4" data-waitlist-offer>
+                                        @if (e.Offer is { } offer)
+                                        {
+                                            var isOpen = IsOpen(offer);
+                                            <Badge Text="@OfferLabel(offer, isOpen)" Variant="@OfferVariant(offer, isOpen)" />
+                                            @if (isOpen)
+                                            {
+                                                <div class="mt-1 text-xs text-text-secondary">do @PragueTime.FormatDateTime(offer.ExpiresAt)</div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-text-secondary">—</span>
+                                        }
+                                    </td>
+                                    <td class="px-3 sm:px-4 py-4 text-right">
+                                        @{ var blocked = OfferBlockedReason(e); }
+                                        <button type="button"
+                                                class="inline-flex items-center justify-center gap-1 h-11 min-w-11 px-3 sm:px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                                disabled="@(blocked is not null || _isOffering)"
+                                                title="@blocked"
+                                                aria-label="@($"Nabídnout místo: {ChildName(e)}")"
+                                                data-offer-place="@e.ApplicationId"
+                                                @onclick="() => AskToOffer(e)">
+                                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">how_to_reg</span>
+                                            <span class="hidden sm:inline">Nabídnout místo</span>
+                                        </button>
+                                        @if (blocked is not null)
+                                        {
+                                            <div class="mt-1 text-xs text-text-secondary" data-offer-blocked>@blocked</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (TotalPages > 1)
+                {
+                    <div class="px-6 py-3 border-t border-border">
+                        <Pagination CurrentPage="@_page"
+                                    TotalPages="@TotalPages"
+                                    TotalItems="@_waitlist.TotalCount"
+                                    PageSize="@PageSize"
+                                    OnPageChanged="OnPageChanged" />
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+<ConfirmDialog IsOpen="@_offerDialogOpen"
+               IsOpenChanged="@(open => _offerDialogOpen = open)"
+               Title="Nabídnout místo?"
+               Message="@OfferDialogMessage"
+               ConfirmText="Nabídnout místo"
+               CancelText="Zrušit"
+               OnConfirm="ConfirmOfferAsync"
+               OnCancel="CancelOffer" />
+
+@code {
+    private const int PageSize = 20;
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    private WaitlistResponse? _waitlist;
+    private WaitlistEntryResponse? _offerTarget;
+    // The dialog closes itself before it reports the confirmation, so the target waits in its own field.
+    private bool _offerDialogOpen;
+    private bool _isLoading = true;
+    private bool _isOffering;
+    private bool _isNetworkError;
+    private string? _errorMessage;
+    private int _page = 1;
+
+    private int TotalPages => _waitlist is null ? 1 : Math.Max(1, (int)Math.Ceiling(_waitlist.TotalCount / (double)PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+        try
+        {
+            _waitlist = await ApiClient.GetWaitlistAsync(CampId, _page, PageSize);
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Načtení náhradníků se nezdařilo.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        _page = page;
+        await LoadAsync();
+    }
+
+    private string EmptyDescription => _waitlist is { AllowWaitlist: false }
+        ? "Čekací listina je vypnutá, nikdo se na ni nepřihlásí."
+        : $"Až se {EventTypeLabelService.GetName(EventType, CzechCase.Nominative)} zaplní, noví zájemci se zapíšou sem jako náhradníci.";
+
+    private static string ChildName(WaitlistEntryResponse entry)
+    {
+        var name = string.Join(" ", new[] { entry.ChildFirstName, entry.ChildLastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return name.Length == 0 ? "Dítě bez jména" : name;
+    }
+
+    // An offer is open (the place is reserved) while it waits for the answer and its time has not run out; the server closes the
+    // lapsed one the next time anything touches it, so the list reads the expiry itself.
+    private bool IsOpen(WaitlistOfferResponse offer) =>
+        offer.Status == WaitlistOfferStatus.Pending && offer.ExpiresAt > TimeProvider.GetUtcNow().UtcDateTime;
+
+    private static string OfferLabel(WaitlistOfferResponse offer, bool isOpen) =>
+        isOpen ? "Čeká na odpověď"
+        : offer.Status == WaitlistOfferStatus.Pending ? CzechLabels.ForWaitlistOfferStatus(WaitlistOfferStatus.Expired)!
+        : CzechLabels.ForWaitlistOfferStatus(offer.Status) ?? offer.Status.ToString();
+
+    private static Badge.BadgeVariant OfferVariant(WaitlistOfferResponse offer, bool isOpen) =>
+        isOpen ? Badge.BadgeVariant.Info
+        : offer.Status == WaitlistOfferStatus.Accepted ? Badge.BadgeVariant.Success
+        : Badge.BadgeVariant.Neutral;
+
+    // Why "Nabídnout místo" is not possible now: no place is free, or the application already holds an open offer.
+    private string? OfferBlockedReason(WaitlistEntryResponse entry)
+    {
+        if (entry.Offer is { } offer && IsOpen(offer))
+        {
+            return "Nabídka už byla odeslána.";
+        }
+
+        return _waitlist is { FreePlaces: <= 0 } ? "Není volné místo." : null;
+    }
+
+    private string OfferDialogMessage
+    {
+        get
+        {
+            if (_offerTarget is not { } target || _waitlist is null)
+            {
+                return string.Empty;
+            }
+
+            // The name in brackets after "Rodič" read as the parent's (UX review W3): the child is named as the child.
+            var message = $"Rodič dítěte {ChildName(target)} dostane e-mail s nabídkou místa a místo se mu na {CzechPlural.Format(_waitlist.WaitlistOfferDays, "den", "dny", "dní")} zarezervuje.";
+            if (target.Position > 1)
+            {
+                message += $" Nabízíte místo mimo pořadí: tento náhradník je v pořadí {target.Position}.";
+            }
+
+            return message;
+        }
+    }
+
+    private void AskToOffer(WaitlistEntryResponse entry)
+    {
+        _offerTarget = entry;
+        _offerDialogOpen = true;
+    }
+
+    private Task CancelOffer()
+    {
+        _offerTarget = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task ConfirmOfferAsync()
+    {
+        var target = _offerTarget;
+        _offerTarget = null;
+        if (target is null)
+        {
+            return;
+        }
+
+        _isOffering = true;
+        try
+        {
+            await ApiClient.OfferWaitlistPlaceAsync(target.ApplicationId);
+            NotificationService.ShowSuccess("Nabídka místa byla odeslána rodiči.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Nabídku místa se nepodařilo odeslat.").Message);
+        }
+        finally
+        {
+            _isOffering = false;
+        }
+
+        // Also after a refusal: what the server said (someone else took the place, the offer already exists) is in the fresh list.
+        await LoadAsync();
+    }
+}

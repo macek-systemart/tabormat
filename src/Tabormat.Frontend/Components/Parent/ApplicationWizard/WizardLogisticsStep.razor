@@ -1,0 +1,29 @@
+@using Tabormat.Frontend.Components.Parent.ApplicationDetail
+
+@* Step „Doprava a předání“ of the application wizard (Pages/Parent/ApplicationWizard.razor), only for a camp that offers transport (D-145): how the child gets there and home, the
+   adults who may collect it and the consent to a departure without an adult. Unlike the other steps it is saved to the draft at once (the card has its own API), so the page asks the
+   step to save when the parent moves on. The earlier collection is asked for after the application is sent, not here. *@
+
+<section class="space-y-6" data-step="logistics">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Doprava a předání</h1>
+        <p class="text-text-secondary">
+            Vyberte, jak dítě na akci přijede a odjede. Vše můžete po odeslání přihlášky ještě změnit do uzávěrky, kterou určil pořadatel.
+        </p>
+    </div>
+
+    <ApplicationLogisticsCard @ref="_card" ApplicationId="@ApplicationId" CampId="@CampId" />
+</section>
+
+@code {
+    private ApplicationLogisticsCard? _card;
+
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>Saves what the parent changed in the step; false keeps the wizard on the step (the card says why).</summary>
+    public Task<bool> SaveAsync() => _card is null ? Task.FromResult(true) : _card.SaveAsync();
+}

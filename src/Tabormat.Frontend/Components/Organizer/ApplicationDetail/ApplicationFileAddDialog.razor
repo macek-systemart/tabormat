@@ -1,0 +1,186 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Přidat soubor: the organizer adds a file to the "Další soubory" of the application by hand (B-291, D-103), with an optional note only he
+   sees. The same types, size and content check as every other way a file gets there (the server decides). The picked file is read into
+   memory at once: the file input forgets an earlier pick on the next selection, and a rejected pick must not leave a half-valid
+   one behind. Open while IsOpen; the section closes it. *@
+<Modal Title="Přidat další soubor"
+       Size="Modal.ModalSize.Lg"
+       IsOpen="@IsOpen"
+       IsOpenChanged="OnOpenChanged">
+    <ChildContent>
+        <div class="space-y-5" data-application-file-add>
+            <p class="text-sm text-text-secondary">
+                Soubor se přidá k přihlášce mezi další soubory. Rodič ho uvidí a může stáhnout, e-mail o tom ale nedostane.
+            </p>
+
+            <FileUpload Label="Soubor"
+                        AcceptedFileTypes="@AcceptedFileTypes"
+                        MaxFileSizeMB="@ApplicationFileLimits.MaxFileSizeMB"
+                        ErrorMessage="@_fileError"
+                        OnFilesSelected="@((IReadOnlyList<IBrowserFile> files) => HandleFilesSelectedAsync(files))"
+                        OnFilesRejected="ClearPick" />
+
+            @if (_content is not null)
+            {
+                <p class="text-sm text-text-primary break-words" data-application-file-add-selected>
+                    Vybraný soubor: <strong>@_fileName</strong> (@FileSize.Format(_content.Length))
+                </p>
+            }
+
+            <Textarea Label="Poznámka"
+                      Value="@_note"
+                      ValueChanged="@(v => _note = v)"
+                      MaxLength="@ApplicationFileLimits.NoteMaxLength"
+                      Rows="3"
+                      Placeholder="K čemu soubor slouží (nepovinné, poznámku vidíte jen vy)" />
+
+            @if (_error is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-application-file-add-error="true" />
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button" class="@DialogButton.Secondary" disabled="@_isSaving" data-application-file-add-cancel @onclick="CloseAsync">Zrušit</button>
+            <button type="button" class="@DialogButton.Primary" disabled="@_isSaving" data-application-file-add-save @onclick="SaveAsync">
+                @if (_isSaving)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm" aria-hidden="true">progress_activity</span>
+                }
+                Přidat soubor
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    private static readonly string[] AcceptedFileTypes = CustomFieldFileDefaults.AllowedFileTypes.Select(type => $".{type}").ToArray();
+
+    private byte[]? _content;
+    private string _fileName = string.Empty;
+    private string _contentType = string.Empty;
+    private string? _note;
+    private string? _fileError;
+    private string? _error;
+    private bool _isSaving;
+
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>Zrušit, the close button, Escape or the backdrop.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>The server took the file (the toast is already shown); the section lists it and closes the dialog.</summary>
+    [Parameter]
+    public EventCallback<ApplicationFileResponse> OnAdded { get; set; }
+
+    private async Task OnOpenChanged(bool open)
+    {
+        if (!open)
+        {
+            await CloseAsync();
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        Reset();
+        await OnClose.InvokeAsync();
+    }
+
+    private void Reset()
+    {
+        _content = null;
+        _fileName = string.Empty;
+        _contentType = string.Empty;
+        _note = null;
+        _fileError = null;
+        _error = null;
+    }
+
+    // A refused pick (type, size) replaces the earlier one: "Přidat soubor" must not send a file the dialog no longer shows as chosen.
+    private void ClearPick()
+    {
+        _content = null;
+        _fileName = string.Empty;
+        _contentType = string.Empty;
+    }
+
+    private async Task HandleFilesSelectedAsync(IReadOnlyList<IBrowserFile> files)
+    {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        _fileError = null;
+        _error = null;
+        var selected = files[0];
+        try
+        {
+            using var stream = selected.OpenReadStream(ApplicationFileLimits.MaxFileSizeMB * 1024L * 1024L);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            _content = buffer.ToArray();
+            _fileName = selected.Name;
+            _contentType = selected.ContentType;
+        }
+        catch (IOException)
+        {
+            ClearPick();
+            _fileError = $"Soubor překračuje maximální povolenou velikost {ApplicationFileLimits.MaxFileSizeMB} MB.";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_content is null)
+        {
+            _error = "Vyberte soubor, který chcete přidat.";
+            return;
+        }
+
+        _isSaving = true;
+        _error = null;
+        try
+        {
+            using var stream = new MemoryStream(_content);
+            using var file = new FileParameter(stream, _fileName, _contentType);
+
+            // The generated client refuses a null form field, so no note is an empty one (the server stores none for it).
+            var added = await ApiClient.UploadApplicationFileAsync(ApplicationId, file, _note?.Trim() ?? string.Empty);
+            NotificationService.ShowSuccess("Soubor byl přidán.");
+            _isSaving = false;
+            Reset();
+            await OnAdded.InvokeAsync(added);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.TryGetMessage(ex) ?? ApiServerError.Describe(ex, "Soubor se nepodařilo přidat.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

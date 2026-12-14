@@ -1,0 +1,110 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Vlastní pole: the answers to the camp's own fields, loaded whenever the tab is shown; a file answer downloads. *@
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+}
+else if (_error is not null)
+{
+    <ErrorState Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_customFields is not null && _customFields.Values.Count > 0)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-bold text-text-primary">Vlastní pole</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            @foreach (var field in _customFields.Values)
+            {
+                @if (field.FieldType == CustomFieldType.File && !string.IsNullOrEmpty(field.FileName))
+                {
+                    <div>
+                        <p class="text-sm font-medium text-text-secondary">@field.CustomFieldLabel</p>
+                        <button type="button"
+                                class="inline-flex items-center gap-1 text-link font-medium hover:underline"
+                                title="Stáhnout soubor"
+                                @onclick="@(() => HandleDownloadCustomFieldFile(field))">
+                            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+                            @field.FileName
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <ApplicationInfoRow Label="@field.CustomFieldLabel" Value="@FormatCustomFieldValue(field)" />
+                }
+            }
+        </div>
+    </div>
+}
+else
+{
+    <EmptyState Icon="tune" Title="Žádná vlastní pole" Description="@($"Pro {EventTypeLabelService.GetDemonstrativeName(EventType, CzechCase.Accusative)} nejsou definována žádná vlastní pole.")" />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    private GetApplicationCustomFieldValuesResponse? _customFields;
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _customFields = await ApiClient.GetCustomFieldValuesAsync(ApplicationId);
+        }
+        catch (Exception ex) { _error = ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler); }
+        finally { _isLoading = false; }
+    }
+
+    private async Task HandleDownloadCustomFieldFile(ApplicationCustomFieldValueItem field)
+    {
+        try
+        {
+            await FileDownloadService.DownloadFileAsync(
+                $"api/Applications/{ApplicationId}/custom-fields/{field.CustomFieldId}/file",
+                field.FileName ?? field.CustomFieldLabel);
+            NotificationService.ShowSuccess("Soubor byl stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+    }
+
+    private static string? FormatCustomFieldValue(ApplicationCustomFieldValueItem field)
+    {
+        return field.FieldType switch
+        {
+            CustomFieldType.ShortText or CustomFieldType.LongText => field.StringValue,
+            // As entered: "2", "130", "50,5" (two fixed decimals read as money: "Počet sourozenců 2,00").
+            CustomFieldType.Number => field.NumberValue?.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("cs-CZ")),
+            CustomFieldType.Date => field.DateValue?.ToString("dd.MM.yyyy"),
+            CustomFieldType.Checkbox => field.BoolValue == true ? "Ano" : field.BoolValue == false ? "Ne" : null,
+            CustomFieldType.File => field.FileName,
+            CustomFieldType.Select => field.SelectedOptionLabels is { Length: > 0 } labels ? string.Join(", ", labels) : field.StringValue,
+            CustomFieldType.MultiSelect => (field.SelectedOptionLabels ?? field.MultiSelectValues) is { } values ? string.Join(", ", values) : null,
+            _ => field.StringValue
+        };
+    }
+}

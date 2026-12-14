@@ -1,0 +1,242 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Shared
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+@inject IDispatcher Dispatcher
+@inject TimeProvider TimeProvider
+
+@* Step „Údaje o dítěti“ of the application wizard (Pages/Parent/ApplicationWizard.razor). A field change goes through the
+   page (OnFieldChange): it dispatches the action, refreshes the step's errors and re-renders. The handlers read the
+   store after dispatching (WizardState.Value), never a snapshot taken before. *@
+
+<section class="space-y-6" data-step="child-info">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Údaje o dítěti</h1>
+        <p class="text-text-secondary">Vyplňte základní údaje o dítěti, které chcete přihlásit na @Wizard.EventAccusative.</p>
+    </div>
+
+    @if (Wizard.Camp?.MinAge is not null || Wizard.Camp?.MaxAge is not null)
+    {
+        <div class="bg-status-info-bg rounded-lg p-4 text-sm text-status-info-text">
+            Věkové omezení @(Wizard.EventGenitive): @GetCampAgeRangeLabel()
+        </div>
+    }
+
+    <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-8">
+        <TextInput Label="Jméno"
+                   Placeholder="např. Jan"
+                   Value="@WizardState.Value.FirstName"
+                   ValueChanged="OnFirstNameChanged"
+                   Required="true"
+                   MaxLength="100"
+                   ErrorMessage="@GetValidationError("FirstName")" />
+
+        <TextInput Label="Příjmení"
+                   Placeholder="např. Novák"
+                   Value="@WizardState.Value.LastName"
+                   ValueChanged="OnLastNameChanged"
+                   Required="true"
+                   MaxLength="100"
+                   ErrorMessage="@GetValidationError("LastName")" />
+
+        <Select Label="Pohlaví"
+                Placeholder="Vyberte pohlaví"
+                Value="@GetGenderValue()"
+                ValueChanged="OnGenderChanged"
+                Options="_genderOptions"
+                Required="true"
+                ErrorMessage="@GetValidationError("Gender")" />
+
+        <div data-field="nationality">
+            <Select Label="Státní občanství"
+                    Placeholder="Vyberte státní občanství"
+                    Value="@WizardState.Value.Nationality"
+                    ValueChanged="OnNationalityChanged"
+                    Options="_nationalityOptions"
+                    Required="true"
+                    ErrorMessage="@GetValidationError("Nationality")" />
+        </div>
+
+        @if (ShouldShowBirthNumber())
+        {
+            <div data-field="birth-number">
+                <TextInput Label="Rodné číslo"
+                           Placeholder="např. 105512/1234"
+                           Value="@WizardState.Value.BirthNumber"
+                           ValueChanged="OnBirthNumberChanged"
+                           HelperText="@GetBirthNumberHelperText()"
+                           Required="@IsBirthNumberRequired()"
+                           MaxLength="11"
+                           ErrorMessage="@GetValidationError("BirthNumber")" />
+            </div>
+        }
+
+        <DatePicker Label="Datum narození"
+                    Value="@WizardState.Value.DateOfBirth"
+                    ValueChanged="OnDateOfBirthChanged"
+                    Max="@MaxBirthDate"
+                    Required="@(!IsDateOfBirthReadOnly())"
+                    Disabled="@IsDateOfBirthReadOnly()"
+                    HelperText="@(IsDateOfBirthReadOnly() ? "Vypočítáno z rodného čísla" : null)"
+                    ErrorMessage="@GetValidationError("DateOfBirth")" />
+
+        <Select Label="Zdravotní pojišťovna"
+                Placeholder="Vyberte pojišťovnu"
+                Value="@GetInsuranceValue()"
+                ValueChanged="OnHealthInsuranceChanged"
+                Options="Wizard.HealthInsuranceOptions"
+                Required="true"
+                ErrorMessage="@GetValidationError("HealthInsuranceCompanyId")" />
+
+        <Textarea Label="Zdravotní omezení"
+                  Placeholder="Např. alergie, pravidelně užívané léky, dietní omezení..."
+                  Value="@WizardState.Value.HealthRestrictions"
+                  ValueChanged="OnHealthRestrictionsChanged"
+                  Rows="4"
+                  MaxLength="1000"
+                  ErrorMessage="@GetValidationError("HealthRestrictions")" />
+
+    </div>
+</section>
+
+@code {
+    /// <summary>The camp and what the wizard loaded for it; a reference type, so the step re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>The page's DispatchFieldChange: dispatches the action and refreshes the step's errors.</summary>
+    [Parameter]
+    public EventCallback<object> OnFieldChange { get; set; }
+
+    private DateOnly MaxBirthDate => CalendarDate.TodayDate(TimeProvider).AddDays(-1);
+
+    private static readonly List<Select.SelectOption> _genderOptions = new Gender[] { Gender.Female, Gender.Male, Gender.Other }
+        .Select(gender => new Select.SelectOption(gender.ToString(), CzechLabels.ForGender(gender)!))
+        .ToList();
+
+    // Every ISO 3166-1 country with its Czech name (CZ and SK first); the value is the code the server stores (D-055).
+    private static readonly List<Select.SelectOption> _nationalityOptions = Countries.All
+        .Select(country => new Select.SelectOption(country.Code, country.Name))
+        .ToList();
+
+    private Task OnFirstNameChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetChildFirstNameAction(value?.Trim() ?? string.Empty));
+
+    private Task OnLastNameChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetChildLastNameAction(value?.Trim() ?? string.Empty));
+
+    private Task OnDateOfBirthChanged(DateOnly? value)
+        => OnFieldChange.InvokeAsync(new SetChildDateOfBirthAction(value));
+
+    private Task OnGenderChanged(string? value)
+    {
+        if (Enum.TryParse<Gender>(value, ignoreCase: true, out var gender))
+        {
+            return OnFieldChange.InvokeAsync(new SetChildGenderAction(gender));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetChildGenderAction(null));
+    }
+
+    private async Task OnNationalityChanged(string? value)
+    {
+        var nationality = string.IsNullOrWhiteSpace(value) ? "CZ" : value;
+        await OnFieldChange.InvokeAsync(new SetChildNationalityAction(nationality));
+
+        // When switching away from CZ, clear birth number and let user set DOB manually
+        if (nationality != "CZ")
+        {
+            await OnFieldChange.InvokeAsync(new SetChildBirthNumberAction(null));
+        }
+
+        ClearNationalityDependentErrors();
+    }
+
+    /// <summary>Errors of fields whose rules depend on the nationality would otherwise stay until the next "Další".</summary>
+    private void ClearNationalityDependentErrors()
+    {
+        var errors = new Dictionary<string, string>(WizardState.Value.ValidationErrors);
+        var removed = errors.Remove("Nationality") | errors.Remove("BirthNumber");
+        if (removed)
+        {
+            Dispatcher.Dispatch(new SetApplicationWizardValidationErrorsAction(errors));
+        }
+    }
+
+    private async Task OnBirthNumberChanged(string? value)
+    {
+        await OnFieldChange.InvokeAsync(new SetChildBirthNumberAction(value?.Trim()));
+
+        // For CZ nationality only, auto-extract DOB from birth number
+        if (WizardState.Value.Nationality == "CZ" && !string.IsNullOrWhiteSpace(value))
+        {
+            var dob = ApplicationWizardValidator.DateOfBirthFromBirthNumber(value.Trim());
+            if (dob.HasValue)
+            {
+                await OnFieldChange.InvokeAsync(new SetChildDateOfBirthAction(dob.Value));
+            }
+        }
+
+        // Inline validation: show error for complete-looking but invalid birth numbers
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            var normalized = value.Trim().Replace(" ", string.Empty);
+            if (BirthNumber.HasBirthNumberShape(normalized))
+            {
+                var error = ApplicationWizardValidator.BirthNumberError(value.Trim());
+                var currentErrors = new Dictionary<string, string>(WizardState.Value.ValidationErrors);
+                if (error != null)
+                {
+                    currentErrors["BirthNumber"] = error;
+                }
+                else
+                {
+                    currentErrors.Remove("BirthNumber");
+                }
+                Dispatcher.Dispatch(new SetApplicationWizardValidationErrorsAction(currentErrors));
+            }
+        }
+    }
+
+    private string GetBirthNumberHelperText()
+    {
+        if (IsBirthNumberRequired())
+            return "Formát XXXXXX/XXXX, datum narození se z něj doplní samo.";
+        return "Nepovinné, formát XXXXXX/XXXX.";
+    }
+
+    private bool ShouldShowBirthNumber()
+        => ApplicationWizardValidator.ShowsBirthNumber(Wizard.Camp);
+
+    private bool IsBirthNumberRequired()
+        => ApplicationWizardValidator.RequiresBirthNumber(Wizard.Camp, WizardState.Value.Nationality);
+
+    private bool IsDateOfBirthReadOnly()
+        => WizardState.Value.Nationality == "CZ" && Wizard.Camp?.RequireBirthNumber == true && !string.IsNullOrWhiteSpace(WizardState.Value.BirthNumber) && ApplicationWizardValidator.DateOfBirthFromBirthNumber(WizardState.Value.BirthNumber) is not null;
+
+    private Task OnHealthInsuranceChanged(string? value)
+    {
+        if (Guid.TryParse(value, out var insuranceId))
+        {
+            return OnFieldChange.InvokeAsync(new SetChildHealthInsuranceCompanyAction(insuranceId));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetChildHealthInsuranceCompanyAction(null));
+    }
+
+    private Task OnHealthRestrictionsChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetChildHealthRestrictionsAction(value));
+
+    private string? GetValidationError(string fieldName)
+        => WizardState.Value.ValidationErrors.TryGetValue(fieldName, out var error) ? error : null;
+
+    private string? GetGenderValue()
+        => WizardState.Value.Gender?.ToString();
+
+    private string? GetInsuranceValue()
+        => WizardState.Value.HealthInsuranceCompanyId?.ToString();
+
+    private string GetCampAgeRangeLabel()
+        => CzechPlural.AgeRangeOr(Wizard.Camp?.MinAge, Wizard.Camp?.MaxAge, "bez omezení", " až ");
+}

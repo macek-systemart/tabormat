@@ -1,0 +1,548 @@
+@page "/pripojeni-ai"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@inject ITabormatApiClient ApiClient
+@implements IAsyncDisposable
+
+@inject IConsentRequestStash Stash
+@inject IConsentAttention Attention
+@inject NavigationManager Navigation
+@inject TimeProvider Time
+@inject IJSRuntime JS
+
+<AppPageTitle Text="Připojení AI aplikace" />
+
+@* The consent page of the AI connection (D-108, D-118, D-119). The API sends the browser here with the id of the request in the fragment
+   (/pripojeni-ai#request=…); js/consent-boot.js takes it out of the address before Blazor starts and keeps it for this tab only, so it never
+   reaches a query, a log or a Referer (the sign-in guard would otherwise carry the fragment into ?returnUrl=… of an anonymous visit).
+   The id goes nowhere but to the API. The page tells the user who asks, where the answer goes and which account it is about; the one sentence
+   that matters is the first one: approve only a connection you have just started yourself. *@
+<div class="max-w-2xl mx-auto space-y-6" data-ai-consent-page data-consent-state="@StateName">
+    <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Připojení AI aplikace</h1>
+
+    @if (_phase == Phase.Loading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+        </div>
+    }
+    else if (_phase == Phase.NoRequest)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-consent-no-request>
+            <EmptyState TitleLevel="2" Icon="link"
+                        Title="Není co schvalovat"
+                        Description="@($"Tuto stránku otevře AI aplikace, když ji o připojení k aplikaci {AppName} požádáte. Návod, jak to udělat, najdete v záložce AI asistent.")"
+                        ActionText="Otevřít AI asistenta"
+                        ActionHref="/ai-asistent" />
+        </div>
+    }
+    else if (_phase == Phase.Gone)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm focus:outline-none" tabindex="-1" @ref="_outcome" data-consent-gone>
+            <EmptyState TitleLevel="2" Icon="link_off"
+                        Title="Žádost o připojení už neplatí"
+                        Description="Žádost vypršela, nebo už byla vyřízená. Začněte připojení znovu v aplikaci, kterou chcete připojit."
+                        ActionText="Návod na připojení"
+                        ActionHref="/ai-asistent" />
+        </div>
+    }
+    else if (_phase == Phase.Failed)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_phase == Phase.NotReturned)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm focus:outline-none" tabindex="-1" @ref="_outcome" data-consent-not-returned>
+            <EmptyState TitleLevel="2" Icon="link_off"
+                        Title="Rozhodnutí je uložené"
+                        Description="Do aplikace se nepodařilo vrátit automaticky. Vraťte se do ní ručně, připojení je vyřízené."
+                        ActionText="Připojené aplikace"
+                        ActionHref="/ai-asistent" />
+        </div>
+    }
+    else if (_phase == Phase.Returning)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 flex items-center gap-3" role="status" data-consent-returning>
+            <span class="material-symbols-outlined text-2xl text-primary-strong animate-spin" aria-hidden="true">progress_activity</span>
+            <p class="text-sm text-text-secondary">Rozhodnutí je odeslané, vracíme vás do aplikace…</p>
+        </div>
+    }
+    else if (_request is { } request)
+    {
+        <p class="text-sm md:text-base text-text-secondary" data-consent-intro>
+            Aplikace <strong class="font-semibold text-text-primary break-words" data-client-name-short>@AiConsent.ShortName(request.ClientName)</strong>
+            žádá o přístup k vašemu účtu v aplikaci @AppName.
+        </p>
+
+        <Alert Variant="Alert.AlertVariant.Warning" Note="true" data-phishing-warning="true"
+               Message="@AiConsent.PhishingWarning" />
+
+        @if (request.UnverifiedVendorName)
+        {
+            <Alert Variant="Alert.AlertVariant.Error" TitleLevel="2" data-vendor-name-warning="true"
+                   Title="@VendorWarningTitle(request)"
+                   Message="@VendorWarningMessage(request)" />
+        }
+
+        <section class="@CardClass" aria-labelledby="consent-who" data-consent-who>
+            <h2 id="consent-who" class="text-lg font-bold text-text-primary">Kdo žádá o přístup</h2>
+            <dl class="divide-y divide-border text-sm">
+                <div class="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+                    <dt class="text-text-muted">Aplikace</dt>
+                    <dd class="sm:col-span-2 flex flex-wrap items-center gap-2 text-text-primary">
+                        <span class="min-w-0 font-medium break-words" data-client-name>@request.ClientName</span>
+                        @if (request.VerifiedVendor)
+                        {
+                            <span data-verified-badge><Badge Variant="Badge.BadgeVariant.Success" Text="Ověřená aplikace" /></span>
+                        }
+                        else
+                        {
+                            <span data-unverified-badge><Badge Variant="Badge.BadgeVariant.Warning" Text="Neověřená aplikace" /></span>
+                        }
+                    </dd>
+                </div>
+                <div class="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+                    <dt class="text-text-muted">Odkud o ní víme</dt>
+                    <dd class="sm:col-span-2 text-text-primary" data-client-origin>
+                        @if (request.ClientIdHost is { } host)
+                        {
+                            <span>Údaje o aplikaci stáhl Tabormat z adresy <strong class="font-semibold break-all" data-client-id-host>@host</strong>.</span>
+                            @if (AiConsent.HasInternationalLabel(host))
+                            {
+                                <span class="block mt-1 text-status-warning-text" data-international-host>
+                                    Adresa je zapsaná se znaky <code>xn--</code>, tedy s písmeny jiné abecedy než latinky. Podvržené adresy se tak často maskují: zkontrolujte, že ji poznáváte.
+                                </span>
+                            }
+                        }
+                        else
+                        {
+                            <span>Aplikace se zaregistrovala sama. Tabormat o ní nemá žádné ověřené údaje, jméno si zvolila sama.</span>
+                        }
+                    </dd>
+                </div>
+                <div class="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+                    <dt class="text-text-muted">Po rozhodnutí se vrátíte na</dt>
+                    <dd class="sm:col-span-2 text-text-primary break-all" data-redirect-host>@DisplayRedirectHost(request.RedirectHost)</dd>
+                </div>
+                <div class="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4">
+                    <dt class="text-text-muted">Připojujete účet</dt>
+                    <dd class="sm:col-span-2 text-text-primary" data-account>
+                        <strong class="font-semibold break-all">@request.UserEmail</strong> jako <span data-account-role>@AiConsent.RoleName(request.UserRole)</span>.
+                        Aplikace uvidí a udělá jen to, co v aplikaci @AppName smíte v této roli vy.
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="@CardClass" aria-labelledby="consent-access" data-consent-access>
+            <h2 id="consent-access" class="text-lg font-bold text-text-primary">Co smí aplikace dělat</h2>
+            @if (request.RequestedAccess == McpAccess.Write)
+            {
+                @* The same 44 px rows as the other radio groups of the app. *@
+                <fieldset class="space-y-1" disabled="@_busy" data-access-choice>
+                    <legend class="sr-only">Oprávnění aplikace</legend>
+                    <div class="flex items-start gap-3 min-h-11">
+                        <input type="radio" id="@_readId" name="@_accessGroup" class="@RadioClass"
+                               checked="@(_access == McpAccess.Read)"
+                               @onchange="() => _access = McpAccess.Read"
+                               data-access-option="Read" />
+                        <label for="@_readId" class="flex-1 cursor-pointer py-2">
+                            <span class="block text-sm font-medium text-text-primary">Jen čtení</span>
+                            <span class="block text-sm text-text-secondary">Aplikace může číst vaše údaje v aplikaci @AppName a odpovídat na dotazy. Nic nezmění a nic neodešle.</span>
+                        </label>
+                    </div>
+                    <div class="flex items-start gap-3 min-h-11">
+                        <input type="radio" id="@_writeId" name="@_accessGroup" class="@RadioClass"
+                               checked="@(_access == McpAccess.Write)"
+                               @onchange="() => _access = McpAccess.Write"
+                               data-access-option="Write" />
+                        <label for="@_writeId" class="flex-1 cursor-pointer py-2">
+                            <span class="block text-sm font-medium text-text-primary">Čtení i zápis</span>
+                            <span class="block text-sm text-text-secondary">Aplikace může navíc dělat změny, které v aplikaci @AppName smíte vy. Dějí se pod vaším jménem a každá se zaznamená. Nejste-li si jistí, začněte jen čtením.</span>
+                        </label>
+                    </div>
+                </fieldset>
+            }
+            else
+            {
+                <p class="text-sm text-text-secondary" data-access-fixed="Read">
+                    Aplikace žádá jen o čtení: bude moci číst vaše údaje v aplikaci @AppName a odpovídat na dotazy. Nic nezmění a nic neodešle.
+                </p>
+            }
+            <p class="text-xs text-text-muted">Připojení můžete kdykoli zrušit v záložce AI asistent.</p>
+        </section>
+
+        <section class="@CardClass" aria-labelledby="consent-never" data-consent-never>
+            <h2 id="consent-never" class="text-lg font-bold text-text-primary">Co AI nikdy neuvidí</h2>
+            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                @foreach (var item in AiConsent.NeverSeen)
+                {
+                    <li>@item</li>
+                }
+            </ul>
+        </section>
+
+        @if (_passwordRequired)
+        {
+            @* The sign-in is not a recent one (the password was typed more than 15 minutes ago, or the session was renewed since): the server asks for the
+               password of the account before it gives an application lasting access (D-119). It is read here, sent with the approval and forgotten. *@
+            <section class="@CardClass" aria-labelledby="consent-password" data-consent-password-section>
+                <h2 id="consent-password" class="text-lg font-bold text-text-primary">Potvrzení heslem</h2>
+                <p class="text-sm text-text-secondary">Připojení dává aplikaci trvalý přístup k vašemu účtu, proto ho potvrdíte heslem. Zamítnout ho můžete i bez hesla.</p>
+                <div @ref="_passwordBox" @onkeydown="OnPasswordKeyDown" data-consent-password>
+                    <TextInput Label="@($"Pro potvrzení zadejte heslo k účtu {request.UserEmail}")"
+                               Type="password"
+                               Autocomplete="current-password"
+                               Placeholder="Zadejte heslo"
+                               Value="@_password"
+                               ValueChanged="@((string? v) => OnPasswordChanged(v))"
+                               Required="true"
+                               ErrorMessage="@_passwordError"
+                               Disabled="@_busy" />
+                </div>
+                @if (_passwordLocked)
+                {
+                    @* The lock of the password (429) lasts 15 minutes, the request only 10 (UX review M3): waiting on this page does not help, a new request does.
+                       The message of the server (OAuthConsentService.PasswordLockedError) says the lock outlasts the request, this says what to do (B-404). *@
+                    <p class="text-sm text-text-secondary" data-consent-password-locked>
+                        Až zámek skončí, začněte připojení v AI aplikaci znovu.
+                    </p>
+                }
+            </section>
+        }
+
+        @if (!string.IsNullOrEmpty(_actionError))
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="@_actionError" data-consent-action-error="true" />
+        }
+
+        @if (_tooManyConnections)
+        {
+            @* A button-sized link on a line of its own: inside the sentence its 44 px height pulled the lines of the paragraph apart (UX review M4). *@
+            <div class="flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-2" data-too-many-connections>
+                <a href="/ai-asistent" target="_blank" rel="noopener" class="@SecondaryButtonClass self-start sm:self-auto">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+                    Spravovat připojené aplikace<span class="sr-only"> (otevře se v nové záložce)</span>
+                </a>
+                <p class="text-sm text-text-secondary">Otevře se v nové záložce, tato stránka zůstane otevřená.</p>
+            </div>
+        }
+
+        <div class="space-y-3">
+            <p class="text-sm text-text-muted" data-consent-validity>@AiConsent.ValidityText(request.ExpiresAt, Time.GetUtcNow())</p>
+
+            @* A request that bears a vendor's name but is not the vendor's is declined by default: Zamítnout is the main button and the
+               other one says what it is (D-119). While the page has no attention (half a second after it appears or returns) the buttons are
+               aria-disabled, not disabled: they stay on the way of the keyboard, so the scrolling region of the shell always has something
+               to focus (axe, B-402), and a click or Enter does nothing (DecideAsync). *@
+            <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3" data-consent-actions="@(request.UnverifiedVendorName ? "deny-first" : "approve-first")" data-decisions="@(_attentive ? "ready" : "waiting")">
+                @if (request.UnverifiedVendorName)
+                {
+                    <button type="button" class="@SecondaryButtonClass" aria-disabled="@(DecisionsOff ? "true" : null)" @onclick="ApproveAsync" @ref="_approveButton" data-approve>
+                        @(_busy ? "Odesílám…" : "Přesto schválit")
+                    </button>
+                    <button type="button" class="@PrimaryButtonClass" aria-disabled="@(DecisionsOff ? "true" : null)" @onclick="DenyAsync" @ref="_denyButton" data-deny data-primary-action>
+                        Zamítnout
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="@SecondaryButtonClass" aria-disabled="@(DecisionsOff ? "true" : null)" @onclick="DenyAsync" @ref="_denyButton" data-deny>
+                        Zamítnout
+                    </button>
+                    <button type="button" class="@PrimaryButtonClass" aria-disabled="@(DecisionsOff ? "true" : null)" @onclick="ApproveAsync" @ref="_approveButton" data-approve data-primary-action>
+                        @(_busy ? "Odesílám…" : "Schválit připojení")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private enum Phase { Loading, NoRequest, Gone, Failed, NotReturned, Returning, Ready }
+
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-5 space-y-3";
+
+    private const string RadioClass =
+        "mt-3 h-4 w-4 shrink-0 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 focus:ring-2 focus:ring-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string PrimaryButtonClass =
+        "inline-flex items-center justify-center gap-2 px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:brightness-100";
+
+    private const string SecondaryButtonClass =
+        "inline-flex items-center justify-center gap-2 px-5 h-11 text-sm font-medium text-text-primary bg-bg-card border border-border rounded-lg hover:bg-bg-input transition-colors disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-bg-card";
+
+    private readonly string _accessGroup = $"ai-access-{Guid.NewGuid():N}";
+    private readonly string _readId = $"ai-access-read-{Guid.NewGuid():N}";
+    private readonly string _writeId = $"ai-access-write-{Guid.NewGuid():N}";
+
+    private Phase _phase = Phase.Loading;
+    private string? _requestId;
+    private OAuthRequestResponse? _request;
+    private McpAccess _access = McpAccess.Read;
+    private bool _busy;
+
+    // The page has the user's attention (visible, focused for half a second, IConsentAttention): until then, and again whenever it loses it, no decision is taken
+    // (DoubleClickjacking, D-119). Starts off; a script that is not there leaves the page without the guard rather than without buttons.
+    private bool _attentive;
+    private bool _watching;
+    private string? _actionError;
+    private bool _tooManyConnections;
+
+    // The password of the account, for an approval that needs it (D-119): kept in this field while the user types it, cleared whenever it has been sent.
+    private bool _passwordRequired;
+    private string _password = string.Empty;
+    private string? _passwordError;
+    private bool _passwordLocked;
+    private bool _focusPassword;
+    private ElementReference _passwordBox;
+    private string? _loadError;
+    private bool _isNetworkError;
+
+    private ElementReference _approveButton;
+    private ElementReference _denyButton;
+
+    // The pressed button is off while the decision is sent, and the browser drops the focus from it to the page; a decision that fails (the ceiling
+    // of connections, the network) gives it back, so a keyboard or screen reader user goes on from where they were (UX review M4).
+    private ElementReference? _refocus;
+
+    // A decision can also end in a page of its own instead of the return to the application (the request is gone, the address is not followed): the
+    // buttons disappear, so the focus goes to that page, which a screen reader then reads, instead of nowhere (UX review M4).
+    private ElementReference _outcome;
+    private bool _focusOutcome;
+
+    private string StateName => _phase switch
+    {
+        Phase.Loading => "loading",
+        Phase.NoRequest => "no-request",
+        Phase.Gone => "gone",
+        Phase.Failed => "failed",
+        Phase.NotReturned => "not-returned",
+        Phase.Returning => "returning",
+        _ => "ready",
+    };
+
+    private bool DecisionsOff => _busy || !_attentive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await WatchAttentionAsync();
+        await LoadAsync();
+    }
+
+    private async Task WatchAttentionAsync()
+    {
+        try
+        {
+            await Attention.WatchAsync(ready => _ = InvokeAsync(() =>
+            {
+                _attentive = ready;
+                StateHasChanged();
+            }));
+            _watching = true;
+        }
+        catch (JSException)
+        {
+            _attentive = true;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_watching)
+        {
+            _watching = false;
+            await Attention.StopAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_refocus is { } button)
+        {
+            _refocus = null;
+            await button.FocusAsync();
+        }
+
+        if (_focusOutcome)
+        {
+            _focusOutcome = false;
+            await _outcome.FocusAsync();
+        }
+
+        if (_focusPassword)
+        {
+            // The field that refused the password is the one with aria-invalid: the user goes on from it.
+            _focusPassword = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _passwordBox);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _phase = Phase.Loading;
+        _loadError = null;
+        _isNetworkError = false;
+        _requestId = await ReadStashAsync();
+        if (_requestId is null)
+        {
+            _phase = Phase.NoRequest;
+            return;
+        }
+
+        try
+        {
+            _request = await ApiClient.GetOAuthRequestAsync(_requestId);
+            // The page starts at the narrowest access: the user widens it on purpose, never by default.
+            _access = McpAccess.Read;
+            _passwordRequired = _request.PasswordRequired;
+            _phase = Phase.Ready;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            await GoneAsync();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst žádost o připojení.");
+            _phase = Phase.Failed;
+        }
+    }
+
+    /// <summary>The id of this tab's request; null when there is none (the page was opened by hand) or the script that holds it is not there.</summary>
+    private async Task<string?> ReadStashAsync()
+    {
+        try
+        {
+            return await Stash.GetAsync();
+        }
+        catch (JSException)
+        {
+            return null;
+        }
+    }
+
+    private async Task GoneAsync()
+    {
+        _requestId = null;
+        _request = null;
+        await Stash.ClearAsync();
+        _phase = Phase.Gone;
+    }
+
+    private Task ApproveAsync() => DecideAsync(approve: true);
+
+    private Task DenyAsync() => DecideAsync(approve: false);
+
+    private async Task DecideAsync(bool approve)
+    {
+        // The buttons are off while the page has no attention, and so is Enter in the field of the password: a click that arrives anyway is not a decision.
+        if (DecisionsOff || _requestId is null)
+        {
+            return;
+        }
+
+        if (approve && _passwordRequired && string.IsNullOrEmpty(_password))
+        {
+            _passwordError = "Zadejte heslo k účtu.";
+            _focusPassword = true;
+            return;
+        }
+
+        _busy = true;
+        _actionError = null;
+        _passwordError = null;
+        _passwordLocked = false;
+        _tooManyConnections = false;
+        try
+        {
+            var response = approve
+                ? await ApiClient.ApproveOAuthConnectionAsync(_requestId, new ApproveOAuthRequest { Access = _access, Password = _passwordRequired ? _password : null })
+                : await ApiClient.DenyOAuthConnectionAsync(_requestId);
+
+            // The request is decided from here on, whatever happens next: its id is of no use any more.
+            await Stash.ClearAsync();
+            _requestId = null;
+            if (!AiConsent.IsNavigable(response.RedirectUrl, _request?.RedirectHost))
+            {
+                _phase = Phase.NotReturned;
+                _focusOutcome = true;
+                return;
+            }
+
+            _phase = Phase.Returning;
+            Navigation.NavigateTo(response.RedirectUrl, forceLoad: true);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            await GoneAsync();
+            _focusOutcome = true;
+        }
+        catch (ApiException ex) when (approve && ex.StatusCode is 403 or 429)
+        {
+            // The sign-in is not a recent one, or the password was wrong, or the attempts are locked (D-119): the request stays open and the field asks again.
+            // A session that was recent when the page loaded may have aged meanwhile, so the field appears here too.
+            _passwordRequired = true;
+            _passwordError = ApiServerError.MessageOr(ex, ex.StatusCode == 429 ? ApiServerError.PasswordCheckLimited : "Heslo se nepodařilo ověřit.");
+            _passwordLocked = ex.StatusCode == 429;
+            _focusPassword = true;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            // The ceiling of live connections (D-112): the request stays open, so the user can disconnect another application and approve again.
+            _tooManyConnections = true;
+            _actionError = ApiServerError.MessageOr(ex, "Máte připojeno nejvyšší povolené množství aplikací. Některou z nich odpojte a připojení potvrďte znovu.");
+            _refocus = approve ? _approveButton : _denyButton;
+        }
+        catch (Exception ex)
+        {
+            _actionError = ApiServerError.Describe(ex, "Rozhodnutí se nepodařilo odeslat. Zkuste to prosím znovu.").Message;
+            _refocus = approve ? _approveButton : _denyButton;
+        }
+        finally
+        {
+            _busy = false;
+            _password = string.Empty;
+        }
+    }
+
+    private void OnPasswordChanged(string? value)
+    {
+        _password = value ?? string.Empty;
+        _passwordError = null;
+    }
+
+    // Enter in the field of the password approves, like the button of an ordinary request; a request that bears a vendor's name is declined by default
+    // (D-119), so there only the button, pressed on purpose, approves.
+    private async Task OnPasswordKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && _request is { UnverifiedVendorName: false })
+        {
+            await ApproveAsync();
+        }
+    }
+
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    /// <summary>The application the account is in, as the AI application knows its connector: the short name of the organization, its name, or the software.</summary>
+    private string AppName => AiConnect.ConnectorName(Instance);
+
+    /// <summary>
+    /// The heading of the warning about a client named after somebody else: a known vendor, or the organization of the instance itself, whose name its connector
+    /// bears in the AI application (the server says so by naming it).
+    /// </summary>
+    private string VendorWarningTitle(OAuthRequestResponse request) =>
+        request.NamedVendor is { } named && named == AppName && AppName != AppPageTitle.SoftwareName
+            ? $"Tato aplikace se jmenuje jako {AppName}, ale nemusí pocházet odtud"
+            : "Tato aplikace se jmenuje jako známý výrobce, ale nemusí od něj pocházet";
+
+    private static string DisplayRedirectHost(string host) =>
+        AiConsent.IsLoopbackHost(host) ? $"tento počítač ({host})" : host;
+
+    private static string VendorWarningMessage(OAuthRequestResponse request) =>
+        AiConsent.IsLoopbackHost(request.RedirectHost)
+            ? $"Jméno „{AiConsent.ShortName(request.ClientName)}“ si může dát kdokoli a Tabormat tuto aplikaci neověřil. Po rozhodnutí se vrátíte do počítače, ve kterém tuto stránku čtete; tak se připojují například nástroje v příkazové řádce. Schvalte jen tehdy, když jste takovou aplikaci právě sami spustili."
+            : $"Jméno „{AiConsent.ShortName(request.ClientName)}“ si může dát kdokoli a Tabormat tuto aplikaci neověřil. Po rozhodnutí se vrátíte na adresu {request.RedirectHost}. Pokud ji nepoznáváte, připojení zamítněte.";
+}

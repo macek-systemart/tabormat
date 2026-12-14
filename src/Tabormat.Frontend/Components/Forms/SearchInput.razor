@@ -1,0 +1,77 @@
+@namespace Tabormat.Frontend.Components.Forms
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+
+<div class="relative flex items-center">
+    <Icon Name="search" Size="Icon.IconSize.Md" Class="absolute left-3 text-text-muted pointer-events-none" />
+
+    <input type="text"
+           class="w-full h-12 pl-10 pr-10 rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white border border-border-input dark:border-white/10 placeholder-text-secondary/60 focus:ring-2 focus:ring-primary focus:border-primary-strong transition-all outline-none text-sm"
+           placeholder="@Placeholder"
+           value="@Value"
+           @oninput="OnInput"
+           aria-label="@(Placeholder ?? "Hledat")" />
+
+    @if (!string.IsNullOrEmpty(Value))
+    {
+        <button type="button"
+                class="absolute right-3 size-5 flex items-center justify-center rounded-full hover:bg-gray-200 dark:hover:bg-white/10 text-text-muted hover:text-text-primary transition-colors"
+                aria-label="Vymazat hledání"
+                @onclick="OnClearClick">
+            <Icon Name="close" Size="Icon.IconSize.Md" />
+        </button>
+    }
+</div>
+
+@code {
+    /// <summary>Quiet time after the last keystroke before <see cref="OnSearch"/> runs.</summary>
+    public static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(300);
+
+    private ITimer? _debounceTimer;
+
+    // Program.cs registers TimeProvider.System; tests swap in a FakeTimeProvider. Without a registration (a page test that
+    // never types) the system clock is used.
+    private TimeProvider Time => Services.GetService<TimeProvider>() ?? TimeProvider.System;
+
+    [Parameter]
+    public string? Placeholder { get; set; } = "Hledat...";
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnSearch { get; set; }
+
+    [Parameter]
+    public EventCallback OnClear { get; set; }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+
+        // Every keystroke restarts the delay; the search runs once, with the value typed last.
+        _debounceTimer?.Dispose();
+        _debounceTimer = Time.CreateTimer(_ => _ = InvokeAsync(() => OnSearch.InvokeAsync(Value)), null, DebounceDelay, Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task OnClearClick()
+    {
+        Value = string.Empty;
+        await ValueChanged.InvokeAsync(Value);
+
+        _debounceTimer?.Dispose();
+        _debounceTimer = null;
+
+        await OnClear.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        _debounceTimer?.Dispose();
+    }
+}

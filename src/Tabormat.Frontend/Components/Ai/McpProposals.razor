@@ -1,0 +1,401 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@using Tabormat.Frontend.Components.Organizer.CampDetail
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The changes AI applications proposed (D-123, B-413), waiting for a person. A proposal changes nothing until "Použít": the card shows what the assistant
+   wants to set against what is there now, field by field, a text that parents read as they will receive it (a sandboxed frame, no script), and what the guard found in
+   it. "Použít" makes the change through the same service as the page of that setting (a JWT of the user), "Zahodit" throws it away. A target that changed since the
+   proposal says so and the button then says "Použít přesto". Loads its own data (D-063); on the page of a setting (Compact) it is a strip of the proposals for that
+   target and kind that disappears when there is none. The draft of a bulk e-mail (bulk_email, D-126) is the one kind that is not "used": the card shows who it is for, the
+   text as written and what one chosen parent would read, and "Upravit a odeslat" (OnOpenDraft) opens the form of the bulk e-mail with it, where the person sends it; a page without that handler (the list of the AI assistant) shows a link to the event instead. *@
+@if (_isLoading)
+{
+    @if (!Compact)
+    {
+        <section class="@CardClass" data-proposals-skeleton>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+        </section>
+    }
+}
+else if (_errorMessage is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-proposals="error">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">@Title</h2>
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+else if (_items.Count > 0 || _autoApplied.Count > 0 || !(Compact || HideWhenEmpty))
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-proposals data-proposals-count="@_items.Count">
+        <div class="space-y-1">
+            <h2 id="@_titleId" class="text-lg font-bold text-text-primary">@Title</h2>
+            <p class="text-sm text-text-secondary" data-proposals-intro>
+                @* A draft of a bulk e-mail is not "used": it goes when the person sends it from the form (UX review W7: the strip of drafts spoke of changes). *@
+                @if (OnlyDrafts)
+                {
+                    @:AI asistent připravil koncept e-mailu. Odejde, až ho sami upravíte a odešlete.
+                }
+                else if (_items.Count == 0 && _autoApplied.Count > 0)
+                {
+                    @:Návrhy bez varování se podle nastavení AI asistenta použily automaticky. Ostatní by tu čekaly na vás.
+                }
+                else
+                {
+                    @:AI asistent navrhl změny. Nic se nezměnilo a nezmění, dokud návrh sami nepoužijete. Texty vidíte tak, jak je dostane čtenář.
+                }
+            </p>
+        </div>
+
+        @if (_items.Count == 0 && _autoApplied.Count == 0)
+        {
+            <div data-proposals-empty>
+                <EmptyState TitleLevel="3" Icon="lightbulb"
+                            Title="Žádný návrh nečeká"
+                            Description="Až vám AI asistent navrhne změnu textu, ceny nebo termínu, uvidíte ji tady a rozhodnete o ní vy." />
+            </div>
+        }
+        else if (_items.Count > 0)
+        {
+            <ul class="space-y-4">
+                @foreach (var proposal in _items)
+                {
+                    <li class="rounded-xl border border-border bg-bg-page p-4 space-y-4" data-proposal data-proposal-id="@proposal.Id" data-proposal-kind="@proposal.Kind">
+                        <div class="space-y-1">
+                            <h3 class="font-bold text-text-primary" data-proposal-title>@proposal.Title@(string.IsNullOrEmpty(proposal.TargetName) ? null : " – " + proposal.TargetName)</h3>
+                            <p class="text-sm text-text-secondary">
+                                <span title="@(proposal.ClientName != AiConsent.ShortName(proposal.ClientName) ? proposal.ClientName : null)">@AiConsent.ShortName(proposal.ClientName)</span>
+                                <span aria-hidden="true"> · </span>
+                                <span>@PragueTime.FormatDateTime(proposal.CreatedAt)</span>
+                            </p>
+                        </div>
+
+                        @if (proposal.ChangedSinceProposal)
+                        {
+                            <p class="rounded-lg border border-status-warning-text/40 bg-status-warning-bg px-3 py-2 text-sm text-status-warning-text font-medium" role="note" data-proposal-changed>
+                                Od návrhu se to, čeho se týká, změnilo. Prohlédněte si rozdíl, ať nepřepíšete novější změnu.
+                            </p>
+                        }
+
+                        @if (proposal.Warnings.Count > 0)
+                        {
+                            <div class="rounded-lg border border-status-warning-text/40 bg-status-warning-bg px-3 py-2 space-y-1" role="note" data-proposal-warnings>
+                                <p class="text-sm font-bold text-status-warning-text">Zkontrolujte před použitím</p>
+                                <ul class="list-disc pl-5 space-y-0.5 text-sm text-status-warning-text">
+                                    @foreach (var warning in proposal.Warnings)
+                                    {
+                                        <li data-proposal-warning="@warning.Code">@warning.Message</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+
+                        @if (proposal.Kind == BulkEmailKind && proposal.TargetId is { } draftCampId)
+                        {
+                            var subject = proposal.Changes.FirstOrDefault(c => c.Field == "subject")?.After;
+                            var body = proposal.Changes.FirstOrDefault(c => c.Field == "body")?.After;
+                            var ids = proposal.Changes.FirstOrDefault(c => c.Field == "applicationIds")?.Ids ?? [];
+                            var recipientText = proposal.RecipientCount is { } emails
+                                ? ", e-mailů k odeslání: " + emails + " (jeden na adresu rodiče)"
+                                : "";
+                            <div class="space-y-4" data-proposal-draft>
+                                <p class="text-sm text-text-secondary" data-proposal-recipients>
+                                    Pro @CzechPlural.Format(ids.Count, "přihlášku", "přihlášky", "přihlášek")@recipientText. Nic se neodeslalo.
+                                </p>
+                                <div class="space-y-1 min-w-0" data-proposal-field="subject">
+                                    <h4 class="text-sm font-semibold text-text-primary">Předmět</h4>
+                                    <ProposalValue Value="@subject" IsHtml="false" Title="Předmět: koncept AI" Which="after" />
+                                </div>
+                                <div class="space-y-1 min-w-0" data-proposal-field="body">
+                                    <h4 class="text-sm font-semibold text-text-primary">Text e-mailu</h4>
+                                    <ProposalValue Value="@body" IsHtml="false" Title="Text e-mailu: koncept AI" Which="after" />
+                                </div>
+                                <BulkEmailPreview CampId="draftCampId" ApplicationIds="ids" Subject="@subject" Body="@body" />
+                            </div>
+                        }
+                        else
+                        {
+                        <div class="space-y-4">
+                            @foreach (var change in proposal.Changes)
+                            {
+                                <div class="space-y-2" data-proposal-change data-proposal-field="@change.Field">
+                                    <h4 class="text-sm font-semibold text-text-primary">@change.Label</h4>
+                                    <div class="grid gap-3 md:grid-cols-2">
+                                        <div class="space-y-1 min-w-0">
+                                            <p class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Teď</p>
+                                            <ProposalValue Value="@change.Before" IsHtml="change.IsHtml" Title="@($"{change.Label}: současný stav")" Which="before" />
+                                        </div>
+                                        <div class="space-y-1 min-w-0">
+                                            <p class="text-xs font-semibold uppercase tracking-wide text-text-secondary">Návrh AI</p>
+                                            <ProposalValue Value="@change.After" IsHtml="change.IsHtml" Title="@($"{change.Label}: návrh AI")" Which="after" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        }
+
+                        @if (_errors.TryGetValue(proposal.Id, out var error))
+                        {
+                            <p class="text-sm text-status-error-text font-medium" role="alert" data-proposal-error>@error</p>
+                        }
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            @if (proposal.Kind == BulkEmailKind && OnOpenDraft.HasDelegate)
+                            {
+                                <button type="button"
+                                        class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                        disabled="@_busy.Contains(proposal.Id)"
+                                        data-proposal-open-draft
+                                        @onclick="() => OnOpenDraft.InvokeAsync(proposal)">
+                                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+                                    Upravit a odeslat
+                                </button>
+                            }
+                            else if (proposal.Kind == BulkEmailKind)
+                            {
+                                @* A page that cannot open the form itself (the list of the AI assistant) leads to the event, whose page does; a button that does nothing is not shown. *@
+                                @if (proposal.Link is not null)
+                                {
+                                    <a href="@proposal.Link"
+                                       class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all"
+                                       data-proposal-open-draft-link>
+                                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+                                        Otevřít akci a odeslat
+                                    </a>
+                                }
+                            }
+                            else
+                            {
+                                <button type="button"
+                                        class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                        disabled="@_busy.Contains(proposal.Id)"
+                                        data-proposal-apply
+                                        @onclick="() => ApplyAsync(proposal)">
+                                    @(_busy.Contains(proposal.Id) ? "Ukládání..." : proposal.ChangedSinceProposal ? "Použít přesto" : "Použít")
+                                </button>
+                            }
+                            <button type="button"
+                                    class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled="@_busy.Contains(proposal.Id)"
+                                    data-proposal-discard
+                                    @onclick="() => DiscardAsync(proposal)">
+                                Zahodit
+                            </button>
+                            @if (!Compact && proposal.Link is not null && proposal.Kind != BulkEmailKind)
+                            {
+                                <a href="@proposal.Link" class="text-sm text-link hover:underline font-medium" data-proposal-open>Otevřít stránku</a>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (_autoApplied.Count > 0)
+        {
+            @* What the automatic use of proposals (the choice of the owner, phase 6) made without a click: listed so a person sees what changed, with no action. *@
+            <div class="space-y-2 pt-4 border-t border-border" data-proposals-auto-applied>
+                <h3 class="text-sm font-bold text-text-primary">Použito automaticky</h3>
+                <ul class="space-y-2">
+                    @foreach (var proposal in _autoApplied)
+                    {
+                        <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-border bg-bg-page px-4 py-3" data-proposal-auto data-proposal-id="@proposal.Id">
+                            <div class="min-w-0 space-y-0.5">
+                                <p class="font-medium text-text-primary break-words">@proposal.Title@(string.IsNullOrEmpty(proposal.TargetName) ? null : " – " + proposal.TargetName)</p>
+                                <p class="text-sm text-text-secondary">
+                                    <span>@AiConsent.ShortName(proposal.ClientName)</span>
+                                    <span aria-hidden="true"> · </span>
+                                    <span>@PragueTime.FormatDateTime(proposal.DecidedAt ?? proposal.CreatedAt)</span>
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span data-proposal-auto-label><Badge Variant="Badge.BadgeVariant.Info" Size="Badge.BadgeSize.Sm" Text="Použito automaticky" /></span>
+                                @if (proposal.Link is not null)
+                                {
+                                    <a href="@proposal.Link" class="text-sm text-link hover:underline font-medium" data-proposal-auto-open>Otevřít stránku</a>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>The kind of the draft of a bulk e-mail: it is sent from the form of the bulk e-mail, not used with a click.</summary>
+    public const string BulkEmailKind = "bulk_email";
+
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private readonly string _titleId = $"proposals-title-{Guid.NewGuid():N}";
+
+    /// <summary>How many of the proposals used automatically the list shows, the latest first.</summary>
+    public const int AutoAppliedShown = 10;
+
+    private List<McpProposalResponse> _items = [];
+    private List<McpProposalResponse> _autoApplied = [];
+    private readonly Dictionary<Guid, string> _errors = [];
+    private readonly HashSet<Guid> _busy = [];
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+
+    /// <summary>Only the proposals of this kind (<c>camp_parent_info</c>); null for all.</summary>
+    [Parameter]
+    public string? Kind { get; set; }
+
+    /// <summary>Only the proposals of these kinds (a page of several settings: <c>custom_field_create</c>, <c>custom_field_update</c>); null for all. Together with <see cref="Kind"/> both must match.</summary>
+    [Parameter]
+    public IReadOnlyCollection<string>? Kinds { get; set; }
+
+    private bool OnlyDrafts => Kinds is { Count: > 0 } && Kinds.All(k => k == BulkEmailKind);
+
+    /// <summary>Only the proposals about this target (the id of the event); null for all.</summary>
+    [Parameter]
+    public Guid? TargetId { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "Návrhy od AI asistenta";
+
+    /// <summary>A strip on the page of a setting: it shows nothing when no proposal waits, and does not link to the page it is already on.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Show nothing when no proposal waits, though the page links on (the page of the AI assistant: a user who has connected nothing is not shown an empty list).</summary>
+    [Parameter]
+    public bool HideWhenEmpty { get; set; }
+
+    /// <summary>Also list the proposals the automatic use of proposals used (the page of the AI assistant), with the label „Použito automaticky“ and no action.</summary>
+    [Parameter]
+    public bool IncludeAutoApplied { get; set; }
+
+    /// <summary>A proposal was used: the page reloads what it shows (the value the proposal set).</summary>
+    [Parameter]
+    public EventCallback<ApplyMcpProposalResponse> OnApplied { get; set; }
+
+    /// <summary>"Upravit a odeslat" of the draft of a bulk e-mail: the page opens the form of the bulk e-mail with the text and the recipients of the draft (D-126).</summary>
+    [Parameter]
+    public EventCallback<McpProposalResponse> OnOpenDraft { get; set; }
+
+    /// <summary>The page sent the draft (the server closed it): the card goes away.</summary>
+    public void RemoveSent(Guid proposalId)
+    {
+        _items.RemoveAll(p => p.Id == proposalId);
+        StateHasChanged();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_isLoading && _items.Count == 0)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+        try
+        {
+            _items = [.. (await ApiClient.ListMcpProposalsAsync(McpProposalStatus.Pending, Kind, TargetId)).Where(p => Kinds is null || Kinds.Contains(p.Kind))];
+            if (IncludeAutoApplied)
+            {
+                _autoApplied = [.. (await ApiClient.ListMcpProposalsAsync(McpProposalStatus.Applied, Kind, TargetId))
+                    .Where(p => p.AppliedAutomatically && (Kinds is null || Kinds.Contains(p.Kind)))
+                    .OrderByDescending(p => p.DecidedAt ?? p.CreatedAt)
+                    .Take(AutoAppliedShown)];
+            }
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Návrhy AI asistenta se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task ApplyAsync(McpProposalResponse proposal)
+    {
+        if (!_busy.Add(proposal.Id))
+        {
+            return;
+        }
+
+        _errors.Remove(proposal.Id);
+        try
+        {
+            // "Použít přesto" is the confirmation of a target that changed: the person saw the notice and the difference.
+            var result = await ApiClient.ApplyMcpProposalAsync(proposal.Id, new ApplyMcpProposalRequest { ConfirmChanged = proposal.ChangedSinceProposal });
+            _items.RemoveAll(p => p.Id == proposal.Id);
+            NotificationService.ShowSuccess("Návrh je použitý.");
+            await OnApplied.InvokeAsync(result);
+        }
+        catch (Exception ex)
+        {
+            _errors[proposal.Id] = ApiServerError.Describe(ex, "Návrh se nepodařilo použít.").Message;
+            // A target that changed or a proposal that was decided elsewhere: show the present state, so the next click is a decision about what is really there.
+            await RefreshAsync(proposal.Id);
+        }
+        finally
+        {
+            _busy.Remove(proposal.Id);
+        }
+    }
+
+    private async Task DiscardAsync(McpProposalResponse proposal)
+    {
+        if (!_busy.Add(proposal.Id))
+        {
+            return;
+        }
+
+        _errors.Remove(proposal.Id);
+        try
+        {
+            await ApiClient.DiscardMcpProposalAsync(proposal.Id);
+            _items.RemoveAll(p => p.Id == proposal.Id);
+            NotificationService.ShowSuccess("Návrh je zahozený.");
+        }
+        catch (Exception ex)
+        {
+            _errors[proposal.Id] = ApiServerError.Describe(ex, "Návrh se nepodařilo zahodit.").Message;
+        }
+        finally
+        {
+            _busy.Remove(proposal.Id);
+        }
+    }
+
+    private async Task RefreshAsync(Guid id)
+    {
+        try
+        {
+            var fresh = await ApiClient.GetMcpProposalAsync(id);
+            var index = _items.FindIndex(p => p.Id == id);
+            if (index >= 0)
+            {
+                if (fresh.Status == McpProposalStatus.Pending)
+                {
+                    _items[index] = fresh;
+                }
+                else
+                {
+                    _items.RemoveAt(index);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // The message of the failed click stays; the list is reloaded by the next visit.
+        }
+    }
+}

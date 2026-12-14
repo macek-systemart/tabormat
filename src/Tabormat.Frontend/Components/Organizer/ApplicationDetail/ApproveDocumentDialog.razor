@@ -1,0 +1,112 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Shared.DTOs
+
+@inject TimeProvider TimeProvider
+
+@* The approval of a document that is not a plain "yes" (D-138): the type asks for the issue date and the document has none (the organizer
+   reads it from the document and fills it in), or the validity of the document ends before the last day of the event. Accepting such a
+   document is an explicit act: the button says it, and the server records who accepted it and when. Open while Document is set; the documents
+   tab saves the date, approves and closes it. *@
+<Modal Title="@Title"
+       IsOpen="@(Document is not null)"
+       IsOpenChanged="@((bool open) => { if (!open) return OnCancel.InvokeAsync(); return Task.CompletedTask; })"
+       Size="Modal.ModalSize.Md">
+    <ChildContent>
+        @if (Document is not null)
+        {
+            <div class="space-y-4" data-approve-document-dialog>
+                <p class="text-text-secondary">Dokument <strong>@Document.RequiredDocumentName</strong> (@Document.FileName).</p>
+
+                @if (NeedsDate)
+                {
+                    <DatePicker Label="Datum vystavení dokumentu"
+                                Required="true"
+                                Max="@CalendarDate.TodayDate(TimeProvider)"
+                                Value="@Date"
+                                ValueChanged="DateChanged"
+                                ErrorMessage="@Error"
+                                HelperText="Datum, které je na dokumentu. Podle něj se počítá, jestli dokument platí do konce akce." />
+                }
+                else if (Document.Validity == DocumentValidityState.Expired && !Document.ValidityAcceptedAnyway)
+                {
+                    <div class="rounded-lg border border-status-warning-text/30 bg-status-warning-bg px-3 py-2 text-sm text-text-primary space-y-1" data-document-invalid-warning>
+                        <p class="font-semibold">Dokument je neplatný.</p>
+                        <p>@Document.ValidityDetail</p>
+                        <p>Rodič může nahrát novější dokument. Když dokument přijmete i tak, uloží se, že jste to rozhodli vy, a u dokumentu zůstane štítek „Přijato i přes platnost“.</p>
+                    </div>
+                    @if (!string.IsNullOrEmpty(Error))
+                    {
+                        <p class="text-xs text-status-error-text font-medium">@Error</p>
+                    }
+                }
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <div class="flex flex-wrap justify-end gap-3">
+            <button type="button"
+                    class="px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    @onclick="OnCancel">
+                Zrušit
+            </button>
+            @if (NeedsDate)
+            {
+                <button type="button"
+                        class="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-colors disabled:opacity-50"
+                        disabled="@(Date is null || IsBusy)"
+                        data-approve-save-date
+                        @onclick="OnSaveDate">
+                    @(ApproveAfterSave ? "Uložit datum a pokračovat" : "Uložit datum")
+                </button>
+            }
+            else if (ApproveAfterSave)
+            {
+                <button type="button"
+                        class="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-colors disabled:opacity-50"
+                        disabled="@IsBusy"
+                        data-approve-anyway
+                        @onclick="OnApproveAnyway">
+                    Přijmout i tak
+                </button>
+            }
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    /// <summary>The document being decided; null keeps the dialog closed.</summary>
+    [Parameter]
+    public ApplicationDocumentListItemResponse? Document { get; set; }
+
+    /// <summary>The dialog leads to an approval (Schválit); without it the organizer only edits the date of the document.</summary>
+    [Parameter]
+    public bool ApproveAfterSave { get; set; }
+
+    [Parameter]
+    public DateOnly? Date { get; set; }
+
+    [Parameter]
+    public EventCallback<DateOnly?> DateChanged { get; set; }
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaveDate { get; set; }
+
+    [Parameter]
+    public EventCallback OnApproveAnyway { get; set; }
+
+    /// <summary>Zrušit, the close button, Escape or the backdrop.</summary>
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    // The date comes first: the type asks for it and the document has none, or the organizer opened the dialog just to correct it.
+    private bool NeedsDate => Document is not null && (!ApproveAfterSave || (Document.RequiresIssueDate && Document.IssuedOn is null));
+
+    private string Title => NeedsDate ? "Datum vystavení dokumentu" : "Dokument je neplatný";
+}

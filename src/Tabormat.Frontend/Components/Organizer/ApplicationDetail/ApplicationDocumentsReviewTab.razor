@@ -1,0 +1,448 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Dokumenty: the documents the parent uploaded (or the organizer saved for the parent from an e-mail, D-098), loaded
+   whenever the tab is shown, with preview, download and the review (approve / reject with a comment); a document the
+   organizer saved can be removed. Below them the "Další soubory" of the application. The dialogs follow the list: they
+   are fixed overlays. *@
+<div class="space-y-6">
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+}
+else if (_error is not null)
+{
+    <ErrorState Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_documents is not null && _documents.Count > 0)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+        <div class="p-6 border-b border-border">
+            <h2 class="text-xl font-bold text-text-primary">Dokumenty</h2>
+        </div>
+        <div class="divide-y divide-border">
+            @foreach (var doc in _documents)
+            {
+                <div class="p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3" data-document-id="@doc.Id">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="material-symbols-outlined text-text-muted" aria-hidden="true">description</span>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <p class="text-sm font-medium text-text-primary truncate">@doc.RequiredDocumentName</p>
+                                @if (doc.UploadedByOrganizer)
+                                {
+                                    <span data-uploaded-by-organizer><Badge Text="Nahrál pořadatel" Variant="Badge.BadgeVariant.Info" Size="Badge.BadgeSize.Sm" /></span>
+                                }
+                                <DocumentValidityBadge Validity="@doc.Validity" AcceptedAnyway="@doc.ValidityAcceptedAnyway" DateMissing="@IsDateMissing(doc)" />
+                                @if (doc.IsReused)
+                                {
+                                    <span data-document-reused><Badge Text="Použit z dřívější akce" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" /></span>
+                                }
+                            </div>
+                            <p class="text-xs text-text-muted">@doc.FileName – @FileSize.Format(doc.FileSize)</p>
+                            @if (doc.IssuedOn is not null)
+                            {
+                                <p class="text-xs text-text-muted" data-document-issued-on>
+                                    Vystaveno @ApplicationDetailFormat.FormatDay(doc.IssuedOn)@(doc.ValidUntil is { } until ? $", platí do {ApplicationDetailFormat.FormatDay(until)}" : "")
+                                </p>
+                            }
+                            @if (doc.Validity == DocumentValidityState.Expired && !string.IsNullOrEmpty(doc.ValidityDetail))
+                            {
+                                <p class="mt-1 text-xs text-status-error-text" data-document-validity-detail>@doc.ValidityDetail</p>
+                            }
+                            @* The review comment is read, not hovered: a title on an icon never reached touch or keyboard. *@
+                            @if (!string.IsNullOrEmpty(doc.ReviewComment))
+                            {
+                                <p class="mt-1 text-xs text-text-secondary" data-document-review-comment>Komentář: @doc.ReviewComment</p>
+                            }
+                        </div>
+                    </div>
+                    @* The review decision is spelled out; preview and download stay icons, 44 px on phones. *@
+                    <div class="flex flex-wrap items-center gap-2">
+                        <StatusPill DocumentStatus="@doc.Status" />
+                        <button type="button"
+                                class="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-primary-strong hover:bg-primary/10 transition-colors"
+                                title="Náhled"
+                                @onclick="@(() => OpenPreview(doc))">
+                            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+                        </button>
+                        <button type="button"
+                                class="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-primary-strong hover:bg-primary/10 transition-colors"
+                                title="Stáhnout"
+                                @onclick="@(() => HandleDownloadDocument(doc))">
+                            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+                        </button>
+                        @if (doc.RequiresIssueDate && doc.Status != ApplicationDocumentStatus.Rejected)
+                        {
+                            @* The date of issue decides whether the document is valid on the last day of the event; the organizer fills it in or corrects it (D-138). *@
+                            <button type="button"
+                                    class="h-11 sm:h-9 inline-flex items-center gap-1 px-3 rounded-lg border border-border text-sm font-semibold text-text-primary hover:bg-bg-page transition-colors disabled:opacity-50"
+                                    disabled="@_isReviewing"
+                                    data-edit-issue-date
+                                    @onclick="@(() => OpenDecision(doc, approve: false))">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_calendar</span>
+                                @(doc.IssuedOn is null ? "Zadat datum" : "Změnit datum")
+                            </button>
+                        }
+                        @if (doc.UploadedByOrganizer)
+                        {
+                            @* Only a document the organizer saved can be taken back (the parent's is the parent's, 409). *@
+                            <button type="button"
+                                    class="h-11 sm:h-9 inline-flex items-center gap-1 px-3 rounded-lg border border-border text-sm font-semibold text-status-error-text hover:bg-status-error-bg transition-colors disabled:opacity-50"
+                                    aria-label="@($"Odebrat dokument {doc.FileName}")"
+                                    disabled="@_isRemoving"
+                                    data-remove-document
+                                    @onclick="@(() => OpenRemoveDialog(doc))">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                                Odebrat
+                            </button>
+                        }
+                        @if (doc.Status == ApplicationDocumentStatus.PendingReview)
+                        {
+                            <button type="button"
+                                    class="h-11 sm:h-9 inline-flex items-center gap-1 px-3 rounded-lg border border-border text-sm font-semibold text-status-success-text hover:bg-status-success-bg transition-colors disabled:opacity-50"
+                                    title="Schválit"
+                                    disabled="@_isReviewing"
+                                    @onclick="@(() => HandleApproveDocument(doc))">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+                                Schválit
+                            </button>
+                            <button type="button"
+                                    class="h-11 sm:h-9 inline-flex items-center gap-1 px-3 rounded-lg border border-border text-sm font-semibold text-status-error-text hover:bg-status-error-bg transition-colors disabled:opacity-50"
+                                    title="Zamítnout"
+                                    disabled="@_isReviewing"
+                                    @onclick="@(() => OpenRejectDialog(doc))">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cancel</span>
+                                Zamítnout
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <EmptyState Icon="description" Title="Žádné dokumenty" Description="Žádné dokumenty nebyly nahrány." />
+}
+
+<ApplicationFilesSection ApplicationId="@ApplicationId" />
+</div>
+
+<DocumentPreviewDialog ApplicationId="@ApplicationId"
+                       Document="@_previewDocument"
+                       IsReviewing="@_isReviewing"
+                       OnClose="ClosePreview"
+                       OnApprove="ApproveFromPreview"
+                       OnReject="RejectFromPreview"
+                       OnDownload="HandleDownloadDocument" />
+
+<ApproveDocumentDialog Document="@_decidingDocument"
+                       ApproveAfterSave="@_decideApprove"
+                       Date="@_decideDate"
+                       DateChanged="@((DateOnly? v) => _decideDate = v)"
+                       Error="@_decideError"
+                       IsBusy="@_isReviewing"
+                       OnSaveDate="SaveDecisionDateAsync"
+                       OnApproveAnyway="ApproveAnywayAsync"
+                       OnCancel="CloseDecision" />
+
+<RejectDocumentDialog Document="@_rejectingDocument"
+                      Comment="@_rejectComment"
+                      CommentChanged="@((string? v) => _rejectComment = v ?? string.Empty)"
+                      IsReviewing="@_isReviewing"
+                      OnConfirm="HandleRejectConfirmed"
+                      OnCancel="HandleRejectCancelled" />
+
+<ConfirmDialog IsOpen="@_showRemoveConfirm"
+               IsOpenChanged="@(v => _showRemoveConfirm = v)"
+               Title="Odebrat dokument"
+               Message="@RemoveMessage"
+               ConfirmText="Odebrat"
+               CancelText="Zrušit"
+               Danger="true"
+               OnConfirm="HandleRemoveConfirmed"
+               OnCancel="HandleRemoveCancelled" />
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    private List<ApplicationDocumentListItemResponse>? _documents;
+    private bool _isLoading;
+    private string? _error;
+
+    private bool _isReviewing;
+    private ApplicationDocumentListItemResponse? _previewDocument;
+    private ApplicationDocumentListItemResponse? _rejectingDocument;
+    private string _rejectComment = string.Empty;
+
+    // The approval that is not a plain "yes" (D-138): the date the type asks for, or a document whose validity ends before the end of the event.
+    private ApplicationDocumentListItemResponse? _decidingDocument;
+    private bool _decideApprove;
+    private DateOnly? _decideDate;
+    private string? _decideError;
+
+    private bool _isRemoving;
+    private bool _showRemoveConfirm;
+    private ApplicationDocumentListItemResponse? _removingDocument;
+
+    // The e-mail to the parent is the one thing the removal does not do (D-098): the dialog says so.
+    private string RemoveMessage =>
+        $"Dokument „{_removingDocument?.RequiredDocumentName}“ ({_removingDocument?.FileName}) jste uložili za rodiče. " +
+        "Odebere se z přihlášky i z úložiště a rodič o tom nedostane e-mail. Požadovaný dokument pak bude znovu chybět a rodič ho může nahrát sám.";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _documents = (await ApiClient.GetDocumentsAsync(ApplicationId)).ToList();
+        }
+        catch (Exception ex) { _error = ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler); }
+        finally { _isLoading = false; }
+    }
+
+    private void OpenPreview(ApplicationDocumentListItemResponse doc) => _previewDocument = doc;
+
+    private void ClosePreview() => _previewDocument = null;
+
+    private async Task ApproveFromPreview(ApplicationDocumentListItemResponse doc)
+    {
+        _previewDocument = null;
+        await HandleApproveDocument(doc);
+    }
+
+    private void RejectFromPreview(ApplicationDocumentListItemResponse doc)
+    {
+        _previewDocument = null;
+        OpenRejectDialog(doc);
+    }
+
+    private async Task HandleDownloadDocument(ApplicationDocumentListItemResponse? doc)
+    {
+        if (doc is null) return;
+
+        try
+        {
+            await FileDownloadService.DownloadFileAsync(
+                $"api/Applications/{ApplicationId}/documents/{doc.Id}/file",
+                doc.FileName);
+            NotificationService.ShowSuccess("Dokument byl stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+    }
+
+    private static bool IsDateMissing(ApplicationDocumentListItemResponse doc)
+        => doc.RequiresIssueDate && doc.IssuedOn is null && doc.Status != ApplicationDocumentStatus.Rejected;
+
+    private static bool NeedsDecision(ApplicationDocumentListItemResponse doc)
+        => (doc.RequiresIssueDate && doc.IssuedOn is null) || (doc.Validity == DocumentValidityState.Expired && !doc.ValidityAcceptedAnyway);
+
+    private Task HandleApproveDocument(ApplicationDocumentListItemResponse doc)
+    {
+        if (NeedsDecision(doc))
+        {
+            OpenDecision(doc, approve: true);
+            return Task.CompletedTask;
+        }
+
+        return ApproveAsync(doc, acceptInvalid: false);
+    }
+
+    private void OpenDecision(ApplicationDocumentListItemResponse doc, bool approve)
+    {
+        _decidingDocument = doc;
+        _decideApprove = approve;
+        _decideDate = doc.IssuedOn is { } issued ? DateOnly.FromDateTime(issued) : null;
+        _decideError = null;
+    }
+
+    private void CloseDecision()
+    {
+        _decidingDocument = null;
+        _decideDate = null;
+        _decideError = null;
+    }
+
+    private async Task SaveDecisionDateAsync()
+    {
+        if (_decidingDocument is not { } doc || _decideDate is not { } day)
+        {
+            return;
+        }
+
+        _isReviewing = true;
+        _decideError = null;
+        try
+        {
+            var updated = await ApiClient.SetDocumentIssuedOnAsync(
+                ApplicationId, doc.Id, new SetDocumentIssuedOnRequest { IssuedOn = CalendarDate.Of(day.ToDateTime(TimeOnly.MinValue)) });
+            doc.IssuedOn = updated.IssuedOn;
+            doc.Validity = updated.Validity;
+            doc.ValidUntil = updated.ValidUntil;
+            doc.ValidityDetail = updated.ValidityDetail;
+            doc.ValidityAcceptedAnyway = updated.ValidityAcceptedAnyway;
+
+            if (!_decideApprove)
+            {
+                CloseDecision();
+                NotificationService.ShowSuccess("Datum vystavení bylo uloženo.");
+            }
+            else if (!NeedsDecision(doc))
+            {
+                // The date is in and the document is valid: nothing else to decide, the approval goes on.
+                CloseDecision();
+                _isReviewing = false;
+                await ApproveAsync(doc, acceptInvalid: false);
+            }
+            // Otherwise the validity ends before the end of the event: the dialog now shows that and asks for the explicit "Přijmout i tak".
+        }
+        catch (Exception ex)
+        {
+            _decideError = ApiServerError.Describe(ex, "Datum se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isReviewing = false;
+        }
+    }
+
+    private async Task ApproveAnywayAsync()
+    {
+        if (_decidingDocument is not { } doc)
+        {
+            return;
+        }
+
+        CloseDecision();
+        await ApproveAsync(doc, acceptInvalid: true);
+    }
+
+    private async Task ApproveAsync(ApplicationDocumentListItemResponse doc, bool acceptInvalid)
+    {
+        _isReviewing = true;
+        try
+        {
+            var request = new ReviewDocumentRequest
+            {
+                NewStatus = ApplicationDocumentStatus.Approved,
+                AcceptInvalid = acceptInvalid
+            };
+            var response = await ApiClient.ReviewDocumentAsync(ApplicationId, doc.Id, request);
+
+            doc.Status = response.Status;
+            doc.ReviewComment = response.ReviewComment;
+            doc.ReviewedAt = response.ReviewedAt;
+            doc.ValidityAcceptedAnyway = response.ValidityAcceptedAnyway;
+
+            NotificationService.ShowSuccess("Dokument schválen.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Nepodařilo se schválit dokument.").Message);
+        }
+        finally
+        {
+            _isReviewing = false;
+        }
+    }
+
+    private void OpenRejectDialog(ApplicationDocumentListItemResponse doc)
+    {
+        _rejectingDocument = doc;
+        _rejectComment = string.Empty;
+    }
+
+    private async Task HandleRejectConfirmed()
+    {
+        if (_rejectingDocument is null) return;
+        _isReviewing = true;
+        try
+        {
+            var request = new ReviewDocumentRequest
+            {
+                NewStatus = ApplicationDocumentStatus.Rejected,
+                Comment = _rejectComment
+            };
+            var response = await ApiClient.ReviewDocumentAsync(ApplicationId, _rejectingDocument.Id, request);
+
+            _rejectingDocument.Status = response.Status;
+            _rejectingDocument.ReviewComment = response.ReviewComment;
+            _rejectingDocument.ReviewedAt = response.ReviewedAt;
+
+            NotificationService.ShowSuccess("Dokument zamítnut.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Nepodařilo se zamítnout dokument.").Message);
+        }
+        finally
+        {
+            _isReviewing = false;
+            _rejectingDocument = null;
+            _rejectComment = string.Empty;
+        }
+    }
+
+    private void HandleRejectCancelled()
+    {
+        _rejectingDocument = null;
+        _rejectComment = string.Empty;
+    }
+
+    private void OpenRemoveDialog(ApplicationDocumentListItemResponse doc)
+    {
+        _removingDocument = doc;
+        _showRemoveConfirm = true;
+    }
+
+    private void HandleRemoveCancelled()
+    {
+        _showRemoveConfirm = false;
+        _removingDocument = null;
+    }
+
+    private async Task HandleRemoveConfirmed()
+    {
+        if (_removingDocument is not { } doc)
+        {
+            return;
+        }
+
+        _showRemoveConfirm = false;
+        _isRemoving = true;
+        try
+        {
+            await ApiClient.DeleteDocumentUploadedByOrganizerAsync(ApplicationId, doc.Id);
+            _documents?.RemoveAll(d => d.Id == doc.Id);
+            NotificationService.ShowSuccess("Dokument byl odebrán.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Dokument se nepodařilo odebrat.").Message);
+        }
+        finally
+        {
+            _isRemoving = false;
+            _removingDocument = null;
+        }
+    }
+}

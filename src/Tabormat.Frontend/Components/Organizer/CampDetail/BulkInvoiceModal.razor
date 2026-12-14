@@ -1,0 +1,203 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Organizer.InvoiceNumbering
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Invoices for the selected participants. The tab renders it only while it is open, so every opening starts empty.
+   When no invoice was issued the dialog stays open with the error and the tab lists the applications (OnAllFailed);
+   once at least one was issued the tab closes it, lists the failures and reloads (OnGenerated). *@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="bulk-invoice-modal-title" data-bulk-invoice-modal="true">
+    <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+        @* Header *@
+        <div class="p-6 border-b border-border flex items-center justify-between">
+            <h3 id="bulk-invoice-modal-title" class="text-lg font-bold text-text-primary">Hromadné generování faktur</h3>
+            <button type="button"
+                    aria-label="Zavřít"
+                    class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                    data-bulk-invoice-close="true"
+                    @onclick="OnClose">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+        </div>
+        @* Body *@
+        <div class="p-6 space-y-4 overflow-y-auto">
+            <p class="text-sm text-text-secondary" data-bulk-invoice-count="true">
+                Vygenerovat faktury pro <strong>@SelectedIds.Count</strong> @CzechPlural.Select(SelectedIds.Count, "vybraného účastníka", "vybrané účastníky", "vybraných účastníků")?
+            </p>
+            @if (EligibleCount == 0 && SelectedIds.Count > 0)
+            {
+                @* Said plainly: none of the selection gets an invoice ("z výběru žádné" read like a typo). *@
+                <p class="text-sm text-status-warning-text bg-status-warning-bg rounded-lg p-3" data-bulk-invoice-eligible="true">
+                    Žádná z vybraných přihlášek fakturu nedostane: faktura vzniká jen schváleným přihláškám bez platné faktury.
+                </p>
+            }
+            else if (EligibleCount < SelectedIds.Count)
+            {
+                <p class="text-sm text-text-secondary" data-bulk-invoice-eligible="true">
+                    Faktura vznikne jen schváleným přihláškám bez platné faktury, z výběru @($"{EligibleCount} z {SelectedIds.Count}"). U ostatních po dokončení vypíšeme důvod.
+                </p>
+            }
+
+            @* The numbers the invoices get (D-054), issued today. *@
+            @if (EligibleCount > 0)
+            {
+                <NextInvoiceNumberHint CampId="CampId" Kind="NextInvoiceNumberHint.HintKind.Bulk" />
+            }
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div data-bulk-invoice-error="true">
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+                    @if (_billingError)
+                    {
+                        <a href="/organizer/profile" class="inline-flex items-center gap-1 mt-2 text-sm font-medium text-link hover:underline" data-bulk-invoice-billing-link="true">
+                            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
+                            Přejít do profilu pořadatele
+                        </a>
+                    }
+                </div>
+            }
+
+            @if (_generating)
+            {
+                <div class="text-sm text-text-secondary" data-bulk-invoice-progress="true">
+                    Zpracováno: <strong>@(_successCount + _failedCount)</strong> / @SelectedIds.Count
+                    @if (_failedCount > 0)
+                    {
+                        <span class="text-status-error-text ml-2">(@InvoiceBatchText.Failed(_failedCount))</span>
+                    }
+                </div>
+            }
+        </div>
+        @* Footer *@
+        <div class="p-6 border-t border-border flex justify-end gap-3">
+            <button type="button"
+                    class="@DialogButton.Secondary"
+                    data-bulk-invoice-cancel="true"
+                    @onclick="OnClose">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="@DialogButton.Primary"
+                    disabled="@_generating"
+                    data-bulk-invoice-submit="true"
+                    @onclick="Submit">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+                @(_generating ? "Generování..." : "Vygenerovat")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyCollection<Guid> SelectedIds { get; set; } = Array.Empty<Guid>();
+
+    /// <summary>
+    /// How many of the selection get an invoice: the server issues one only to an approved application without an
+    /// active one (InvoiceService, replace: false), so the dialog says it up front instead of promising one per row.
+    /// </summary>
+    [Parameter]
+    public int EligibleCount { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>No invoice was issued: the applications that failed, for the list in the tab (the dialog stays open).</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<BulkGenerateInvoiceItemResult>> OnAllFailed { get; set; }
+
+    /// <summary>
+    /// At least one invoice was issued (the toast is already shown). Not an EventCallback: the tab reloads the list and
+    /// renders once at the end, so the dialog stays on "Generování..." over the old rows until then.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<BulkGenerateInvoiceResponse, Task> OnGenerated { get; set; } = _ => Task.CompletedTask;
+
+    private bool _generating;
+    private string? _error;
+    private bool _billingError;
+    private int _successCount;
+    private int _failedCount;
+
+    private async Task Submit()
+    {
+        _generating = true;
+        _error = null;
+        _billingError = false;
+        _successCount = 0;
+        _failedCount = 0;
+        try
+        {
+            var request = new BulkGenerateInvoiceRequest
+            {
+                ApplicationIds = SelectedIds.ToList()
+            };
+
+            var result = await ApiClient.BulkGenerateInvoicesAsync(CampId, request);
+            _successCount = result.SuccessCount;
+            _failedCount = result.FailureCount;
+
+            if (result.FailureCount > 0)
+            {
+                var firstError = result.Results?.FirstOrDefault(r => !r.Success)?.Error;
+
+                if (firstError != null && firstError.StartsWith("MISSING_BILLING_DETAILS:"))
+                {
+                    _error = firstError.Substring("MISSING_BILLING_DETAILS: ".Length);
+                    _billingError = true;
+                }
+                else if (result.SuccessCount == 0)
+                {
+                    _error = firstError ?? "Generování faktur se nezdařilo.";
+                    await OnAllFailed.InvokeAsync(Failures(result));
+                }
+                else
+                {
+                    NotificationService.ShowWarning(InvoiceBatchText.Result("vystaven", result.SuccessCount, result.FailureCount));
+                    await OnGenerated(result);
+                }
+            }
+            else
+            {
+                NotificationService.ShowSuccess(InvoiceBatchText.Result("vystaven", result.SuccessCount, 0));
+                await OnGenerated(result);
+            }
+        }
+        catch (ApiException ex)
+        {
+            var apiError = ApiServerError.TryGetMessage(ex);
+            if (apiError != null && apiError.StartsWith("MISSING_BILLING_DETAILS:"))
+            {
+                _error = apiError.Substring("MISSING_BILLING_DETAILS: ".Length);
+                _billingError = true;
+            }
+            else
+            {
+                _error = apiError ?? "Generování faktur se nezdařilo.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            _error = ApiServerError.ConnectionFailed;
+        }
+        catch (Exception)
+        {
+            _error = ApiServerError.Unexpected;
+        }
+        finally
+        {
+            _generating = false;
+        }
+    }
+
+    private static IReadOnlyList<BulkGenerateInvoiceItemResult> Failures(BulkGenerateInvoiceResponse result) =>
+        (result.Results ?? new List<BulkGenerateInvoiceItemResult>()).Where(r => !r.Success).ToList();
+}

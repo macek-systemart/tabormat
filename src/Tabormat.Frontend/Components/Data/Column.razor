@@ -1,0 +1,65 @@
+@namespace Tabormat.Frontend.Components.Data
+@typeparam TItem
+@implements IDisposable
+
+@code {
+    private DataTable<TItem>.ColumnDefinition<TItem>? _columnDefinition;
+
+    [CascadingParameter]
+    public DataTable<TItem>? ParentTable { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "";
+
+    [Parameter]
+    public Func<TItem, object?>? Property { get; set; }
+
+    [Parameter]
+    public bool Sortable { get; set; }
+
+    [Parameter]
+    public string? Width { get; set; }
+
+    [Parameter]
+    public string? HeaderClass { get; set; }
+
+    [Parameter]
+    public RenderFragment<TItem>? CellTemplate { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (ParentTable == null) return;
+
+        _columnDefinition = new DataTable<TItem>.ColumnDefinition<TItem>
+        {
+            Title = Title,
+            PropertyFunc = Property,
+            Sortable = Sortable,
+            Width = Width,
+            HeaderClass = HeaderClass,
+            CellTemplate = CellTemplate
+        };
+
+        ParentTable.AddColumn(_columnDefinition);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_columnDefinition == null) return;
+
+        _columnDefinition.Title = Title;
+        _columnDefinition.PropertyFunc = Property;
+        _columnDefinition.Sortable = Sortable;
+        _columnDefinition.Width = Width;
+        _columnDefinition.HeaderClass = HeaderClass;
+        _columnDefinition.CellTemplate = CellTemplate;
+    }
+
+    public void Dispose()
+    {
+        if (ParentTable != null && _columnDefinition != null)
+        {
+            ParentTable.RemoveColumn(_columnDefinition);
+        }
+    }
+}

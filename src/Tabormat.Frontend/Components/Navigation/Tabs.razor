@@ -1,0 +1,156 @@
+@namespace Tabormat.Frontend.Components.Navigation
+
+@* WAI-ARIA tabs with automatic activation: only the active tab is in the Tab order (roving tabindex); ArrowLeft/Right
+   (wrapping), Home and End move to another tab, activate it and focus it; the tab script in wwwroot/js/tabormat.js cancels
+   the browser's own action for these keys in a [data-roving-tabs] tablist (scrolling the page or the tab row away from
+   the focused tab). With Alt, Ctrl or Meta the keys stay the browser's (Alt+ArrowLeft = back). On a narrow screen the
+   tabs stay one row that scrolls horizontally; every tab has the same weight, so activating one does not shift the
+   others. The same script brings the active tab into the row's view when it changes (a link straight to the last tab
+   would otherwise open with it past the edge). Dense (many tabs, such as a camp's) drops the icons and tightens
+   the padding, so the row fits a laptop without scrolling (UX review W3/W7). Secondary is a row of tabs inside a tab
+   (the settings of a camp under its tab "Nastavení"): rounded pills without the underline, so it reads as one level
+   below the row above it; Label names the row for a screen reader. *@
+<div class="@ListClasses" role="tablist" aria-label="@Label" data-roving-tabs>
+    @if (Items is not null)
+    {
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var tab = Items[i];
+            var index = i;
+            var isActive = tab.Key == ActiveTab;
+
+            <button type="button"
+                    role="tab"
+                    aria-selected="@isActive.ToString().ToLower()"
+                    class="@GetTabClasses(isActive)"
+                    @onclick="() => HandleTabClick(tab.Key)"
+                    @onkeydown="e => HandleKeyDown(e, index)"
+                    @ref="_tabRefs[index]"
+                    @attributes="tab.Attributes"
+                    tabindex="@(IsInTabOrder(index) ? 0 : -1)">
+                @if (!Dense && !string.IsNullOrEmpty(tab.Icon))
+                {
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@tab.Icon</span>
+                }
+                @tab.Label
+            </button>
+        }
+    }
+</div>
+
+@code {
+    private ElementReference[] _tabRefs = [];
+    private int? _pendingFocus;
+
+    [Parameter]
+    public IReadOnlyList<TabItem>? Items { get; set; }
+
+    [Parameter]
+    public string? ActiveTab { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ActiveTabChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnTabChanged { get; set; }
+
+    /// <summary>Many tabs: without icons and with a tighter padding, so the row fits a laptop without scrolling.</summary>
+    [Parameter]
+    public bool Dense { get; set; }
+
+    /// <summary>A row of tabs inside a tab: pills without the underline, one level below the row above.</summary>
+    [Parameter]
+    public bool Secondary { get; set; }
+
+    /// <summary>The accessible name of the row.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Záložky";
+
+    private string ListClasses => Secondary
+        ? "flex gap-1 overflow-x-auto"
+        : "flex overflow-x-auto border-b border-border dark:border-white/10";
+
+    protected override void OnParametersSet()
+    {
+        var count = Items?.Count ?? 0;
+        if (_tabRefs.Length != count)
+        {
+            _tabRefs = new ElementReference[count];
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingFocus is int index && index < _tabRefs.Length)
+        {
+            _pendingFocus = null;
+            await _tabRefs[index].FocusAsync();
+        }
+    }
+
+    // Without an active tab among the items the first one keeps the tablist reachable from the keyboard.
+    private bool IsInTabOrder(int index) =>
+        Items![index].Key == ActiveTab || (index == 0 && !Items.Any(t => t.Key == ActiveTab));
+
+    private string GetTabClasses(bool isActive)
+    {
+        if (Secondary)
+        {
+            var pill = "inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 min-h-11 sm:min-h-9 rounded-full text-sm font-semibold transition-colors";
+            return isActive
+                ? $"{pill} bg-primary/10 text-primary-strong dark:bg-primary/15"
+                : $"{pill} text-text-muted hover:text-text-primary hover:bg-bg-input";
+        }
+
+        var baseClasses = $"inline-flex shrink-0 items-center gap-2 whitespace-nowrap {(Dense ? "px-3" : "px-4")} py-3 min-h-11 text-sm font-semibold transition-colors border-b-2 -mb-px";
+        if (isActive)
+        {
+            return $"{baseClasses} border-primary-strong text-primary-strong";
+        }
+        return $"{baseClasses} border-transparent text-text-muted hover:text-text-primary hover:border-gray-300";
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e, int index)
+    {
+        if (Items is null || Items.Count == 0 || e.AltKey || e.CtrlKey || e.MetaKey)
+        {
+            return;
+        }
+
+        int? target = e.Key switch
+        {
+            "ArrowRight" => (index + 1) % Items.Count,
+            "ArrowLeft" => (index - 1 + Items.Count) % Items.Count,
+            "Home" => 0,
+            "End" => Items.Count - 1,
+            _ => null
+        };
+        if (target is not int next)
+        {
+            return;
+        }
+
+        _pendingFocus = next;
+        await HandleTabClick(Items[next].Key);
+        StateHasChanged();
+    }
+
+    private async Task HandleTabClick(string key)
+    {
+        if (key != ActiveTab)
+        {
+            ActiveTab = key;
+            if (ActiveTabChanged.HasDelegate)
+            {
+                await ActiveTabChanged.InvokeAsync(key);
+            }
+            if (OnTabChanged.HasDelegate)
+            {
+                await OnTabChanged.InvokeAsync(key);
+            }
+        }
+    }
+
+    /// <param name="Attributes">Extra attributes of the tab button (test hooks such as data-tab).</param>
+    public record TabItem(string Label, string Key, string? Icon = null, IReadOnlyDictionary<string, object>? Attributes = null);
+}

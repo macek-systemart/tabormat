@@ -1,0 +1,55 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+@using Tabormat.Shared.Branding
+
+@* The brand colour of the organization (Organizer.BrandColor) in the first-run setup and the profile: the text of the colour, #RRGGBB, and the native colour
+   picker that fills it. Any colour is accepted (BrandPalette derives readable text and links from it); a very light one gets a warning that does not stop the
+   save, because its buttons barely stand out of a white page. The field reports every change (ValueChanged); the form checks the format when it saves. *@
+<div class="space-y-1.5" data-brand-color-field>
+    @* The picker stands next to the input (below the 20 px label and its 6 px gap), not next to the helper text that wraps under it. *@
+    <div class="flex items-start gap-3">
+        <div class="flex-1">
+            <TextInput Label="Barva organizace"
+                       Placeholder="#1A7F4B"
+                       Autocomplete="off"
+                       Value="@Value"
+                       ValueChanged="@OnTyped"
+                       MaxLength="7"
+                       HelperText="Šestimístný kód barvy ve tvaru #RRGGBB. Barva tlačítek a zvýraznění v aplikaci; odstín textu a odkazů aplikace upraví, aby byl čitelný."
+                       ErrorMessage="@ErrorMessage" />
+        </div>
+        <input type="color"
+               class="mt-6.5 h-12 w-14 shrink-0 rounded-lg border border-border bg-bg-card p-1 cursor-pointer"
+               aria-label="Vybrat barvu ze vzorníku"
+               value="@PickerValue"
+               @onchange="OnPicked"
+               data-brand-color-picker />
+    </div>
+    @* A live region that is there before its text, so a screen reader announces the warning when a colour makes it appear. *@
+    <div role="status">
+        @if (BrandPalette.IsVeryLight(Value))
+        {
+            <p class="flex items-start gap-1.5 text-sm text-status-warning-text" data-brand-color-light>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">warning</span>
+                <span>Barva je hodně světlá: tlačítka v ní budou na bílém pozadí málo výrazná. Uložit ji můžete.</span>
+            </p>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>The colour as typed (a blank text = no colour).</summary>
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>The message of a colour the form refused.</summary>
+    [Parameter] public string? ErrorMessage { get; set; }
+
+    // The native picker wants #rrggbb; a colour that is not one yet shows the picker's black without changing the text.
+    private string PickerValue => BrandColor.IsValid(Value) ? Value!.Trim().ToLowerInvariant() : "#000000";
+
+    private Task OnTyped(string? value) => ValueChanged.InvokeAsync(value ?? string.Empty);
+
+    private Task OnPicked(ChangeEventArgs e) => ValueChanged.InvokeAsync((e.Value?.ToString() ?? string.Empty).ToUpperInvariant());
+}

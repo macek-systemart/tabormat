@@ -1,0 +1,38 @@
+---
+title: Instalace
+description: Kde a jak Tabormat nainstalovat – vlastní server s Dockerem, Railway nebo Render – a co k tomu potřebujete.
+---
+
+import InstallButtons from '../../../components/InstallButtons.astro';
+
+Tabormat je jeden image Dockeru `ghcr.io/macek-systemart/tabormat` (pro `linux/amd64` i `linux/arm64`), který obsluhuje
+webové rozhraní i API. K němu patří databáze PostgreSQL 17 a trvalá složka `/data` pro nahrané soubory a klíče.
+
+<InstallButtons />
+
+## Kterou cestu zvolit
+
+| | Vlastní server (VPS) | Railway | Render |
+|---|---|---|---|
+| Co to je | Docker Compose s HTTPS na vašem serveru | platforma, šablona projektu | platforma, soubor `render.yaml` |
+| Cena za provoz | podle serveru, obvykle nejlevnější | plán Pro 20 USD měsíčně (spotřeba za 20 USD v ceně) | zhruba 15,50 USD měsíčně (služba, disk, databáze) |
+| Pošta (SMTP) | podle poskytovatele serveru | jen na plánu Pro | jen na placených plánech |
+| Aktualizace | `update.sh`, volitelně časovač | Auto Updates | ruční nasazení nebo deploy hook |
+| Doména | vlastní, nutná | volitelná | volitelná |
+| Návod | [Vlastní server](/instalace/vps/) | [Railway](/instalace/railway/) | [Render](/instalace/render/) |
+
+Ceny a limity platforem se mění; stav ověřený v dokumentaci poskytovatelů je v [Limitech hostingů a pošty](/instalace/limity-hostingu/).
+
+## Co budete potřebovat
+
+- **Poštovní účet organizace se SMTP.** Tabormat posílá e-maily rodičům přes SMTP organizace s přihlášením jménem
+  a heslem a v průvodci prvním spuštěním ho ověří zkušebním kódem. Volitelně připojíte i schránku (IMAP nebo POP3),
+  ze které Tabormat stahuje odpovědi rodičů. Který poskytovatel funguje, popisuje stránka [Pošta](/dokumentace/posta/).
+- **Na vlastním serveru doménu**, jejíž záznam A (případně AAAA, s IPv6 v Dockeru) míří na server ještě před instalací, a otevřené porty
+  80 a 443.
+- **Stálý běh.** Odesílání pošty z fronty a stahování schránky běží na pozadí. Služba, která bez návštěv usíná (bezplatné
+  plány Railway a Renderu), je nevyřídí.
+
+Po instalaci otevřete adresu instance s cestou `/setup` a projděte [první spuštění](/dokumentace/prvni-spusteni/).
+
+Chcete instalaci svěřit AI agentovi? Pro Claude Code je připravený [instalační skill](/pro-agenty/).

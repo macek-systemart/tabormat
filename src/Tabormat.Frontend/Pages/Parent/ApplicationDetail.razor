@@ -1,0 +1,452 @@
+@page "/parent/applications/{ApplicationId:guid}"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Parent,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Components.Parent.ApplicationDetail
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject HttpClient Http
+@inject TimeProvider TimeProvider
+
+@* The parent's application detail is a frame: it loads the application, its documents and its invoice (the header's
+   next step, the history and the tabs all read them), holds the tabs and the cancellation. The header and the tabs
+   are in Components/Parent/ApplicationDetail. *@
+
+<AppPageTitle Text="Detail přihlášky" />
+
+<div class="space-y-6">
+    @* The AppShell header has the trail "Moje přihlášky / Detail přihlášky"; the page adds only the phone's back link
+       (B-200, B-121). *@
+    <PageTrail HeaderShowsTrail="true"
+               Items="@([new PageTrailItem("Moje přihlášky", "/parent/applications"), new PageTrailItem("Detail přihlášky")])" />
+
+    @if (_isLoading)
+    {
+        <div class="space-y-4">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadDataAsync" />
+    }
+    else if (_application is not null)
+    {
+        <ParentApplicationHeader Application="@_application"
+                                 NextStep="@ApplicationNextStep.For(_application, _requiredDocuments, _documents, IsFreeEvent, TimeProvider.GetUtcNow().UtcDateTime)"
+                                 NextStepActions="@(IsOfferOpen ? OfferActions : null)"
+                                 OnOpenTab="OnTabChanged" />
+
+        <Tabs Items="@VisibleTabs" ActiveTab="@_activeTab" OnTabChanged="OnTabChanged" />
+
+        @if (_activeTab == "overview")
+        {
+            <ParentApplicationOverviewTab Application="@_application"
+                                          EventType="@EventType"
+                                          Documents="@_documents"
+                                          InvoiceDetail="@_invoiceDetail"
+                                          CancelledAt="@_cancelledAt"
+                                          Readiness="@_readiness"
+                                          OnOpenTab="OnTabChanged" />
+        }
+        else if (_activeTab == "documents")
+        {
+            <ParentApplicationDocumentsTab ApplicationId="@ApplicationId"
+                                           Application="@_application"
+                                           RequiredDocuments="@_requiredDocuments"
+                                           Documents="@_documents"
+                                           IsLoading="@_isLoadingDocuments"
+                                           LoadError="@_documentsLoadError"
+                                           OnUploaded="HandleDocumentUploaded" />
+        }
+        else if (_activeTab == "changes" && ShowsChangesTab)
+        {
+            @* A sent application: what the parent may still change until the deadline of the event, and the history of the changes (D-143, D-144). *@
+            <ParentApplicationChangesTab ApplicationId="@ApplicationId" CampId="@_application.Camp!.Id" CampStart="@_application.Camp.StartDate" CampEnd="@_application.Camp.EndDate" />
+        }
+        else if (_activeTab == "invoice")
+        {
+            <ParentApplicationInvoiceTab Application="@_application"
+                                         IsFreeEvent="@IsFreeEvent"
+                                         EventType="@EventType"
+                                         InvoiceDetail="@_invoiceDetail"
+                                         InvoiceLoadError="@_invoiceLoadError"
+                                         QrCodeDataUrl="@_qrCodeDataUrl"
+                                         QrCodeUnavailable="@_qrCodeUnavailable" />
+        }
+
+        @if (CanCancelApplication)
+        {
+            @* B-084: withdrawing is rare and cannot be undone, so it is not the first action of the header but the last
+               thing on the page, below the tabs (on every tab); the dialog says what it means for the invoice. *@
+            <section class="border-t border-border pt-6 space-y-3" aria-labelledby="application-more-actions" data-more-actions>
+                <h2 id="application-more-actions" class="text-base font-bold text-text-primary">Další akce</h2>
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <p class="text-sm text-text-secondary">Zrušenou přihlášku nejde obnovit.</p>
+                    <button type="button"
+                            class="self-start sm:self-auto shrink-0 h-11 px-4 rounded-lg border border-status-error-text text-status-error-text text-sm font-semibold hover:bg-status-error-bg transition-colors disabled:opacity-50"
+                            data-cancel-application
+                            disabled="@_isCancelling"
+                            @onclick="OpenCancelDialog">
+                        @if (_isCancelling)
+                        {
+                            <span class="material-symbols-outlined animate-spin text-sm mr-1 align-text-bottom" aria-hidden="true">progress_activity</span>
+                        }
+                        Zrušit přihlášku
+                    </button>
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@if (!_isLoading && string.IsNullOrWhiteSpace(_loadError) && _application is not null)
+{
+    <ConfirmDialog IsOpen="@_isCancelDialogOpen"
+                   IsOpenChanged="@OnCancelDialogChanged"
+                   Title="Zrušení přihlášky"
+                   Message="@CancelDialogMessage"
+                   ConfirmText="Ano, zrušit"
+                   CancelText="Ne"
+                   Danger="true"
+                   OnConfirm="HandleCancelConfirmed"
+                   OnCancel="HandleCancelCancelled" />
+}
+
+@code {
+    [Parameter] public Guid ApplicationId { get; set; }
+
+    // The tab lives in the URL (?tab=), so a link of the card "Co ještě chybí" (in an e-mail or on the list) opens the tab it names.
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    private static readonly IReadOnlyList<Tabs.TabItem> _baseTabs = new List<Tabs.TabItem>
+    {
+        new("Údaje", "overview", "description"),
+        new("Dokumenty", "documents", "upload_file"),
+        new("Faktura a platby", "invoice", "receipt_long")
+    };
+
+    private static readonly Tabs.TabItem _changesTab = new("Změny", "changes", "edit_note");
+
+    // The tab of the changes is for an application that is sent and that the organizer has not rejected, nor the parent cancelled (D-143): a draft and a completion
+    // are edited in the wizard.
+    private bool ShowsChangesTab =>
+        _application is { SubmittedAt: not null, Camp: not null, Status: ApplicationStatus.New or ApplicationStatus.Approved };
+
+    private IReadOnlyList<Tabs.TabItem> VisibleTabs =>
+        ShowsChangesTab ? [_baseTabs[0], _baseTabs[1], _changesTab, _baseTabs[2]] : _baseTabs;
+
+    private ApplicationDetailResponse? _application;
+    // What the application still lacks (D-124); null when it could not be loaded: the card is a help, never a reason for the page to fail.
+    private ApplicationReadinessResponse? _readiness;
+    // The camp's price and type (the application summary has neither): a free event has no invoice (D-052) and the
+    // labels say "akce" for an event that is not a camp. Unknown when the camp could not be loaded.
+    private CampDetailResponse? _camp;
+    private InvoiceDetailResponse? _invoiceDetail;
+    private List<RequiredDocumentResponse> _requiredDocuments = [];
+    private List<ApplicationDocumentListItemResponse> _documents = [];
+
+    private bool _isLoading = true;
+    private bool _isLoadingDocuments;
+    private bool _isCancelling;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private string? _documentsLoadError;
+    private string? _invoiceLoadError;
+    private string _activeTab = "overview";
+    private bool _isCancelDialogOpen;
+    private DateTime? _cancelledAt;
+    private string? _qrCodeDataUrl;
+    private bool _qrCodeUnavailable;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+
+        // The tab lives in the URL; the tab of the changes exists only for an application that allows it, which the load tells.
+        if (VisibleTabs.Any(t => t.Key == Tab))
+        {
+            _activeTab = Tab!;
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        _documentsLoadError = null;
+        _invoiceLoadError = null;
+        _requiredDocuments = [];
+        _documents = [];
+        _invoiceDetail = null;
+
+        try
+        {
+            _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
+            await LoadCampAsync();
+            await LoadDocumentsDataAsync();
+            await LoadInvoiceDataAsync();
+            await LoadReadinessAsync();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst detail přihlášky.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private bool IsFreeEvent => _camp is not null && Tabormat.Shared.FreeEvent.IsFree(_camp.Price);
+
+    // A parent can withdraw an application until it is rejected or already cancelled.
+    private bool CanCancelApplication =>
+        _application is not null
+        && _application.Status is not (ApplicationStatus.Cancelled or ApplicationStatus.Rejected);
+
+    private EventType EventType => _camp?.EventType ?? EventType.Camp;
+
+    // An offered place the parent can still answer (D-129): the header shows the buttons.
+    private bool IsOfferOpen =>
+        _application is { Status: ApplicationStatus.Waitlisted }
+        && ApplicationNextStep.IsOfferOpen(_application.WaitlistOffer, TimeProvider.GetUtcNow().UtcDateTime);
+
+    private RenderFragment OfferActions => @<ParentWaitlistOfferActions ApplicationId="@ApplicationId" OnAnswered="HandleOfferAnswered" OnRefused="ReloadApplicationAsync" />;
+
+    // The answer changed the status and the offer (and what the invoice and documents tabs may show): load the application again,
+    // and what is still missing, which a substitute does not have and an accepted place does ("Co ještě chybí" came only after a reload, UX review W3).
+    private async Task HandleOfferAnswered(WaitlistOfferAnswerResponse answer)
+    {
+        await ReloadApplicationAsync();
+        await LoadReadinessAsync();
+        if (answer.Status != ApplicationStatus.Waitlisted)
+        {
+            _activeTab = "overview";
+        }
+    }
+
+    private async Task ReloadApplicationAsync()
+    {
+        try
+        {
+            _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Přihlášku se nepodařilo znovu načíst. Obnovte stránku.").Message);
+        }
+    }
+
+    private async Task LoadCampAsync()
+    {
+        _camp = null;
+        if (_application?.Camp is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _camp = await ApiClient.GetCampDetailAsync(_application.Camp.Id);
+        }
+        catch (Exception)
+        {
+            // Not critical: without the camp the page reads as for a paid camp ("tábor", an invoice to come), which
+            // is what it showed before the camp was loaded here.
+        }
+    }
+
+    private async Task LoadReadinessAsync()
+    {
+        _readiness = null;
+        try
+        {
+            _readiness = await ApiClient.GetApplicationReadinessAsync(ApplicationId);
+        }
+        catch (Exception)
+        {
+            // Not critical: without it the page shows what it showed before the card.
+        }
+    }
+
+    private async Task LoadDocumentsDataAsync()
+    {
+        if (_application?.Camp is null)
+        {
+            return;
+        }
+
+        _isLoadingDocuments = true;
+        _documentsLoadError = null;
+
+        try
+        {
+            _requiredDocuments = (await ApiClient.GetRequiredDocumentsAsync(_application.Camp.Id)).ToList();
+            _documents = (await ApiClient.GetDocumentsAsync(ApplicationId))
+                .OrderByDescending(document => document.UploadedAt)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _documentsLoadError = ApiServerError.Describe(ex, "Nepodařilo se načíst dokumenty přihlášky.").Message;
+        }
+        finally
+        {
+            _isLoadingDocuments = false;
+        }
+    }
+
+    private async Task LoadInvoiceDataAsync()
+    {
+        _invoiceLoadError = null;
+        _qrCodeDataUrl = null;
+        _qrCodeUnavailable = false;
+
+        if (_application?.Invoice is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _invoiceDetail = await ApiClient.GetInvoiceDetailAsync(invoiceId: _application.Invoice.Id);
+            await LoadQrCodeAsync();
+        }
+        catch (Exception ex)
+        {
+            _invoiceLoadError = ApiServerError.Describe(ex, "Nepodařilo se načíst detail faktury.").Message;
+        }
+    }
+
+    private async Task LoadQrCodeAsync()
+    {
+        // The server says whether there is a QR payment (a generated invoice with something due and the organizer's
+        // IBAN, B-080): asking otherwise would only end in an error response logged by the browser.
+        if (_invoiceDetail?.PaymentInstructions is not { QrAvailable: true })
+        {
+            return;
+        }
+
+        try
+        {
+            // Raw HttpClient: the QR code is a binary PNG blob (not JSON).
+            var response = await Http.GetAsync($"api/Invoices/{_invoiceDetail.Id}/qr");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                _qrCodeDataUrl = $"data:image/png;base64,{Convert.ToBase64String(bytes)}";
+            }
+            else
+            {
+                _qrCodeUnavailable = true;
+            }
+        }
+        catch
+        {
+            // Non-critical: the invoice PDF carries the payment details; the page points there.
+            _qrCodeUnavailable = true;
+        }
+    }
+
+    // After an upload (the documents tab, a Func): the documents feed the header's next step and the history, so the
+    // page renders here with the reloaded list.
+    private async Task HandleDocumentUploaded()
+    {
+        await ReloadDocumentsAsync();
+        await LoadReadinessAsync();
+        StateHasChanged();
+    }
+
+    private async Task ReloadDocumentsAsync()
+    {
+        try
+        {
+            _documents = (await ApiClient.GetDocumentsAsync(ApplicationId))
+                .OrderByDescending(document => document.UploadedAt)
+                .ToList();
+        }
+        catch
+        {
+            _documentsLoadError = "Nepodařilo se obnovit seznam dokumentů.";
+        }
+    }
+
+    private Task OnTabChanged(string tab)
+    {
+        _activeTab = tab;
+        return Task.CompletedTask;
+    }
+
+    // The cancellation does not cancel the invoice (the organizer decides about payment or refund) and the organizer
+    // is told by e-mail; a parent cancelling an approved, invoiced application must know that up front.
+    private string CancelDialogMessage
+    {
+        get
+        {
+            const string confirm = "Opravdu chcete zrušit tuto přihlášku? Tuto akci nelze vrátit zpět.";
+            var invoiceStatus = _application?.Invoice?.Status;
+            if (invoiceStatus is not null and not InvoiceStatus.Cancelled)
+            {
+                return $"{confirm} Pořadatel dostane o zrušení e-mail. Faktura {_application!.Invoice!.InvoiceNumber} se tím "
+                    + "nestornuje – o další platbě nebo vrácení peněz rozhodne pořadatel.";
+            }
+
+            return confirm;
+        }
+    }
+
+    private void OpenCancelDialog()
+    {
+        _isCancelDialogOpen = true;
+    }
+
+    private Task OnCancelDialogChanged(bool isOpen)
+    {
+        _isCancelDialogOpen = isOpen;
+        return Task.CompletedTask;
+    }
+
+    private Task HandleCancelCancelled()
+    {
+        _isCancelDialogOpen = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task HandleCancelConfirmed()
+    {
+        _isCancelDialogOpen = false;
+        _isCancelling = true;
+
+        try
+        {
+            var response = await ApiClient.CancelApplicationAsync(ApplicationId);
+            if (_application is not null)
+            {
+                _application.Status = response.Status;
+            }
+
+            _cancelledAt = response.UpdatedAt;
+            _activeTab = "overview";
+            NotificationService.ShowSuccess("Přihláška byla zrušena.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Přihlášku se nepodařilo zrušit.").Message);
+        }
+        finally
+        {
+            _isCancelling = false;
+        }
+    }
+}

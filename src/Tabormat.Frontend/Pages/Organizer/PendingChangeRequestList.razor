@@ -1,0 +1,121 @@
+@page "/organizer/change-requests"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Tabormat.Frontend.Components.Organizer.Overview.OverviewListPage<ChangeRequestResponse>
+
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.ApplicationNavigation
+
+@* Requests of parents to correct the name, the date of birth, the birth number or the insurance company of a sent application (D-144) across all the organizer's events, the longest
+   waiting first; the dashboard tile "Žádosti o opravu" links here. A row opens the application, where the request is approved or rejected. The birth number is not in the list. *@
+
+<AppPageTitle Text="Žádosti o opravu" />
+
+<div class="space-y-6">
+    <div>
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Žádosti o opravu</h1>
+        <p class="text-sm text-text-muted mt-1">Rodiče žádají o opravu jména, data narození, rodného čísla nebo pojišťovny dítěte v odeslané přihlášce</p>
+    </div>
+
+    <OverviewFilterBar Camps="@Camps"
+                       EventType="@ContextEventType"
+                       CampId="@CampId"
+                       OnCampChanged="OnCampChanged"
+                       SortOptions="@SortOptions"
+                       Sort="@Sort"
+                       OnSortChanged="OnSortChanged"
+                       HasActiveFilters="@HasActiveFilters"
+                       OnClear="ClearFilters" />
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <ErrorState Message="@ErrorMessage" IsNetworkError="IsNetworkError" OnRetry="RetryAsync" />
+    }
+    else if (IsLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (Items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-overview-empty>
+            <EmptyState Icon="task_alt"
+                        Title="Žádné žádosti o opravu"
+                        Description="@(CampId.HasValue ? $"U {EventTypeLabelService.GetDemonstrativeName(FilteredEventType, CzechCase.Genitive)} žádná žádost nečeká." : "Žádná žádost o opravu nečeká na vaše rozhodnutí.")" />
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+            <table class="w-full text-left text-sm" data-overview-table="change-requests">
+                <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                    <tr>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Žádá o opravu</th>
+                        <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@EventTypeLabelService.GetNameCapitalized(ContextEventType, CzechCase.Nominative)</th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Podáno</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                    @foreach (var item in Items)
+                    {
+                        var row = item;
+                        <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
+                            data-change-request-id="@row.Id"
+                            data-application-id="@row.ApplicationId"
+                            @onclick="() => OpenDetail(DetailUrl(row))">
+                            <td class="px-4 py-4">
+                                <a href="@DetailUrl(row)"
+                                   class="font-bold text-text-primary hover:underline focus-visible:underline"
+                                   data-row-link
+                                   @onclick="RememberOrder"
+                                   @onclick:stopPropagation="true">@(row.ChildName ?? "—")</a>
+                                <div class="md:hidden text-xs text-text-muted mt-0.5 break-words" data-row-camp>@row.CampName</div>
+                            </td>
+                            <td class="px-4 py-4 text-text-primary break-words" data-row-fields>
+                                @FieldsText(row)
+                                <div class="sm:hidden text-xs text-text-muted mt-0.5 tabular-nums">Podáno @PragueTime.FormatDateTime(row.CreatedAt)</div>
+                            </td>
+                            <td class="hidden md:table-cell px-4 py-4 text-text-secondary break-words" data-row-camp>@row.CampName</td>
+                            <td class="hidden sm:table-cell px-4 py-4 text-text-secondary text-right tabular-nums whitespace-nowrap">
+                                @PragueTime.FormatDateTime(row.CreatedAt)
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (TotalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@CurrentPage"
+                                TotalPages="@TotalPages"
+                                TotalItems="@TotalCount"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // The only order of the list is the one that matters: the request that waits the longest first.
+    private IReadOnlyList<OverviewFilterBar.SortOption> SortOptions => [new(null, "Řazení: Nejdéle čekající")];
+
+    protected override string LoadErrorMessage => "Nepodařilo se načíst žádosti o opravu.";
+
+    protected override string NavigationLabel => "Žádosti o opravu";
+
+    protected override ApplicationNavigationItem NavigationItemOf(ChangeRequestResponse item) => new(item.CampId, item.ApplicationId);
+
+    protected override async Task<PaginatedResponse<ChangeRequestResponse>> FetchAsync(Guid organizerId) =>
+        await ApiClient.GetOrganizerChangeRequestsAsync(organizerId, campId: CampId, page: CurrentPage, pageSize: PageSize);
+
+    /// <summary>The application, where the request waits above the tabs.</summary>
+    public static string DetailUrl(ChangeRequestResponse row) => ApplicationDetailLink.For(row.CampId, row.ApplicationId);
+
+    private static string FieldsText(ChangeRequestResponse row) =>
+        string.Join(", ", row.Fields.Select(f => f.Label.ToLower(System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"))));
+}

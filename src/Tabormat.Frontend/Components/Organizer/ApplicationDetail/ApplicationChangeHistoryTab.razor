@@ -1,0 +1,64 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Historie změn: what a parent and the organizer changed in the application after it was sent (D-144), newest first. Loaded whenever the tab is shown. *@
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+}
+else if (_error is not null)
+{
+    <ErrorState Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_items.Count == 0)
+{
+    <EmptyState Icon="history" Title="Zatím žádné změny" Description="Po odeslání přihlášky se tu objeví, co kdo a kdy změnil." />
+}
+else
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <div>
+            <h2 class="text-xl font-bold text-text-primary">Historie změn</h2>
+            <p class="text-sm text-text-secondary">
+                U rodného čísla, pojišťovny, zdravotních údajů a citlivých otázek historie uvádí jen to, že se změnily; hodnoty se neukládají.
+            </p>
+        </div>
+        <ChangeHistoryList Items="@_items" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    private List<ApplicationChangeLogItemResponse> _items = [];
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _items = (await ApiClient.GetApplicationChangeLogAsync(ApplicationId)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler, "Historie změn");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

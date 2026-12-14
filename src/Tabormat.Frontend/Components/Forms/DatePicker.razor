@@ -1,0 +1,116 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+<div class="space-y-1.5">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_inputId">
+            @Label
+            @if (Required)
+            {
+                <span class="text-status-error-text ml-0.5">*</span>
+            }
+        </label>
+    }
+
+    @* The native date input brings its own calendar button (visible in dark mode thanks to color-scheme); a second,
+       decorative calendar icon next to it only raised the question which one to press. *@
+    <div class="relative">
+        <input id="@_inputId"
+               type="date"
+               class="@InputCssClass"
+               value="@FormatValue"
+               @onchange="OnDateChange"
+               min="@FormatMin"
+               max="@FormatMax"
+               disabled="@Disabled"
+               aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+               aria-describedby="@AriaDescribedBy"
+               aria-required="@(Required ? "true" : null)" />
+    </div>
+
+    @if (!string.IsNullOrEmpty(HelperText) && string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_helperId" class="text-xs text-text-muted font-medium">@HelperText</p>
+    }
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+</div>
+
+@code {
+    private string _inputId = $"date-{Guid.NewGuid():N}";
+    private string _errorId = $"error-{Guid.NewGuid():N}";
+    private string _helperId = $"helper-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public DateOnly? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<DateOnly?> ValueChanged { get; set; }
+
+    [Parameter]
+    public DateOnly? Min { get; set; }
+
+    [Parameter]
+    public DateOnly? Max { get; set; }
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private string? FormatValue => Value?.ToString("yyyy-MM-dd");
+    private string? FormatMin => Min?.ToString("yyyy-MM-dd");
+    private string? FormatMax => Max?.ToString("yyyy-MM-dd");
+
+    private string InputCssClass
+    {
+        get
+        {
+            var baseClasses = "w-full h-12 px-4 rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white focus:ring-2 transition-all outline-none";
+
+            var cursorClass = Disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer";
+
+            // B-142: an invalid field keeps its error colour also with the focus.
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+
+            return $"{baseClasses} {cursorClass} {borderClass}".Trim();
+        }
+    }
+
+    private string? AriaDescribedBy => !string.IsNullOrEmpty(ErrorMessage) ? _errorId
+        : !string.IsNullOrEmpty(HelperText) ? _helperId : null;
+
+    // Min and Max only limit what the native calendar offers; a typed date is passed on as typed. The browser fires
+    // "change" after every digit of the year (0002, 0020, 0202, 2027 …), so clamping each intermediate value to Min
+    // replaced what the user was typing (O4). A date outside the range is reported by the validation of the page
+    // that owns the field, in words, instead of being silently overwritten here.
+    private async Task OnDateChange(ChangeEventArgs e)
+    {
+        var dateStr = e.Value?.ToString();
+        if (!string.IsNullOrEmpty(dateStr) && DateOnly.TryParse(dateStr, out var parsed))
+        {
+            Value = parsed;
+            await ValueChanged.InvokeAsync(Value);
+        }
+        else
+        {
+            Value = null;
+            await ValueChanged.InvokeAsync(Value);
+        }
+    }
+}

@@ -1,0 +1,227 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IJSRuntime JS
+
+@* "Návrhy AI použít automaticky" (exception 6 of phase 6): off by default; turning it on asks first, with the password of the account, because a text an AI wrote then reaches
+   parents and the public without a person reading it. Only texts are used so: prices, numbers, dates, switches, the terms parents agree to, money, invoices, a new event, the profile, the date of a document, drafts of e-mails and
+   proposals with a warning or that empty a value always wait. Turning it off asks nothing. The switch saves at once; a refused save leaves it where it was.
+   A wrong password or the lock of the password check is said in the warning, at its field (which is emptied and takes the focus); Enter in the field confirms nothing,
+   only the button does. A save that raced another one (409) loads the settings again and says the card shows the current state. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-auto-apply-card>
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Návrhy AI použít automaticky</h2>
+        <p class="text-sm text-text-secondary" data-auto-apply-lead>
+            Návrh AI asistenta, který mění jen texty (názvy, popisy, informace pro rodiče, šablony e-mailů), se použije hned, bez vašeho kliknutí.
+        </p>
+    </div>
+
+    @ManualList("Vždy čekají na vás:")
+
+    <Toggle Label="Používat návrhy AI automaticky"
+            Value="Settings.AutoApplyProposals"
+            ValueChanged="OnToggledAsync"
+            Disabled="Disabled"
+            Loading="_isSaving" />
+
+    @if (Settings.AutoApplyProposals && Settings.AutoApplyChangedAt is { } since)
+    {
+        <p class="text-sm text-text-secondary" data-auto-apply-since>Zapnuto od @PragueTime.FormatDateTime(since). Použité návrhy najdete v AI asistentovi.</p>
+    }
+
+    @if (_reloaded)
+    {
+        <p class="text-sm text-text-secondary" role="status" data-auto-apply-reloaded>@ReloadedText</p>
+    }
+
+    @if (_error is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-auto-apply-error>@_error</p>
+    }
+
+    <ConfirmDialog IsOpen="_confirmOpen"
+                   Title="Používat návrhy AI automaticky?"
+                   Message="@WarningText"
+                   ConfirmText="Zapnout"
+                   CancelText="Zrušit"
+                   Danger="true"
+                   KeepOpenOnConfirm="true"
+                   ConfirmDisabled="@(string.IsNullOrEmpty(_password) || _isSaving)"
+                   OnConfirm="ConfirmAsync"
+                   OnCancel="Cancel">
+        <div class="mt-3">@ManualList("Dál potvrzujete sami:")</div>
+        <div class="mt-4" @ref="_passwordBox" data-auto-apply-password>
+            <TextInput Label="Vaše heslo"
+                       Type="password"
+                       Autocomplete="current-password"
+                       Placeholder="Heslo, kterým se přihlašujete"
+                       HelperText="Zapnutí chce heslo k účtu a zapíše se do posledních akcí na stránce Zálohy."
+                       ErrorMessage="@_passwordError"
+                       Value="@_password"
+                       ValueChanged="OnPasswordChanged"
+                       Disabled="_isSaving"
+                       Required="true" />
+        </div>
+    </ConfirmDialog>
+</section>
+
+@code {
+    /// <summary>What the owner confirms before the automatic use is on, above the list of what still waits.</summary>
+    public const string WarningText = "Text, který napíše AI asistent, se pak k rodičům a na veřejnou stránku akce dostane bez kontroly člověka. Vypnout to můžete kdykoli.";
+
+    /// <summary>
+    /// What is never used automatically, in the words of the owner: the card and its warning list the same (the kinds with AutoApplicable = false and the fields
+    /// that are not texts, the terms parents agree to included, and proposals that clear a value or carry a warning of the check).
+    /// </summary>
+    public static readonly IReadOnlyList<string> AlwaysWaits =
+    [
+        "Ceny, kapacity a jiná čísla, data a přepínače",
+        "Podmínky akce, otázky a požadované dokumenty přihlášky",
+        "Platby, faktury a datum vystavení dokumentu",
+        "Nová akce a profil organizace",
+        "Koncepty e-mailů",
+        "Návrhy, které něco mažou nebo mají varování (cizí odkaz nebo účet, skrytý znak, rodné číslo)",
+    ];
+
+    private static RenderFragment ManualList(string label) => __builder =>
+    {
+        <div class="space-y-1" data-auto-apply-manual>
+            <p class="text-sm font-medium text-text-primary">@label</p>
+            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                @foreach (var item in AlwaysWaits)
+                {
+                    <li>@item</li>
+                }
+            </ul>
+        </div>
+    };
+
+    /// <summary>What the card says after a save that raced another one (409) loaded the settings again.</summary>
+    public const string ReloadedText = "Nastavení se mezitím změnilo. Zobrazujeme aktuální stav.";
+
+    private readonly string _headingId = $"auto-apply-title-{Guid.NewGuid():N}";
+
+    private bool _isSaving;
+    private bool _confirmOpen;
+    private string _password = string.Empty;
+    private string? _passwordError;
+    private bool _focusPassword;
+    private ElementReference _passwordBox;
+    private bool _reloaded;
+    private string? _error;
+
+    /// <summary>The settings as the server has them.</summary>
+    [Parameter, EditorRequired]
+    public McpSettingsResponse Settings { get; set; } = null!;
+
+    /// <summary>The server does not offer the AI assistant (the operator, the demo): nothing to switch.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The settings as the server has them after a save, or after a save that raced another one loaded them again.</summary>
+    [Parameter]
+    public EventCallback<McpSettingsResponse> OnSaved { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusPassword)
+        {
+            // The field that refused the password is the one with aria-invalid: the user types the password again there.
+            _focusPassword = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _passwordBox);
+        }
+    }
+
+    private async Task OnToggledAsync(bool on)
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _error = null;
+        _reloaded = false;
+        if (on)
+        {
+            _password = string.Empty;
+            _passwordError = null;
+            _confirmOpen = true;
+            return;
+        }
+
+        await SaveAsync(false, false, null);
+    }
+
+    private void OnPasswordChanged(string? value)
+    {
+        _password = value ?? string.Empty;
+        _passwordError = null;
+    }
+
+    private Task ConfirmAsync() => _isSaving ? Task.CompletedTask : SaveAsync(true, true, _password);
+
+    private void Cancel()
+    {
+        _confirmOpen = false;
+        _password = string.Empty;
+        _passwordError = null;
+    }
+
+    private async Task SaveAsync(bool on, bool confirmed, string? password)
+    {
+        _error = null;
+        _passwordError = null;
+        _isSaving = true;
+        try
+        {
+            // Only this switch: the main switch stays as the server has it, even when this page shows an older state of it.
+            var saved = await ApiClient.UpdateMcpSettingsAsync(new UpdateMcpSettingsRequest { AutoApplyProposals = on, ConfirmAutoApplyRisk = confirmed, Password = password });
+            CloseWarning();
+            NotificationService.ShowSuccess(on ? "Návrhy AI se použijí automaticky." : "Návrhy AI zase čekají na vás.");
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (ApiException ex) when (_confirmOpen && ex.StatusCode is 400 or 429)
+        {
+            // A wrong password, or the check locked after too many of them: the warning stays and says it at the field, which is emptied and takes the focus.
+            _password = string.Empty;
+            _passwordError = ApiServerError.MessageOr(ex, ex.StatusCode == 429 ? ApiServerError.PasswordCheckLimited : "Heslo se nepodařilo ověřit.");
+            _focusPassword = true;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            CloseWarning();
+            await LoadAgainAsync(ex);
+        }
+        catch (Exception ex)
+        {
+            CloseWarning();
+            _error = ApiServerError.Describe(ex, "Nastavení se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void CloseWarning()
+    {
+        _confirmOpen = false;
+        _password = string.Empty;
+    }
+
+    // Another save switched the automatic use between the read of this one and its write: the card shows what the server has now instead of asking for a reload.
+    private async Task LoadAgainAsync(ApiException conflict)
+    {
+        try
+        {
+            var current = await ApiClient.GetMcpSettingsAsync();
+            _reloaded = true;
+            await OnSaved.InvokeAsync(current);
+        }
+        catch (Exception)
+        {
+            _error = ApiServerError.MessageOr(conflict, "Nastavení se mezitím změnilo. Načtěte stránku znovu.");
+        }
+    }
+}

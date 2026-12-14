@@ -1,0 +1,202 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The AI applications the user has connected (D-108): the application, what it may do, whether Tabormat knows it and where it came from, where the code
+   of the consent went, when it was connected and last used, until when the connection lasts (D-119), and Odpojit, which revokes the connection and with it
+   every token of the application at once. Loads its own data (D-063). *@
+<section class="@CardClass" aria-labelledby="@_titleId" data-connected-apps>
+    <div class="space-y-1">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary focus:outline-none" tabindex="-1" @ref="_title">Připojené aplikace</h2>
+        <p class="text-sm text-text-secondary">Aplikace, které smějí jednat za vás. Odpojená aplikace ztratí přístup okamžitě.</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Title="Nepodařilo se načíst připojené aplikace" Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+    }
+    else if (_grants.Count == 0)
+    {
+        <div data-connected-apps-empty>
+            <EmptyState TitleLevel="3" Icon="power_off"
+                        Title="Zatím není připojená žádná aplikace"
+                        Description="@(GuideShown ? "Až AI aplikaci připojíte podle návodu výše, objeví se tady." : "Žádná AI aplikace nemá přístup k vašemu účtu.")" />
+        </div>
+    }
+    else
+    {
+        <ul class="divide-y divide-border" data-connected-apps-list>
+            @foreach (var grant in _grants)
+            {
+                <li class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" data-grant data-grant-id="@grant.Id">
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <p class="min-w-0 font-medium text-text-primary break-words" data-grant-name>@grant.ClientName</p>
+                            <span data-grant-access="@grant.Access">
+                                <Badge Variant="@(grant.Access == McpAccess.Write ? Badge.BadgeVariant.Warning : Badge.BadgeVariant.Neutral)" Text="@AiConnect.AccessLabel(grant.Access)" />
+                            </span>
+                            @if (grant.VerifiedVendor)
+                            {
+                                <span data-grant-verified><Badge Variant="Badge.BadgeVariant.Success" Text="Ověřená aplikace" /></span>
+                            }
+                            else
+                            {
+                                <span data-grant-unverified><Badge Variant="Badge.BadgeVariant.Warning" Text="Neověřená aplikace" /></span>
+                            }
+                        </div>
+                        <p class="text-sm text-text-secondary">
+                            @* A date with its words is one phrase: on a phone the line breaks between phrases, not inside "Platí do / 03.06.2027" (UX review M3). *@
+                            <span class="whitespace-nowrap" data-grant-created>Připojeno @PragueTime.FormatDateTime(grant.CreatedAt)</span>
+                            <span aria-hidden="true"> · </span>
+                            <span class="whitespace-nowrap" data-grant-last-used>@LastUsedText(grant)</span>
+                        </p>
+                        <p class="text-sm text-text-secondary break-words" data-grant-origin>@AiConsent.OriginText(grant.VerifiedVendor, grant.ClientIdHost)</p>
+                        <p class="text-sm text-text-secondary break-words">
+                            <span data-grant-return>Po souhlasu se vrací na: @AiConsent.ReturnText(grant.ReturnHosts)</span>
+                            <span aria-hidden="true"> · </span>
+                            <span class="whitespace-nowrap" data-grant-valid-until>Platí do @PragueTime.FormatDate(grant.ValidUntil)</span>
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="inline-flex shrink-0 items-center justify-center gap-2 px-4 h-11 text-sm font-medium text-status-error-text bg-bg-card border border-border rounded-lg hover:bg-status-error-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            aria-label="@($"Odpojit aplikaci {grant.ClientName}")"
+                            disabled="@(_disconnecting == grant.Id)"
+                            @ref="_disconnectButtons[grant.Id]"
+                            data-disconnect
+                            @onclick="() => AskToDisconnect(grant)">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">link_off</span>
+                        Odpojit
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+<ConfirmDialog IsOpen="@_dialogOpen"
+               IsOpenChanged="@((bool open) => _dialogOpen = open)"
+               Title="Odpojit aplikaci?"
+               Message="@DisconnectMessage"
+               ConfirmText="Odpojit"
+               Danger="true"
+               OnConfirm="DisconnectAsync"
+               OnCancel="CancelDisconnect" />
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private readonly string _titleId = $"ai-connected-{Guid.NewGuid():N}";
+
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    /// <summary>Whether the page shows the guide how to connect (not while the AI assistant is off); the empty list points at it only then.</summary>
+    [Parameter] public bool GuideShown { get; set; } = true;
+
+    private List<McpGrantResponse> _grants = [];
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private McpGrantResponse? _toDisconnect;
+    private bool _dialogOpen;
+    private Guid? _disconnecting;
+
+    private ElementReference _title;
+    private readonly Dictionary<Guid, ElementReference> _disconnectButtons = [];
+
+    // The dialog gives the focus back to Odpojit, which is off while the application is disconnected, so the browser drops it to the page (UX review M4).
+    // Afterwards it goes to the heading of the list when the row is gone, or back to Odpojit when the disconnection failed.
+    private ElementReference? _refocus;
+
+    private string DisconnectMessage => _toDisconnect is { } grant
+        ? $"Aplikace {grant.ClientName} ztratí přístup k vašemu účtu v aplikaci {AiConnect.ConnectorName(Instance)}. Znovu ji půjde připojit z AI aplikace."
+        : string.Empty;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_refocus is { } target)
+        {
+            _refocus = null;
+            await target.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+        try
+        {
+            _grants = (await ApiClient.ListMcpGrantsAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            // The title already says what failed; the message says what to do (it was the same sentence twice, UX review M3).
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Zkuste to prosím za chvíli znovu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string LastUsedText(McpGrantResponse grant) =>
+        grant.LastUsedAt is { } lastUsed ? $"naposledy použito {PragueTime.FormatDateTime(lastUsed)}" : "zatím nepoužito";
+
+    private void AskToDisconnect(McpGrantResponse grant)
+    {
+        _toDisconnect = grant;
+        _dialogOpen = true;
+    }
+
+    private void CancelDisconnect() => _toDisconnect = null;
+
+    private async Task DisconnectAsync()
+    {
+        if (_toDisconnect is not { } grant)
+        {
+            return;
+        }
+
+        _toDisconnect = null;
+        _disconnecting = grant.Id;
+        try
+        {
+            await ApiClient.DisconnectMcpGrantAsync(grant.Id);
+            RemoveRow(grant.Id);
+            NotificationService.ShowSuccess($"Aplikace {grant.ClientName} byla odpojena.");
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // Already gone (disconnected in another tab, or the connection ended on its own): the list is what the user wanted it to be.
+            RemoveRow(grant.Id);
+            NotificationService.ShowInfo($"Aplikace {grant.ClientName} už odpojená byla.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Aplikaci se nepodařilo odpojit. Zkuste to prosím znovu.").Message);
+            if (_disconnectButtons.TryGetValue(grant.Id, out var button))
+            {
+                _refocus = button;
+            }
+        }
+        finally
+        {
+            _disconnecting = null;
+        }
+    }
+
+    private void RemoveRow(Guid grantId)
+    {
+        _grants.RemoveAll(g => g.Id == grantId);
+        _disconnectButtons.Remove(grantId);
+        _refocus = _title;
+    }
+}

@@ -1,0 +1,100 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Shared
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+@inject NavigationManager Navigation
+
+@* What the parent typed lives only in the Fluxor store: leaving the page (logo, account link, browser back or reload)
+   would silently throw it away, so ask first. Part of the application wizard (Pages/Parent/ApplicationWizard.razor). *@
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" ConfirmExternalNavigation="@HasUnsavedInput" />
+
+<ConfirmDialog IsOpen="@_isLeaveDialogOpen"
+               IsOpenChanged="OnLeaveDialogChanged"
+               Title="Odejít z přihlášky?"
+               Message="@(Wizard.IsCompletion
+                   ? "Změny údajů se neuloží a přihláška dál čeká na doplnění."
+                   : "Vyplněné údaje se neuloží a přihlášku budete muset vyplnit znovu.")"
+               ConfirmText="Odejít"
+               CancelText="Zůstat"
+               Danger="true"
+               OnConfirm="ConfirmLeave"
+               OnCancel="CancelLeave" />
+
+@code {
+    /// <summary>The camp the parent applies to; a reference type, so the guard re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>A signed-in parent is filling in the application (not sent yet).</summary>
+    [Parameter]
+    public bool IsFillingIn { get; set; }
+
+    private bool _isLeaveDialogOpen;
+    private bool _leaveConfirmed;
+    private string? _pendingNavigation;
+
+    // Something the parent entered would be lost by leaving (a pre-filled guardian alone does not count).
+    private bool HasUnsavedInput
+    {
+        get
+        {
+            // A closed camp, or a full one without a waitlist, shows no form, except when the parent completes a submitted application (B-056).
+            if (!IsFillingIn || Wizard.Camp is null
+                || (!Wizard.IsCompletion && (!Wizard.Camp.IsRegistrationOpen
+                    || WaitlistRules.RefusesApplicationsWhenFull(Wizard.Camp.IsFull, Wizard.Camp.AllowWaitlist))))
+            {
+                return false;
+            }
+
+            var state = WizardState.Value;
+            return state.CurrentStep > ApplicationWizardSteps.ChildInfo
+                || !string.IsNullOrWhiteSpace(state.FirstName)
+                || !string.IsNullOrWhiteSpace(state.LastName)
+                || !string.IsNullOrWhiteSpace(state.BirthNumber)
+                || state.DateOfBirth.HasValue
+                || state.Gender.HasValue
+                || state.HealthInsuranceCompanyId.HasValue
+                || !string.IsNullOrWhiteSpace(state.HealthRestrictions);
+        }
+    }
+
+    private void OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_leaveConfirmed || !HasUnsavedInput)
+        {
+            return;
+        }
+
+        context.PreventNavigation();
+        _pendingNavigation = context.TargetLocation;
+        _isLeaveDialogOpen = true;
+        StateHasChanged();
+    }
+
+    private Task OnLeaveDialogChanged(bool isOpen)
+    {
+        _isLeaveDialogOpen = isOpen;
+        return Task.CompletedTask;
+    }
+
+    private Task CancelLeave()
+    {
+        _isLeaveDialogOpen = false;
+        _pendingNavigation = null;
+        return Task.CompletedTask;
+    }
+
+    private Task ConfirmLeave()
+    {
+        _isLeaveDialogOpen = false;
+        if (_pendingNavigation is { } target)
+        {
+            _leaveConfirmed = true;
+            _pendingNavigation = null;
+            Navigation.NavigateTo(target);
+        }
+
+        return Task.CompletedTask;
+    }
+}

@@ -1,0 +1,119 @@
+@inject ITabormatApiClient ApiClient
+
+@* The state of the organizer's mail at a glance (the API is D-098, api/organizers/{id}/mail-status): what the mailbox holds, when the last message came,
+   whether the processing of the incoming mail runs and how many e-mails to parents did not go out. The sending, the download of the own mailbox and the
+   notice have their own cards below; the counts only, nothing of the content. It loads by itself and a failure stays in the card (D-063, D-070). *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-organizer-mail-status>
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Stav pošty</h2>
+        <p class="text-sm text-text-secondary">Jestli pošta chodí a odchází. Obsah zpráv najdete v <a href="/organizer/inbox" class="text-link underline">poště</a>.</p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="2" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorState Message="@_error" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_status is { } status)
+    {
+        <dl class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div data-mail-status="messages">
+                <dt class="text-xs font-medium uppercase tracking-wider text-text-muted">Zprávy ve schránce</dt>
+                <dd class="text-sm font-medium text-text-primary mt-1">
+                    @status.MessageCount
+                    <span class="text-text-secondary font-normal" data-mail-status-parts>
+                        (@CzechPlural.Format(status.UnreadCount, "nepřečtená", "nepřečtené", "nepřečtených") · @CzechPlural.Format(status.UnassignedCount, "nepřiřazená", "nepřiřazené", "nepřiřazených") · @status.ArchivedCount v archivu)
+                    </span>
+                </dd>
+            </div>
+            <div data-mail-status="last-received">
+                <dt class="text-xs font-medium uppercase tracking-wider text-text-muted">Poslední příchozí zpráva</dt>
+                <dd class="text-sm font-medium text-text-primary mt-1">@(status.LastReceivedAt is { } received ? PragueTime.FormatDateTime(received) : "Zatím žádná")</dd>
+            </div>
+            <div data-mail-status="processing" data-mail-status-state="@ProcessingState(status)">
+                <dt class="text-xs font-medium uppercase tracking-wider text-text-muted">Zpracování příchozí pošty</dt>
+                <dd class="text-sm mt-1 space-y-1">
+                    @if (status.FailedMessageCount > 0)
+                    {
+                        <p class="font-medium text-status-error-text" data-mail-status-failed>
+                            @CzechPlural.Format(status.FailedMessageCount, "zpráva se nezpracovala", "zprávy se nezpracovaly", "zpráv se nezpracovalo")
+                        </p>
+                        <p class="text-text-secondary">Do schránky se nedostaly. Je to chyba zpracování pošty na serveru, ne vašeho nastavení.</p>
+                    }
+                    @if (status.PendingMessageCount > 0)
+                    {
+                        <p class="font-medium text-text-primary" data-mail-status-pending>
+                            @CzechPlural.Format(status.PendingMessageCount, "zpráva čeká na zpracování", "zprávy čekají na zpracování", "zpráv čeká na zpracování")
+                        </p>
+                    }
+                    @if (status.FailedMessageCount == 0 && status.PendingMessageCount == 0)
+                    {
+                        <p class="font-medium text-text-primary">Bez potíží</p>
+                    }
+                </dd>
+            </div>
+            <div data-mail-status="failed-deliveries">
+                <dt class="text-xs font-medium uppercase tracking-wider text-text-muted">Neodeslané e-maily rodičům za 30 dní</dt>
+                <dd class="text-sm font-medium mt-1 @(status.FailedDeliveryCount > 0 ? "text-status-error-text" : "text-text-primary")">@status.FailedDeliveryCount</dd>
+            </div>
+        </dl>
+    }
+</section>
+
+@code {
+    private readonly string _headingId = $"mail-status-title-{Guid.NewGuid():N}";
+
+    private OrganizerMailStatusResponse? _status;
+    private bool _isLoading = true;
+    private string? _error;
+    private bool _isNetworkError;
+    private Guid _loadedFor;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OrganizerId != _loadedFor)
+        {
+            _loadedFor = OrganizerId;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        _status = null;
+        var organizerId = OrganizerId;
+        try
+        {
+            var status = await ApiClient.GetMailStatusAsync(organizerId);
+            if (organizerId == OrganizerId)
+            {
+                _status = status;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (organizerId == OrganizerId)
+            {
+                (_error, _isNetworkError) = ApiServerError.Describe(ex, "Stav pošty se nepodařilo načíst.");
+            }
+        }
+        finally
+        {
+            if (organizerId == OrganizerId)
+            {
+                _isLoading = false;
+            }
+        }
+    }
+
+    private static string ProcessingState(OrganizerMailStatusResponse status) =>
+        status.FailedMessageCount > 0 ? "failed" : status.PendingMessageCount > 0 ? "pending" : "ok";
+}

@@ -1,0 +1,106 @@
+@namespace Tabormat.Frontend.Components.Forms
+@using System.Globalization
+
+<div class="space-y-1.5">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_inputId">
+            @Label
+            @if (Required)
+            {
+                <span class="text-status-error-text ml-0.5">*</span>
+            }
+        </label>
+    }
+
+    <input id="@_inputId"
+           type="number"
+           inputmode="decimal"
+           step="any"
+           class="@InputCssClass"
+           value="@ValueText"
+           @onchange="OnChanged"
+           min="@MinText"
+           max="@MaxText"
+           aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+           aria-describedby="@AriaDescribedBy"
+           aria-required="@(Required ? "true" : null)" />
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+</div>
+
+@code {
+    private string _inputId = $"number-input-{Guid.NewGuid():N}";
+    private string _errorId = $"error-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>The number, or null while the field is empty (an empty field is not 0).</summary>
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<decimal?> ValueChanged { get; set; }
+
+    /// <summary>Hints for the browser only; a value outside the range is reported by the form's validation, not clamped.</summary>
+    [Parameter]
+    public decimal? Min { get; set; }
+
+    [Parameter]
+    public decimal? Max { get; set; }
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    // A number input always carries its value with a decimal point whatever the page culture (HTML value sanitization).
+    private string? ValueText => Value?.ToString(CultureInfo.InvariantCulture);
+    private string? MinText => Min?.ToString(CultureInfo.InvariantCulture);
+    private string? MaxText => Max?.ToString(CultureInfo.InvariantCulture);
+
+    private string? AriaDescribedBy => !string.IsNullOrEmpty(ErrorMessage) ? _errorId : null;
+
+    private string InputCssClass
+    {
+        get
+        {
+            var baseClasses = "w-full h-12 px-4 rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white focus:ring-2 transition-all outline-none";
+
+            // B-142: an invalid field keeps its error colour also with the focus.
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+
+            return $"{baseClasses} {borderClass}";
+        }
+    }
+
+    private async Task OnChanged(ChangeEventArgs e)
+    {
+        Value = ParseNumber(e.Value?.ToString());
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    /// <summary>
+    /// The browser sends „2.5“ (invariant) for a number input; a comma is tolerated for a pasted or scripted value.
+    /// Anything that is not a number (the browser reports an incomplete entry as empty) is no value.
+    /// </summary>
+    internal static decimal? ParseNumber(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var normalized = text.Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
+    }
+}

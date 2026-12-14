@@ -1,0 +1,185 @@
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+
+@* The preview of a bulk e-mail for one recipient (D-125): the subject and the text with the variables filled in for the application the organizer picks, as plain text. The server fills them
+   in (the same code that sends), so what is shown is what that parent would read; it sends and saves nothing. Used in the form of the bulk e-mail and in the card of a draft of an AI
+   assistant, where the organizer reads the text before he sends it. *@
+<section class="space-y-2" aria-labelledby="@_titleId" data-bulk-email-preview-panel>
+    <div class="space-y-0.5">
+        <h4 id="@_titleId" class="text-sm font-semibold text-text-primary">Náhled pro jednoho příjemce</h4>
+        <p class="text-xs text-text-muted">Proměnné se každému doplní z jeho přihlášky. Tady vidíte, co by dostal vybraný příjemce. Nic se neodesílá.</p>
+    </div>
+
+    @if (_recipientsError is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-bulk-email-preview-error>@_recipientsError</p>
+    }
+    else if (_recipients is null)
+    {
+        <p class="text-sm text-text-muted" data-bulk-email-preview-loading>Načítám příjemce...</p>
+    }
+    else if (_recipients.Items.Count == 0)
+    {
+        <p class="text-sm text-text-muted" data-bulk-email-preview-none>Žádná z vybraných přihlášek není u této akce.</p>
+    }
+    else
+    {
+        <div class="flex flex-wrap items-center gap-2">
+            <select class="h-11 min-w-0 flex-1 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                    aria-label="Příjemce náhledu"
+                    value="@_selected"
+                    data-bulk-email-preview-recipient
+                    @onchange="OnRecipientChanged">
+                @foreach (var recipient in _recipients.Items)
+                {
+                    <option value="@recipient.ApplicationId">@LabelOf(recipient)</option>
+                }
+            </select>
+            <button type="button"
+                    class="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled="@(_isLoading || string.IsNullOrWhiteSpace(Subject) || string.IsNullOrWhiteSpace(Body))"
+                    data-bulk-email-preview-show
+                    @onclick="ShowAsync">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                @(_isLoading ? "Načítám..." : "Zobrazit náhled")
+            </button>
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="text-sm text-status-error-text font-medium" role="alert" data-bulk-email-preview-error>@_error</p>
+        }
+
+        @if (_preview is not null)
+        {
+            <div class="rounded-lg border border-border bg-bg-page p-3 space-y-2 text-sm" data-bulk-email-preview-result>
+                @if (_preview.ApplicationCount > 1)
+                {
+                    <p class="text-xs text-text-muted" data-bulk-email-preview-siblings>
+                        Vybraných přihlášek tohoto rodiče: @_preview.ApplicationCount@(_preview.ChildName is null ? null : " (" + _preview.ChildName + ")"). Dostane jeden e-mail pro všechny.
+                    </p>
+                }
+                <p class="font-semibold text-text-primary break-words" data-bulk-email-preview-subject>@_preview.Subject</p>
+                <p class="text-text-primary whitespace-pre-wrap break-words" data-bulk-email-preview-body>@_preview.Body</p>
+                @if (IsStale)
+                {
+                    <p class="text-status-warning-text font-medium" role="note" data-bulk-email-preview-stale>
+                        Předmět nebo text se od tohoto náhledu změnil. Zobrazte náhled znovu, ať vidíte, co se opravdu odešle.
+                    </p>
+                }
+                @if (_preview.UnknownVariables.Count > 0)
+                {
+                    <p class="text-status-warning-text font-medium" role="note" data-bulk-email-preview-unknown>
+                        Text obsahuje @string.Join(", ", _preview.UnknownVariables.Select(n => "{{" + n + "}}")), co nikdo nevyplní: příjemce to přečte tak, jak to je napsané.
+                    </p>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private readonly string _titleId = $"bulk-email-preview-title-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>The applications the e-mail is for.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyCollection<Guid> ApplicationIds { get; set; } = [];
+
+    [Parameter]
+    public string? Subject { get; set; }
+
+    [Parameter]
+    public string? Body { get; set; }
+
+    private BulkEmailRecipientsResponse? _recipients;
+    private string? _recipientsError;
+    private Guid _selected;
+    private BulkEmailPreviewResponse? _preview;
+    private string _previewSubject = string.Empty;
+    private string _previewBody = string.Empty;
+    private string? _error;
+    private bool _isLoading;
+    private string _loadedFor = string.Empty;
+
+    /// <summary>The text of the form is not the text the preview was made of.</summary>
+    private bool IsStale => _preview is not null && (!string.Equals(Subject ?? string.Empty, _previewSubject, StringComparison.Ordinal) || !string.Equals(Body ?? string.Empty, _previewBody, StringComparison.Ordinal));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The recipients are read again only when the selection changed; the text changes on every key and must not ask the server.
+        var key = string.Join(',', ApplicationIds.Order());
+        if (key == _loadedFor)
+        {
+            return;
+        }
+
+        _loadedFor = key;
+        _recipients = null;
+        _recipientsError = null;
+        _preview = null;
+        if (ApplicationIds.Count == 0)
+        {
+            _recipients = new BulkEmailRecipientsResponse();
+            return;
+        }
+
+        try
+        {
+            _recipients = await ApiClient.ListBulkEmailRecipientsAsync(CampId, new BulkEmailRecipientsRequest { ApplicationIds = [.. ApplicationIds] });
+            _selected = _recipients.Items.FirstOrDefault()?.ApplicationId ?? Guid.Empty;
+        }
+        catch (Exception ex)
+        {
+            _recipientsError = ApiServerError.Describe(ex, "Příjemce náhledu se nepodařilo načíst.").Message;
+        }
+    }
+
+    private void OnRecipientChanged(ChangeEventArgs e)
+    {
+        _selected = Guid.TryParse(e.Value?.ToString(), out var id) ? id : Guid.Empty;
+        _preview = null;
+        _error = null;
+    }
+
+    private async Task ShowAsync()
+    {
+        if (_isLoading || _selected == Guid.Empty)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            var subject = Subject ?? string.Empty;
+            var body = Body ?? string.Empty;
+            // The selection goes with the request, so the preview of a parent with more applications is the one e-mail he gets for all of them (too long a selection is previewed as the one application).
+            var selection = ApplicationIds.Count <= BulkEmailRecipientsRequest.MaxIds ? ApplicationIds.ToList() : null;
+            _preview = await ApiClient.PreviewBulkEmailAsync(CampId, new BulkEmailPreviewRequest { ApplicationId = _selected, ApplicationIds = selection, Subject = subject, Body = body });
+            _previewSubject = subject;
+            _previewBody = body;
+        }
+        catch (Exception ex)
+        {
+            _preview = null;
+            _error = ApiServerError.Describe(ex, "Náhled se nepodařilo načíst.").Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string LabelOf(BulkEmailRecipientResponse recipient)
+    {
+        var child = string.IsNullOrWhiteSpace(recipient.ChildName) ? "Bez jména" : recipient.ChildName;
+        var guardian = string.IsNullOrWhiteSpace(recipient.GuardianName) ? null : $" – {recipient.GuardianName}";
+        return $"{child}{guardian}{(recipient.HasParentEmail ? null : " (bez e-mailu)")}";
+    }
+}

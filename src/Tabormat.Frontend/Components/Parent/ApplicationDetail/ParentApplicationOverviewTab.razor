@@ -1,0 +1,234 @@
+@using System.Globalization
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject TimeProvider TimeProvider
+
+@* Údaje: what the header does not already say and the history of the application, built from the data the page
+   loaded (submission, the latest completion request and resubmission, documents, invoice, payment, cancellation). *@
+<section class="space-y-6" data-tab-content="overview">
+    @* What is still missing and where to resolve it (D-124); shown only for an application that is submitted and alive. *@
+    <ParentReadinessCard Readiness="@Readiness" OnOpenTab="OnOpenTab" />
+
+    @* Only what the header above does not already say (camp, child, status and submission date are there). *@
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-bold text-text-primary">Údaje přihlášky</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ParentInfoRow Label="@($"Termín {EventTypeLabelService.GetName(EventType, CzechCase.Genitive)}")" Value="@GetCampDateRange(Application.Camp)" />
+            <ParentInfoRow Label="Věk dítěte" Value="@(Application.ChildSummary is { } child ? CzechPlural.Years(child.Age) : null)" />
+        </div>
+    </div>
+
+    @if (Application.Camp is { } camp)
+    {
+        <ParentApplicationEventInfo CampId="@camp.Id" Status="@Application.Status" SubmittedAt="@Application.SubmittedAt" />
+    }
+
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-bold text-text-primary">Historie změn</h2>
+        @{
+            var timelineEntries = GetTimelineEntries();
+        }
+        @if (timelineEntries.Count == 0)
+        {
+            <EmptyState Icon="timeline" Title="Žádné události" Description="Pro tuto přihlášku zatím nejsou dostupné žádné události." />
+        }
+        else
+        {
+            <div class="space-y-4">
+                @foreach (var entry in timelineEntries)
+                {
+                    <article class="flex gap-3" data-timeline-item>
+                        <div class="mt-0.5 h-8 w-8 rounded-full bg-primary/10 dark:bg-primary/20 text-primary-strong flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@entry.Icon</span>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-semibold text-text-primary">@entry.Title</h3>
+                            @if (FormatTimelineTimestamp(entry) is { } when)
+                            {
+                                <p class="text-xs text-text-muted">@when</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(entry.Description))
+                            {
+                                <p class="text-sm text-text-secondary whitespace-pre-line break-words">@entry.Description</p>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = default!;
+
+    /// <summary>The type of the event (the labels say "akce" for an event that is not a camp).</summary>
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    [Parameter]
+    public IReadOnlyList<ApplicationDocumentListItemResponse> Documents { get; set; } = [];
+
+    [Parameter]
+    public InvoiceDetailResponse? InvoiceDetail { get; set; }
+
+    /// <summary>When the parent cancelled the application on this page (unknown after a reload).</summary>
+    [Parameter]
+    public DateTime? CancelledAt { get; set; }
+
+    /// <summary>What the application still lacks (the card "Co ještě chybí"); null when it is not known.</summary>
+    [Parameter]
+    public ApplicationReadinessResponse? Readiness { get; set; }
+
+    /// <summary>An action of the card that leads to another tab of the page.</summary>
+    [Parameter]
+    public EventCallback<string> OnOpenTab { get; set; }
+
+    private List<TimelineEntry> GetTimelineEntries()
+    {
+        var entries = new List<TimelineEntry>();
+
+        if (Application.SubmittedAt is not null)
+        {
+            entries.Add(new TimelineEntry(
+                Application.SubmittedAt.Value,
+                "Přihláška byla odeslána",
+                $"{EventTypeLabelService.GetNameCapitalized(EventType, CzechCase.Nominative)}: {Application.Camp?.Name ?? "Neuvedeno"}",
+                "send"));
+        }
+
+        // The latest offer of a place and what became of it (D-129).
+        if (Application.WaitlistOffer is { } offer)
+        {
+            entries.Add(new TimelineEntry(offer.OfferedAt, "Pořadatel nabídl místo", OfferTimelineText(offer), "how_to_reg"));
+        }
+
+        // The latest completion request and the resubmission that answered it (stored since wave 2, B-056).
+        if (Application.CompletionRequestedAt is { } completionRequestedAt)
+        {
+            entries.Add(new TimelineEntry(
+                completionRequestedAt,
+                "Pořadatel požádal o doplnění",
+                string.IsNullOrWhiteSpace(Application.CompletionMessage) ? null : Application.CompletionMessage,
+                "edit_note"));
+        }
+
+        if (Application.ResubmittedAt is { } resubmittedAt)
+        {
+            entries.Add(new TimelineEntry(resubmittedAt, "Doplněná přihláška byla odeslána", null, "send"));
+        }
+
+        foreach (var document in Documents)
+        {
+            entries.Add(new TimelineEntry(
+                document.UploadedAt,
+                $"Nahrán dokument: {document.RequiredDocumentName}",
+                document.FileName,
+                "upload_file"));
+
+            if (document.ReviewedAt.HasValue)
+            {
+                var isApproved = document.Status == ApplicationDocumentStatus.Approved;
+                entries.Add(new TimelineEntry(
+                    document.ReviewedAt.Value,
+                    isApproved ? "Dokument schválen" : "Dokument zamítnut",
+                    string.IsNullOrWhiteSpace(document.ReviewComment) ? document.RequiredDocumentName : document.ReviewComment,
+                    isApproved ? "task_alt" : "error"));
+            }
+        }
+
+        if (InvoiceDetail?.IssuedAt is not null)
+        {
+            // The issue date is a calendar day (D-028), not an instant: no time, no time-zone shift. It would sort as
+            // 00:00 and land below the submission of the application, so the entry is ordered by the moment the
+            // invoice was created (P11).
+            entries.Add(new TimelineEntry(InvoiceDetail.IssuedAt.Value, "Faktura vystavena", InvoiceDetail.InvoiceNumber, "receipt_long",
+                IsCalendarDate: true, SortAt: InvoiceDetail.CreatedAt));
+        }
+
+        if (InvoiceDetail?.SentAt is not null)
+        {
+            entries.Add(new TimelineEntry(InvoiceDetail.SentAt.Value, "Faktura odeslána", InvoiceDetail.InvoiceNumber, "mail"));
+        }
+
+        // D-053: every payment (an advance, an instalment) with its own amount; an invoice from before has only its payment.
+        var payments = Application.Invoice?.Payments ?? [];
+        if (payments.Count > 0)
+        {
+            foreach (var payment in payments)
+            {
+                entries.Add(new TimelineEntry(payment.PaidAt ?? payment.CreatedAt, "Platba přijata",
+                    $"Částka {Money.FormatExact(payment.Amount, payment.Currency)}", "payments"));
+                if (payment.RefundedAt is { } refundedAt)
+                {
+                    entries.Add(new TimelineEntry(refundedAt, "Platba vrácena",
+                        $"Částka {Money.FormatExact(payment.Amount, payment.Currency)}", "undo"));
+                }
+            }
+        }
+        else
+        {
+            var paymentDate = InvoiceDetail?.PaidAt ?? Application.Payment?.PaidAt;
+            if (paymentDate.HasValue)
+            {
+                entries.Add(new TimelineEntry(paymentDate.Value, "Platba přijata", Application.Invoice is null
+                    ? "Platba byla zaznamenána."
+                    : $"Částka {Money.FormatExact(Application.Invoice.Amount, Application.Invoice.Currency)}", "payments"));
+            }
+        }
+
+        if (InvoiceDetail?.CancelledAt is not null)
+        {
+            entries.Add(new TimelineEntry(InvoiceDetail.CancelledAt.Value, "Faktura stornována", InvoiceDetail.CancelReason, "cancel"));
+        }
+
+        if (Application.Status == ApplicationStatus.Cancelled)
+        {
+            entries.Add(new TimelineEntry(
+                CancelledAt,
+                "Přihláška byla zrušena",
+                "Rodič přihlášku zrušil.",
+                "event_busy"));
+        }
+
+        return entries
+            .OrderByDescending(entry => entry.SortAt ?? entry.Timestamp ?? DateTime.MinValue)
+            .ToList();
+    }
+
+    private string OfferTimelineText(WaitlistOfferResponse offer) => offer.Status switch
+    {
+        WaitlistOfferStatus.Pending when offer.ExpiresAt > TimeProvider.GetUtcNow().UtcDateTime =>
+            $"Místo je pro vás rezervované do {PragueTime.FormatDateTime(offer.ExpiresAt)}.",
+        WaitlistOfferStatus.Pending or WaitlistOfferStatus.Expired => $"Nabídka vypršela {PragueTime.FormatDateTime(offer.ExpiresAt)}.",
+        WaitlistOfferStatus.Accepted => "Místo jste přijali.",
+        WaitlistOfferStatus.Declined => "Místo jste odmítli, na čekací listině zůstáváte na svém pořadí.",
+        WaitlistOfferStatus.Cancelled => "Nabídka byla zrušena.",
+        _ => CzechLabels.ForWaitlistOfferStatus(offer.Status) ?? offer.Status.ToString()
+    };
+
+    private static string GetCampDateRange(ApplicationDetailCampSummary? camp)
+    {
+        return camp is null
+            ? "—"
+            : Tabormat.Shared.CzechFormat.Term(camp.StartDate, camp.EndDate);
+    }
+
+    // An entry without a known moment (a cancellation seen after a reload) shows no time line rather than a placeholder.
+    private static string? FormatTimelineTimestamp(TimelineEntry entry)
+    {
+        if (entry.Timestamp is { } day && entry.IsCalendarDate)
+        {
+            return day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        }
+
+        return PragueTime.FormatDateTime(entry.Timestamp);
+    }
+
+    private sealed record TimelineEntry(DateTime? Timestamp, string Title, string? Description, string Icon, bool IsCalendarDate = false, DateTime? SortAt = null);
+}

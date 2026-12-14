@@ -1,0 +1,87 @@
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The notice about new mail (E3b-1, D-101; the API is D-098): the organizer's contact e-mail gets a short note when new mail comes into
+   the mailbox, with the number of unread messages and a link, never the message. The switch saves at once (like the registration
+   switch of an event): the request carries the sending and reply settings as the page has them saved, so only the notice changes
+   (NotifyOnNewMail null, as the other cards send it, would leave it as it is). A refused save leaves the switch where it was. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-mail-notify-card>
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Upozornění na novou poštu</h2>
+        <p class="text-sm text-text-secondary">
+            Když do <a href="/organizer/inbox" class="text-link underline">pošty</a> přijde nová zpráva, pošleme na váš kontaktní e-mail
+            krátké upozornění s počtem nepřečtených zpráv a odkazem. Zprávu samotnou v něm nenajdete. Upozornění chodí nejvýš jednou za 30 minut
+            a na automatické zprávy se neposílá.
+        </p>
+    </div>
+
+    <Toggle Label="Upozorňovat na novou poštu"
+            Value="Settings.NotifyOnNewMail"
+            ValueChanged="OnToggledAsync"
+            Disabled="ReadOnly"
+            Loading="_isSaving" />
+
+    @if (_error is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-mail-notify-error>@_error</p>
+    }
+</section>
+
+@code {
+    private readonly string _headingId = $"mail-notify-title-{Guid.NewGuid():N}";
+
+    private bool _isSaving;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The settings as the server has them: the switch shows <see cref="MailSettingsResponse.NotifyOnNewMail"/> and the other fields go back unchanged.</summary>
+    [Parameter, EditorRequired]
+    public MailSettingsResponse Settings { get; set; } = null!;
+
+    /// <summary>The settings the server answered with after a save (the page keeps them for its other cards).</summary>
+    [Parameter]
+    public EventCallback<MailSettingsResponse> OnSaved { get; set; }
+
+    /// <summary>The public demo: the setting is shown and cannot be changed (the API refuses every change of the mail settings there).</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private async Task OnToggledAsync(bool notify)
+    {
+        if (_isSaving || ReadOnly)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            // The password stays as it is (null); the sending side is what is saved, like in the card of the replies.
+            var request = new UpdateMailSettingsRequest
+            {
+                Host = Settings.Host,
+                Port = Settings.Port,
+                Security = Settings.Security,
+                Username = Settings.Username,
+                OwnFromEmail = Settings.OwnFromEmail,
+                OwnFromName = Settings.OwnFromName,
+                ReplyMode = Settings.ReplyMode,
+                NotifyOnNewMail = notify
+            };
+            var saved = await ApiClient.UpdateOrganizerMailSettingsAsync(OrganizerId, request);
+            NotificationService.ShowSuccess(notify ? "Upozornění na novou poštu jsou zapnutá." : "Upozornění na novou poštu jsou vypnutá.");
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Nastavení upozornění se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

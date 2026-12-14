@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tabormat.AppHost/Tabormat.AppHost.csproj" />
+    <Project Path="src/Tabormat.Api/Tabormat.Api.csproj" />
+    <Project Path="src/Tabormat.Application/Tabormat.Application.csproj" />
+    <Project Path="src/Tabormat.Domain/Tabormat.Domain.csproj" />
+    <Project Path="src/Tabormat.Frontend/Tabormat.Frontend.csproj" />
+    <Project Path="src/Tabormat.Infrastructure/Tabormat.Infrastructure.csproj" />
+    <Project Path="src/Tabormat.ServiceDefaults/Tabormat.ServiceDefaults.csproj" />
+    <Project Path="src/Tabormat.Shared/Tabormat.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tabormat.Api.IntegrationTests/Tabormat.Api.IntegrationTests.csproj" />
+    <Project Path="tests/Tabormat.Frontend.Tests/Tabormat.Frontend.Tests.csproj" />
+    <Project Path="tests/Tabormat.Tests/Tabormat.Tests.csproj" />
+  </Folder>
+</Solution>

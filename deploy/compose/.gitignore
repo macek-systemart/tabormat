@@ -1,0 +1,5 @@
+# Instalace přímo v této složce (install.sh): konfigurace se secrety a zálohy; .tabormat.lock je zámek starších vydání
+# (dnes je zámkem složka sama).
+.env
+backups/
+.tabormat.lock

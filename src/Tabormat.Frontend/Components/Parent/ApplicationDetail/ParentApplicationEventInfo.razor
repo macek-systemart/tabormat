@@ -1,0 +1,87 @@
+@namespace Tabormat.Frontend.Components.Parent.ApplicationDetail
+
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Organizer.Inbox
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+
+@* "Informace k akci" (D-123): what the organizer wrote for parents of the event (what to bring, when and where to come, the contact during the event).
+   Only a parent whose application was sent and is alive reads it (the server answers 404 to anybody else, and this section does not ask for it then): it
+   is no part of the public detail of the event. The text is the sanitized HTML of the server, shown in a sandboxed frame like every other HTML of the
+   application (no script, no same origin; a link opens in a new window). Nothing is shown while the organizer has written nothing. *@
+@if (_html is not null)
+{
+    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_titleId" data-event-info>
+        <h2 id="@_titleId" class="text-xl font-bold text-text-primary">Informace k akci</h2>
+        <iframe sandbox="@InboxMessageBody.LinkSandbox"
+                srcdoc="@InboxMessageBody.FrameDocument(_html)"
+                referrerpolicy="no-referrer"
+                title="Informace k akci"
+                class="w-full h-72 rounded-lg border border-border bg-white resize-y"
+                data-event-info-frame></iframe>
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_titleId" data-event-info="error">
+        <h2 id="@_titleId" class="text-xl font-bold text-text-primary">Informace k akci</h2>
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+
+@code {
+    private readonly string _titleId = $"event-info-title-{Guid.NewGuid():N}";
+
+    private string? _html;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private Guid _loadedFor;
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    [Parameter, EditorRequired]
+    public ApplicationStatus Status { get; set; }
+
+    /// <summary>A draft (not sent) reads nothing: the server refuses it as well.</summary>
+    [Parameter]
+    public DateTime? SubmittedAt { get; set; }
+
+    /// <summary>The statuses of an application that is alive and was sent; the same list as the server's (<c>ExistsLiveSubmittedForParentAsync</c>).</summary>
+    public static bool Reads(ApplicationStatus status, DateTime? submittedAt) =>
+        submittedAt is not null && status is (ApplicationStatus.New or ApplicationStatus.PendingCompletion or ApplicationStatus.Approved);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Reads(Status, SubmittedAt))
+        {
+            _html = null;
+            _loadError = null;
+            _loadedFor = Guid.Empty;
+            return;
+        }
+
+        if (_loadedFor != CampId)
+        {
+            _loadedFor = CampId;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            var response = await ApiClient.GetParentInfoAsync(CampId);
+            _html = string.IsNullOrWhiteSpace(response.Html) ? null : response.Html;
+        }
+        catch (Exception ex)
+        {
+            _html = null;
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Informace k akci se nepodařilo načíst.");
+        }
+    }
+}

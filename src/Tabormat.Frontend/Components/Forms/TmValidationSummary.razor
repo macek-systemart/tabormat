@@ -1,0 +1,59 @@
+@namespace Tabormat.Frontend.Components.Forms
+@using Microsoft.AspNetCore.Components.Forms
+
+@if (_messages.Any())
+{
+    <div class="rounded-lg bg-status-error-bg p-3 mt-2" role="alert" aria-live="polite">
+        <ul class="list-disc list-inside space-y-1">
+            @foreach (var message in _messages)
+            {
+                <li class="text-sm text-status-error-text">@message</li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private IEnumerable<string> _messages = Enumerable.Empty<string>();
+    private EditContext? _previousEditContext;
+
+    [CascadingParameter]
+    private EditContext? CurrentEditContext { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (CurrentEditContext == null)
+            return;
+
+        if (_previousEditContext != CurrentEditContext)
+        {
+            DetachValidationStateChangedListener();
+            CurrentEditContext.OnValidationStateChanged += OnValidationStateChanged;
+            _previousEditContext = CurrentEditContext;
+        }
+
+        _messages = CurrentEditContext.GetValidationMessages();
+    }
+
+    private void OnValidationStateChanged(object? sender, ValidationStateChangedEventArgs e)
+    {
+        if (CurrentEditContext != null)
+        {
+            _messages = CurrentEditContext.GetValidationMessages();
+            StateHasChanged();
+        }
+    }
+
+    private void DetachValidationStateChangedListener()
+    {
+        if (_previousEditContext != null)
+        {
+            _previousEditContext.OnValidationStateChanged -= OnValidationStateChanged;
+        }
+    }
+
+    public void Dispose()
+    {
+        DetachValidationStateChangedListener();
+    }
+}

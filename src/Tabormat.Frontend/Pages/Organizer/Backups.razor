@@ -1,0 +1,304 @@
+@page "/organizer/backups"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer")]
+
+@inject ITabormatApiClient ApiClient
+@inject IInstanceFeatures InstanceFeatures
+@inject ApiUrlProvider ApiUrls
+@inject IJSRuntime JS
+
+<AppPageTitle Text="Zálohy" />
+
+@* The backups of the instance for its owner (phase 6): the whole instance as one ZIP (the database, the uploaded files, the keys), the dumps the start
+   made before updates, the latest actions of the audit and how to restore. A backup holds the personal data of the children, so the page warns first,
+   and every download wants the password again and the box "Rozumím". The browser downloads the file itself with a one-time link: a backup of gigabytes
+   never passes through the memory of the app. On the public demo the page only says that backups are not downloaded there. *@
+<div class="max-w-3xl space-y-6" data-backups-page>
+    <div class="space-y-2">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Zálohy</h1>
+        <p class="text-sm md:text-base text-text-secondary">
+            Celou instanci si stáhnete jako jeden soubor ZIP: databázi, nahrané soubory a klíče. Z něj ji obnovíte na tomto nebo na jiném serveru.
+        </p>
+    </div>
+
+    @if (_isDemo)
+    {
+        <div data-backups-demo>
+            <Alert Variant="Alert.AlertVariant.Info" Note="true" Title="V ukázce se zálohy nestahují"
+                   Message="Data ukázky se každou noc mažou. Ve vlastní instanci tu stáhnete celou zálohu." />
+        </div>
+    }
+    else if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Title="Nepodařilo se načíst zálohy" Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_overview is { } overview)
+    {
+        <div class="rounded-xl border border-status-warning-text/30 bg-status-warning-bg p-4 flex items-start gap-3 text-status-warning-text" data-backups-warning>
+            <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">warning</span>
+            <div class="space-y-1 text-sm">
+                <h2 class="font-bold">Záloha obsahuje všechna data instance</h2>
+                <p>
+                    Osobní údaje dětí včetně rodných čísel a zdravotních údajů, všechny nahrané dokumenty a klíče instance (přihlašování a hesla pošty).
+                    Soubor není šifrovaný: ukládejte ho jen na šifrované úložiště a neposílejte ho e-mailem.
+                </p>
+            </div>
+        </div>
+
+        <section class="@CardClass" aria-labelledby="backup-download" data-backup-download>
+            <h2 id="backup-download" class="text-lg font-bold text-text-primary">Stáhnout zálohu</h2>
+            @if (!overview.DownloadEnabled)
+            {
+                <p class="text-sm text-text-secondary" data-backups-disabled>
+                    Stažení zálohy je na této instanci vypnuté. Zapíná ho správce serveru proměnnou <code>Backups__DownloadEnabled</code>.
+                </p>
+            }
+            else
+            {
+                <dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm" data-backup-facts>
+                    <dt class="text-text-secondary">Databáze</dt>
+                    <dd class="text-text-primary" data-backup-database>přibližně @FileSize.Format(overview.DatabaseBytes) (v záloze bývá menší)</dd>
+                    <dt class="text-text-secondary">Nahrané soubory</dt>
+                    <dd class="text-text-primary" data-backup-files>@FilesText(overview.UploadedFileCount), @FileSize.Format(overview.UploadedBytes)</dd>
+                    <dt class="text-text-secondary">Klíče instance</dt>
+                    <dd class="text-text-primary" data-backup-secrets>@SecretsText(overview.SecretsSource)</dd>
+                </dl>
+
+                @if (overview.PostgresServerUnsupported)
+                {
+                    <div data-backup-postgres-unsupported>
+                        <Alert Variant="Alert.AlertVariant.Warning" Note="true" Title="Databázový server je na zálohu příliš nový"
+                               Message="@($"Server PostgreSQL {overview.PostgresServerVersion} je novější než nástroje zálohy v aplikaci (PostgreSQL 17), stažení proto selže. Zálohujte databázi nástroji jeho verze mimo aplikaci, nebo použijte PostgreSQL 17.")" />
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div data-backup-error>
+                        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+                    </div>
+                }
+
+                <TextInput Label="Vaše heslo"
+                           Type="password"
+                           Autocomplete="current-password"
+                           Placeholder="Heslo, kterým se přihlašujete"
+                           HelperText="Každé stažení chce heslo znovu. Odkaz ke stažení platí 5 minut a jen jednou."
+                           Value="@_password"
+                           ValueChanged="@((string? v) => _password = v ?? string.Empty)"
+                           Required="true"
+                           Disabled="@IsBusy" />
+
+                @* The label is the touch target of the small box: give it a 44 px tall hit area. *@
+                <div class="[&_label]:py-3" data-backup-understood>
+                    <Checkbox Label="Rozumím, že záloha obsahuje osobní údaje dětí a klíče instance"
+                              @bind-Checked="_understood"
+                              Disabled="@IsBusy" />
+                </div>
+
+                @* A server newer than the tools would break the whole backup off midway (the warning above says why); the dumps before updates are files and still download. *@
+                <button type="button" class="@PrimaryButtonClass" disabled="@(!CanDownload || overview.PostgresServerUnsupported)" @onclick="() => DownloadAsync(null)" data-backup-download-button>
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+                    @(_busyFile == WholeBackup ? "Připravuji odkaz…" : "Stáhnout celou zálohu")
+                </button>
+
+                @if (_started)
+                {
+                    <p class="text-sm text-status-success-text" role="status" data-backup-started>
+                        Stahování začalo. Soubor najdete ve stažených souborech prohlížeče; velká záloha se připravuje i několik minut.
+                    </p>
+                }
+
+                <div class="space-y-2 pt-4 border-t border-border" data-premigration-backups>
+                    <h3 class="text-base font-bold text-text-primary">Zálohy před aktualizací</h3>
+                    <p class="text-sm text-text-secondary">
+                        Před každou aktualizací, která mění databázi, uloží aplikace na server výpis databáze (bez nahraných souborů a klíčů).
+                        Stáhnete ho se stejným heslem a potvrzením jako celou zálohu. Server drží jen několik posledních a žádný déle než 90 dní.
+                    </p>
+                    @if (overview.PreMigrationBackups.Count == 0)
+                    {
+                        <p class="text-sm text-text-muted" data-premigration-empty>Zatím žádná. Vznikne sama při první aktualizaci, která mění databázi.</p>
+                    }
+                    else
+                    {
+                        <ul class="divide-y divide-border">
+                            @foreach (var file in overview.PreMigrationBackups)
+                            {
+                                <li class="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2" data-premigration-backup="@file.FileName">
+                                    <div class="min-w-0">
+                                        <p class="font-medium text-text-primary">@PragueTime.FormatDateTime(file.CreatedAt)</p>
+                                        <p class="text-sm text-text-secondary break-all">@file.FileName · @FileSize.Format(file.SizeBytes)</p>
+                                    </div>
+                                    <button type="button" class="@SecondaryButtonClass" disabled="@(!CanDownload)" @onclick="() => DownloadAsync(file.FileName)"
+                                            aria-label="@($"Stáhnout zálohu před aktualizací z {PragueTime.FormatDateTime(file.CreatedAt)}")">
+                                        @(_busyFile == file.FileName ? "Připravuji…" : "Stáhnout")
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="@CardClass" aria-labelledby="backup-audit" data-backup-audit>
+            <div class="space-y-1">
+                <h2 id="backup-audit" class="text-lg font-bold text-text-primary">Poslední akce</h2>
+                <p class="text-sm text-text-secondary">Zálohy, aktualizace a přepnutí automatického použití návrhů AI, včetně pokusů se špatným heslem: kdy, kdo a z jaké adresy. Záznamy se drží rok.</p>
+            </div>
+            @if (overview.RecentActions.Count == 0)
+            {
+                <p class="text-sm text-text-muted" data-backup-audit-empty>Zatím žádné akce.</p>
+            }
+            else
+            {
+                <ul class="divide-y divide-border" data-backup-audit-list>
+                    @foreach (var entry in overview.RecentActions)
+                    {
+                        <li class="py-3 space-y-1" data-audit-action="@entry.Action">
+                            <p class="font-medium text-text-primary" data-audit-label>@entry.Label</p>
+                            <p class="text-sm text-text-secondary break-words">
+                                <span>@PragueTime.FormatDateTime(entry.CreatedAt)</span>
+                                <span aria-hidden="true"> · </span>
+                                <span data-audit-actor>@entry.Actor</span>
+                                @if (!string.IsNullOrEmpty(entry.Detail))
+                                {
+                                    <span aria-hidden="true"> · </span>
+                                    <span data-audit-detail>@entry.Detail</span>
+                                }
+                                @if (!string.IsNullOrEmpty(entry.ClientNetwork))
+                                {
+                                    <span aria-hidden="true"> · </span>
+                                    <span>z adresy @entry.ClientNetwork</span>
+                                }
+                            </p>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="@CardClass" aria-labelledby="backup-restore" data-backup-restore>
+            <h2 id="backup-restore" class="text-lg font-bold text-text-primary">Obnova ze zálohy</h2>
+            <p class="text-sm text-text-secondary">Obnova se spouští na serveru, ne tady v aplikaci: vrátí databázi, nahrané soubory i klíče.</p>
+            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                <li>Server s Dockerem: ve složce instance <code>./restore.sh tabormat-zaloha-….zip</code> (s <code>--force</code>, když instance už data má).</li>
+                <li>Railway a Render: soubor nahrajte do <code>/data</code>, v konzoli služby spusťte <code>cd /app &amp;&amp; dotnet Tabormat.Api.dll restore /data/tabormat-zaloha-….zip</code> a službu restartujte.</li>
+            </ul>
+            <a href="@ProjectLinks.DocsBackups" target="_blank" rel="noopener" class="inline-flex items-center gap-1 min-h-11 text-link text-sm font-semibold hover:underline" data-backup-docs>
+                Podrobný postup obnovy
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+            </a>
+        </section>
+    }
+</div>
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private const string PrimaryButtonClass =
+        "inline-flex items-center justify-center gap-2 px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string SecondaryButtonClass =
+        "inline-flex items-center justify-center px-4 h-11 text-sm font-medium text-text-primary bg-bg-card border border-border rounded-lg hover:bg-bg-input transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0";
+
+    // The key of the whole backup among the downloads in progress (a dump before an update is keyed by its file name).
+    private const string WholeBackup = "";
+
+    private BackupOverviewResponse? _overview;
+    private bool _isDemo;
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+
+    private string _password = string.Empty;
+    private bool _understood;
+    private string? _busyFile;
+    private string? _error;
+    private bool _started;
+
+    private bool IsBusy => _busyFile is not null;
+
+    private bool CanDownload => !IsBusy && _understood && !string.IsNullOrEmpty(_password);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The demo refuses the API of backups: the page says so without asking it.
+        _isDemo = (await InstanceFeatures.GetAsync()).Demo is not null;
+        if (_isDemo)
+        {
+            _isLoading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = _overview is null;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            _overview = await ApiClient.GetBackupOverviewAsync();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Zkuste to prosím za chvíli znovu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task DownloadAsync(string? preMigrationFile)
+    {
+        if (!CanDownload)
+            return;
+
+        _busyFile = preMigrationFile ?? WholeBackup;
+        _error = null;
+        _started = false;
+        try
+        {
+            var link = await ApiClient.CreateBackupDownloadLinkAsync(new CreateBackupDownloadLinkRequest { Password = _password, PreMigrationFile = preMigrationFile });
+            await JS.InvokeVoidAsync("Tabormat.startDownload", ApiUrls.ToAbsoluteUrl(link.Url));
+            _started = true;
+            _password = string.Empty;
+            // The link is in the audit now; the page shows it (the end of the download comes with the next load).
+            await LoadAsync();
+        }
+        catch (ApiException ex)
+        {
+            // A bodyless 429 is the limiter of the password checks: "try again" would only extend the block.
+            _error = ApiServerError.MessageOr(ex, ex.StatusCode == 429
+                ? ApiServerError.PasswordCheckLimited
+                : "Odkaz ke stažení se nepodařilo připravit. Zkuste to prosím znovu.");
+        }
+        catch (Exception ex)
+        {
+            (_error, _) = ApiServerError.Describe(ex, "Odkaz ke stažení se nepodařilo připravit. Zkuste to prosím znovu.");
+        }
+        finally
+        {
+            _busyFile = null;
+        }
+    }
+
+    private static string FilesText(int count) => count switch
+    {
+        1 => "1 soubor",
+        >= 2 and <= 4 => $"{count} soubory",
+        _ => $"{count} souborů",
+    };
+
+    private static string SecretsText(InstanceSecretsSource source) => source == InstanceSecretsSource.Environment
+        ? "z proměnných prostředí: záloha je nese, ale obnovená instance potřebuje i stejné proměnné"
+        : "ze souboru secrets.json instance: záloha je nese celé";
+}

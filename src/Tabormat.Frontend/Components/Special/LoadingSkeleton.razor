@@ -1,0 +1,66 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@* Each placeholder is a named loading status that is busy (aria-busy): assistive technology announces "Načítání" and
+   waits, and the e2e readiness check (tests/e2e/support/ready.ts) waits until no busy region or shimmer is left. *@
+@for (var i = 0; i < Count; i++)
+{
+    <div class="@GetContainerClass()" role="status" aria-label="Načítání" aria-busy="true">
+        @switch (Type)
+        {
+            case SkeletonType.Text:
+                <div class="@GetShimmerClass() rounded @GetWidthClass("w-full") @GetHeightClass("h-4")"></div>
+                break;
+            case SkeletonType.Card:
+                <div class="@GetShimmerClass() rounded-xl @GetWidthClass("w-full") @GetHeightClass("h-32")"></div>
+                break;
+            case SkeletonType.TableRow:
+                <div class="flex items-center gap-4 @GetWidthClass("w-full")">
+                    <div class="@GetShimmerClass() rounded flex-1 @GetHeightClass("h-4")"></div>
+                    <div class="@GetShimmerClass() rounded flex-1 @GetHeightClass("h-4")"></div>
+                    <div class="@GetShimmerClass() rounded flex-1 @GetHeightClass("h-4")"></div>
+                </div>
+                break;
+            case SkeletonType.Circle:
+                <div class="@GetShimmerClass() rounded-full @GetWidthClass("w-10") @GetHeightClass("h-10")"></div>
+                break;
+            case SkeletonType.Rectangle:
+                <div class="@GetShimmerClass() rounded-lg @GetWidthClass("w-full") @GetHeightClass("h-20")"></div>
+                break;
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public SkeletonType Type { get; set; } = SkeletonType.Text;
+
+    [Parameter]
+    public string? Width { get; set; }
+
+    [Parameter]
+    public string? Height { get; set; }
+
+    [Parameter]
+    public int Count { get; set; } = 1;
+
+    private static string GetShimmerClass() =>
+        "bg-border animate-shimmer bg-[length:200%_100%] bg-gradient-to-r from-border via-bg-input to-border";
+
+    private string GetWidthClass(string defaultWidth) =>
+        !string.IsNullOrEmpty(Width) ? Width : defaultWidth;
+
+    private string GetHeightClass(string defaultHeight) =>
+        !string.IsNullOrEmpty(Height) ? Height : defaultHeight;
+
+    private string GetContainerClass() =>
+        Count > 1 ? "mb-3" : "";
+
+    public enum SkeletonType
+    {
+        Text,
+        Card,
+        TableRow,
+        Circle,
+        Rectangle
+    }
+}

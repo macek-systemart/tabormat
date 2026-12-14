@@ -1,0 +1,26 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Tabormat.Frontend.Components.Organizer.MailSettings
+
+@* Step 5, after the account exists: the optional mailbox (IMAP or POP3) that Tabormat reads for the replies of the parents. It is the card of the
+   mail settings, so what is saved here is saved there. *@
+<div class="space-y-5" data-setup-form="mailbox">
+    <p class="text-sm text-text-secondary">
+        Tento krok je nepovinný. Odpovědi rodičů chodí do vaší schránky; když Tabormat smí tuto schránku číst, uvidíte je přímo v Poště.
+        Nastavit to můžete kdykoli později v Nastavení pošty.
+    </p>
+
+    <OrganizerMailboxCard OrganizerId="@OrganizerId" />
+
+    <div class="flex justify-end pt-2">
+        <button type="button" class="@SetupStyles.PrimaryButton" data-setup-next @onclick="OnNext">Pokračovat</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+}

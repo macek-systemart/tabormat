@@ -1,0 +1,700 @@
+@page "/organizer/inbox"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@implements IDisposable
+
+@using System.Globalization
+@using Fluxor
+@using Tabormat.Frontend.Components.Organizer.Inbox
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.Inbox
+
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+@inject IState<AuthState> AuthState
+@inject IState<InboxState> InboxState
+@inject IDispatcher Dispatcher
+@inject INotificationService NotificationService
+@inject IJSRuntime JS
+
+@* The organizer's mailbox (E3b-1, D-101): what parents and others wrote to the organizer's and his events' addresses, newest first.
+   The filters (event, view, search, page) live in the query string, like the other lists, so the link "Pošta akce" of an event
+   and "Zpět" from the detail open the list as it was. The address of the list is remembered in the Inbox store for the
+   detail's way back. Nothing here is polled: "Obnovit" asks again, and the unread count in the menu follows the changes.
+   Several e-mails at once (B-283, D-103): a box in front of every row and one for the page select e-mails of the page that is shown (the
+   selection is dropped when the page or a filter changes); the bar then offers the actions of the detail for all of them, delete and spam
+   after a question. "Označit vše jako přečtené" marks every unread e-mail of the filters of the list, not only the page. While e-mails are selected the bar
+   sticks to the top of the page, so a selection far down a long page still sees its actions (without one it scrolls away: on a phone it is
+   two rows tall). After an action the list is read again without the skeleton (the page keeps its place) and the focus, which the disabled
+   button dropped, goes back to the bar, which sticks while it holds the focus, so the focus stays in view. *@
+
+<AppPageTitle Text="Pošta" />
+
+<div class="space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Pošta</h1>
+            <p class="text-sm text-text-muted mt-1" data-inbox-summary>@Summary</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="@SecondaryButtonClass" data-inbox-refresh @onclick="RefreshAsync">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+                Obnovit
+            </button>
+            <a href="/organizer/mail-settings" class="@SecondaryButtonClass" data-inbox-settings-link>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                Nastavení pošty
+            </a>
+        </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 bg-bg-card p-4 rounded-xl shadow-sm border border-border" data-inbox-filters>
+        <div class="w-full sm:w-96">
+            <SearchInput Placeholder="Hledat odesílatele nebo předmět..."
+                         Value="@_searchText"
+                         ValueChanged="OnSearchTyped"
+                         OnSearch="OnSearch"
+                         OnClear="OnSearchCleared" />
+        </div>
+        <div class="relative w-full sm:w-auto">
+            <select class="@OverviewFilterBar.SelectClass"
+                    aria-label="Zobrazení zpráv"
+                    value="@(_view ?? string.Empty)"
+                    data-inbox-view-filter
+                    @onchange="OnViewChanged">
+                <option value="">Zobrazit: Doručené</option>
+                <option value="@ViewUnread">Zobrazit: Nepřečtené</option>
+                <option value="@ViewUnassigned">Zobrazit: Nepřiřazené</option>
+                <option value="@ViewArchive">Zobrazit: Archiv</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+            </div>
+        </div>
+        <div class="relative w-full sm:w-auto">
+            @* An e-mail without an event is "nepřiřazená" by definition: the event filter has nothing to say there. *@
+            <select class="@OverviewFilterBar.SelectClass"
+                    aria-label="@($"Filtr {EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)}")"
+                    value="@(_campId?.ToString() ?? string.Empty)"
+                    disabled="@(_view == ViewUnassigned)"
+                    data-inbox-camp-filter
+                    @onchange="OnCampChanged">
+                <option value="">@(EventTypeLabelService.GetNameCapitalized(ContextEventType, CzechCase.Nominative)): @(EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralAll(ContextEventType, CzechCase.Nominative)))</option>
+                @foreach (var camp in _camps)
+                {
+                    <option value="@camp.Id">@camp.Name</option>
+                }
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+            </div>
+        </div>
+        @if (HasActiveFilters)
+        {
+            <button type="button"
+                    class="h-12 w-12 shrink-0 flex items-center justify-center rounded-lg border border-border-input bg-bg-input text-text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    title="Vymazat filtry"
+                    aria-label="Vymazat filtry"
+                    data-inbox-clear-filters
+                    @onclick="ClearFilters">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+            </button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-inbox-loading>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-inbox-empty="@EmptyKind">
+            @if (HasActiveFilters && !IsPlainView)
+            {
+                <EmptyState Icon="filter_alt_off"
+                            Title="Žádné zprávy"
+                            Description="Žádné zprávy neodpovídají zadaným filtrům." />
+            }
+            else if (_view == ViewArchive)
+            {
+                <EmptyState Icon="archive"
+                            Title="Archiv je prázdný"
+                            Description="Sem se přesunou zprávy, které archivujete." />
+            }
+            else if (_view == ViewUnread)
+            {
+                <EmptyState Icon="mark_email_read"
+                            Title="Žádné nepřečtené zprávy"
+                            Description="Všechny zprávy máte přečtené." />
+            }
+            else if (_view == ViewUnassigned)
+            {
+                <EmptyState Icon="task_alt"
+                            Title="Žádné nepřiřazené zprávy"
+                            Description="Všechny zprávy patří k přihlášce nebo k akci." />
+            }
+            else
+            {
+                <div class="flex flex-col items-center justify-center py-12 px-4 text-center">
+                    <div class="w-16 h-16 rounded-full bg-status-neutral-bg flex items-center justify-center mb-4">
+                        <span class="material-symbols-outlined text-2xl text-text-muted" aria-hidden="true">inbox</span>
+                    </div>
+                    <h2 class="text-lg font-bold text-text-primary">Zatím tu nic není</h2>
+                    <p class="text-sm text-text-muted max-w-md mt-1">
+                        Sem přicházejí odpovědi rodičů na e-maily z Tabormatu a další zprávy, které Tabormat stáhne z vaší schránky.
+                        Stahování schránky zapnete v Nastavení pošty.
+                    </p>
+                    <a href="/organizer/mail-settings" class="mt-6 inline-flex items-center px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all" data-inbox-empty-settings>
+                        Nastavení pošty
+                    </a>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        @* overflow-clip, not -hidden: it rounds the corners without making the card a scroll container, which would stop the bar from sticking. *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-clip">
+            <div class="@ToolbarClass"
+                 tabindex="-1"
+                 @ref="_toolbar"
+                 data-inbox-toolbar>
+                <div class="flex flex-wrap items-center gap-x-4">
+                    <Checkbox Label="Vybrat vše na stránce"
+                              Checked="@AllSelected"
+                              Disabled="@_isBusy"
+                              CheckedChanged="OnSelectAllChanged" />
+                    @if (_selected.Count > 0)
+                    {
+                        <span class="text-sm font-semibold text-text-primary" data-inbox-selected-count>@InboxLabels.Selected(_selected.Count)</span>
+                    }
+                </div>
+                @if (_selected.Count > 0)
+                {
+                    <div class="flex flex-wrap items-center gap-x-1 gap-y-0" data-inbox-bulk-actions>
+                        <button type="button" class="@BulkClass" disabled="@_isBusy" data-inbox-bulk="read" @onclick="() => BulkAsync(InboxBulkAction.Read)">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_read</span>
+                            Přečtené
+                        </button>
+                        <button type="button" class="@BulkClass" disabled="@_isBusy" data-inbox-bulk="unread" @onclick="() => BulkAsync(InboxBulkAction.Unread)">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_unread</span>
+                            Nepřečtené
+                        </button>
+                        @if (_view == ViewArchive)
+                        {
+                            <button type="button" class="@BulkClass" disabled="@_isBusy" data-inbox-bulk="unarchive" @onclick="() => BulkAsync(InboxBulkAction.Unarchive)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">unarchive</span>
+                                Vrátit z archivu
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="@BulkClass" disabled="@_isBusy" data-inbox-bulk="archive" @onclick="() => BulkAsync(InboxBulkAction.Archive)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">archive</span>
+                                Archivovat
+                            </button>
+                        }
+                        <button type="button" class="@BulkDangerClass" disabled="@_isBusy" data-inbox-bulk="spam" @onclick="() => _confirm = ConfirmKind.Spam">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">report</span>
+                            Spam
+                        </button>
+                        <button type="button" class="@BulkDangerClass" disabled="@_isBusy" data-inbox-bulk="delete" @onclick="() => _confirm = ConfirmKind.Delete">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                            Smazat
+                        </button>
+                    </div>
+                }
+                else if (HasUnreadToMark)
+                {
+                    <button type="button"
+                            class="@BulkClass"
+                            disabled="@_isBusy"
+                            title="Označí jako přečtené všechny nepřečtené zprávy tohoto pohledu, i na dalších stránkách."
+                            data-inbox-mark-all-read
+                            @onclick="MarkAllReadAsync">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">done_all</span>
+                        Označit vše jako přečtené
+                    </button>
+                }
+            </div>
+            <p class="sr-only" role="status" aria-live="polite" data-inbox-selection-status>@(_selected.Count > 0 ? InboxLabels.Selected(_selected.Count) : string.Empty)</p>
+            @* While an action runs and the list is read again, the rows still shown may be gone (deleted, archived): dimmed and not clickable. *@
+            <ul class="@($"divide-y divide-border transition-opacity {(_isBusy ? "pointer-events-none opacity-60" : string.Empty)}")"
+                aria-label="Zprávy ve schránce"
+                aria-busy="@(_isBusy ? "true" : null)"
+                data-inbox-list>
+                @foreach (var item in _items)
+                {
+                    var itemId = item.Id;
+                    <InboxListRow @key="item.Id" Item="item" Selected="@_selected.Contains(itemId)" SelectedChanged="@(on => OnRowSelected(itemId, on))" />
+                }
+            </ul>
+
+            @if (_totalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@_page"
+                                TotalPages="@_totalPages"
+                                TotalItems="@_totalCount"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+
+    <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Spam)"
+                   IsOpenChanged="OnConfirmOpenChanged"
+                   Title="Označit jako spam"
+                   Message="@($"Vybrané zprávy ({_selected.Count}) se smažou i s přílohami a nejde to vrátit. Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
+                   ConfirmText="Smazat jako spam"
+                   Danger="true"
+                   OnConfirm="() => BulkAsync(InboxBulkAction.Spam)" />
+    <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Delete)"
+                   IsOpenChanged="OnConfirmOpenChanged"
+                   Title="Smazat vybrané zprávy"
+                   Message="@($"Vybrané zprávy ({_selected.Count}) se smažou i s přílohami a nejde to vrátit.")"
+                   ConfirmText="@($"Smazat zprávy ({_selected.Count})")"
+                   Danger="true"
+                   OnConfirm="() => BulkAsync(InboxBulkAction.Delete)" />
+</div>
+
+@code {
+    public const int PageSize = 20;
+
+    private const string BulkClass =
+        "inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-lg text-text-primary text-sm font-medium hover:bg-bg-input transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    // Red words on the quiet frame of the other actions, as in the detail of an e-mail.
+    private const string BulkDangerClass =
+        "inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-lg text-status-error-text text-sm font-medium hover:bg-status-error-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private enum ConfirmKind { None, Spam, Delete }
+
+    /// <summary>The views of the list besides the default "Doručené" (not archived): the value of <c>?view=</c>.</summary>
+    public const string ViewUnread = "unread";
+    public const string ViewUnassigned = "unassigned";
+    public const string ViewArchive = "archive";
+
+    private const string ToolbarBaseClass =
+        "top-0 z-10 flex min-h-[3.25rem] flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-bg-card py-1 pl-[0.875rem] pr-4 " +
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-strong";
+
+    private string ToolbarClass => $"{(_selected.Count > 0 ? "sticky" : "focus-within:sticky")} {ToolbarBaseClass}";
+
+    private const string SecondaryButtonClass =
+        "inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors";
+
+    [SupplyParameterFromQuery(Name = "campId")]
+    public string? CampQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? ViewQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? SearchQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public string? PageQuery { get; set; }
+
+    private List<InboxListItemResponse> _items = new();
+    private List<CampListItemResponse> _camps = new();
+    private int _totalCount;
+    private int _totalPages;
+    private bool _isLoading = true;
+    private bool _isNetworkError;
+    private string? _errorMessage;
+
+    // The filters as the address has them (_searchText is what the box shows while the organizer types).
+    private Guid? _campId;
+    private string? _view;
+    private string? _search;
+    private string? _searchText;
+    private int _page = 1;
+
+    // The e-mails of the page that are selected for an action on several (B-283); dropped when the page or a filter changes.
+    private readonly HashSet<Guid> _selected = new();
+    private ConfirmKind _confirm;
+    private bool _isBusy;
+
+    // After an action the button that was pressed is disabled or gone, which drops the focus to the page: it goes back to the bar.
+    private ElementReference _toolbar;
+    private bool _focusToolbarPending;
+
+    private string? _appliedQuery;
+    private bool _campsLoaded;
+    private bool _waitingForOrganizer;
+    private int _loadSequence;
+    private StateChangeListener? _authListener;
+    private StateChangeListener? _inboxListener;
+
+    private Guid? OrganizerId => AuthState.Value.OrganizerId is { } id && id != Guid.Empty ? id : null;
+
+    private EventType ContextEventType => AuthState.Value.ContextEventType;
+
+    private bool HasActiveFilters => _campId.HasValue || _view is not null || !string.IsNullOrEmpty(_search);
+
+    // Only the view chosen, nothing else: the empty list says what that view means (archive, unread …) instead of "no match".
+    private bool IsPlainView => _view is not null && _campId is null && string.IsNullOrEmpty(_search);
+
+    private string EmptyKind => HasActiveFilters && !IsPlainView ? "filtered" : _view ?? "mailbox";
+
+    // Checked only when every e-mail of the page is. A part of them is not drawn as "half": aria-checked="mixed" on a native checkbox needs its
+    // indeterminate property (script only) and axe refuses it otherwise (aria-conditional-attr); the count beside the box says how many.
+    private bool AllSelected => _items.Count > 0 && _selected.Count == _items.Count;
+
+    // Unread e-mails are on this page, or the list goes on to other pages that may hold some.
+    private bool HasUnreadToMark => _items.Any(i => !i.IsRead) || _totalPages > 1;
+
+    private string Summary
+    {
+        get
+        {
+            const string what = "Zprávy od rodičů a dalších odesílatelů";
+            return InboxState.Value is { IsLoaded: true, UnreadCount: > 0 } inbox ? $"{what} · {InboxLabels.Unread(inbox.UnreadCount)}" : what;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthChangedAsync);
+        _inboxListener = new StateChangeListener(InboxState, InvokeAsync, DispatchExceptionAsync, () =>
+        {
+            StateHasChanged();
+            return Task.CompletedTask;
+        });
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var query = $"{CampQuery}|{ViewQuery}|{SearchQuery}|{PageQuery}";
+        if (query == _appliedQuery)
+        {
+            return;
+        }
+
+        _appliedQuery = query;
+        var view = ViewQuery?.Trim().ToLowerInvariant();
+        _view = view is ViewUnread or ViewUnassigned or ViewArchive ? view : null;
+        _campId = _view != ViewUnassigned && Guid.TryParse(CampQuery, out var campId) ? campId : null;
+        _search = string.IsNullOrWhiteSpace(SearchQuery) ? null : SearchQuery.Trim();
+        _searchText = _search;
+        _page = int.TryParse(PageQuery, NumberStyles.Integer, CultureInfo.InvariantCulture, out var page) && page > 1 ? page : 1;
+        _selected.Clear();
+
+        // The detail comes back to the list exactly as it is now.
+        Dispatcher.Dispatch(new InboxListOpenedAction(RelativeFilterUri()));
+        await LoadAsync();
+    }
+
+    // A session restored after the page opened: the organizer becomes known later.
+    private async Task OnAuthChangedAsync()
+    {
+        if (_waitingForOrganizer && OrganizerId.HasValue)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private Task LoadAsync() => LoadAsync(keepList: false);
+
+    // keepList: a reload after an action keeps the rows on the page while it asks (no skeleton), so the page does not jump to the top.
+    private async Task LoadAsync(bool keepList)
+    {
+        if (OrganizerId is not { } organizerId)
+        {
+            _waitingForOrganizer = true; // loads once the organizer is known (OnAuthChangedAsync)
+            return;
+        }
+
+        _waitingForOrganizer = false;
+        var sequence = ++_loadSequence;
+        _isLoading = !keepList || _items.Count == 0;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var campsTask = LoadCampsAsync(organizerId);
+            var response = await ApiClient.ListInboxAsync(
+                organizerId,
+                campId: _campId,
+                unassigned: _view == ViewUnassigned ? true : null,
+                unread: _view == ViewUnread ? true : null,
+                archived: _view == ViewArchive ? true : null,
+                search: _search!,
+                page: _page,
+                pageSize: PageSize);
+            await campsTask;
+            if (sequence != _loadSequence)
+            {
+                return; // a newer request (another filter) is on its way: only the last one shows
+            }
+
+            _items = response.Items?.ToList() ?? new List<InboxListItemResponse>();
+            _totalCount = response.TotalCount;
+            _totalPages = response.TotalPages;
+            _selected.IntersectWith(_items.Select(i => i.Id)); // a refresh keeps the selection of the e-mails that are still there
+        }
+        catch (Exception ex)
+        {
+            if (sequence == _loadSequence)
+            {
+                (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst poštu.");
+            }
+        }
+        finally
+        {
+            if (sequence == _loadSequence)
+            {
+                _isLoading = false;
+            }
+        }
+    }
+
+    private async Task LoadCampsAsync(Guid organizerId)
+    {
+        if (_campsLoaded)
+        {
+            return;
+        }
+
+        try
+        {
+            _camps = (await ApiClient.GetAllOrganizerCampsAsync(organizerId)).OrderBy(c => c.StartDate).ThenBy(c => c.Name).ToList();
+            _campsLoaded = true;
+        }
+        catch (Exception)
+        {
+            // The event filter is a convenience: without the events the list still shows, the filter offers "Všechny" only.
+            _camps = new();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+        await LoadAsync();
+    }
+
+    private void OnRowSelected(Guid emailId, bool selected)
+    {
+        if (selected)
+        {
+            _selected.Add(emailId);
+        }
+        else
+        {
+            _selected.Remove(emailId);
+        }
+    }
+
+    // "Vybrat vše na stránce": the e-mails of the page that is shown, not of the whole list.
+    private void OnSelectAllChanged(bool selected)
+    {
+        _selected.Clear();
+        if (selected)
+        {
+            _selected.UnionWith(_items.Select(i => i.Id));
+        }
+    }
+
+    private void OnConfirmOpenChanged(bool open)
+    {
+        if (!open)
+        {
+            _confirm = ConfirmKind.None;
+        }
+    }
+
+    // One action for the selected e-mails (B-283). Delete and spam delete at once (D-098), so they come here after the question. What the
+    // server touched is counted in its answer: an e-mail that was deleted meanwhile (another tab) is not an error.
+    private async Task BulkAsync(InboxBulkAction action)
+    {
+        if (OrganizerId is not { } organizerId || _selected.Count == 0 || _isBusy)
+        {
+            return;
+        }
+
+        var ids = _items.Where(i => _selected.Contains(i.Id)).Select(i => i.Id).ToList();
+        _isBusy = true;
+        try
+        {
+            var result = await ApiClient.BulkUpdateInboxMessagesAsync(organizerId, new InboxBulkRequest { Ids = ids, Action = action });
+            _selected.Clear();
+            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+            NotificationService.ShowSuccess(BulkSuccess(action, result.Affected));
+            await ReloadAfterChangeAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, "Zprávy se nepodařilo změnit."));
+        }
+        finally
+        {
+            _isBusy = false;
+            _focusToolbarPending = true;
+        }
+    }
+
+    // Every unread e-mail the filters of the list select, also on the pages that are not shown: the server reads the same filters as the list.
+    private async Task MarkAllReadAsync()
+    {
+        if (OrganizerId is not { } organizerId || _isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var result = await ApiClient.MarkAllInboxMessagesReadAsync(
+                organizerId,
+                new InboxMarkAllReadRequest
+                {
+                    CampId = _campId,
+                    Unassigned = _view == ViewUnassigned,
+                    Archived = _view == ViewArchive,
+                    Search = _search,
+                });
+            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+            NotificationService.ShowSuccess(result.Affected > 0
+                ? $"Označeno jako přečtené: {InboxLabels.Messages(result.Affected)}."
+                : "Žádná nepřečtená zpráva k označení.");
+            await ReloadAfterChangeAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, "Zprávy se nepodařilo označit jako přečtené."));
+        }
+        finally
+        {
+            _isBusy = false;
+            _focusToolbarPending = true;
+        }
+    }
+
+    // The list again; when the last e-mails of the last page are gone, the page before it.
+    private async Task ReloadAfterChangeAsync()
+    {
+        await LoadAsync(keepList: true);
+        if (_items.Count == 0 && _page > 1 && _errorMessage is null)
+        {
+            _page = Math.Max(1, _totalPages);
+            NavigateToFilters();
+        }
+    }
+
+    private static string BulkSuccess(InboxBulkAction action, int affected)
+    {
+        if (affected == 0)
+        {
+            return "Žádná ze zpráv už neexistuje.";
+        }
+
+        var what = InboxLabels.Messages(affected);
+        return action switch
+        {
+            InboxBulkAction.Read => $"Označeno jako přečtené: {what}.",
+            InboxBulkAction.Unread => $"Označeno jako nepřečtené: {what}.",
+            InboxBulkAction.Archive => $"Archivováno: {what}.",
+            InboxBulkAction.Unarchive => $"Vráceno z archivu: {what}.",
+            InboxBulkAction.Spam => $"Smazáno jako spam: {what}.",
+            _ => $"Smazáno: {what}.",
+        };
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusToolbarPending && !_isBusy)
+        {
+            // Not when the list is gone (the last e-mails deleted) or the user has moved on meanwhile: focusIfLost leaves that focus alone.
+            _focusToolbarPending = false;
+            if (!_isLoading && _items.Count > 0 && _errorMessage is null)
+            {
+                await JS.InvokeVoidAsync("Tabormat.focusIfLost", _toolbar);
+            }
+        }
+    }
+
+    private void OnSearchTyped(string? value) => _searchText = value;
+
+    private void OnSearch(string? value)
+    {
+        _search = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        _page = 1;
+        NavigateToFilters();
+    }
+
+    private void OnSearchCleared()
+    {
+        _search = null;
+        _searchText = null;
+        _page = 1;
+        NavigateToFilters();
+    }
+
+    private void OnViewChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        _view = value is ViewUnread or ViewUnassigned or ViewArchive ? value : null;
+        if (_view == ViewUnassigned)
+        {
+            _campId = null;
+        }
+
+        _page = 1;
+        NavigateToFilters();
+    }
+
+    private void OnCampChanged(ChangeEventArgs e)
+    {
+        _campId = Guid.TryParse(e.Value?.ToString(), out var campId) ? campId : null;
+        _page = 1;
+        NavigateToFilters();
+    }
+
+    private void OnPageChanged(int page)
+    {
+        _page = page;
+        NavigateToFilters();
+    }
+
+    private void ClearFilters()
+    {
+        _campId = null;
+        _view = null;
+        _search = null;
+        _searchText = null;
+        _page = 1;
+        NavigateToFilters();
+    }
+
+    /// <summary>The page's address with the current filters; the default of a filter is not written.</summary>
+    private string FilterUri() => Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+    {
+        ["campId"] = _campId?.ToString(),
+        ["view"] = _view,
+        ["search"] = _search,
+        ["page"] = _page > 1 ? _page.ToString(CultureInfo.InvariantCulture) : null,
+    });
+
+    private string RelativeFilterUri() => "/" + Navigation.ToBaseRelativePath(FilterUri());
+
+    // The new address reloads the list (OnParametersSetAsync).
+    private void NavigateToFilters() => Navigation.NavigateTo(FilterUri(), replace: true);
+
+    public void Dispose()
+    {
+        _authListener?.Dispose();
+        _inboxListener?.Dispose();
+    }
+}

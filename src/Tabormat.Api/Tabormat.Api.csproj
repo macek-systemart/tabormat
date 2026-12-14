@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- OpenAPI dokument (contract/Tabormat.Api.json) se generuje jen na vyžádání: tools/gen-api-client.sh (D-008). -->
+  <PropertyGroup>
+    <OpenApiGenerateDocuments>false</OpenApiGenerateDocuments>
+    <OpenApiGenerateDocuments Condition="'$(GenerateOpenApi)' == 'true'">true</OpenApiGenerateDocuments>
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/contract</OpenApiDocumentsDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Scalar.AspNetCore" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+  </ItemGroup>
+
+  <!-- appsettings.Development.json nese veřejný vývojový JWT klíč a heslo admina; do publish výstupu (image) nepatří (C12). -->
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <!-- data/ is the DataPath of a local run (Instance:DataPath): its secrets.json holds the generated signing keys of that machine and, being JSON, would
+       be taken for content. It never goes into the publish folder (the image keeps its own keys in the /data volume). -->
+  <ItemGroup>
+    <Content Update="data/**" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tabormat.Api.IntegrationTests" />
+    <InternalsVisibleTo Include="Tabormat.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tabormat.Application\Tabormat.Application.csproj" />
+    <ProjectReference Include="..\Tabormat.Infrastructure\Tabormat.Infrastructure.csproj" />
+    <ProjectReference Include="..\Tabormat.ServiceDefaults\Tabormat.ServiceDefaults.csproj" />
+    <!-- The frontend (Blazor WebAssembly) is not code of the API: only its files are served (Hosting/FrontendHosting.cs). In Development they come
+         from its static web assets, in the published API from wwwroot (target below). A runtime identifier of the API (docker build -a) is not the frontend's. -->
+    <ProjectReference Include="..\Tabormat.Frontend\Tabormat.Frontend.csproj" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+  </ItemGroup>
+
+  <!-- The static web assets of the referenced frontend reach the publish folder as they are: with the index.html that still has the placeholders of the
+       importmap and of the file fingerprints (and without the compressed copies). Only the publish of the frontend project itself resolves them, so the
+       publish of the API puts that one into wwwroot instead (the second publish of the project reuses the first one's outputs). -->
+  <Target Name="PublishFrontendFiles" AfterTargets="Publish">
+    <PropertyGroup>
+      <_FrontendPublishDir>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)frontend-publish/</_FrontendPublishDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_FrontendPublishDir)" />
+    <MSBuild Projects="..\Tabormat.Frontend\Tabormat.Frontend.csproj" Targets="Publish" Properties="PublishDir=$(_FrontendPublishDir)" RemoveProperties="RuntimeIdentifier;SelfContained" />
+    <ItemGroup>
+      <_FrontendFile Include="$(_FrontendPublishDir)wwwroot/**" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PublishDir)wwwroot" />
+    <Copy SourceFiles="@(_FrontendFile)" DestinationFiles="@(_FrontendFile->'$(PublishDir)wwwroot/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Delete Files="$(PublishDir)Tabormat.Frontend.runtimeconfig.json" />
+  </Target>
+
+</Project>

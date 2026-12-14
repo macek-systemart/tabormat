@@ -1,0 +1,101 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@using Tabormat.Frontend.Components.Organizer.Overview
+
+@* Where the e-mail belongs (D-101): an application, only an event, or nothing yet. Says how it got there (the address of the
+   application, the thread of e-mails, the organizer) and offers the change. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-inbox-assignment-panel>
+    <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Přiřazení</h2>
+
+    @if (Message.ApplicationId is { } applicationId && Message.CampId is { } campId)
+    {
+        <div class="space-y-1" data-inbox-assignment-state="application">
+            <p class="text-xs font-semibold uppercase tracking-wide text-text-muted">Přihláška</p>
+            <a href="@ApplicationDetailLink.For(campId, applicationId)" class="text-sm font-semibold text-link hover:underline break-words" data-inbox-assignment-link>
+                @InboxLabels.ChildAndCamp(Message.ApplicationChildName, Message.CampName)
+            </a>
+            @if (Source.Length > 0)
+            {
+                <p class="text-xs text-text-muted" data-inbox-assignment-source>Přiřazeno @Source.</p>
+            }
+        </div>
+    }
+    else if (Message.CampId is { } onlyCampId)
+    {
+        <div class="space-y-1" data-inbox-assignment-state="camp">
+            <p class="text-xs font-semibold uppercase tracking-wide text-text-muted">Akce</p>
+            <a href="@($"/organizer/camps/{onlyCampId}")" class="text-sm font-semibold text-link hover:underline break-words" data-inbox-assignment-link>@Message.CampName</a>
+            <p class="text-xs text-text-muted">Zpráva patří k akci, ne ke konkrétní přihlášce.@(Source.Length > 0 ? $" Přiřazeno {Source}." : string.Empty)</p>
+        </div>
+    }
+    else
+    {
+        <p class="text-sm text-text-secondary" data-inbox-assignment-state="none">
+            Zpráva zatím nepatří k žádné přihlášce ani akci.
+            @if (Message.Suggestions.Count > 0)
+            {
+                @* Where the application is, not an order to choose it: the address can be only a guardian's, which nobody verified (D-121, UX review). *@
+                <span data-inbox-assignment-suggested> Adresa odesílatele je uvedená u @(Message.Suggestions.Count == 1 ? "jedné přihlášky, najdete ji" : $"{Message.Suggestions.Count} přihlášek, najdete je") ve změně přiřazení.</span>
+            }
+        </p>
+    }
+
+    <button type="button" class="@ButtonClass" data-inbox-assign-open @onclick="Open">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">swap_horiz</span>
+        Změnit přiřazení
+    </button>
+</section>
+
+<InboxAssignDialog OrganizerId="OrganizerId"
+                   Message="Message"
+                   IsOpen="_isOpen"
+                   OnClose="Close"
+                   OnAssigned="OnAssignedAsync" />
+
+@code {
+    private const string ButtonClass =
+        "inline-flex items-center justify-center gap-2 min-h-11 px-3 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-bg-input transition-colors";
+
+    private readonly string _headingId = $"inbox-assignment-{Guid.NewGuid():N}";
+    private bool _isOpen;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public InboxMessageDetailResponse Message { get; set; } = null!;
+
+    /// <summary>The server changed the assignment; carries the e-mail as the detail has it now.</summary>
+    [Parameter]
+    public EventCallback<InboxMessageDetailResponse> OnAssigned { get; set; }
+
+    private string Source => InboxLabels.AssignmentSource(Message.AssignmentSource);
+
+    /// <summary>
+    /// The dialog was opened by <see cref="OpenAssignDialog"/>, not by "Změnit přiřazení" of this panel: the page then moves the focus itself after the assignment, because
+    /// the button that opened the dialog goes away with the warning (UX review B-417). Every opening sets it anew.
+    /// </summary>
+    public bool OpenedFromOutside { get; private set; }
+
+    private void Open()
+    {
+        OpenedFromOutside = false;
+        _isOpen = true;
+    }
+
+    /// <summary>Opens the dialog of the assignment from elsewhere on the page: the warning of the draft of the assistant about a message without an application (UX review B-417).</summary>
+    public void OpenAssignDialog()
+    {
+        OpenedFromOutside = true;
+        _isOpen = true;
+        StateHasChanged();
+    }
+
+    private void Close() => _isOpen = false;
+
+    private async Task OnAssignedAsync(InboxMessageDetailResponse detail)
+    {
+        _isOpen = false;
+        await OnAssigned.InvokeAsync(detail);
+    }
+}

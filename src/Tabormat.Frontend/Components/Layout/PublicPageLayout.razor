@@ -1,0 +1,119 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@inherits LayoutComponentBase
+
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.UI
+@using Fluxor
+@using System.Security.Claims
+
+@inject IState<AuthState> AuthState
+@inject NavigationManager Navigation
+
+@* --tm-sticky-top: sticky content (the wizard's mobile stepper) stays below this sticky 4rem header. *@
+<div class="min-h-screen bg-bg-page text-text-primary flex flex-col [--tm-sticky-top:4rem]">
+    <DemoBanner />
+    <header class="h-16 bg-bg-header/80 backdrop-blur-md border-b border-border flex items-center justify-between px-4 sm:px-6 sticky top-0 z-20 flex-shrink-0" data-public-header>
+        <a href="/" class="flex items-center gap-3 min-w-0 min-h-11 hover:opacity-80 transition-opacity" data-public-logo>
+            <BrandMark LogoOnlyOnPhone="true" />
+        </a>
+
+        @* The theme toggle and the way in keep their width; a long name of the organization is what gives way (BrandMark: logo only, or truncated). *@
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+            <ThemeToggle />
+
+            @if (IsAuthenticated)
+            {
+                @* The way back into the signed-in app (the public pages have no sidebar); the name is shown from sm up
+                   and never pushes the header wider than the phone. *@
+                <a href="@DashboardUrl"
+                   class="inline-flex items-center gap-2 min-h-11 min-w-0 px-3 rounded-lg text-sm font-medium text-text-secondary hover:bg-primary-10 transition-colors"
+                   data-dashboard-link>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_circle</span>
+                    <span class="whitespace-nowrap">Můj účet</span>
+                    <span class="hidden sm:block truncate max-w-[14rem] text-text-muted">@UserDisplayName</span>
+                </a>
+            }
+            else
+            {
+                @* Hidden while the page shows the application wizard's sign-in step (data-step="auth"): it has its own
+                   "Přihlásit se" and two green buttons of the same name competed there. Any other state of the wizard
+                   (a full camp, closed registration) keeps this way in. *@
+                <a href="@LoginUrl"
+                   class="inline-flex items-center gap-2 min-h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all shadow-sm whitespace-nowrap [body:has([data-step=auth])_&]:hidden"
+                   data-login-link>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+                    Přihlásit se
+                </a>
+            }
+        </div>
+    </header>
+
+    <div class="flex-1">
+        <div class="px-4 sm:px-6 md:px-10 py-6 sm:py-8 md:py-10 max-w-[1200px] mx-auto">
+            @Body
+        </div>
+    </div>
+
+    <LegalFooter Class="border-t border-border bg-bg-card/50 py-4" />
+</div>
+
+@implements IDisposable
+
+@code {
+    private bool IsAuthenticated => !string.IsNullOrEmpty(AuthState.Value.Role);
+
+    private string UserDisplayName => !string.IsNullOrWhiteSpace(AuthState.Value.FullName)
+        ? AuthState.Value.FullName
+        : AuthState.Value.Email ?? string.Empty;
+
+    private string DashboardUrl => AuthState.Value.Role?.ToLowerInvariant() switch
+    {
+        "organizer" => "/organizer/dashboard",
+        "parent" => "/parent/camps",
+        "admin" => "/ai-asistent",
+        _ => "/auth/login"
+    };
+
+    // Signing in from a camp detail (its wizard) or a legal page returns there instead of the role's start page. The
+    // catalog and an unknown address (the 404 page uses this layout too) send the login to the role's start page: a
+    // return to a mistyped address would land on the 404 again.
+    private static readonly string[] ReturnablePaths = ["/parent/camps/", "/zasady-ochrany-osobnich-udaju"];
+
+    private string LoginUrl
+    {
+        get
+        {
+            var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+            return ReturnablePaths.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                ? $"/auth/login?returnUrl={Uri.EscapeDataString(path)}"
+                : "/auth/login";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        AuthState.StateChanged += OnAuthStateChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    // The layout stays mounted while its pages change, so the login link follows the current page.
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnAuthStateChanged(object? sender, EventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+
+    public void Dispose()
+    {
+        AuthState.StateChanged -= OnAuthStateChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

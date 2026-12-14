@@ -1,0 +1,64 @@
+@namespace Tabormat.Frontend.Components.Feedback
+
+<div class="flex flex-col items-center justify-center py-12 px-4 text-center" role="alert" data-error-state>
+    <div class="w-16 h-16 rounded-full @GetIconBgClass() flex items-center justify-center mb-4">
+        <span class="material-symbols-outlined text-2xl @GetIconTextClass()" aria-hidden="true">@GetIcon()</span>
+    </div>
+
+    <h3 class="text-lg font-bold text-text-primary">@GetTitle()</h3>
+    <p class="text-sm text-text-muted max-w-sm mt-1">@Message</p>
+
+    @if (OnRetry.HasDelegate)
+    {
+        <button type="button"
+                class="mt-6 inline-flex items-center gap-2 px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all"
+                @onclick="OnRetry"
+                data-retry-button>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+            Zkusit znovu
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public bool IsNetworkError { get; set; }
+
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    private string GetTitle()
+    {
+        if (!string.IsNullOrEmpty(Title))
+            return Title;
+
+        return IsNetworkError
+            ? "Chyba připojení"
+            : "Nepodařilo se načíst data";
+    }
+
+    private string GetIcon()
+    {
+        return IsNetworkError ? "wifi_off" : "error_outline";
+    }
+
+    private string GetIconBgClass()
+    {
+        return IsNetworkError
+            ? "bg-status-warning-bg"
+            : "bg-status-error-bg";
+    }
+
+    private string GetIconTextClass()
+    {
+        return IsNetworkError
+            ? "text-status-warning-text"
+            : "text-status-error-text";
+    }
+}

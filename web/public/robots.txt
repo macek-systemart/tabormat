@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://tabormat.cz/sitemap-index.xml

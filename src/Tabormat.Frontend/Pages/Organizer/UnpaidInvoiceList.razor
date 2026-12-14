@@ -1,0 +1,161 @@
+@page "/organizer/invoices"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Tabormat.Frontend.Components.Organizer.Overview.OverviewListPage<OrganizerUnpaidInvoiceListItemResponse>
+
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.ApplicationNavigation
+
+@* Invoices the parents still owe across all the organizer's camps (B-032), the earliest due first; the dashboard tile
+   "Neuhrazené faktury" links here (the same invoices: issued, sent, partially paid, overdue; no free events, D-052). A row opens the
+   application on its Faktura tab; the camp's invoices tab has the bulk actions. *@
+
+@inject NavigationManager PageNavigation
+
+<AppPageTitle Text="Neuhrazené faktury" />
+
+<div class="space-y-6">
+    <McpProposals Compact="true" Kind="invoice_payment" Title="Návrh AI asistenta: platba faktury" OnApplied="ReloadAfterProposal" />
+
+    <div>
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Neuhrazené faktury</h1>
+        <p class="text-sm text-text-muted mt-1">Vystavené, odeslané, částečně uhrazené a po splatnosti faktury ze všech vašich @(EventTypeLabelService.GetPluralName(ContextEventType, CzechCase.Genitive))</p>
+    </div>
+
+    <OverviewFilterBar Camps="@Camps"
+                       EventType="@ContextEventType"
+                       CampId="@CampId"
+                       OnCampChanged="OnCampChanged"
+                       SortOptions="@SortOptions"
+                       Sort="@Sort"
+                       OnSortChanged="OnSortChanged"
+                       HasActiveFilters="@HasActiveFilters"
+                       OnClear="ClearFilters" />
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <ErrorState Message="@ErrorMessage" IsNetworkError="IsNetworkError" OnRetry="RetryAsync" />
+    }
+    else if (IsLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else if (Items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm" data-overview-empty>
+            <EmptyState Icon="task_alt"
+                        Title="Žádné neuhrazené faktury"
+                        Description="@(CampId.HasValue ? $"U {EventTypeLabelService.GetDemonstrativeName(FilteredEventType, CzechCase.Genitive)} rodiče nic nedluží." : "Všechny vystavené faktury jsou uhrazené.")" />
+        </div>
+    }
+    else
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+            <table class="w-full text-left text-sm" data-overview-table="invoices">
+                <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                    <tr>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                        <th class="hidden lg:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@EventTypeLabelService.GetNameCapitalized(ContextEventType, CzechCase.Nominative)</th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Faktura</th>
+                        <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Částka</th>
+                        <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Splatnost</th>
+                        <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Stav</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                    @foreach (var item in Items)
+                    {
+                        var row = item;
+                        <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
+                            data-invoice-id="@row.InvoiceId"
+                            data-application-id="@row.ApplicationId"
+                            @onclick="() => OpenDetail(DetailUrl(row))">
+                            <td class="px-4 py-4">
+                                <a href="@DetailUrl(row)"
+                                   class="font-bold text-text-primary hover:underline focus-visible:underline"
+                                   data-row-link
+                                   @onclick="RememberOrder"
+                                   @onclick:stopPropagation="true">@ChildName(row.ChildFirstName, row.ChildLastName)</a>
+                                <div class="lg:hidden text-xs text-text-muted mt-0.5 break-words" data-row-camp>@row.CampName</div>
+                                @* Narrow screens hide columns: the number (below sm) and the due date (below md) move here, the
+                                   status (below sm) and the camp's invoices, where the payment is recorded (below lg), under it. *@
+                                <div class="md:hidden text-xs text-text-muted mt-0.5 tabular-nums"><span class="sm:hidden">@row.InvoiceNumber · </span>splatnost @row.DueDate.ToString("dd.MM.yyyy")</div>
+                                <div class="lg:hidden mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    <span class="sm:hidden" data-row-status-narrow><StatusPill InvoiceStatus="@row.Status" DotIndicator="true" /></span>
+                                    <a href="@($"/organizer/camps/{row.CampId}?tab=invoices")"
+                                       class="text-xs text-link hover:underline"
+                                       data-row-camp-invoices
+                                       @onclick:stopPropagation="true">Faktury @EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)</a>
+                                </div>
+                            </td>
+                            <td class="hidden lg:table-cell px-4 py-4 text-text-secondary break-words" data-row-camp>
+                                @row.CampName
+                                <div>
+                                    <a href="@($"/organizer/camps/{row.CampId}?tab=invoices")"
+                                       class="text-xs text-link hover:underline"
+                                       data-row-camp-invoices
+                                       @onclick:stopPropagation="true">Faktury @EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)</a>
+                                </div>
+                            </td>
+                            <td class="hidden sm:table-cell px-4 py-4 text-text-secondary tabular-nums whitespace-nowrap" data-row-invoice-number>@row.InvoiceNumber</td>
+                            <td class="px-4 py-4 text-text-primary text-right tabular-nums whitespace-nowrap">
+                                <span data-row-amount>@Money.FormatExact(row.Amount, row.Currency)</span>
+                                @* D-053: after a partial payment the row says what is still due, like the camp's invoices. *@
+                                @if (row.PaidAmount > 0)
+                                {
+                                    <div class="text-xs text-text-secondary" data-row-remaining>zbývá @Money.FormatExact(row.AmountDue, row.Currency)</div>
+                                }
+                            </td>
+                            <td class="hidden md:table-cell px-4 py-4 text-text-secondary text-right tabular-nums whitespace-nowrap">@row.DueDate.ToString("dd.MM.yyyy")</td>
+                            <td class="hidden sm:table-cell px-4 py-4">
+                                <StatusPill InvoiceStatus="@row.Status" DotIndicator="true" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (TotalPages > 1)
+            {
+                <div class="px-6 py-3 border-t border-border">
+                    <Pagination CurrentPage="@CurrentPage"
+                                TotalPages="@TotalPages"
+                                TotalItems="@TotalCount"
+                                PageSize="@PageSize"
+                                OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // A proposal that changed the data of this page: the page loads it again (the data of this page is its own, D-063).
+    private void ReloadAfterProposal() => PageNavigation.NavigateTo(PageNavigation.Uri, forceLoad: true);
+
+    private IReadOnlyList<OverviewFilterBar.SortOption> SortOptions =>
+    [
+        new(null, "Řazení: Podle splatnosti"),
+        new("dueDate_desc", "Řazení: Nejpozdější splatnost"),
+        new("camp", $"Řazení: Podle {EventTypeLabelService.GetName(ContextEventType, CzechCase.Genitive)}"),
+    ];
+
+    protected override string LoadErrorMessage => "Nepodařilo se načíst neuhrazené faktury.";
+
+    protected override string NavigationLabel => "Neuhrazené faktury";
+
+    protected override ApplicationNavigationItem NavigationItemOf(OrganizerUnpaidInvoiceListItemResponse item) => new(item.CampId, item.ApplicationId);
+
+    protected override async Task<PaginatedResponse<OrganizerUnpaidInvoiceListItemResponse>> FetchAsync(Guid organizerId) =>
+        await ApiClient.GetOrganizerUnpaidInvoicesAsync(organizerId, campId: CampId, page: CurrentPage, pageSize: PageSize, sortBy: Sort!);
+
+    /// <summary>The application on its Faktura tab (payment, reminder, cancellation of the invoice).</summary>
+    public static string DetailUrl(OrganizerUnpaidInvoiceListItemResponse row) =>
+        ApplicationDetailLink.For(row.CampId, row.ApplicationId, ApplicationDetailLink.InvoiceTab);
+
+    private static string ChildName(string? firstName, string? lastName) =>
+        $"{firstName} {lastName}".Trim() is { Length: > 0 } name ? name : "—";
+}

@@ -1,0 +1,159 @@
+@namespace Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Records a refund of one payment of an invoice (POST api/invoices/{id}/refund): Tabormat moves no money – the organizer
+   returns it themselves; the payment is marked refunded and the parent is e-mailed. With several payments (D-053) the
+   organizer chooses which one was returned, the newest is preselected. The reason is optional. *@
+<Modal Title="Zaznamenat vrácení platby" IsOpen="@IsOpen" IsOpenChanged="IsOpenChanged" Size="Modal.ModalSize.Md">
+    <ChildContent>
+        <div class="space-y-4" data-refund-dialog>
+            @if (PaidPayments.Count > 1)
+            {
+                <p class="text-sm text-text-secondary" data-refund-summary>Faktura @InvoiceNumber: zaznamená se vrácení vybrané platby.</p>
+                @* Brand colour like Checkbox (the forms plugin paints radios blue and ignores accent-*); the label is a
+                   44 px row, so a payment is easy to tap on a phone. *@
+                <fieldset data-refund-payments>
+                    <legend class="text-sm font-medium text-text-primary mb-1">Kterou platbu vracíte?</legend>
+                    @foreach (var payment in PaidPayments)
+                    {
+                        var id = $"refund-payment-{payment.Id:N}";
+                        <div class="flex items-center gap-3 min-h-11">
+                            <input type="radio"
+                                   id="@id"
+                                   name="refund-payment"
+                                   class="h-4 w-4 shrink-0 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 focus:ring-2 focus:ring-primary cursor-pointer"
+                                   checked="@(payment.Id == _selectedPaymentId)"
+                                   @onchange="() => _selectedPaymentId = payment.Id"
+                                   data-refund-payment-option="@payment.Id" />
+                            <label for="@id" class="flex-1 self-stretch flex items-center text-sm text-text-primary cursor-pointer">
+                                @Money.FormatExact(payment.Amount, payment.Currency)@(payment.PaidAt is { } paidAt ? $" – zaplaceno {PragueTime.FormatDate(paidAt)}" : "")
+                            </label>
+                        </div>
+                    }
+                </fieldset>
+            }
+            else
+            {
+                <p class="text-sm text-text-secondary" data-refund-summary>Faktura @InvoiceNumber: zaznamená se vrácení celé uhrazené částky @AmountText.</p>
+            }
+            <p class="text-sm text-text-secondary" data-refund-notice>Tabormat peníze nepřevádí – vraťte je rodiči sami a teprve potom vrácení zaznamenejte. Rodič hned dostane e-mail, že platba byla vrácena, @AfterRefund</p>
+            <Textarea Label="Důvod vrácení (nepovinné)"
+                      Value="@_reason"
+                      ValueChanged="@((string? v) => _reason = v)"
+                      MaxLength="500"
+                      Rows="3"
+                      Placeholder="Např. storno účasti ze zdravotních důvodů" />
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button"
+                    class="@DialogButton.Secondary"
+                    disabled="@_isProcessing"
+                    @onclick="() => IsOpenChanged.InvokeAsync(false)">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="@DialogButton.Danger"
+                    disabled="@_isProcessing"
+                    @onclick="RefundAsync"
+                    data-refund-confirm>
+                @(_isProcessing ? "Ukládání…" : "Zaznamenat vrácení platby")
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsOpenChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid InvoiceId { get; set; }
+
+    [Parameter]
+    public string InvoiceNumber { get; set; } = string.Empty;
+
+    /// <summary>The paid amount as the page formats it (e.g. "4 500,00 Kč", see Money.FormatExact).</summary>
+    [Parameter]
+    public string AmountText { get; set; } = string.Empty;
+
+    /// <summary>The invoice's payments (D-053); with more than one paid payment the organizer chooses which to refund.</summary>
+    [Parameter]
+    public IReadOnlyList<InvoicePaymentResponse>? Payments { get; set; }
+
+    /// <summary>The invoice's status: an overdue invoice stays overdue after a refund.</summary>
+    [Parameter]
+    public Tabormat.Shared.Enums.InvoiceStatus? InvoiceStatus { get; set; }
+
+    /// <summary>Raised after a successful refund; the page reloads its data (the invoice's state is recomputed).</summary>
+    [Parameter]
+    public EventCallback<RefundPaymentResponse> OnRefunded { get; set; }
+
+    private string? _reason;
+    private Guid? _selectedPaymentId;
+    private bool _isProcessing;
+    private bool _wasOpen;
+
+    private List<InvoicePaymentResponse> PaidPayments =>
+        (Payments ?? [])
+            .Where(p => p.Status == Tabormat.Shared.Enums.PaymentStatus.Paid)
+            .OrderBy(p => p.CreatedAt)
+            .ToList();
+
+    // What happens to the invoice (InvoicePaymentState.ApplyRefund on the server).
+    private string AfterRefund =>
+        InvoiceStatus == Tabormat.Shared.Enums.InvoiceStatus.Overdue
+            ? "a faktura zůstane po splatnosti."
+            : PaidPayments.Count > 1
+                ? "a faktura bude částečně uhrazená."
+                : "a faktura se vrátí do stavu Odesláno.";
+
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !_wasOpen)
+        {
+            _reason = null;
+            _selectedPaymentId = PaidPayments.LastOrDefault()?.Id;
+        }
+        _wasOpen = IsOpen;
+    }
+
+    private async Task RefundAsync()
+    {
+        if (_isProcessing) return;
+
+        _isProcessing = true;
+        try
+        {
+            var request = new RefundPaymentRequest
+            {
+                PaymentId = _selectedPaymentId,
+                RefundReason = string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim()
+            };
+            var response = await ApiClient.RefundPaymentAsync(InvoiceId, request);
+            NotificationService.ShowSuccess("Vrácení platby bylo zaznamenáno.");
+            await IsOpenChanged.InvokeAsync(false);
+            await OnRefunded.InvokeAsync(response);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiErrorHandler.GetErrorMessage(ex));
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+}

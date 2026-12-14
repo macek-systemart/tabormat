@@ -1,0 +1,265 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Doprava a předání: how the child gets to the event and home, who may collect it, the consent of the parent to a departure without an adult and the request to collect the child earlier
+   (D-145, D-146). The organizer chooses the options for the parent (the note, the adults and the consent are the parent's own words and act) and confirms the earlier collection with one
+   click; the parent gets a fixed e-mail. The adults are personal data of people who are not users of the platform: this is the only screen of the organizer that shows them. *@
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+}
+else if (_error is not null)
+{
+    <ErrorState Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_logistics is not null)
+{
+    <div class="space-y-4" data-tab="logistics">
+        <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" data-logistics-transport>
+            <h2 class="text-xl font-bold text-text-primary">Doprava</h2>
+            @if (!_logistics.CampOffersTransport)
+            {
+                <p class="text-sm text-text-secondary">Akce nenabízí žádnou dopravu. Možnosti přidáte v Nastavení akce na záložce Doprava.</p>
+            }
+            else if (_logistics.CanEdit)
+            {
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Select Label="Doprava na akci" Placeholder="Nezvoleno" Options="_outboundOptions" Value="@_outbound" ValueChanged="@(v => { _outbound = v; return Task.CompletedTask; })" />
+                    <Select Label="Doprava z akce domů" Placeholder="Nezvoleno" Options="_returnOptions" Value="@_return" ValueChanged="@(v => { _return = v; return Task.CompletedTask; })" />
+                </div>
+                @if (_saveError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_saveError" data-logistics-error />
+                }
+                <div class="flex justify-end">
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                            data-save-transport-choice
+                            disabled="@_isBusy"
+                            @onclick="SaveChoiceAsync">
+                        Uložit dopravu
+                    </button>
+                </div>
+            }
+            else
+            {
+                <dl class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    <ApplicationInfoRow Label="Doprava na akci" Value="@ChoiceName(_logistics.OutboundOptionId, _logistics.OutboundOwnTransport)" />
+                    <ApplicationInfoRow Label="Doprava z akce domů" Value="@ChoiceName(_logistics.ReturnOptionId, _logistics.ReturnOwnTransport)" />
+                </dl>
+            }
+        </section>
+
+        <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" data-logistics-handover>
+            <h2 class="text-xl font-bold text-text-primary">Předání dítěte</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ApplicationInfoRow Label="Poznámka rodiče" Value="@(string.IsNullOrWhiteSpace(_logistics.Note) ? "—" : _logistics.Note)" />
+                <ApplicationInfoRow Label="Samostatný odjezd dítěte" Value="@ConsentText()" />
+            </div>
+            @if (_logistics.ChildIsMinor && _logistics.SelfDepartureConsent && _logistics.SelfDepartureConsentGivenText is { } givenText)
+            {
+                <div class="text-sm text-text-secondary space-y-1" data-logistics-consent-given-text>
+                    <p class="text-xs text-text-muted">Odsouhlasené znění</p>
+                    <p class="whitespace-pre-line">@givenText</p>
+                </div>
+            }
+
+            <div class="space-y-2" data-logistics-persons>
+                <h3 class="text-sm font-semibold text-text-primary">Kdo smí dítě vyzvednout</h3>
+                @if (_logistics.AuthorizedPersons.Count == 0)
+                {
+                    <p class="text-sm text-text-secondary" data-logistics-no-persons>Rodič neuvedl žádnou další osobu.</p>
+                }
+                else
+                {
+                    <ul class="divide-y divide-border rounded-lg border border-border">
+                        @foreach (var person in _logistics.AuthorizedPersons)
+                        {
+                            <li class="px-4 py-3 text-sm" data-logistics-person>
+                                <span class="font-medium text-text-primary break-words">@person.Name</span>
+                                <span class="text-text-secondary"> · @person.Relationship · </span>
+                                <a href="@($"tel:{person.Phone}")" class="text-link underline break-all">@person.Phone</a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </section>
+
+        @if (_logistics.EarlyPickupStatus != EarlyPickupStatus.None)
+        {
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" data-early-pickup data-early-pickup-status="@_logistics.EarlyPickupStatus">
+                <div class="flex flex-wrap items-center gap-3">
+                    <h2 class="text-xl font-bold text-text-primary">Dřívější vyzvednutí</h2>
+                    <Badge Text="@(_logistics.EarlyPickupStatus == EarlyPickupStatus.Confirmed ? "Potvrzeno" : "Čeká na potvrzení")"
+                           Variant="@(_logistics.EarlyPickupStatus == EarlyPickupStatus.Confirmed ? Badge.BadgeVariant.Success : Badge.BadgeVariant.Warning)" />
+                </div>
+                <p class="text-sm text-text-primary" data-early-pickup-when>
+                    Rodič chce dítě vyzvednout
+                    <strong>@(_logistics.EarlyPickupDate is { } day ? day.ToString("d. M. yyyy") : "")@(_logistics.EarlyPickupTime is { } at ? $" v {at:HH\\:mm}" : "")</strong>.
+                </p>
+                @if (!string.IsNullOrWhiteSpace(_logistics.EarlyPickupReason))
+                {
+                    <p class="text-sm text-text-secondary break-words" data-early-pickup-reason>Důvod: @_logistics.EarlyPickupReason</p>
+                }
+                @if (_logistics.EarlyPickupStatus == EarlyPickupStatus.Requested)
+                {
+                    <div class="flex justify-start">
+                        <button type="button"
+                                class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                                data-confirm-early-pickup
+                                disabled="@_isBusy"
+                                @onclick="ConfirmAsync">
+                            Potvrdit vyzvednutí
+                        </button>
+                    </div>
+                    <p class="text-xs text-text-muted">Rodič dostane e-mail s potvrzením dne a hodiny. Chcete-li termín změnit, napište mu.</p>
+                }
+                @if (_confirmError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_confirmError" data-early-pickup-error />
+                }
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private const string OwnValue = "own";
+
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    private ApplicationLogisticsResponse? _logistics;
+    private List<TransportOptionResponse> _options = [];
+    private List<Select.SelectOption> _outboundOptions = [];
+    private List<Select.SelectOption> _returnOptions = [];
+    private string? _outbound;
+    private string? _return;
+    private bool _isLoading = true;
+    private bool _isBusy;
+    private string? _error;
+    private string? _saveError;
+    private string? _confirmError;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            var logistics = await ApiClient.GetApplicationLogisticsAsync(ApplicationId);
+            _options = logistics.CampOffersTransport ? (await ApiClient.GetTransportOptionsAsync(CampId)).ToList() : [];
+            Apply(logistics);
+        }
+        catch (Exception ex)
+        {
+            (_error, _) = ApiServerError.Describe(ex, "Nepodařilo se načíst dopravu a předání dítěte.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Apply(ApplicationLogisticsResponse logistics)
+    {
+        _logistics = logistics;
+        _outboundOptions = OptionsFor(TransportDirection.Outbound);
+        _returnOptions = OptionsFor(TransportDirection.Return);
+        _outbound = logistics.OutboundOwnTransport ? OwnValue : logistics.OutboundOptionId?.ToString();
+        _return = logistics.ReturnOwnTransport ? OwnValue : logistics.ReturnOptionId?.ToString();
+    }
+
+    private List<Select.SelectOption> OptionsFor(TransportDirection direction)
+    {
+        var options = _options.Where(o => o.Direction == direction)
+            .Select(o => new Select.SelectOption(o.Id.ToString(), $"{o.Name}, {o.Time:HH\\:mm}"))
+            .ToList();
+        options.Add(new Select.SelectOption(OwnValue, "Vlastní doprava"));
+        return options;
+    }
+
+    private string ChoiceName(Guid? optionId, bool own) =>
+        own ? "Vlastní doprava"
+        : _options.FirstOrDefault(o => o.Id == optionId) is { } option ? $"{option.Name}, {option.Time:HH\\:mm}"
+        : "Nezvoleno";
+
+    private string ConsentText() =>
+        !_logistics!.ChildIsMinor ? "Dítě je zletilé, souhlas se nedává."
+        : _logistics.SelfDepartureConsent
+            ? $"Souhlas udělen {PragueTime.FormatDateTime(_logistics.SelfDepartureConsentAt)} (verze textu {_logistics.SelfDepartureConsentVersion}"
+              + (_logistics.SelfDepartureConsentGivenText is null ? ", dřívější znění)" : ")")
+            : "Bez souhlasu, dítě odchází jen s dospělým";
+
+    private async Task SaveChoiceAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _saveError = null;
+        _isBusy = true;
+        try
+        {
+            // Only the options and the own transport are the organizer's: the note, the adults and the consent are left empty on purpose (the server refuses them from him).
+            var saved = await ApiClient.UpdateApplicationLogisticsAsync(ApplicationId, new UpdateApplicationLogisticsRequest
+            {
+                OutboundOptionId = Guid.TryParse(_outbound, out var outboundId) ? outboundId : null,
+                OutboundOwnTransport = _outbound == OwnValue,
+                ReturnOptionId = Guid.TryParse(_return, out var returnId) ? returnId : null,
+                ReturnOwnTransport = _return == OwnValue,
+            });
+            Apply(saved);
+            NotificationService.ShowSuccess("Doprava je uložená.");
+        }
+        catch (Exception ex)
+        {
+            _saveError = ApiServerError.Describe(ex, "Dopravu se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _confirmError = null;
+        _isBusy = true;
+        try
+        {
+            Apply(await ApiClient.ConfirmEarlyPickupAsync(ApplicationId));
+            NotificationService.ShowSuccess("Vyzvednutí je potvrzené, rodič dostal e-mail.");
+        }
+        catch (Exception ex)
+        {
+            _confirmError = ApiServerError.Describe(ex, "Vyzvednutí se nepodařilo potvrdit.").Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

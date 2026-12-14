@@ -1,0 +1,123 @@
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@* "Co ještě chybí" (D-124): the checklist behind the one question of a parent, "did the certificate and the payment arrive?". What the parent is missing first (each with the
+   place where he resolves it), then what waits for the organizer, then what is already done. The server counts it (the same service as the table of the organizer and the
+   AI assistant), this card only shows it; an item of a kind this version does not know is shown as it is, with a generic icon. *@
+@if (Readiness is { IsApplicable: true })
+{
+    var missing = Items(ReadinessSeverity.Missing);
+    var waiting = Items(ReadinessSeverity.Waiting);
+    var done = Items(ReadinessSeverity.Done);
+    var allInOrder = missing.Count == 0 && waiting.Count == 0;
+
+    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="readiness-title" data-readiness-card data-readiness-state="@(missing.Count > 0 ? "missing" : waiting.Count > 0 ? "waiting" : "ready")">
+        <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined text-[24px] shrink-0 @(missing.Count > 0 ? "text-status-warning-text" : "text-status-success-text")" aria-hidden="true">@(missing.Count > 0 ? "checklist" : "task_alt")</span>
+            <div class="min-w-0">
+                <h2 id="readiness-title" class="text-xl font-bold text-text-primary">@(allInOrder ? "Vše je v pořádku" : "Co ještě chybí")</h2>
+                <p class="text-sm text-text-secondary" data-readiness-summary>@Summary(missing.Count, waiting.Count)</p>
+            </div>
+        </div>
+
+        @if (missing.Count > 0)
+        {
+            @GroupMarkup("missing", missing, null)
+        }
+        @if (waiting.Count > 0)
+        {
+            @GroupMarkup("waiting", waiting, "Čeká na pořadatele")
+        }
+        @if (done.Count > 0)
+        {
+            @GroupMarkup("done", done, allInOrder ? null : "Hotovo")
+        }
+    </section>
+}
+
+@code {
+    [Parameter]
+    public ApplicationReadinessResponse? Readiness { get; set; }
+
+    /// <summary>The action of an item that leads to another tab of the same page opens it here (the page keeps its state) instead of navigating.</summary>
+    [Parameter]
+    public EventCallback<string> OnOpenTab { get; set; }
+
+    private List<ReadinessItemResponse> Items(ReadinessSeverity severity) => Readiness!.Items.Where(i => i.Severity == severity).ToList();
+
+    private static string Summary(int missing, int waiting) =>
+        missing > 0
+            ? $"Zbývá doplnit {CzechPlural.Format(missing, "položka", "položky", "položek")}."
+            : waiting > 0
+                ? "Z vaší strany je vše hotovo, zbývá už jen to, co vyřizuje pořadatel."
+                : "Nic dalšího se po vás nevyžaduje.";
+
+    private static string Icon(ReadinessItemResponse item) => item.Severity switch
+    {
+        ReadinessSeverity.Missing => item.Kind switch
+        {
+            ReadinessItemKind.InvoiceUnpaid or ReadinessItemKind.InvoiceOverdue or ReadinessItemKind.InvoicePartiallyPaid => "payments",
+            ReadinessItemKind.DocumentMissing or ReadinessItemKind.DocumentRejected or ReadinessItemKind.DocumentInvalid => "upload_file",
+            ReadinessItemKind.CompletionRequested or ReadinessItemKind.CustomFieldMissing => "edit_note",
+            ReadinessItemKind.TransportMissing => "directions_bus",
+            _ => "error",
+        },
+        ReadinessSeverity.Waiting => "hourglass_top",
+        _ => "check_circle",
+    };
+
+    private static string IconColor(ReadinessSeverity severity) => severity switch
+    {
+        ReadinessSeverity.Missing => "text-status-warning-text",
+        ReadinessSeverity.Waiting => "text-text-muted",
+        _ => "text-status-success-text",
+    };
+
+    private RenderFragment GroupMarkup(string group, List<ReadinessItemResponse> items, string? heading) => @<div class="space-y-2" data-readiness-group="@group">
+        @if (heading is not null)
+        {
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-text-muted">@heading</h3>
+        }
+        <ul class="space-y-2">
+            @foreach (var item in items)
+            {
+                var tab = ReadinessLinks.SameApplicationTab(item.ActionUrl, Readiness!.ApplicationId);
+                <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 rounded-lg border p-3 @(item.Severity == ReadinessSeverity.Missing ? "border-status-warning-text/30 bg-status-warning-bg" : "border-border bg-bg-input")"
+                    data-readiness-item data-kind="@item.Kind" data-severity="@item.Severity">
+                    <span class="material-symbols-outlined text-[20px] shrink-0 @IconColor(item.Severity)" aria-hidden="true">@Icon(item)</span>
+                    <div class="flex-1 min-w-0 text-sm space-y-0.5">
+                        <p class="font-semibold text-text-primary break-words">@item.Label</p>
+                        @if (!string.IsNullOrWhiteSpace(item.Detail))
+                        {
+                            @* The organizer's words (the reason of a rejection, what he asks to complete) and the amount: plain text. *@
+                            <p class="text-text-primary whitespace-pre-line break-words" data-readiness-detail>@item.Detail</p>
+                        }
+                    </div>
+                    @if (item.Severity != ReadinessSeverity.Done && item.ActionUrl is { Length: > 0 } href)
+                    {
+                        @if (tab is not null)
+                        {
+                            <button type="button"
+                                    class="shrink-0 inline-flex items-center justify-center gap-1 h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-all"
+                                    data-readiness-action
+                                    @onclick="() => OnOpenTab.InvokeAsync(tab)">
+                                Vyřešit
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <a href="@href"
+                               class="shrink-0 inline-flex items-center justify-center gap-1 h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-all"
+                               data-readiness-action>
+                                Vyřešit
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+                            </a>
+                        }
+                    }
+                </li>
+            }
+        </ul>
+    </div>;
+}

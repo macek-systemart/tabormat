@@ -1,0 +1,92 @@
+@namespace Tabormat.Frontend.Components.Navigation
+
+<nav class="flex flex-col gap-2" aria-label="Průvodce kroky">
+    @if (Steps is not null)
+    {
+        @* Completion percentage *@
+        <div class="mb-4 px-4">
+            <p class="text-sm text-text-secondary">Dokončeno @CompletionPercentage %</p>
+            <div class="w-full bg-gray-100 dark:bg-white/10 h-1.5 rounded-full mt-2">
+                <div class="bg-primary h-full rounded-full transition-all duration-300"
+                     style="width: @CompletionPercentage%"></div>
+            </div>
+        </div>
+
+        @for (int i = 0; i < Steps.Count; i++)
+        {
+            var step = Steps[i];
+            var index = i;
+            var isActive = index == CurrentStep;
+            var isCompleted = index < CurrentStep;
+
+            @if (isCompleted)
+            {
+                <button type="button"
+                        class="flex items-center gap-3 px-4 py-3 rounded-lg border-l-4 border-transparent hover:bg-gray-50 dark:hover:bg-white/5 transition-all group text-left w-full"
+                        @onclick="() => HandleStepClick(index)"
+                        aria-label="@step.Title (dokončeno)">
+                    <span class="material-symbols-outlined text-primary-strong text-[20px]" aria-hidden="true">check_circle</span>
+                    <div>
+                        <p class="text-sm font-medium text-text-primary group-hover:text-primary-strong">@step.Title</p>
+                        @if (!string.IsNullOrEmpty(step.Description))
+                        {
+                            <p class="text-xs text-text-muted">@step.Description</p>
+                        }
+                    </div>
+                </button>
+            }
+            else if (isActive)
+            {
+                <div class="flex items-center gap-3 px-4 py-3 rounded-lg bg-primary/10 border-l-4 border-primary-strong transition-all"
+                     aria-current="step">
+                    <span class="material-symbols-outlined text-primary-strong text-[20px]" aria-hidden="true">@step.Icon</span>
+                    <div>
+                        <p class="text-sm font-bold text-text-primary">@step.Title</p>
+                        @if (!string.IsNullOrEmpty(step.Description))
+                        {
+                            <p class="text-xs text-text-secondary">@step.Description</p>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="flex items-center gap-3 px-4 py-3 rounded-lg border-l-4 border-transparent text-text-muted transition-all">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">@step.Icon</span>
+                    <div>
+                        <p class="text-sm font-medium">@step.Title</p>
+                        @if (!string.IsNullOrEmpty(step.Description))
+                        {
+                            <p class="text-xs">@step.Description</p>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WizardStep> Steps { get; set; } = Array.Empty<WizardStep>();
+
+    [Parameter]
+    public int CurrentStep { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnStepClick { get; set; }
+
+    public int CompletionPercentage => Steps.Count > 0
+        ? (int)Math.Round((double)CurrentStep / Steps.Count * 100)
+        : 0;
+
+    private async Task HandleStepClick(int stepIndex)
+    {
+        if (OnStepClick.HasDelegate)
+        {
+            await OnStepClick.InvokeAsync(stepIndex);
+        }
+    }
+
+    public record WizardStep(string Icon, string Title, string? Description = null);
+}

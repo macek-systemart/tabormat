@@ -1,0 +1,13 @@
+@* One labelled value of the organizer's application detail; a blank value reads "–". *@
+<div>
+    <p class="text-sm font-medium text-text-secondary">@Label</p>
+    <p class="text-text-primary">@(string.IsNullOrWhiteSpace(Value) ? "–" : Value)</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Value { get; set; }
+}

@@ -1,0 +1,30 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{cs,razor,csproj,props,targets,slnx}]
+indent_size = 4
+
+[*.{ts,tsx,js,mjs,jsx,json,yml,yaml,css,html,astro,md}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{ps1,psm1}]
+end_of_line = crlf
+
+[*.sh]
+end_of_line = lf
+
+[**/Migrations/**.cs]
+generated_code = true
+
+[**/ApiClient/*.Generated.cs]
+generated_code = true

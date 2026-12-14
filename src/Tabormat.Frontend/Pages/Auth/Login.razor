@@ -1,0 +1,269 @@
+@page "/auth/login"
+@layout PublicLayout
+@implements IDisposable
+
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Setup
+@using Tabormat.Frontend.Store.Auth
+@using Fluxor
+
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject IInstanceFeatures Features
+
+<AppPageTitle Text="Přihlášení" />
+
+@if (AuthState.Value.EmailNotVerified)
+{
+    @* D-059: the right password of an account whose e-mail is not verified yet. The code from the registration e-mail
+       (or a new one) verifies it and signs in. *@
+    <div class="space-y-6" data-login-verification>
+        <div class="text-center space-y-1">
+            <h1 class="text-xl font-bold text-text-primary">Ověřte svůj e-mail</h1>
+            <p class="text-sm text-text-secondary">
+                Účet <strong class="font-semibold text-text-primary break-all">@_model.Email.Trim()</strong> čeká na ověření e-mailu.
+            </p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
+        {
+            <Alert Variant="Alert.AlertVariant.Warning" Message="@AuthState.Value.ErrorMessage" />
+        }
+
+        @* The code goes with the password just typed: it proves the registration is the verifier's own. *@
+        <EmailVerificationForm Email="@_model.Email" Password="@_model.Password" />
+
+        <div class="flex justify-center text-sm">
+            <button type="button"
+                    class="inline-flex items-center min-h-11 text-link hover:underline font-medium cursor-pointer"
+                    data-login-back
+                    @onclick="BackToLogin">
+                Zpět na přihlášení
+            </button>
+        </div>
+    </div>
+}
+else
+{
+<div class="space-y-6">
+    <div class="text-center">
+        <h1 class="text-xl font-bold text-text-primary">Přihlášení</h1>
+        <p class="text-sm text-text-secondary mt-1" data-login-subtitle>@Subtitle</p>
+    </div>
+
+    @* A new instance has no organization and no account yet: the first-run setup is what its first visitor needs, so it stands above the form
+       (only while the setup is open). *@
+    <SetupOpenNotice />
+
+    @* B-072: the server ended the session (revoked or expired refresh token) and the route guard sent the user here; without
+       a word it looked like a logout of their own. Not for a visitor or after an explicit logout. *@
+    @if (AuthState.Value.SessionExpired)
+    {
+        <Alert Variant="Alert.AlertVariant.Warning" data-session-expired
+               Message="Platnost přihlášení vypršela, přihlaste se prosím znovu." />
+    }
+
+    @if (!string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@AuthState.Value.ErrorMessage" />
+    }
+
+    @* The public demo publishes its fictional accounts: a click fills the form, the visitor signs in. *@
+    @if (_demo is { Accounts.Count: > 0 } demo)
+    {
+        <section class="rounded-lg border border-border bg-bg-page p-4 space-y-3" aria-labelledby="demo-accounts-title" data-demo-accounts>
+            <h2 id="demo-accounts-title" class="text-sm font-bold text-text-primary">Ukázkové účty</h2>
+            <ul class="space-y-2">
+                @foreach (var account in demo.Accounts)
+                {
+                    <li class="flex items-center justify-between gap-3" data-demo-account>
+                        <div class="min-w-0 text-sm">
+                            <p class="font-medium text-text-primary">@account.Label</p>
+                            <p class="text-text-secondary break-all" data-demo-email>@account.Email</p>
+                            <p class="text-text-secondary">Heslo: <span class="font-mono text-text-primary" data-demo-password>@account.Password</span></p>
+                        </div>
+                        <button type="button"
+                                class="shrink-0 inline-flex items-center justify-center min-h-11 px-4 rounded-lg border border-border text-sm font-semibold text-text-primary hover:bg-primary-10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                aria-label="@($"Vyplnit účet {account.Label}")"
+                                disabled="@AuthState.Value.IsLoading"
+                                data-demo-fill
+                                @onclick="() => Fill(account)">
+                            Vyplnit
+                        </button>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <EditForm novalidate EditContext="@_editContext" OnValidSubmit="HandleValidSubmit" FormName="loginForm">
+        <DataAnnotationsValidator />
+
+        <div class="space-y-4">
+            <TextInput Label="E-mail"
+                       Autocomplete="username"
+                       Type="email"
+                       Placeholder="vas@email.cz"
+                       Value="@_model.Email"
+                       ValueChanged="@OnEmailChanged"
+                       Required="true"
+                       ErrorMessage="@GetFieldError(nameof(_model.Email))"
+                       Disabled="@AuthState.Value.IsLoading" />
+
+            <TextInput Label="Heslo"
+                       Autocomplete="current-password"
+                       Type="password"
+                       Placeholder="Zadejte heslo"
+                       Value="@_model.Password"
+                       ValueChanged="@OnPasswordChanged"
+                       Required="true"
+                       ErrorMessage="@GetFieldError(nameof(_model.Password))"
+                       Disabled="@AuthState.Value.IsLoading" />
+        </div>
+
+        <div class="mt-6">
+            <button type="submit"
+                    class="@SubmitButtonCssClass"
+                    disabled="@AuthState.Value.IsLoading"
+                    @ref="_submit">
+                @if (AuthState.Value.IsLoading)
+                {
+                    <span class="inline-block size-4 border-2 border-current/30 border-t-current rounded-full animate-spin" aria-hidden="true"></span>
+                    <span>Přihlašování...</span>
+                }
+                else
+                {
+                    <span>Přihlásit se</span>
+                }
+            </button>
+        </div>
+    </EditForm>
+
+    <div class="flex flex-col items-center gap-1 text-sm">
+        <a href="/auth/forgot-password" class="inline-flex items-center min-h-11 text-link hover:underline font-medium">
+            Zapomněli jste heslo?
+        </a>
+        <p class="text-text-secondary">
+            Nemáte účet?
+            <a href="@GetRegisterUrl()" class="text-link hover:underline font-medium">Zaregistrujte se</a>
+        </p>
+    </div>
+</div>
+}
+
+@code {
+    private LoginRequest _model = new();
+    private EditContext _editContext = null!;
+    private bool _formSubmitted;
+    private DemoInfoResponse? _demo;
+    private ElementReference _submit;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string SubmitButtonCssClass =>
+        "w-full h-12 rounded-lg bg-primary text-on-primary font-semibold text-base cursor-pointer hover:bg-primary/90 " +
+        "focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-2 " +
+        "disabled:opacity-50 disabled:cursor-not-allowed";
+
+    protected override void OnInitialized()
+    {
+        _editContext = new EditContext(_model);
+        _editContext.OnValidationRequested += OnValidationRequested;
+        AuthState.StateChanged += OnAuthStateChanged;
+        // An error from an earlier login/registration attempt (kept in the global AuthState) is not this form's.
+        if (AuthState.Value.ErrorMessage is not null) Dispatcher.Dispatch(new ClearAuthErrorAction());
+        // Already signed in: no login form, the same destination as after a login.
+        if (AuthState.Value.IsAuthenticated && GetRedirectUrl(AuthState.Value) is var target && target != "/auth/login")
+            Navigation.NavigateTo(target, forceLoad: false);
+    }
+
+    protected override async Task OnInitializedAsync() => _demo = (await Features.GetAsync()).Demo;
+
+    // Fills the sign-in of a demo account without signing in: the visitor sees what goes where and presses „Přihlásit se“. The focus goes to it:
+    // on a laptop or a phone it sits below the fold under the card, and the browser brings the focused button into view.
+    private async Task Fill(DemoAccountResponse account)
+    {
+        OnEmailChanged(account.Email);
+        OnPasswordChanged(account.Password);
+        await _submit.FocusAsync();
+    }
+
+    private void OnValidationRequested(object? sender, ValidationRequestedEventArgs e)
+    {
+        _formSubmitted = true;
+    }
+
+    private void OnEmailChanged(string? value)
+    {
+        _model.Email = value ?? string.Empty;
+        _editContext.NotifyFieldChanged(new FieldIdentifier(_model, nameof(_model.Email)));
+    }
+
+    private void OnPasswordChanged(string? value)
+    {
+        _model.Password = value ?? string.Empty;
+        _editContext.NotifyFieldChanged(new FieldIdentifier(_model, nameof(_model.Password)));
+    }
+
+    private string? GetFieldError(string fieldName)
+    {
+        if (!_formSubmitted) return null;
+
+        var fieldIdentifier = new FieldIdentifier(_model, fieldName);
+        var errors = _editContext.GetValidationMessages(fieldIdentifier).ToList();
+        return errors.FirstOrDefault();
+    }
+
+    private void HandleValidSubmit()
+    {
+        Dispatcher.Dispatch(new LoginAction(_model.Email, _model.Password));
+    }
+
+    // „Zpět na přihlášení“ from the code entry: the login form again, without the unverified state.
+    private void BackToLogin() => Dispatcher.Dispatch(new ClearAuthErrorAction());
+
+    private void OnAuthStateChanged(object? sender, EventArgs e)
+    {
+        var state = AuthState.Value;
+
+        if (state.IsAuthenticated)
+        {
+            var targetUrl = GetRedirectUrl(state);
+            Navigation.NavigateTo(targetUrl, forceLoad: false);
+            return;
+        }
+
+        InvokeAsync(StateHasChanged);
+    }
+
+    // Only same-origin relative paths are honoured (open redirect / javascript: protection).
+    private string? SafeReturn => SafeReturnUrl.OrNull(ReturnUrl);
+
+    // UX review M4: an AI application sends a signed-out user here on the way to its consent page (/pripojeni-ai); the sign-in says why, so the user
+    // knows it is the step of the connection they started, and which account it is about.
+    private string Subtitle =>
+        SafeReturn is { } returnUrl && returnUrl.Split('?', '#')[0].Equals("/pripojeni-ai", StringComparison.OrdinalIgnoreCase)
+            ? "Přihlaste se k účtu, ke kterému chcete připojit AI aplikaci."
+            : "Zadejte své přihlašovací údaje";
+
+    // A return URL that is a visitor-only page (login itself, registration ...) is ignored: the user would stay on it.
+    private string GetRedirectUrl(AuthState state) => PostLoginRedirect.TargetFor(state.Role, ReturnUrl);
+
+    private string GetRegisterUrl()
+    {
+        if (SafeReturn is { } returnUrl)
+        {
+            return $"/auth/register?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        }
+
+        return "/auth/register";
+    }
+
+    public void Dispose()
+    {
+        _editContext.OnValidationRequested -= OnValidationRequested;
+        AuthState.StateChanged -= OnAuthStateChanged;
+    }
+}

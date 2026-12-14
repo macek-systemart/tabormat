@@ -1,0 +1,189 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+
+@* Step „Souhlasy“ of the application wizard (Pages/Parent/ApplicationWizard.razor), with the camp's terms and the
+   organizer's privacy policy in dialogs. The labels of the consent to the processing and of the confirmation of the
+   policy are the organizer's own texts (Tabormat ships no wording); without them the step says the application cannot
+   be sent. A change goes through the page (OnFieldChange): it dispatches the action, refreshes the step's errors and
+   re-renders. *@
+
+<section class="space-y-6" data-step="consents">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Souhlasy</h1>
+        <p class="text-text-secondary">
+            Pro pokračování je nutné potvrdit všechny povinné souhlasy.
+        </p>
+    </div>
+
+    <div class="bg-bg-card rounded-xl border border-border p-6 md:p-8 shadow-sm space-y-6">
+        @if (Wizard.LegalTextsLoadError is { } loadError)
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="@loadError" data-consent-texts-error />
+        }
+        else if (WizardState.Value.DataProcessingText is null)
+        {
+            <Alert Variant="Alert.AlertVariant.Warning" Note="@(GetValidationError("ConsentTexts") is null)" Message="@ApplicationWizardValidator.ConsentTextsMissing" data-consent-texts-missing />
+        }
+
+        @if (WizardState.Value.DataProcessingText is { } dataProcessingText)
+        {
+            <div class="space-y-2" data-consent-processing>
+                <Checkbox Label="@dataProcessingText"
+                          Multiline="true"
+                          Checked="@WizardState.Value.DataProcessingConsent"
+                          CheckedChanged="OnDataProcessingConsentChanged"
+                          Invalid="@(GetValidationError("DataProcessingConsent") is not null)"
+                          DescribedBy="@(GetValidationError("DataProcessingConsent") is not null ? "consent-error-processing" : null)" />
+                <p class="text-xs text-text-muted">
+                    Tento souhlas je povinný pro zpracování přihlášky.
+                </p>
+                @if (!string.IsNullOrWhiteSpace(GetValidationError("DataProcessingConsent")))
+                {
+                    <p id="consent-error-processing" class="text-xs text-status-error-text font-medium">@GetValidationError("DataProcessingConsent")</p>
+                }
+            </div>
+        }
+
+        @if (ShouldShowCampTermsConsent())
+        {
+            <div class="space-y-2" data-consent-terms>
+                <Checkbox Label="@($"Souhlasím s podmínkami {Wizard.EventGenitive}.")"
+                          Checked="@WizardState.Value.CampTermsConsent"
+                          CheckedChanged="OnCampTermsConsentChanged"
+                      Invalid="@(GetValidationError("CampTermsConsent") is not null)"
+                      DescribedBy="@(GetValidationError("CampTermsConsent") is not null ? "consent-error-terms" : null)" />
+                <p class="text-xs text-text-muted">
+                    Potvrzujete, že jste seznámeni s pravidly a podmínkami účasti.
+                    <button type="button"
+                            class="text-link hover:underline font-medium ml-1"
+                            data-show-terms
+                            @onclick="() => _showTermsModal = true">
+                        Zobrazit podmínky
+                    </button>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(GetValidationError("CampTermsConsent")))
+                {
+                    <p id="consent-error-terms" class="text-xs text-status-error-text font-medium">@GetValidationError("CampTermsConsent")</p>
+                }
+            </div>
+        }
+
+        @if (ApplicationWizardValidator.ShowsPrivacyPolicyConsent(WizardState.Value))
+        {
+            <div class="space-y-2" data-consent-organizer-privacy>
+                <Checkbox Label="@WizardState.Value.PrivacyPolicyConsentText"
+                          Multiline="true"
+                          Checked="@WizardState.Value.OrganizerPrivacyPolicyConsent"
+                          CheckedChanged="OnOrganizerPrivacyPolicyConsentChanged"
+                      Invalid="@(GetValidationError("OrganizerPrivacyPolicyConsent") is not null)"
+                      DescribedBy="@(GetValidationError("OrganizerPrivacyPolicyConsent") is not null ? "consent-error-organizer-privacy" : null)" />
+                <p class="text-xs text-text-muted">
+                    <button type="button"
+                            class="text-link hover:underline font-medium"
+                            data-show-privacy-policy
+                            @onclick="() => _showPrivacyPolicyModal = true">
+                        Zobrazit zásady
+                    </button>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(GetValidationError("OrganizerPrivacyPolicyConsent")))
+                {
+                    <p id="consent-error-organizer-privacy" class="text-xs text-status-error-text font-medium">@GetValidationError("OrganizerPrivacyPolicyConsent")</p>
+                }
+            </div>
+        }
+
+        <div class="space-y-2" data-parent-note>
+            <Textarea Label="Poznámka rodiče"
+                      Placeholder="Např. doplňující informace k dítěti..."
+                      Value="@WizardState.Value.ParentNote"
+                      ValueChanged="OnParentNoteChanged"
+                      Rows="5"
+                      MaxLength="1000"
+                      ErrorMessage="@GetValidationError("ParentNote")" />
+            <p class="text-xs text-text-muted">Volitelné pole.</p>
+        </div>
+    </div>
+</section>
+
+@* The modals are fixed overlays: as items of the section's space-y list the first one would get a bottom margin that
+   shortens its backdrop (D-063). Their markup keeps its indentation so the pre-wrapped content stays byte-identical.
+   The text is a tab stop: a long policy scrolls inside the modal body, and the keyboard scrolls it from there (axe
+   scrollable-region-focusable). *@
+    @if (ShouldShowCampTermsConsent())
+    {
+        <Modal IsOpen="@_showTermsModal"
+               IsOpenChanged="@(v => _showTermsModal = v)"
+               Title="@($"Podmínky {Wizard.EventGenitive}")"
+               Size="Modal.ModalSize.Lg">
+            <ChildContent>
+                <div class="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong focus-visible:ring-offset-4 focus-visible:ring-offset-bg-card" tabindex="0" data-terms-modal-content>
+                    @Wizard.Camp!.TermsText
+                </div>
+            </ChildContent>
+            <Footer>
+                <div class="flex justify-end">
+                    <button type="button"
+                            class="h-10 px-6 rounded-lg bg-primary text-on-primary font-medium hover:bg-primary/90 transition-colors"
+                            @onclick="() => _showTermsModal = false">
+                        Zavřít
+                    </button>
+                </div>
+            </Footer>
+        </Modal>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(WizardState.Value.OrganizerPrivacyPolicyContent))
+    {
+        <Modal IsOpen="@_showPrivacyPolicyModal"
+               IsOpenChanged="@(v => _showPrivacyPolicyModal = v)"
+               Title="Zásady ochrany osobních údajů pořadatele"
+               Size="Modal.ModalSize.Lg">
+            <ChildContent>
+                <div class="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong focus-visible:ring-offset-4 focus-visible:ring-offset-bg-card" tabindex="0" data-privacy-policy-modal-content>
+                    @WizardState.Value.OrganizerPrivacyPolicyContent
+                </div>
+            </ChildContent>
+            <Footer>
+                <div class="flex justify-end">
+                    <button type="button"
+                            class="h-10 px-6 rounded-lg bg-primary text-on-primary font-medium hover:bg-primary/90 transition-colors"
+                            @onclick="() => _showPrivacyPolicyModal = false">
+                        Zavřít
+                    </button>
+                </div>
+            </Footer>
+        </Modal>
+    }
+
+@code {
+    /// <summary>The camp (its terms) and what the wizard loaded for it; a reference type, so the step re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>The page's DispatchFieldChange: dispatches the action and refreshes the step's errors.</summary>
+    [Parameter]
+    public EventCallback<object> OnFieldChange { get; set; }
+
+    private bool _showTermsModal;
+    private bool _showPrivacyPolicyModal;
+
+    private bool ShouldShowCampTermsConsent()
+        => ApplicationWizardValidator.ShowsCampTermsConsent(Wizard.Camp);
+
+    private Task OnDataProcessingConsentChanged(bool value)
+        => OnFieldChange.InvokeAsync(new SetDataProcessingConsentAction(value));
+
+    private Task OnCampTermsConsentChanged(bool value)
+        => OnFieldChange.InvokeAsync(new SetCampTermsConsentAction(value));
+
+    private Task OnOrganizerPrivacyPolicyConsentChanged(bool value)
+        => OnFieldChange.InvokeAsync(new SetOrganizerPrivacyPolicyConsentAction(value));
+
+    private Task OnParentNoteChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetParentNoteAction(value));
+
+    private string? GetValidationError(string fieldName)
+        => WizardState.Value.ValidationErrors.TryGetValue(fieldName, out var error) ? error : null;
+}

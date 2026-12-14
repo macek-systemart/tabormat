@@ -1,0 +1,99 @@
+---
+title: 'Pošta: SMTP a schránka'
+description: Jak Tabormat posílá a stahuje poštu a jak nastavit Seznam, Gmail, Google Workspace, vlastní doménu; proč nejde Microsoft 365.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Tabormat posílá e-maily rodičům (potvrzení přihlášky, faktury, upomínky, hromadné zprávy) přes **SMTP server
+organizace** a volitelně stahuje odpovědi rodičů ze **schránky organizace** přes IMAP nebo POP3. K oběma se přihlašuje
+jménem a heslem. Přihlášení přes OAuth neumí.
+
+## Odesílání (SMTP)
+
+- Nastavuje se v průvodci prvním spuštěním a později v **Nastavení pošty**. Průvodce server ověří zkušebním kódem.
+- Zabezpečení: **SSL/TLS** (obvykle port 465, šifrované od začátku spojení) nebo **STARTTLS** (obvykle port 587).
+  Nešifrované spojení Tabormat nepoužívá.
+- E-maily jdou přes frontu s opakováním. Když pošta nastavená není nebo server neodpovídá, e-maily čekají a neztratí se;
+  Přehled i Nastavení pošty ukážou „Pošta není nastavená“ s počtem čekajících e-mailů.
+- Odpovědi rodičů mohou chodit na kontaktní e-mail organizace, nebo do schránky, kterou Tabormat stahuje.
+
+## Schránka (IMAP nebo POP3)
+
+- Tabormat každých 5 minut stáhne novou poštu, jen pro čtení. Po 10 selháních stahování vypne a dá vědět;
+  zapnete ho znovu v Nastavení pošty.
+- Odpověď na e-mail z Tabormatu se sama přiřadí k přihlášce. Ostatní zprávy přiřadíte ručně, přílohu jde uložit jako
+  dokument přihlášky.
+- SPF, DKIM a DMARC příchozí zprávy se kontrolují jen jako varování.
+
+## Poskytovatelé pošty
+
+Ověřeno v dokumentaci poskytovatelů 11. 12. 2026.
+
+| Služba | Funguje s Tabormatem | Podmínka |
+|---|---|---|
+| Seznam.cz (Email.cz, Email Profi) | ano | SMTP `smtp.seznam.cz:465` (SSL/TLS), IMAP `imap.seznam.cz:993`; s dvoufázovým ověřením „Heslo pro aplikace“ |
+| Gmail, Google Workspace | ano, s heslem aplikace | dvoufázové ověření; změna hesla účtu hesla aplikací zruší |
+| Microsoft 365 (Exchange Online) | odesílání jen výjimečně, schránka ne | SMTP AUTH zapnuté správcem a bez security defaults; od konce prosince 2026 ve výchozím stavu vypnuté |
+| Outlook.com, Hotmail | ne | přihlášení heslem nefunguje od 16. 9. 2024 |
+
+### Seznam.cz
+
+Podle [nápovědy Seznamu](https://o-seznam.cz/napoveda/email/mohlo-by-se-hodit/postovni-programy-a-aplikace/):
+
+- SMTP `smtp.seznam.cz`, port **465**, zabezpečení SSL/TLS, s přihlášením. Port 587 nápověda neuvádí.
+- IMAP `imap.seznam.cz`, port 993; POP3 `pop3.seznam.cz`, port 995.
+- U Email Profi je uživatelské jméno celá e-mailová adresa.
+- S dvoufázovým ověřením je potřeba
+  [Heslo pro aplikace](https://o-seznam.cz/napoveda/ucet/en/dvoufazove-overeni/postovni-programy/) (Účet → Zabezpečení
+  účtu → Dvoufázové ověření → Heslo pro aplikace). Po vypnutí dvoufázového ověření přestane platit.
+
+<Aside type="caution" title="Seznam na novém serveru Hetzner">
+  Hetzner Cloud blokuje odchozí port 465 a Seznam nabízí SMTP jen na portu 465. Na novém účtu u Hetzneru proto pošta
+  ze Seznamu nepůjde, dokud Hetzner port na žádost neodblokuje (nejdřív po měsíci a po zaplacení první faktury).
+</Aside>
+
+### Gmail a Google Workspace
+
+Přihlášení samotným heslem Google ukončil, výjimkou jsou
+[hesla aplikací](https://support.google.com/accounts/answer/185833?hl=en):
+
+- Heslo aplikace jde vytvořit jen se zapnutým dvoufázovým ověřením. Chybí u účtů s Advanced Protection, u účtů
+  s dvoufázovým ověřením jen přes bezpečnostní klíče a u účtů „work, school, or other organization“.
+- **Při změně hesla Google účtu Google hesla aplikací zruší.** Pošta Tabormatu pak nepůjde, dokud v Nastavení pošty
+  nezadáte nové heslo aplikace.
+- Jestli hesla aplikací u Google Workspace může zakázat správce: neověřeno.
+
+### Microsoft 365 a Outlook.com
+
+Tabormat schránku Microsoft 365 nepřipojí: IMAP a POP3 s heslem jsou
+[vypnuté ve všech tenantech](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online)
+a znovu je nezapne nikdo. Odesílání přes SMTP AUTH s heslem funguje jen tam, kde ho správce zapnul a tenant nemá
+[security defaults](https://learn.microsoft.com/en-us/entra/fundamentals/security-defaults). Na konci prosince 2026 se
+u existujících tenantů
+[ve výchozím stavu vypne](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)
+a konečné datum odstranění Microsoft oznámí ve 2. pololetí 2027. Osobní účty Outlook.com a Hotmail přihlášení heslem
+[nepodporují od 16. 9. 2024](https://support.microsoft.com/en-us/topic/c5d65390-9676-4763-b41f-d7986499a90d).
+
+Pro Tabormat proto zvolte jinou poštu, například Seznam Email Profi nebo e-mail u poskytovatele vaší domény.
+
+### E-mail na vlastní doméně
+
+Když máte e-mail na vlastní doméně u poskytovatele webhostingu, použijte jeho SMTP a IMAP server. Podmínkou je, že
+poskytovatel dovolí přihlášení jménem a heslem; najdete to v jeho nápovědě pro poštovní programy. Aby e-maily
+nepadaly do spamu, mějte u domény nastavené záznamy SPF, DKIM a DMARC podle návodu poskytovatele pošty.
+
+## Hosting a odchozí porty
+
+Odchozí SMTP blokují i někteří poskytovatelé serverů a platforem: Railway na plánech nižších než Pro, Render na plánu
+Free, Hetzner Cloud porty 25 a 465, DigitalOcean porty 25, 465 i 587. Podrobnosti a zdroje jsou v
+[Limitech hostingů a pošty](/instalace/limity-hostingu/).
+
+## Když pošta nejde
+
+- **Zkušební e-mail v průvodci neodejde:** zkontrolujte server, port a zabezpečení (465 = SSL/TLS, 587 = STARTTLS) a jestli
+  poskytovatel serveru nebo platforma odchozí port neblokuje.
+- **Přihlášení odmítnuto:** u Seznamu a Googlu s dvoufázovým ověřením je potřeba heslo pro aplikace, ne heslo k účtu.
+- **Přestalo to fungovat po změně hesla:** u Googlu změna hesla zruší hesla aplikací, vytvořte nové a zadejte ho
+  v Nastavení pošty.
+- **Stahování schránky se vypnulo:** po 10 selháních; opravte přihlášení a zapněte ho v Nastavení pošty znovu.

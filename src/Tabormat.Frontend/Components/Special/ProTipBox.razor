@@ -1,0 +1,54 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@if (_isVisible)
+{
+    <div class="bg-[#f0fdf4] dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-4" role="note">
+        <div class="flex items-start gap-3">
+            @* Lightbulb icon *@
+            <span class="material-symbols-outlined text-[20px] text-green-700 dark:text-green-400 mt-0.5 shrink-0" aria-hidden="true">lightbulb</span>
+
+            @* Content *@
+            <div class="flex-1 min-w-0">
+                <h4 class="text-sm font-bold text-green-800 dark:text-green-300">@Title</h4>
+                @if (!string.IsNullOrEmpty(Message))
+                {
+                    <p class="text-sm text-green-700 dark:text-green-400 mt-1">@Message</p>
+                }
+            </div>
+
+            @* Dismiss button *@
+            @if (Dismissible)
+            {
+                <button type="button"
+                        class="text-green-700 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30 shrink-0 p-1 rounded-lg transition-colors"
+                        aria-label="Zavřít"
+                        @onclick="OnDismissClicked">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                </button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string Title { get; set; } = "Tip";
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public bool Dismissible { get; set; }
+
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    private bool _isVisible = true;
+
+    private async Task OnDismissClicked()
+    {
+        _isVisible = false;
+        if (OnDismiss.HasDelegate)
+            await OnDismiss.InvokeAsync();
+    }
+}

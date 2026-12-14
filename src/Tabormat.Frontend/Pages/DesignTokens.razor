@@ -1,0 +1,149 @@
+@page "/design-tokens"
+@layout PublicPageLayout
+@using Microsoft.AspNetCore.Components.WebAssembly.Hosting
+@inject IWebAssemblyHostEnvironment HostEnvironment
+
+@* Developer-only page: published builds (Production/Staging/E2E) show the 404 page instead. *@
+@if (!HostEnvironment.IsDevelopment())
+{
+    <NotFound />
+    return;
+}
+
+<AppPageTitle Text="Design tokeny" />
+
+<div class="min-h-screen bg-bg-page text-text-primary p-6 md:p-10 space-y-8 theme-transition">
+
+    <h1 class="heading-1">Design tokeny Tabormatu</h1>
+    <p class="body-text text-text-secondary">Přehled všech barev, typografie a komponent design systému.</p>
+
+    @* ─── Toggle dark mode ─────────────────────────────────────── *@
+    <div class="flex items-center gap-4">
+        <button @onclick="ToggleDarkMode"
+                class="h-10 px-6 bg-primary text-on-primary font-semibold rounded-lg hover:opacity-90 transition">
+            Přepnout dark mode
+        </button>
+        <span class="body-small text-text-muted">Klikněte pro přepnutí</span>
+    </div>
+
+    @* ─── Primary colors ──────────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Primární barvy</h2>
+        <div class="flex flex-wrap gap-4">
+            <div class="w-24 h-24 rounded-xl bg-primary flex items-center justify-center text-on-primary text-xs font-bold">primary</div>
+            <div class="w-24 h-24 rounded-xl bg-primary-10 border border-border flex items-center justify-center text-xs font-bold">primary/10</div>
+            <div class="w-24 h-24 rounded-xl bg-primary-20 border border-border flex items-center justify-center text-xs font-bold">primary/20</div>
+            <div class="w-24 h-24 rounded-xl bg-primary-5 border border-border flex items-center justify-center text-xs font-bold">primary/5</div>
+        </div>
+    </section>
+
+    @* ─── Background colors ────────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Pozadí</h2>
+        <div class="flex flex-wrap gap-4">
+            <div class="w-32 h-24 rounded-xl bg-bg-page border border-border flex items-center justify-center text-xs font-bold">bg-page</div>
+            <div class="w-32 h-24 rounded-xl bg-bg-card border border-border flex items-center justify-center text-xs font-bold shadow-card">bg-card</div>
+            <div class="w-32 h-24 rounded-xl bg-bg-sidebar border border-border flex items-center justify-center text-xs font-bold">bg-sidebar</div>
+            <div class="w-32 h-24 rounded-xl bg-bg-header border border-border flex items-center justify-center text-xs font-bold">bg-header</div>
+            <div class="w-32 h-24 rounded-xl bg-bg-input border border-border-input flex items-center justify-center text-xs font-bold">bg-input</div>
+        </div>
+    </section>
+
+    @* ─── Text colors ──────────────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Text</h2>
+        <div class="space-y-2">
+            <p class="text-text-primary font-bold">text-primary: Hlavní text</p>
+            <p class="text-text-secondary">text-secondary: Sekundární text, popisky</p>
+            <p class="text-text-muted">text-muted: Tlumený text</p>
+        </div>
+    </section>
+
+    @* ─── Border colors ────────────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Bordery</h2>
+        <div class="flex flex-wrap gap-4">
+            <div class="w-32 h-16 rounded-xl border-2 border-border flex items-center justify-center text-xs">border</div>
+            <div class="w-32 h-16 rounded-xl border-2 border-border-input flex items-center justify-center text-xs">border-input</div>
+        </div>
+    </section>
+
+    @* ─── Status badges ────────────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Statusové barvy</h2>
+        <div class="flex flex-wrap gap-3">
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-success-bg text-status-success-text">Schváleno</span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-warning-bg text-status-warning-text">Čeká na doplnění</span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-error-bg text-status-error-text">Zamítnuto</span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-info-bg text-status-info-text">Nová</span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-status-neutral-bg text-status-neutral-text">Zrušeno</span>
+        </div>
+    </section>
+
+    @* ─── Typography ───────────────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Typografie</h2>
+        <div class="space-y-3 bg-bg-card rounded-xl border border-border p-6 shadow-card">
+            <div class="heading-1">Heading 1 – text-4xl font-black tracking-[-0.033em]</div>
+            <div class="heading-2">Heading 2 – text-2xl font-bold</div>
+            <div class="heading-3">Heading 3 – text-xl font-bold</div>
+            <div class="heading-4">Heading 4 – text-lg font-bold</div>
+            <div class="body-text">Body – text-base font-normal</div>
+            <div class="body-small">Body small – text-sm font-medium</div>
+            <div class="caption-text">Caption – text-xs font-medium</div>
+            <div class="tiny-text">Tiny – text-[10px] font-medium</div>
+            <div class="table-header">Table header – text-xs font-semibold uppercase tracking-wider</div>
+        </div>
+    </section>
+
+    @* ─── Spacing & layout tokens ──────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Layout tokeny</h2>
+        <div class="space-y-3">
+            <div class="bg-bg-card rounded-xl border border-border p-6 shadow-card">
+                <p class="body-small text-text-muted">Card: rounded-xl p-6 shadow-card bg-bg-card border-border</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <div class="h-12 px-4 rounded-lg bg-bg-input border border-border-input flex items-center">
+                    <span class="body-small text-text-muted">Input: h-12 px-4 rounded-lg bg-input border-input</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <div class="h-10 px-6 rounded-lg bg-primary text-on-primary font-semibold flex items-center">Tlačítko h-10</div>
+                <div class="h-12 px-6 rounded-lg bg-primary text-on-primary font-semibold flex items-center">Tlačítko h-12</div>
+            </div>
+        </div>
+    </section>
+
+    @* ─── Dark mode explicit variant test ──────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Dark variant test</h2>
+        <p class="body-small text-text-muted">Tyto elementy používají explicitní dark: varianty Tailwindu:</p>
+        <div class="flex flex-wrap gap-4">
+            <div class="w-32 h-16 rounded-xl bg-white dark:bg-bg-card border border-gray-200 dark:border-border flex items-center justify-center text-xs">
+                dark:bg-bg-card
+            </div>
+            <div class="w-32 h-16 rounded-xl bg-gray-100 dark:bg-bg-sidebar flex items-center justify-center text-xs">
+                dark:bg-sidebar
+            </div>
+        </div>
+    </section>
+
+    @* ─── Sidebar width demo ───────────────────────────────────── *@
+    <section class="space-y-4">
+        <h2 class="heading-2">Sidebar width (w-64 = 256px)</h2>
+        <div class="w-64 h-16 bg-bg-sidebar border border-border rounded-xl flex items-center justify-center text-xs font-bold">
+            w-64 (256px)
+        </div>
+    </section>
+
+</div>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private async Task ToggleDarkMode()
+    {
+        await JS.InvokeVoidAsync("eval", "document.documentElement.classList.toggle('dark')");
+    }
+}

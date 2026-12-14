@@ -1,0 +1,28 @@
+{
+  "$comment": "Jediný zdroj pravdy pro podporu projektu. Prázdná hodnota = kanál skrytý. Po změně spusťte node tools/gen-support.mjs (README.md a .github/FUNDING.yml); web ho čte při buildu.",
+  "github": "macek-systemart",
+  "liberapay": "",
+  "ko_fi": "",
+  "buy_me_a_coffee": "",
+  "thanks_dev": "",
+  "paypal": "",
+  "stripe_payment_link": "",
+  "bank_transfer": {
+    "account": "",
+    "iban": "",
+    "message": "Dar Tabormat"
+  },
+  "railway": {
+    "template_code": "",
+    "referral_url": ""
+  },
+  "affiliates": {
+    "hostinger": "",
+    "contabo": "",
+    "active24": "",
+    "websupport": "",
+    "wedos": "",
+    "zoho": ""
+  },
+  "services_email": ""
+}

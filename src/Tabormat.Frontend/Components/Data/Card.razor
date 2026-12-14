@@ -1,0 +1,70 @@
+@namespace Tabormat.Frontend.Components.Data
+
+<div class="@ComputedClasses">
+    @if (Header != null)
+    {
+        <div class="@HeaderClasses">
+            @Header
+        </div>
+    }
+    <div class="@BodyClasses">
+        @ChildContent
+    </div>
+    @if (Footer != null)
+    {
+        <div class="@FooterClasses">
+            @Footer
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public RenderFragment? Header { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? Footer { get; set; }
+
+    [Parameter]
+    public bool Padding { get; set; } = true;
+
+    [Parameter]
+    public bool Hover { get; set; }
+
+    private string ComputedClasses
+    {
+        get
+        {
+            var baseClasses = "bg-bg-card rounded-xl border border-border shadow-sm dark:border-white/10";
+            var hoverClasses = Hover ? "transition-shadow duration-200 hover:shadow-md" : "";
+            return $"{baseClasses} {hoverClasses}".Trim();
+        }
+    }
+
+    private string HeaderClasses
+    {
+        get
+        {
+            var classes = "border-b border-border dark:border-white/10";
+            if (Padding)
+                classes += " px-6 py-4";
+            return classes;
+        }
+    }
+
+    private string BodyClasses => Padding ? "p-6" : "";
+
+    private string FooterClasses
+    {
+        get
+        {
+            var classes = "border-t border-border dark:border-white/10";
+            if (Padding)
+                classes += " px-6 py-4";
+            return classes;
+        }
+    }
+}

@@ -1,0 +1,93 @@
+@inject ITabormatApiClient ApiClient
+
+@* The number the next generated invoice of the camp gets (D-054), for the year of the issue date the dialog has chosen:
+   a template with a year starts again from 1 in another year. A preview only: invoices issued in the meantime move it. *@
+@if (_number is not null)
+{
+    <p class="text-sm text-text-secondary" data-next-invoice-number>
+        @Lead <strong class="font-mono text-text-primary">@_number</strong>@Tail
+    </p>
+}
+else if (_error is not null)
+{
+    <p class="text-sm text-status-error-text" data-next-invoice-number-error>@_error</p>
+}
+
+@code {
+    public enum HintKind
+    {
+        /// <summary>One invoice: „Faktura dostane číslo …“.</summary>
+        Single,
+
+        /// <summary>Several invoices: „Faktury dostanou čísla od …“.</summary>
+        Bulk,
+
+        /// <summary>The invoice panel: „Příští číslo faktury: … (řada …)“.</summary>
+        Panel,
+    }
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>Year of the issue date; null = the current year in Prague.</summary>
+    [Parameter]
+    public int? Year { get; set; }
+
+    [Parameter]
+    public HintKind Kind { get; set; } = HintKind.Single;
+
+    private string? _number;
+    private string? _error;
+    private bool _ownSeries;
+    private bool _loaded;
+    private int? _loadedYear;
+    private int _request;
+
+    private string Lead => Kind switch
+    {
+        HintKind.Bulk => "Faktury dostanou čísla od",
+        HintKind.Panel => "Příští číslo faktury:",
+        _ => "Faktura dostane číslo",
+    };
+
+    private string Tail => Kind switch
+    {
+        HintKind.Bulk => " (v pořadí vystavení).",
+        HintKind.Panel => _ownSeries ? " (vlastní řada akce)" : " (řada pořadatele)",
+        _ => ".",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded && _loadedYear == Year)
+        {
+            return;
+        }
+
+        _loaded = true;
+        _loadedYear = Year;
+        var request = ++_request;
+        try
+        {
+            var response = await ApiClient.GetCampInvoiceNumberingAsync(CampId, Year);
+            if (request != _request)
+            {
+                return; // a later year was asked for meanwhile
+            }
+
+            _number = response.NextInvoiceNumber;
+            _error = response.NextInvoiceNumberError;
+            _ownSeries = response.OwnSeriesEnabled;
+        }
+        catch (Exception)
+        {
+            // Only a preview: without it the dialog still issues the invoice and the number is in the list and the toast.
+            // The user sees no hint instead of an error.
+            if (request == _request)
+            {
+                _number = null;
+                _error = null;
+            }
+        }
+    }
+}

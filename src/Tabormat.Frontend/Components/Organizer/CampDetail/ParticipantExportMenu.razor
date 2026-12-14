@@ -1,0 +1,159 @@
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+@* "Export" above the participants table: CSV and Excel of the list (with the status filter), PDF forms of everyone.
+   IsExporting is shared with the export of the floating bar, so neither starts a second download. *@
+<DropdownMenu TriggerClass="flex items-center justify-center rounded-lg h-10 px-5 bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+              TriggerAttributes="ToggleAttributes"
+              MenuClass="absolute right-0 mt-1 w-48 rounded-lg bg-bg-card border border-border shadow-lg z-50 py-1"
+              MenuAttributes="MenuAttributes"
+              ItemClass="flex items-center gap-2 w-full px-4 py-2 text-sm text-text-primary hover:bg-bg-page dark:hover:bg-white/5 focus:bg-bg-page dark:focus:bg-white/5"
+              Disabled="IsExporting"
+              Items="Items">
+    <TriggerContent>
+        <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">download</span>
+        @(IsExporting ? "Exportování..." : "Export")
+        <span class="material-symbols-outlined ml-1 text-[18px]" aria-hidden="true">expand_more</span>
+    </TriggerContent>
+</DropdownMenu>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    /// <summary>The status filter of the list; the CSV and Excel exports apply it.</summary>
+    [Parameter]
+    public string? StatusFilter { get; set; }
+
+    /// <summary>All participants of the camp: the PDF export covers every one of them.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ParticipantListItemResponse> Participants { get; set; } = Array.Empty<ParticipantListItemResponse>();
+
+    /// <summary>The event offers options of transport (D-145): the menu adds the overview "Kdo jak přijede".</summary>
+    [Parameter]
+    public bool HasTransportOptions { get; set; }
+
+    [Parameter]
+    public bool IsExporting { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> IsExportingChanged { get; set; }
+
+    private static readonly IReadOnlyDictionary<string, object> ToggleAttributes =
+        new Dictionary<string, object> { ["data-export-dropdown-toggle"] = "true" };
+
+    private static readonly IReadOnlyDictionary<string, object> MenuAttributes =
+        new Dictionary<string, object> { ["data-export-dropdown-menu"] = "true" };
+
+    private IReadOnlyList<DropdownMenu.MenuItem>? _items;
+
+    private IReadOnlyList<DropdownMenu.MenuItem> Items => _items ??= BuildItems();
+
+    private IReadOnlyList<DropdownMenu.MenuItem> BuildItems()
+    {
+        var items = new List<DropdownMenu.MenuItem>
+        {
+            new("Export CSV", "description", EventCallback.Factory.Create(this, HandleExportCsv), new Dictionary<string, object> { ["data-export-csv-button"] = "true" }),
+            new("Export Excel", "table_chart", EventCallback.Factory.Create(this, HandleExportExcel), new Dictionary<string, object> { ["data-export-excel-button"] = "true" }),
+            new("Export PDF přihlášek", "picture_as_pdf", EventCallback.Factory.Create(this, HandleExportPrintFormsPdf), new Dictionary<string, object> { ["data-export-pdf-button"] = "true" }),
+        };
+        if (HasTransportOptions)
+        {
+            items.Add(new("Kdo jak přijede (PDF)", "directions_bus", EventCallback.Factory.Create(this, HandleExportTransportOverview), new Dictionary<string, object> { ["data-export-transport-button"] = "true" }));
+        }
+
+        return items;
+    }
+
+    private async Task HandleExportTransportOverview()
+    {
+        await IsExportingChanged.InvokeAsync(true);
+        try
+        {
+            await FileDownloadService.DownloadFileAsync($"api/camps/{CampId}/transport-overview/pdf", "kdo-jak-prijede.pdf");
+            NotificationService.ShowSuccess("Přehled dopravy byl úspěšně stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            await IsExportingChanged.InvokeAsync(false);
+        }
+    }
+
+    private async Task HandleExportCsv()
+    {
+        await IsExportingChanged.InvokeAsync(true);
+        try
+        {
+            var statusQuery = string.IsNullOrEmpty(StatusFilter) ? "" : $"?status={StatusFilter}";
+            await FileDownloadService.DownloadFileAsync(
+                $"api/camps/{CampId}/participants/export{statusQuery}",
+                "participants.csv");
+            NotificationService.ShowSuccess("CSV export byl úspěšně stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            await IsExportingChanged.InvokeAsync(false);
+        }
+    }
+
+    private async Task HandleExportExcel()
+    {
+        await IsExportingChanged.InvokeAsync(true);
+        try
+        {
+            var statusQuery = string.IsNullOrEmpty(StatusFilter) ? "" : $"?status={StatusFilter}";
+            await FileDownloadService.DownloadFileAsync(
+                $"api/camps/{CampId}/participants/export-excel{statusQuery}",
+                "participants.xlsx");
+            NotificationService.ShowSuccess("Excel export byl úspěšně stažen.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            await IsExportingChanged.InvokeAsync(false);
+        }
+    }
+
+    private async Task HandleExportPrintFormsPdf()
+    {
+        await IsExportingChanged.InvokeAsync(true);
+        try
+        {
+            var ids = Participants.Select(p => p.ApplicationId).ToList();
+            if (ids.Count == 0)
+            {
+                NotificationService.ShowWarning("Žádní účastníci k exportu.");
+                return;
+            }
+            await FileDownloadService.DownloadFilePostAsync(
+                $"api/camps/{CampId}/participants/export-print-forms",
+                new ExportPrintFormsRequest { ApplicationIds = ids },
+                "prihlasky.zip");
+            NotificationService.ShowSuccess("PDF přihlášek bylo úspěšně staženo.");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            await IsExportingChanged.InvokeAsync(false);
+        }
+    }
+}

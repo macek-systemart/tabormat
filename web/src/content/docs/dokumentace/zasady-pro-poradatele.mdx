@@ -1,0 +1,53 @@
+---
+title: Zásady pro pořadatele
+description: Kdo je správcem a zpracovatelem osobních údajů při provozu Tabormatu, co v aplikaci nastavit a jak chránit údaje dětí.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="caution">
+  Tato stránka popisuje, jak Tabormat funguje, a není právní radou. Své povinnosti si ověřte u odborníka na ochranu
+  osobních údajů.
+</Aside>
+
+## Kdo je kdo
+
+- **Organizace, která Tabormat provozuje, je správcem osobních údajů** rodičů a dětí. Rozhoduje, jaké údaje sbírá,
+  proč a jak dlouho je drží, a odpovídá za jejich ochranu.
+- **Poskytovatel hostingu je zpracovatelem.** Na jeho serverech data leží, proto s ním organizace potřebuje smlouvu
+  o zpracování osobních údajů (čl. 28 GDPR). Totéž platí pro poskytovatele e-mailu, přes kterého Tabormat posílá a stahuje
+  poštu. Zjistěte u svého poskytovatele, jak ji uzavřít.
+- **Autor Tabormatu k vaší instanci přístup nemá** a data od ní nedostává: aplikace neposílá telemetrii a jediné, co
+  sama stahuje, je informace o nové verzi. Kdybyste si objednali [placenou pomoc](/sluzby/), přístup dostane jen dočasně
+  a po dohodě.
+
+## Co v aplikaci nastavit
+
+- **Zásady ochrany osobních údajů** v menu pořadatele. Tabormat žádné znění ani šablonu nedodává: vložte text, který
+  pro vaši organizaci připravil nebo schválil odborník (uveďte v něm i své zpracovatele, tedy hosting a e-mail). Bez
+  uložených zásad nejde otevřít registrace na akci. Každá změna textu vytvoří novou verzi a u každé přihlášky se uloží
+  verze, se kterou rodič souhlasil. Zveřejněné zásady jsou na veřejné stránce `/zasady-ochrany-osobnich-udaju` vaší
+  instance.
+- **Texty souhlasů v přihlášce** na téže stránce: souhlas se zpracováním osobních údajů (včetně výslovného souhlasu se
+  zdravotními údaji dítěte, pokud je sbíráte), potvrzení zásad a souhlas se samostatným odjezdem dítěte. Ani tady
+  Tabormat žádné výchozí znění nemá a bez všech tří textů nejde otevřít registrace. U každé přihlášky se uloží verze
+  a znění, se kterým rodič souhlasil; změněný text potvrdí rodiče rozepsaných přihlášek znovu.
+- **Vlastní pole s citlivými údaji** v přihlášce označte jako citlivá; skryjí se před AI asistenty.
+
+## Práva rodičů a mazání dat
+
+- Rodič si účet smaže sám v aplikaci. Na jeho žádost ho smaže i pořadatel (Zásady ochrany osobních údajů → Smazání účtu
+  rodiče); aktivní přihláška na akci, která ještě neskončila, smazání zablokuje. Odeslané přihlášky a faktury zůstávají
+  pořadateli.
+- Tabormat sám maže staré technické záznamy: tokeny, záznamy o e-mailech a nezpracované zprávy po 90 dnech. Poštu ve
+  schránce maže jen pořadatel.
+- Rodná čísla a zdravotní údaje se nikdy nezapisují do logů ani do adres stránek a nedostanou je AI asistenti.
+
+## Bezpečnost provozu
+
+- Zálohy obsahují všechny údaje dětí a klíče instance: ukládejte je šifrovaně a mazejte staré, viz
+  [Zálohy](/dokumentace/zalohy/).
+- Aktualizujte, opravné verze řeší i bezpečnost, viz [Aktualizace](/dokumentace/aktualizace/).
+- Účet vlastníka chraňte silným heslem, které nepoužíváte jinde.
+- Zranitelnost v Tabormatu hlaste soukromě podle
+  [SECURITY.md](https://github.com/macek-systemart/tabormat/blob/main/SECURITY.md), ne veřejným issue.

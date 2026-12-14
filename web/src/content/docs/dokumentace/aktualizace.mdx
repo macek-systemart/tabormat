@@ -1,0 +1,90 @@
+---
+title: Aktualizace
+description: Jak se dozvíte o nové verzi a jak Tabormat aktualizovat na vlastním serveru, na Railway a na Renderu.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Tabormat vychází ve verzích podle [SemVer](https://semver.org/): opravná verze (1.2.**3**) jen opravuje,
+vedlejší (1.**3**.0) přidává funkce, hlavní (**2**.0.0) může vyžadovat zásah, popsaný v poznámkách k vydání. Seznam
+změn je v [Změnách ve verzích](/changelog/), vydání na [GitHubu](https://github.com/macek-systemart/tabormat/releases).
+
+Před každou změnou databáze se aplikace sama zazálohuje, viz [Zálohy](/dokumentace/zalohy/#automatická-záloha-před-aktualizací).
+
+## Upozornění na novou verzi
+
+Vlastník instance uvidí na Přehledu upozornění, když vyjde nová verze, s odkazem na postup. Verzi instance najdete
+v patičce aplikace a na stránce **O aplikaci**.
+
+Tabormat kvůli tomu jednou za 12 hodin stáhne soubor [`https://tabormat.cz/latest.json`](https://tabormat.cz/latest.json).
+Požadavek nenese verzi, identifikátor instance ani cookies a žádná jiná data z instance neodcházejí. Kontrolu vypne
+proměnná `Updates__CheckEnabled=false`.
+
+## Vlastní server
+
+Aktualizuje skript `update.sh` v instalační složce:
+
+```sh
+cd /opt/tabormat
+./update.sh            # nejnovější verze v rámci běžící hlavní verze (x.*.*)
+./update.sh patch      # jen opravná verze (x.y.*)
+./update.sh latest     # nejnovější vydaná verze včetně nové hlavní verze (přečtěte si poznámky k vydání)
+./update.sh 1.4.2      # přesně tato verze
+./update.sh prune      # jen smaže zálohy starší než 90 dní (bez aktualizace; denně ho spouští časovač tabormat-prune)
+```
+
+`update.sh` stáhne image nové verze, zastaví aplikaci, zazálohuje databázi, `/data` a `.env`, spustí novou verzi
+a čeká na kontrolu zdraví. **Když nová verze nenaběhne, vrátí předchozí** a vypíše, jestli nová verze stihla změnit
+databázi; pokud ano, vypíše i příkazy k obnově zálohy. Na starší verzi sám nepřejde.
+
+Před aktualizací `update.sh` převede `.env` staršího vydání na hodnoty, které čte `compose.yml`, a když se změnila síť
+projektu (`TABORMAT_IPV6`), vytvoří všechny kontejnery znovu (`docker compose down`, pak `up -d`).
+
+`update.sh` mění jen verzi image. Když poznámky k vydání uvádějí změnu `compose.yml` nebo `caddy/Caddyfile`, stáhněte
+všechny soubory dané verze (nový `compose.yml` čte hodnoty, které zapisují až skripty téže verze), ověřte je proti
+`SHA256SUMS` vydání a spusťte `./update.sh VERZE && ./install.sh` (install.sh služby spustí s novými soubory, při změně
+sítě je vytvoří znovu). Příkazy jsou v `deploy/compose/README.md`, oddíl Aktualizace.
+
+### Automatické opravné verze
+
+Volitelný časovač systemd jednou denně (kolem 3:30 s náhodným posunem do hodiny) spustí `update.sh patch`, tedy jen
+opravné verze. Vedlejší a hlavní verze zůstávají ruční.
+
+```sh
+cd /opt/tabormat
+cp systemd/tabormat-update.service systemd/tabormat-update.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tabormat-update.timer
+systemctl list-timers tabormat-update.timer       # kdy poběží příště
+journalctl -u tabormat-update.service             # výstup posledních běhů
+```
+
+Instalace jinde než v `/opt/tabormat` potřebuje v jednotce upravit cestu. Vypnutí:
+`systemctl disable --now tabormat-update.timer`. Zálohy starší než 90 dní
+maže samostatný časovač `tabormat-prune`, který zapíná `install.sh`; vypnutí automatických aktualizací ho nevypne.
+
+## Railway
+
+Zapněte u služby `Tabormat` **Auto Updates**
+([Image Auto Updates](https://docs.railway.com/deployments/image-auto-updates)):
+
+- Se značkou podle SemVer (např. `1.0.0`) Railway přepíše značku služby na novější verzi. Vyberte „minor + patch“;
+  novou hlavní verzi nastavte ručně podle poznámek k vydání.
+- Aktualizace proběhne v okně údržby v UTC (Weekends, Night 02:00–06:00 UTC, Anytime nebo Custom). Nová verze se může
+  objevit až za několik hodin.
+- Na plánu Pro Railway před aktualizací zálohuje svazky služby. Zálohy databáze zapněte zvlášť funkcí Backups.
+
+## Render
+
+Služba z image se po vydání nové verze sama nenasadí. Blueprint používá značku hlavní verze `:1`, takže každé nasazení
+vezme nejnovější verzi 1.x. Nasadit ji můžete třemi způsoby:
+
+- v dashboardu Renderu **Manual Deploy**;
+- [deploy hookem](https://render.com/docs/deploy-hooks): GET nebo POST na tajnou adresu z nastavení služby;
+- **tlačítkem v aplikaci:** uložte adresu deploy hooku do proměnné `Updates__RenderDeployHookUrl` služby. Vlastník pak
+  na stránce O aplikaci uvidí tlačítko „Aktualizovat teď“ (nejvýš jednou za 10 minut, zapíše se do přehledu akcí).
+  Aplikace přijme jen adresu `https://api.render.com/deploy/…`.
+
+<Aside type="caution" title="Adresa deploy hooku je tajemství">
+  Kdo ji zná, spustí nasazení. Při úniku ji v Renderu vygenerujte znovu (Regenerate hook) a uložte novou.
+</Aside>

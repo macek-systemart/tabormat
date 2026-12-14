@@ -1,0 +1,87 @@
+@using Tabormat.Shared.DTOs
+
+@* "Jak zaplatit" (B-022, D-053): how the parent pays what is still due on the invoice - the organizer's account, the
+   variable symbol, the amount (the rest after partial payments), the due date and the SPD QR code. The server sends the
+   account only while something is due and the event is not free (InvoiceDetailResponse.PaymentInstructions); the page
+   asks for the QR code only when the server says there is one (QrAvailable, B-080). *@
+@if (Invoice?.PaymentInstructions is { } instructions)
+{
+    <div class="rounded-lg border border-border bg-bg-input p-4 sm:p-5 space-y-4" data-how-to-pay>
+        <h3 class="text-lg font-bold text-text-primary">Jak zaplatit</h3>
+        <div class="flex flex-col sm:flex-row sm:items-start gap-6">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 flex-1 min-w-0">
+                @if (instructions.BankAccount is not null)
+                {
+                    <div>
+                        <dt class="text-sm font-medium text-text-secondary">Číslo účtu</dt>
+                        <dd class="text-text-primary font-medium break-words" data-pay-account>@instructions.BankAccount</dd>
+                    </div>
+                }
+                @if (instructions.Iban is not null)
+                {
+                    <div>
+                        <dt class="text-sm font-medium text-text-secondary">IBAN</dt>
+                        @* B-203: in groups of four to copy by eye; the gaps are margins, so the text (and what gets copied)
+                           stays without spaces. A group never breaks, the line wraps between groups. *@
+                        <dd class="text-text-primary font-medium" data-pay-iban>@foreach (var group in IbanGroups(instructions.Iban))
+                        {<span class="inline-block whitespace-nowrap mr-[0.4em] last:mr-0">@group</span>}</dd>
+                    </div>
+                }
+                <div>
+                    <dt class="text-sm font-medium text-text-secondary">Variabilní symbol</dt>
+                    <dd class="text-text-primary font-medium" data-pay-variable-symbol>@(string.IsNullOrWhiteSpace(Invoice.VariableSymbol) ? "—" : Invoice.VariableSymbol)</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-text-secondary">Částka k úhradě</dt>
+                    <dd class="text-text-primary font-bold" data-pay-amount>@Money.FormatExact(Invoice.AmountDue, Invoice.Currency)</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-text-secondary">Splatnost</dt>
+                    <dd class="text-text-primary font-medium" data-pay-due-date>@Invoice.DueDate.ToString("dd.MM.yyyy")</dd>
+                </div>
+            </dl>
+            @if (!string.IsNullOrEmpty(QrCodeDataUrl))
+            {
+                <div class="shrink-0" data-qr-code>
+                    <p class="text-sm font-medium text-text-secondary mb-2">Naskenujte QR kód pro platbu</p>
+                    <img src="@QrCodeDataUrl" alt="QR kód pro platbu" class="w-32 h-32" />
+                </div>
+            }
+        </div>
+        @if (instructions.BankAccount is null && instructions.Iban is null)
+        {
+            @* The organizer filled in no account: the invoice PDF is where the parent finds it. *@
+            <p class="text-sm text-text-secondary" data-pay-account-missing>Číslo účtu pořadatele najdete ve faktuře (PDF).</p>
+        }
+        else if (QrCodeUnavailable)
+        {
+            @* The server offered a QR code but it did not load: the details above are enough to pay. *@
+            <p class="text-sm text-text-secondary" data-qr-unavailable>
+                QR kód pro platbu se nepodařilo načíst. Zaplaťte převodem podle údajů výše, platební údaje najdete i ve faktuře (PDF).
+            </p>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The invoice detail with the payment details (null while it did not load).</summary>
+    [Parameter]
+    public InvoiceDetailResponse? Invoice { get; set; }
+
+    /// <summary>The SPD QR code of the amount due as a data URL (the page loads it).</summary>
+    [Parameter]
+    public string? QrCodeDataUrl { get; set; }
+
+    /// <summary>The server offered a QR code but it could not be loaded.</summary>
+    [Parameter]
+    public bool QrCodeUnavailable { get; set; }
+
+    private static IEnumerable<string> IbanGroups(string iban)
+    {
+        var compact = string.Concat(iban.Where(c => !char.IsWhiteSpace(c)));
+        for (var i = 0; i < compact.Length; i += 4)
+        {
+            yield return compact.Substring(i, Math.Min(4, compact.Length - i));
+        }
+    }
+}

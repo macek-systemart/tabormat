@@ -1,0 +1,306 @@
+@page "/setup"
+@implements IDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Setup
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject ISetupAvailability Availability
+@inject INotificationService NotificationService
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+
+<AppPageTitle Text="První nastavení" />
+
+@* The first-run setup of the instance: a wizard that creates the organization, its owner and the instance's SMTP server in one go, then lets the owner
+   add a mailbox, a logo and a color. It exists only while the instance has no organizer (the server says so); then the page is a closed door with the
+   way to the login. The page asks the server only for that status until the owner sends the first step that needs the token. *@
+<AuthFrame CardWidthClass="max-w-2xl">
+    @if (_loading)
+    {
+        <div class="space-y-4" role="status" data-setup-loading>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-64" Height="h-7" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+            <span class="sr-only">Načítání…</span>
+        </div>
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_view == View.Closed)
+    {
+        <div class="space-y-6 text-center" data-setup-closed>
+            <div class="space-y-2">
+                <h1 class="text-xl font-bold text-text-primary">Tabormat je už nastavený</h1>
+                <p class="text-sm text-text-secondary">První nastavení této instalace už proběhlo. Přihlaste se svým účtem.</p>
+            </div>
+            @if (AuthState.Value.IsAuthenticated)
+            {
+                <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
+            }
+            else
+            {
+                <a href="/auth/login" class="@SetupStyles.PrimaryButton" data-setup-login>Přejít na přihlášení</a>
+            }
+        </div>
+    }
+    else if (_view == View.Done)
+    {
+        <div class="space-y-6 text-center" data-setup-done>
+            <div class="space-y-2">
+                <h1 class="text-xl font-bold text-text-primary outline-none" tabindex="-1" @ref="_doneHeading">Nastavení je hotové</h1>
+                <p class="text-sm text-text-secondary">
+                    Organizace @_model.Request.OrganizationName je založená a jste přihlášeni jako vlastník. E-maily odcházejí přes váš SMTP server.
+                    Teď si můžete založit první akci.
+                </p>
+            </div>
+            <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-6" data-setup-wizard>
+            <div class="space-y-1">
+                <h1 class="text-xl font-bold text-text-primary">První nastavení Tabormatu</h1>
+                <p class="text-sm text-text-secondary">Založíme vaši organizaci, vlastníka a odesílání e-mailů. Trvá to pár minut.</p>
+            </div>
+
+            <SetupStepIndicator Titles="StepTitles" Current="(int)_step" />
+
+            <section aria-labelledby="setup-step-heading" class="space-y-5" data-setup-step="@_step">
+                <h2 id="setup-step-heading" tabindex="-1" class="text-lg font-bold text-text-primary outline-none" @ref="_heading">@StepTitles[(int)_step]</h2>
+
+                @if (!string.IsNullOrEmpty(_error) && _step != Step.Mail)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-setup-error />
+                }
+
+                @switch (_step)
+                {
+                    case Step.Token:
+                        <SetupTokenStep Model="_model" OnNext="@(() => GoTo(Step.Organization))" />
+                        break;
+                    case Step.Organization:
+                        <SetupOrganizationStep Model="_model" OnBack="@(() => GoTo(Step.Token))" OnNext="@(() => GoTo(Step.Owner))" />
+                        break;
+                    case Step.Owner:
+                        <SetupOwnerStep Model="_model" OnBack="@(() => GoTo(Step.Organization))" OnNext="@(() => GoTo(Step.Mail))" />
+                        break;
+                    case Step.Mail:
+                        <SetupMailStep Model="_model"
+                                       Busy="_busy"
+                                       Error="@_error"
+                                       Failure="_failure"
+                                       OnBack="@(() => GoTo(Step.Owner))"
+                                       OnSendCode="SendCodeAsync"
+                                       OnComplete="CompleteAsync"
+                                       OnEditServer="EditServer" />
+                        break;
+                    case Step.Mailbox:
+                        <SetupMailboxStep OrganizerId="_model.OrganizerId!.Value" OnNext="@(() => GoTo(Step.Branding))" />
+                        break;
+                    case Step.Branding:
+                        <SetupBrandingStep OrganizerId="_model.OrganizerId!.Value" OnFinish="Finish" />
+                        break;
+                }
+            </section>
+        </div>
+    }
+</AuthFrame>
+
+@code {
+    private enum View { Wizard, Closed, Done }
+
+    // The order of the steps is the order of the numbers: the indicator and "Krok n z N" read it.
+    private enum Step { Token, Organization, Owner, Mail, Mailbox, Branding }
+
+    private static readonly IReadOnlyList<string> StepTitles =
+    [
+        "Setup token", "Organizace", "Vlastník", "Odesílání e-mailů", "Schránka pro odpovědi", "Logo a barva"
+    ];
+
+    private readonly SetupWizardModel _model = new();
+    private View _view = View.Wizard;
+    private Step _step = Step.Token;
+    private bool _loading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private bool _busy;
+    private string? _error;
+    private OwnSmtpFailureText.Text? _failure;
+    private ElementReference _heading;
+    private ElementReference _doneHeading;
+    private bool _focusHeading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthState.StateChanged += OnAuthStateChanged;
+        await LoadAsync();
+    }
+
+    // The page itself asks for the status only: nothing else is called before the owner sends a step that needs the token.
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+        try
+        {
+            _view = await Availability.RefreshAsync() ? View.Wizard : View.Closed;
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Stav prvního nastavení se nepodařilo načíst.");
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The focus follows the step (a screen reader reads the new heading); the closed door has no step to follow.
+        if (_focusHeading && _view != View.Closed && !_loading)
+        {
+            _focusHeading = false;
+            await (_view == View.Done ? _doneHeading : _heading).FocusAsync();
+        }
+    }
+
+    private void GoTo(Step step)
+    {
+        _error = null;
+        _failure = null;
+        _step = step;
+        _focusHeading = true;
+    }
+
+    private void EditServer()
+    {
+        _error = null;
+        _failure = null;
+        _model.CodeSent = false;
+        _focusHeading = true;
+    }
+
+    // The data the owner typed goes to the server, which sends the code through the new SMTP server (nothing is stored yet).
+    private async Task SendCodeAsync()
+    {
+        _error = null;
+        _failure = null;
+        _busy = true;
+        try
+        {
+            var response = await ApiClient.SendSetupCodeAsync(_model.Request);
+            if (response.Success)
+            {
+                _model.CodeSent = true;
+                _model.CodeExpiresAt = response.ExpiresAt;
+                _model.Code = string.Empty;
+            }
+            else
+            {
+                _failure = OwnSmtpFailureText.For(response.Category);
+            }
+        }
+        catch (Exception ex)
+        {
+            HandleFailure(ex, "Kód se nepodařilo poslat. Zkuste to prosím znovu.");
+        }
+        finally
+        {
+            _busy = false;
+            // The button that sent the call was disabled for it or is gone with its form: the focus would fall to the page.
+            _focusHeading = true;
+        }
+    }
+
+    // The right code creates the organization and the owner and signs the owner in; the last two steps open when the sign-in is stored.
+    private async Task CompleteAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var response = await ApiClient.CompleteSetupAsync(new SetupCompleteRequest
+            {
+                SetupToken = _model.Request.SetupToken,
+                OwnerEmail = _model.Request.OwnerEmail,
+                Code = _model.Code
+            });
+            _model.Complete(response);
+            Availability.MarkClosed();
+            Dispatcher.Dispatch(new EmailVerifiedAction(response));
+            NotificationService.ShowSuccess("Organizace je založená a jste přihlášeni.");
+            AdvanceAfterSignIn();
+        }
+        catch (Exception ex)
+        {
+            HandleFailure(ex, "Nastavení se nepodařilo dokončit. Zkuste to prosím znovu.");
+            // The button was disabled for the call, so the focus fell to the page: the heading of the step takes it.
+            _focusHeading = true;
+        }
+        finally
+        {
+            // The account exists and its code and token are gone: until the sign-in lands and the step moves on, the code form stays locked.
+            _busy = _model.Account is not null && _step < Step.Mailbox;
+        }
+    }
+
+    // A wrong token returns to the first step, a closed setup (somebody was faster) to the closed door; the rest is said at the step.
+    private void HandleFailure(Exception ex, string fallback)
+    {
+        if (ex is ApiException { StatusCode: 403 })
+        {
+            _step = Step.Token;
+            _error = ApiServerError.TryGetMessage(ex) ?? "Setup token nesouhlasí. Zkontrolujte ho a zkuste to znovu.";
+            _focusHeading = true;
+        }
+        else if (ex is ApiException { StatusCode: 404 })
+        {
+            Availability.MarkClosed();
+            _view = View.Closed;
+        }
+        else if (ex is ApiException { StatusCode: 429 })
+        {
+            _error = ApiServerError.TryGetMessage(ex) ?? ApiServerError.AuthRateLimited;
+        }
+        else
+        {
+            _error = ApiServerError.Describe(ex, fallback).Message;
+        }
+    }
+
+    private void OnAuthStateChanged(object? sender, EventArgs e)
+    {
+        AdvanceAfterSignIn();
+        InvokeAsync(StateHasChanged);
+    }
+
+    // The tokens of the new account are stored before the state says "signed in", so the cards of the last steps can already call the API.
+    private void AdvanceAfterSignIn()
+    {
+        if (_model.Account is not null && AuthState.Value.IsAuthenticated && _step < Step.Mailbox)
+        {
+            _step = Step.Mailbox;
+            _busy = false;
+            _focusHeading = true;
+        }
+    }
+
+    private void Finish()
+    {
+        _view = View.Done;
+        _focusHeading = true;
+    }
+
+    public void Dispose() => AuthState.StateChanged -= OnAuthStateChanged;
+}

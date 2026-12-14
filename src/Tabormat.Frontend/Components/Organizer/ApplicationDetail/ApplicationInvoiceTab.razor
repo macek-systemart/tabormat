@@ -1,0 +1,239 @@
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+@inject INotificationService NotificationService
+@inject HttpClient Http
+
+@* Faktura: the application's invoice and its payments from the loaded application, download, preview and the refund of
+   a payment. D-053: an invoice takes several payments (advances, instalments); the tab says what is paid and what is
+   still due and lists the payments. *@
+@if (Application.Invoice is not null)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-bold text-text-primary">Faktura</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <ApplicationInfoRow Label="Číslo faktury" Value="@Application.Invoice.InvoiceNumber" />
+            <ApplicationInfoRow Label="Částka" Value="@Money.FormatExact(Application.Invoice.Amount, Application.Invoice.Currency)" />
+            <div data-invoice-status>
+                <p class="text-sm font-medium text-text-secondary">Stav</p>
+                <StatusPill InvoiceStatus="@Application.Invoice.Status" />
+            </div>
+            <ApplicationInfoRow Label="Splatnost" Value="@(Application.Invoice.DueDate.ToString("dd.MM.yyyy"))" />
+            @if (ShowsPaidAndDue)
+            {
+                <div data-invoice-paid>
+                    <ApplicationInfoRow Label="Uhrazeno" Value="@Money.FormatExact(Application.Invoice.PaidAmount, Application.Invoice.Currency)" />
+                </div>
+                <div data-invoice-remaining>
+                    <ApplicationInfoRow Label="Zbývá uhradit" Value="@Money.FormatExact(Application.Invoice.AmountDue, Application.Invoice.Currency)" />
+                </div>
+            }
+        </div>
+        @* Payments are recorded in the camp's invoice list (D-053); the lists across camps open this tab, so it points there
+           instead of leaving the organizer with "Zbývá uhradit" and no way on. *@
+        @if (IsPayable)
+        {
+            <p class="text-sm text-text-secondary" data-record-payment-hint>
+                @* Neutral to the event type (tábor, příměstský tábor, akce), like "Vystavit v záložce Faktury" below. *@
+                Platbu zaznamenáte v
+                <a href="@($"/organizer/camps/{CampId}?tab=invoices")" class="text-link font-medium hover:underline" data-record-payment-link>seznamu faktur</a>.
+            </p>
+        }
+        @if (Application.Invoice.Payments.Count > 0)
+        {
+            <div class="mt-4 pt-4 border-t border-border" data-invoice-payments>
+                <h3 class="text-lg font-bold text-text-primary mb-3">Platby</h3>
+                <ul class="divide-y divide-border rounded-lg border border-border">
+                    @foreach (var payment in Application.Invoice.Payments)
+                    {
+                        @* The amount next to its status at the right edge, so amounts align for comparing and summing. *@
+                        <li class="flex flex-wrap items-center gap-3 px-4 py-3" data-invoice-payment="@payment.Id">
+                            <span class="text-sm text-text-secondary tabular-nums">@PragueTime.FormatDate(payment.PaidAt ?? payment.CreatedAt)</span>
+                            <span class="ml-auto text-sm font-medium text-text-primary tabular-nums">@Money.FormatExact(payment.Amount, payment.Currency)</span>
+                            <span data-payment-status><StatusPill PaymentStatus="@payment.Status" /></span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        else if (Application.Payment is not null)
+        {
+            <div class="mt-4 pt-4 border-t border-border">
+                <h3 class="text-lg font-bold text-text-primary mb-3">Platba</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div data-payment-status>
+                        <p class="text-sm font-medium text-text-secondary">Stav platby</p>
+                        <StatusPill PaymentStatus="@Application.Payment.Status" />
+                    </div>
+                    @if (Application.Payment.PaidAt.HasValue)
+                    {
+                        <ApplicationInfoRow Label="Zaplaceno" Value="@PragueTime.FormatDate(Application.Payment.PaidAt.Value)" />
+                    }
+                </div>
+            </div>
+        }
+        <div class="mt-4 pt-4 border-t border-border flex flex-wrap gap-3">
+            <button @onclick="HandleDownloadInvoice"
+                    disabled="@_isDownloadingInvoice"
+                    class="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-colors disabled:opacity-50"
+                    data-download-invoice>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                @(_isDownloadingInvoice ? "Stahování…" : "Stáhnout fakturu")
+            </button>
+            <button @onclick="HandlePreviewInvoice"
+                    disabled="@_isLoadingInvoicePreview"
+                    class="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-border text-text-primary text-sm font-bold hover:bg-bg-input transition-colors disabled:opacity-50"
+                    data-preview-invoice>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                @(_isLoadingInvoicePreview ? "Načítání…" : "Náhled faktury")
+            </button>
+            @if (HasPaidPayment)
+            {
+                <button type="button"
+                        @onclick="() => _isRefundModalOpen = true"
+                        class="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-sm font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                        data-refund-payment>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">undo</span>
+                    Vrátit platbu
+                </button>
+            }
+        </div>
+        @if (_invoicePreviewDataUrl is not null)
+        {
+            <div class="mt-4" data-invoice-preview>
+                <PdfPreview DataUrl="@_invoicePreviewDataUrl" Title="Náhled faktury" />
+            </div>
+        }
+    </div>
+}
+else
+{
+    @* An approved application is the one that can be invoiced: point to where that is done instead of a dead end. *@
+    @if (Application.Status == ApplicationStatus.Approved)
+    {
+        <EmptyState Icon="receipt_long" Title="Žádná faktura" Description="Faktura zatím nebyla vystavena."
+                    ActionText="Vystavit v záložce Faktury" ActionHref="@($"/organizer/camps/{CampId}?tab=invoices")" />
+    }
+    else
+    {
+        <EmptyState Icon="receipt_long" Title="Žádná faktura" Description="Faktura zatím nebyla vystavena." />
+    }
+}
+
+@if (Application.Invoice is { } refundInvoice)
+{
+    <RefundPaymentDialog IsOpen="_isRefundModalOpen"
+                         IsOpenChanged="@((bool open) => _isRefundModalOpen = open)"
+                         InvoiceId="refundInvoice.Id"
+                         InvoiceNumber="@refundInvoice.InvoiceNumber"
+                         AmountText="@Money.FormatExact(refundInvoice.PaidAmount > 0 ? refundInvoice.PaidAmount : refundInvoice.Amount, refundInvoice.Currency)"
+                         Payments="refundInvoice.Payments"
+                         InvoiceStatus="@refundInvoice.Status"
+                         OnRefunded="HandleRefunded" />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ApplicationDetailResponse Application { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>
+    /// A refund was recorded (the toast is shown). Not an EventCallback: the page reloads the application and renders
+    /// once at the end (D-063), the refund returns the payment, not the invoice.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<RefundPaymentResponse, Task> OnRefunded { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>
+    /// Something is paid but not all of it (D-053): the paid sum and the rest. A paid invoice says "Uhrazeno" in its
+    /// status, a cancelled one is not paid any more.
+    /// </summary>
+    private bool ShowsPaidAndDue =>
+        Application.Invoice is { } invoice && invoice.PaidAmount > 0 && invoice.AmountDue > 0
+        && invoice.Status is not (InvoiceStatus.Paid or InvoiceStatus.Cancelled);
+
+    /// <summary>A payment can be recorded (the statuses the invoice panel offers "Zaznamenat platbu" in) and something is due.</summary>
+    private bool IsPayable =>
+        Application.Invoice is { } invoice && invoice.AmountDue > 0
+        && invoice.Status is InvoiceStatus.Issued or InvoiceStatus.Sent or InvoiceStatus.PartiallyPaid or InvoiceStatus.Overdue;
+
+    /// <summary>A payment can be refunded: a paid payment, or a paid invoice (also one recorded before D-053).</summary>
+    private bool HasPaidPayment =>
+        Application.Invoice is { } invoice && invoice.Status != InvoiceStatus.Cancelled
+        && (invoice.Status == InvoiceStatus.Paid || invoice.Payments.Any(p => p.Status == PaymentStatus.Paid));
+
+    private bool _isRefundModalOpen;
+    private bool _isDownloadingInvoice;
+    private bool _isLoadingInvoicePreview;
+    private string? _invoicePreviewDataUrl;
+
+    private Task HandleRefunded(RefundPaymentResponse response) => OnRefunded(response);
+
+    private async Task HandleDownloadInvoice()
+    {
+        var invoiceId = Application.Invoice?.Id;
+        if (invoiceId is null) return;
+
+        _isDownloadingInvoice = true;
+        try
+        {
+            var invoiceNumber = Application.Invoice?.InvoiceNumber;
+            var fileName = !string.IsNullOrWhiteSpace(invoiceNumber)
+                ? $"faktura-{invoiceNumber}.pdf"
+                : $"faktura-{invoiceId:N}.pdf";
+
+            await FileDownloadService.DownloadFileAsync(
+                $"api/Invoices/{invoiceId}/file",
+                fileName);
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _isDownloadingInvoice = false;
+        }
+    }
+
+    private async Task HandlePreviewInvoice()
+    {
+        var invoiceId = Application.Invoice?.Id;
+        if (invoiceId is null) return;
+
+        _isLoadingInvoicePreview = true;
+        _invoicePreviewDataUrl = null;
+        StateHasChanged();
+
+        try
+        {
+            // Raw HttpClient: the invoice PDF is a binary blob shown in the preview (not JSON).
+            var response = await Http.GetAsync($"api/Invoices/{invoiceId}/file");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var base64 = Convert.ToBase64String(bytes);
+                _invoicePreviewDataUrl = $"data:application/pdf;base64,{base64}";
+            }
+            else
+            {
+                NotificationService.ShowError("Nepodařilo se načíst náhled faktury.");
+            }
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Nepodařilo se načíst náhled faktury.");
+        }
+        finally
+        {
+            _isLoadingInvoicePreview = false;
+            StateHasChanged();
+        }
+    }
+}

@@ -1,0 +1,368 @@
+@page "/parent/camps"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Parent,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Catalog
+
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+@inject INotificationService Notification
+@inject IState<CatalogState> CatalogState
+@implements IDisposable
+
+@{
+    var _et = CatalogState.Value.CatalogEventType;
+    var _catalogTitle = $"Katalog {EventTypeLabelService.GetPluralName(_et, CzechCase.Genitive)}";
+    var _pluralNom = EventTypeLabelService.GetPluralName(_et, CzechCase.Nominative);
+    var _pluralAcc = EventTypeLabelService.GetPluralName(_et, CzechCase.Accusative);
+    var _pluralGen = EventTypeLabelService.GetPluralName(_et, CzechCase.Genitive);
+    var _noneNom = EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative);
+}
+
+<AppPageTitle Text="@_catalogTitle" />
+
+<div class="space-y-6">
+    @* Page heading (the catalog is the section's root: no breadcrumb repeating it) *@
+    @if (CatalogState.Value.IsResolved)
+    {
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">@_catalogTitle</h1>
+    }
+    else
+    {
+        @* The word of the catalog ("tábory", "akce") is not known yet (D-092): a placeholder instead of a heading that would change. *@
+        <div role="status" data-catalog-heading-pending>
+            <div class="h-10 w-72 max-w-full rounded bg-border animate-pulse" aria-hidden="true"></div>
+            <span class="sr-only">Načítání…</span>
+        </div>
+    }
+
+    @* Error alert *@
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadDataAsync" />
+    }
+    else
+    {
+
+    @* Filter bar *@
+    <div class="flex flex-col md:flex-row flex-wrap items-end md:items-center gap-4 bg-bg-card p-4 rounded-xl shadow-sm border border-border mb-2">
+        @* The search stays in view; on a phone the other filters fold behind "Filtry" next to it (B-070). *@
+        <div class="flex items-center gap-3 flex-1 w-full md:w-auto md:min-w-[16rem]">
+            <div class="flex-1 min-w-0">
+                <SearchInput Placeholder="@($"Hledat {_pluralAcc}...")"
+                             Value="@_searchText"
+                             ValueChanged="OnSearchTextChanged"
+                             OnSearch="OnSearch"
+                             OnClear="OnClearSearch" />
+            </div>
+            <CatalogFiltersToggle @bind-Open="_filtersOpen" ActiveCount="@ActiveFilterCount" Controls="catalog-filters" />
+        </div>
+        @* Unfolded on a phone, each filter takes a full row (label above, the two bounds side by side), so nothing runs
+           past the card; from sm up they sit on one line. *@
+        <div id="catalog-filters" class="@(_filtersOpen ? "flex" : "hidden") md:flex flex-col sm:flex-row sm:flex-wrap gap-3 w-full md:w-auto" data-catalog-filters>
+            @* Age filter *@
+            <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0" role="group" aria-labelledby="catalog-filter-age">
+                <span id="catalog-filter-age" class="text-sm text-text-muted whitespace-nowrap">Věk:</span>
+                <div class="flex items-center gap-2" data-filter-bounds>
+                    <input type="number"
+                           aria-label="Věk od"
+                           class="flex-1 sm:flex-none sm:w-20 min-w-0 h-12 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           placeholder="Od"
+                           min="1"
+                           max="99"
+                           value="@_minAge"
+                           @onchange="OnMinAgeChanged" />
+                    <span class="text-text-muted" aria-hidden="true">–</span>
+                    <input type="number"
+                           aria-label="Věk do"
+                           class="flex-1 sm:flex-none sm:w-20 min-w-0 h-12 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           placeholder="Do"
+                           min="1"
+                           max="99"
+                           value="@_maxAge"
+                           @onchange="OnMaxAgeChanged" />
+                </div>
+            </div>
+            @* Date filter *@
+            <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0" role="group" aria-labelledby="catalog-filter-term">
+                <span id="catalog-filter-term" class="text-sm text-text-muted whitespace-nowrap">Termín:</span>
+                <div class="flex items-center gap-2" data-filter-bounds>
+                    <input type="date"
+                           aria-label="Termín od"
+                           class="flex-1 sm:flex-none sm:w-auto min-w-0 h-12 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           value="@(_dateFrom?.ToString("yyyy-MM-dd"))"
+                           @onchange="OnDateFromChanged" />
+                    <span class="text-text-muted" aria-hidden="true">–</span>
+                    <input type="date"
+                           aria-label="Termín do"
+                           class="flex-1 sm:flex-none sm:w-auto min-w-0 h-12 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           value="@(_dateTo?.ToString("yyyy-MM-dd"))"
+                           @onchange="OnDateToChanged" />
+                </div>
+            </div>
+            @* Location filter *@
+            <input type="text"
+                   aria-label="Místo"
+                   class="w-full sm:w-40 h-12 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                   placeholder="Místo"
+                   value="@_location"
+                   @onchange="OnLocationChanged" />
+            @* Clear filters *@
+            @if (HasActiveFilters)
+            {
+                @* On a phone the button has a whole row: say what it does instead of a lone icon. *@
+                <button type="button"
+                        class="h-12 w-full sm:w-12 flex items-center justify-center gap-2 rounded-lg border border-border-input bg-bg-input text-text-primary text-sm font-medium hover:bg-bg-page transition-colors"
+                        title="Vymazat filtry"
+                        @onclick="ClearFilters">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+                    <span class="sm:hidden">Vymazat filtry</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    @* Content *@
+    @if (_isLoading)
+    {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="6" />
+        </div>
+    }
+    else if (_camps.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+            <EmptyState TitleLevel="2" Icon="camping"
+                        Title="@(EventTypeLabelService.Capitalize(_noneNom))"
+                        Description="@(HasActiveFilters ? $"{EventTypeLabelService.Capitalize(_noneNom)} neodpovídají zadaným filtrům." : $"Momentálně nejsou k dispozici {_noneNom}.")" />
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            @foreach (var camp in _camps)
+            {
+                <CampCard Camp="camp" />
+            }
+        </div>
+
+        @* Pagination *@
+        @if (_totalPages > 1)
+        {
+            <Pagination CurrentPage="@_currentPage"
+                        TotalPages="@_totalPages"
+                        TotalItems="@_totalCount"
+                        PageSize="@PageSize"
+                        OnPageChanged="OnPageChanged" />
+        }
+    }
+
+    } @* end else (no error) *@
+</div>
+
+@code {
+    private StateChangeListener? _catalogListener;
+
+    // The catalog is named after the events it offers (D-092): the heading waits for the platform info and follows it.
+    protected override void OnInitialized() =>
+        _catalogListener = new StateChangeListener(CatalogState, InvokeAsync, DispatchExceptionAsync,
+            () =>
+            {
+                StateHasChanged();
+                return Task.CompletedTask;
+            });
+
+    public void Dispose() => _catalogListener?.Dispose();
+
+    private const int PageSize = 12;
+
+    private List<PublicCampListItemResponse> _camps = new();
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private int _totalCount;
+    private int _totalPages;
+
+    // Filters
+    private string? _searchText;
+    private int? _minAge;
+    private int? _maxAge;
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
+    private string? _location;
+    private int _currentPage = 1;
+
+    // The filters live in the query string too (CatalogFilterQuery), so "Zpět" from a detail restores them (P13).
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? QuerySearch { get; set; }
+
+    [SupplyParameterFromQuery(Name = "minAge")]
+    public string? QueryMinAge { get; set; }
+
+    [SupplyParameterFromQuery(Name = "maxAge")]
+    public string? QueryMaxAge { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? QueryDateFrom { get; set; }
+
+    [SupplyParameterFromQuery(Name = "to")]
+    public string? QueryDateTo { get; set; }
+
+    [SupplyParameterFromQuery(Name = "location")]
+    public string? QueryLocation { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public string? QueryPage { get; set; }
+
+    private void ReadFiltersFromQuery()
+    {
+        _searchText = QuerySearch;
+        _minAge = CatalogFilterQuery.ParseInt(QueryMinAge);
+        _maxAge = CatalogFilterQuery.ParseInt(QueryMaxAge);
+        _dateFrom = CatalogFilterQuery.ParseDate(QueryDateFrom);
+        _dateTo = CatalogFilterQuery.ParseDate(QueryDateTo);
+        _location = QueryLocation;
+        _currentPage = CatalogFilterQuery.ParseInt(QueryPage) is > 0 and var page ? page : 1;
+    }
+
+    // B-070: the filters folded behind "Filtry" on a phone.
+    private bool _filtersOpen;
+
+    // The filters behind "Filtry" that are set (age, term, place; the search is always in view).
+    private int ActiveFilterCount =>
+        (_minAge.HasValue || _maxAge.HasValue ? 1 : 0)
+        + (_dateFrom.HasValue || _dateTo.HasValue ? 1 : 0)
+        + (string.IsNullOrEmpty(_location) ? 0 : 1);
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        _minAge.HasValue ||
+        _maxAge.HasValue ||
+        _dateFrom.HasValue ||
+        _dateTo.HasValue ||
+        !string.IsNullOrEmpty(_location);
+
+    protected override async Task OnInitializedAsync()
+    {
+        ReadFiltersFromQuery();
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        CatalogFilterQuery.Reflect(Navigation, _searchText, _minAge, _maxAge, _dateFrom, _dateTo, _location, _currentPage);
+
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+
+        try
+        {
+            var response = await ApiClient.GetPublicCampsAsync(
+                search: _searchText,
+                minAge: _minAge,
+                maxAge: _maxAge,
+                dateFrom: _dateFrom.HasValue ? new DateTimeOffset(_dateFrom.Value) : null,
+                dateTo: _dateTo.HasValue ? new DateTimeOffset(_dateTo.Value) : null,
+                location: _location,
+                page: _currentPage,
+                pageSize: PageSize);
+
+            _camps = response.Items?.ToList() ?? new();
+            _totalCount = response.TotalCount;
+            _totalPages = response.TotalPages;
+        }
+        catch (Exception ex)
+        {
+            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex,
+                $"Nepodařilo se načíst katalog {EventTypeLabelService.GetPluralName(CatalogState.Value.CatalogEventType, CzechCase.Genitive)}.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OnSearchTextChanged(string? value)
+    {
+        _searchText = value;
+    }
+
+    private async Task OnSearch(string? value)
+    {
+        _searchText = value;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnClearSearch()
+    {
+        _searchText = null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnMinAgeChanged(ChangeEventArgs e)
+    {
+        _minAge = int.TryParse(e.Value?.ToString(), out var v) ? v : null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnMaxAgeChanged(ChangeEventArgs e)
+    {
+        _maxAge = int.TryParse(e.Value?.ToString(), out var v) ? v : null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnDateFromChanged(ChangeEventArgs e)
+    {
+        _dateFrom = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnDateToChanged(ChangeEventArgs e)
+    {
+        _dateTo = DateTime.TryParse(e.Value?.ToString(), out var d) ? d : null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnLocationChanged(ChangeEventArgs e)
+    {
+        _location = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(_location)) _location = null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task ClearFilters()
+    {
+        _searchText = null;
+        _minAge = null;
+        _maxAge = null;
+        _dateFrom = null;
+        _dateTo = null;
+        _location = null;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        _currentPage = page;
+        await LoadDataAsync();
+    }
+}

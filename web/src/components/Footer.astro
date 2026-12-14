@@ -1,0 +1,26 @@
+---
+// Starlight's footer (edit link, pagination) plus one line about the project: name, licence, source and support.
+import Default from '@astrojs/starlight/components/Footer.astro';
+
+const repo = 'https://github.com/macek-systemart/tabormat';
+---
+
+<Default />
+<p class="tm-footer">
+  Tabormat · <a href={`${repo}/blob/main/LICENSE`}>licence MIT</a> · <a href={repo}>zdrojový kód</a> ·
+  <a href="/podporit/">Podpořit projekt</a> · bez analytiky a sledování
+</p>
+
+<style>
+  .tm-footer {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+    text-align: center;
+  }
+  .tm-footer a {
+    color: inherit;
+  }
+</style>

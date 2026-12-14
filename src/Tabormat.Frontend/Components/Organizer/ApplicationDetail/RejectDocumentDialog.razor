@@ -1,0 +1,63 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Shared.DTOs
+
+@* Rejecting an uploaded document asks for the reason the parent gets. Open while Document is set; the documents tab
+   sends the review and closes it when the request is done. *@
+<Modal Title="Zamítnutí dokumentu"
+       IsOpen="@(Document is not null)"
+       IsOpenChanged="@((bool open) => { if (!open) return OnCancel.InvokeAsync(); return Task.CompletedTask; })"
+       Size="Modal.ModalSize.Md">
+    <ChildContent>
+        <div class="space-y-4">
+            <p class="text-text-secondary">Uveďte důvod zamítnutí dokumentu <strong>@Document?.RequiredDocumentName</strong>:</p>
+            <Textarea Label="Komentář"
+                      Value="@Comment"
+                      ValueChanged="CommentChanged"
+                      MaxLength="500"
+                      Required="true"
+                      Placeholder="Zadejte důvod zamítnutí..." />
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button"
+                    class="px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    @onclick="OnCancel">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                    disabled="@(string.IsNullOrWhiteSpace(Comment) || IsReviewing)"
+                    @onclick="OnConfirm">
+                @if (IsReviewing)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm mr-1" aria-hidden="true">progress_activity</span>
+                }
+                Zamítnout
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    /// <summary>The document being rejected; null keeps the dialog closed.</summary>
+    [Parameter]
+    public ApplicationDocumentListItemResponse? Document { get; set; }
+
+    [Parameter]
+    public string Comment { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string?> CommentChanged { get; set; }
+
+    [Parameter]
+    public bool IsReviewing { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    /// <summary>Zrušit, the close button, Escape or the backdrop.</summary>
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+}

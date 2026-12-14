@@ -1,0 +1,112 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@using Fluxor
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject IInstanceFeatures Features
+
+@* Samoobslužné smazání účtu rodiče (čl. 17 GDPR). An irreversible action: set apart from the password change above
+   (red edge and heading), and what goes and what stays read as two points, not one dense paragraph. *@
+<section class="bg-bg-card rounded-xl border border-status-error-text/40 p-6 md:p-8 space-y-4" data-account-deletion>
+    <div class="space-y-2">
+        <h2 class="flex items-center gap-2 text-xl font-bold text-status-error-text">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">warning</span>
+            Smazání účtu
+        </h2>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+            <li>Smaže se váš e-mail, heslo a všechny rozpracované (neodeslané) přihlášky.</li>
+            <li>
+                Odeslané přihlášky a faktury zůstávají pořadatelům akcí, kteří jsou jejich správci —
+                o jejich výmaz požádejte přímo pořadatele.
+            </li>
+        </ul>
+        <p class="text-sm font-semibold text-text-primary">Smazání je nevratné.</p>
+    </div>
+
+    @if (_isDemo)
+    {
+        <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.Accounts" data-demo-notice />
+    }
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+    }
+
+    <fieldset disabled="@_isDemo" class="min-w-0 space-y-4">
+    <TextInput Label="Heslo pro potvrzení"
+               Type="password"
+               Placeholder="Zadejte své heslo"
+               Value="@_password"
+               ValueChanged="@((string? v) => _password = v ?? string.Empty)"
+               Required="true"
+               Disabled="@_isDeleting" />
+
+    @* The label is the touch target of the small box: give it a 44 px tall hit area. *@
+    <div class="[&_label]:py-3" data-confirm-irreversible>
+        <Checkbox Label="Rozumím, že smazání účtu je nevratné"
+                  @bind-Checked="_confirmed"
+                  Disabled="@_isDeleting" />
+    </div>
+
+    <button type="button"
+            class="w-full h-12 rounded-lg bg-danger text-on-danger font-semibold text-base hover:bg-danger-strong focus:ring-2 focus:ring-danger focus:ring-offset-2 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled="@(_isDeleting || !_confirmed || string.IsNullOrWhiteSpace(_password))"
+            data-account-delete
+            @onclick="DeleteAsync">
+        @(_isDeleting ? "Mazání…" : "Smazat účet")
+    </button>
+    </fieldset>
+</section>
+
+@code {
+    private string _password = string.Empty;
+    private bool _confirmed;
+    private bool _isDeleting;
+    private string? _error;
+
+    // The public demo deletes no account (the API refuses it): the card stays, disabled, with the reason.
+    private bool _isDemo;
+
+    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
+
+    private async Task DeleteAsync()
+    {
+        if (_isDemo) return;
+        _isDeleting = true;
+        _error = null;
+        try
+        {
+            await ApiClient.DeleteOwnAccountAsync(new DeleteAccountRequest { Password = _password });
+            NotificationService.ShowSuccess("Váš účet byl smazán.");
+            // The server dropped the session with the account – a revoke would only answer 401.
+            Dispatcher.Dispatch(new LogoutAction(RevokeRefreshToken: false));
+            Navigation.NavigateTo("/");
+        }
+        catch (ApiException ex)
+        {
+            // A bodyless 429 is the limiter of the password checks: "try again" would only extend the block.
+            _error = ApiServerError.MessageOr(ex, ex.StatusCode == 429
+                ? ApiServerError.PasswordCheckLimited
+                : "Účet se nepodařilo smazat. Zkuste to prosím znovu.");
+        }
+        catch (Exception)
+        {
+            _error = "Účet se nepodařilo smazat. Zkuste to prosím znovu.";
+        }
+        finally
+        {
+            _isDeleting = false;
+            _password = string.Empty;
+        }
+    }
+}

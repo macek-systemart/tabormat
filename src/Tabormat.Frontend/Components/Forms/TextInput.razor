@@ -1,0 +1,165 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+<div class="space-y-1.5">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_inputId">
+            @Label
+            @if (Required)
+            {
+                <span class="text-status-error-text ml-0.5">*</span>
+            }
+        </label>
+    }
+
+    @if (HasPasswordToggle)
+    {
+        @* B-071: "show password" for a typo on a phone. The button is outside the label (getByLabel(/^Heslo/) finds only the
+           input), keeps one name and says its state with aria-pressed; 44 px like every touch target. *@
+        <div class="relative">
+            @RenderInput()
+            <button type="button"
+                    class="absolute inset-y-0 right-0 my-auto h-11 w-11 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors disabled:opacity-50"
+                    aria-label="Zobrazit heslo"
+                    aria-pressed="@(_passwordRevealed ? "true" : "false")"
+                    aria-controls="@_inputId"
+                    title="@(_passwordRevealed ? "Skrýt heslo" : "Zobrazit heslo")"
+                    disabled="@Disabled"
+                    data-password-toggle
+                    @onmousedown:preventDefault="true"
+                    @onclick="TogglePassword">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">@(_passwordRevealed ? "visibility_off" : "visibility")</span>
+            </button>
+        </div>
+    }
+    else
+    {
+        @RenderInput()
+    }
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+    else if (!string.IsNullOrEmpty(HelperText))
+    {
+        <p id="@_helperId" class="text-xs text-text-muted font-medium">@HelperText</p>
+    }
+</div>
+
+@code {
+    private RenderFragment RenderInput() => __builder =>
+    {
+    <input id="@_inputId"
+           type="@RenderedType"
+           class="@InputCssClass"
+           placeholder="@Placeholder"
+           value="@Value"
+           @oninput="OnInput"
+           step="@Step"
+           autocomplete="@Autocomplete"
+           inputmode="@InputMode"
+           disabled="@Disabled"
+           maxlength="@(MaxLength > 0 ? MaxLength : null)"
+           aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+           aria-describedby="@AriaDescribedBy"
+           aria-required="@(Required ? "true" : null)" />
+    };
+
+    private string _inputId = $"input-{Guid.NewGuid():N}";
+    private string _errorId = $"error-{Guid.NewGuid():N}";
+    private string _helperId = $"helper-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Type { get; set; } = "text";
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    [Parameter]
+    public int MaxLength { get; set; }
+
+    /// <summary>The <c>step</c> of a number input ("any" accepts decimals); not rendered when null.</summary>
+    [Parameter]
+    public string? Step { get; set; }
+    /// <summary>
+    /// The input's purpose for browsers and password managers (WCAG 1.3.5): <c>username</c> / <c>email</c>,
+    /// <c>current-password</c>, <c>new-password</c>. No attribute when not set.
+    /// </summary>
+    [Parameter]
+    public string? Autocomplete { get; set; }
+
+    /// <summary>The keyboard a phone shows (<c>numeric</c> for a code); no attribute when not set.</summary>
+    [Parameter]
+    public string? InputMode { get; set; }
+
+    /// <summary>
+    /// B-071: a password field (<c>Type="password"</c>) has an eye button that shows the typed password; false turns it off.
+    /// </summary>
+    [Parameter]
+    public bool ShowPasswordToggle { get; set; } = true;
+
+    private bool _passwordRevealed;
+
+    private bool HasPasswordToggle => ShowPasswordToggle && string.Equals(Type, "password", StringComparison.OrdinalIgnoreCase);
+
+    private string RenderedType => HasPasswordToggle && _passwordRevealed ? "text" : Type;
+
+    private void TogglePassword() => _passwordRevealed = !_passwordRevealed;
+
+    private string InputCssClass
+    {
+        get
+        {
+            var baseClasses = $"w-full h-12 {(HasPasswordToggle ? "pl-4 pr-12" : "px-4")} rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white placeholder-text-secondary/60 focus:ring-2 transition-all outline-none";
+
+            // B-142: an invalid field keeps its error colour also with the focus (the primary ring made it look valid).
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+
+            var disabledClass = Disabled
+                ? "opacity-50 cursor-not-allowed bg-gray-100 dark:bg-white/5"
+                : string.Empty;
+
+            return $"{baseClasses} {borderClass} {disabledClass}".Trim();
+        }
+    }
+
+    private string? AriaDescribedBy
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(ErrorMessage)) return _errorId;
+            if (!string.IsNullOrEmpty(HelperText)) return _helperId;
+            return null;
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

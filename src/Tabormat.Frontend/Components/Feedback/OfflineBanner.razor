@@ -1,0 +1,54 @@
+@namespace Tabormat.Frontend.Components.Feedback
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@if (_isOffline)
+{
+    <div class="fixed top-0 left-0 right-0 z-50 bg-status-warning-bg border-b border-yellow-500 px-4 py-2 text-center text-sm font-medium text-status-warning-text" role="alert" data-offline-banner>
+        <span class="material-symbols-outlined text-[16px] align-middle mr-1" aria-hidden="true">wifi_off</span>
+        Jste offline. Zkontrolujte připojení k internetu.
+    </div>
+}
+
+@code {
+    private bool _isOffline;
+    private DotNetObjectReference<OfflineBanner>? _selfRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+            try
+            {
+                _isOffline = await JS.InvokeAsync<bool>("Tabormat.isOffline");
+                await JS.InvokeVoidAsync("Tabormat.registerOnlineHandler", _selfRef);
+                StateHasChanged();
+            }
+            catch
+            {
+                // JS interop not available during prerendering
+            }
+        }
+    }
+
+    [JSInvokable]
+    public void OnOnlineStatusChanged(bool isOnline)
+    {
+        _isOffline = !isOnline;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("Tabormat.unregisterOnlineHandler");
+        }
+        catch
+        {
+            // Ignore disposal errors
+        }
+        _selfRef?.Dispose();
+    }
+}

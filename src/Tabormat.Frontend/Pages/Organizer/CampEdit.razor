@@ -1,0 +1,309 @@
+@page "/organizer/camps/{CampId:guid}/edit"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Organizer.CampForm
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.CampEdit
+@using Tabormat.Frontend.Store.CampForm
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IState<CampFormState> FormState
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject INotificationService NotificationService
+@inject IFileUploadService FileUploadService
+@inject ApiUrlProvider ApiUrl
+@inject TimeProvider TimeProvider
+@inject IJSRuntime JS
+
+<AppPageTitle Text="@($"Upravit {Label(CzechCase.Accusative)}")" />
+
+@if (Form.IsLoading)
+{
+    <div class="space-y-6 p-6">
+        @* Wizard sidebar skeleton *@
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-1/3" Height="h-8" />
+        @* Form card skeleton *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-2/3" Height="h-8" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-full" Height="h-4" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Height="h-12" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Height="h-12" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Height="h-24" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Height="h-12" />
+        </div>
+    </div>
+}
+else if (Form.LoadFailed)
+{
+    <ErrorState Message="@Form.ErrorMessage" OnRetry="RetryLoadCamp" />
+}
+else
+{
+    <LoadingOverlay IsLoading="_isUploadingPhoto" Message="Nahrávám fotku…" FullScreen="true" />
+    <WizardLayout Title="@WizardTitle"
+                  Steps="CampFormSteps.WizardSteps"
+                  CurrentStep="Form.CurrentStep"
+                  NextDisabled="@(Form.IsSubmitting || _isUploadingPhoto)"
+                  LastStepLabel="Uložit změny"
+                  ShowProgress="false"
+                  AllowForwardSteps="true"
+                  OnNext="HandleNext"
+                  OnBack="HandleBack"
+                  OnStepClick="HandleStepClick">
+        <ActionsStart>
+            @* An edit is often one field (the name, the description): every earlier step saves too, with the check of every
+               step the last one does (B-090). The last step's own button is "Uložit změny" already. *@
+            @if (Form.CurrentStep < CampFormSteps.WizardSteps.Count - 1)
+            {
+                <button type="button"
+                        class="h-12 px-3 sm:px-5 rounded-lg border border-border text-text-primary text-sm font-semibold whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@(Form.IsSubmitting || _isUploadingPhoto)"
+                        data-save-any-step
+                        @onclick="HandleSaveFromStep">
+                    Uložit změny
+                </button>
+            }
+        </ActionsStart>
+        <SidebarFooter>
+            @* A destructive action, but not the strongest button on the page: an outline, not a solid red fill. *@
+            <div class="space-y-3">
+                <button type="button"
+                        class="@DeleteButtonClass"
+                        data-delete-camp
+                        @onclick="ShowDeleteConfirmation">
+                    <span class="material-symbols-outlined text-lg" aria-hidden="true">delete</span>
+                    Smazat @Label(CzechCase.Accusative)
+                </button>
+            </div>
+        </SidebarFooter>
+        <ChildContent>
+            @* The desktop sidebar names the camp in its title; on smaller screens this line does. *@
+            <p class="lg:hidden mb-4 text-sm font-semibold text-text-secondary break-words" data-edit-camp-name>@WizardTitle</p>
+            <div @ref="_formRoot">
+                <CampFormSteps Form="Form"
+                               Mode="CampFormMode.Edit"
+                               ExistingPhotoUrl="@ApiUrl.ToAbsoluteUrl(Form.PhotoUrl)"
+                               PhotoError="@_photoUploadError"
+                               OnPhotosSelected="OnPhotosSelected" />
+            </div>
+
+            @* Phones: the wizard sidebar with the delete button is hidden below lg, so the camp could not be deleted there. *@
+            <div class="lg:hidden mt-10 pt-6 border-t border-border space-y-3" data-danger-zone>
+                <p class="text-sm text-text-secondary">@($"Po smazání zmizí ze seznamu i z katalogu. {LabelCap(CzechCase.Accusative)} s odeslanými přihláškami smazat nejde.")</p>
+                <button type="button"
+                        class="@DeleteButtonClass"
+                        data-delete-camp
+                        @onclick="ShowDeleteConfirmation">
+                    <span class="material-symbols-outlined text-lg" aria-hidden="true">delete</span>
+                    Smazat @Label(CzechCase.Accusative)
+                </button>
+            </div>
+        </ChildContent>
+    </WizardLayout>
+
+    <ConfirmDialog IsOpen="_showDeleteConfirm"
+                   IsOpenChanged="OnDeleteConfirmChanged"
+                   Title="@($"Smazat {Label(CzechCase.Accusative)}")"
+                   Message="@DeleteMessage"
+                   ConfirmText="Smazat"
+                   CancelText="Zrušit"
+                   Danger="true"
+                   OnConfirm="HandleDelete"
+                   OnCancel="HideDeleteConfirmation" />
+}
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    private CampFormState Form => FormState.Value;
+    private string Label(CzechCase c) => EventTypeLabelService.GetName(Form.EventType, c);
+    private string LabelCap(CzechCase c) => EventTypeLabelService.GetNameCapitalized(Form.EventType, c);
+
+    private bool _showDeleteConfirm;
+    private List<IBrowserFile>? _selectedPhotos;
+    private string? _photoUploadError;
+    private bool _isUploadingPhoto;
+
+    private void RetryLoadCamp() => Dispatcher.Dispatch(new LoadCampEditAction(CampId));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        Dispatcher.Dispatch(new ResetCampFormAction());
+        Dispatcher.Dispatch(new LoadCampEditAction(CampId));
+        // What still blocks opening the camp's registration (B-027), for the last step.
+        Dispatcher.Dispatch(new LoadCampFormReadinessAction(CampId, null));
+    }
+
+    private void OnPhotosSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        _selectedPhotos = files.ToList();
+        _photoUploadError = null;
+    }
+
+    private const string DeleteButtonClass =
+        "w-full min-h-11 px-4 py-2 text-sm font-semibold rounded-lg border border-status-error-text text-status-error-text hover:bg-status-error-bg transition-colors flex items-center justify-center gap-2";
+
+    // "Smazání", not "Tuto akci": next to "smazat akci" that would read as the event (D-092, UX review B-233).
+    private string DeleteMessage => string.IsNullOrWhiteSpace(Form.Name)
+        ? $"Opravdu chcete smazat {Label(CzechCase.Accusative)}? Smazání nelze vrátit zpět."
+        : $"Opravdu chcete smazat {Label(CzechCase.Accusative)} „{Form.Name}“? Smazání nelze vrátit zpět.";
+
+    private string WizardTitle => string.IsNullOrWhiteSpace(Form.Name)
+        ? $"Upravit {Label(CzechCase.Accusative)}"
+        : $"Upravit: {Form.Name}";
+
+    private async Task HandleNext()
+    {
+        if (!await LeaveCurrentStepAsync()) return;
+
+        if (Form.CurrentStep == 3)
+        {
+            SaveIfEveryStepIsValid();
+        }
+        else
+        {
+            Dispatcher.Dispatch(new CampFormNextStepAction());
+        }
+    }
+
+    /// <summary>
+    /// Steps can be skipped by clicking ahead, so the save checks every step and opens the first invalid one with its
+    /// errors; returns whether the camp went to be saved.
+    /// </summary>
+    private bool SaveIfEveryStepIsValid()
+    {
+        for (var step = 0; step < CampFormSteps.WizardSteps.Count; step++)
+        {
+            var stepErrors = ValidateStep(step);
+            if (stepErrors.Count > 0)
+            {
+                Dispatcher.Dispatch(new SetCampFormStepAction(step));
+                Dispatcher.Dispatch(new SetValidationErrorsAction(stepErrors));
+                return false;
+            }
+        }
+
+        Dispatcher.Dispatch(new UpdateCampAction(CampId));
+        return true;
+    }
+
+    // "Uložit změny" of an earlier step (B-090): leaves the step as "Další" does (its check, the photo upload), then
+    // saves like the last step. The wizard focuses the first invalid field only after its own buttons, so a refused save
+    // here does it itself once the step with the errors is on the page.
+    private ElementReference _formRoot;
+    private bool _focusInvalidPending;
+
+    private async Task HandleSaveFromStep()
+    {
+        if (Form.IsSubmitting || _isUploadingPhoto) return;
+
+        _focusInvalidPending = !await LeaveCurrentStepAsync() || !SaveIfEveryStepIsValid();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _formRoot);
+        }
+    }
+
+    /// <summary>Validates the current step and uploads a newly chosen photo when leaving step 0.</summary>
+    private async Task<bool> LeaveCurrentStepAsync()
+    {
+        if (Form.IsSubmitting || _isUploadingPhoto) return false;
+
+        var errors = ValidateStep(Form.CurrentStep);
+        if (errors.Count > 0)
+        {
+            Dispatcher.Dispatch(new SetValidationErrorsAction(errors));
+            return false;
+        }
+
+        Dispatcher.Dispatch(new ClearValidationErrorsAction());
+
+        // Upload photo when leaving step 0 (basic info)
+        if (Form.CurrentStep == 0 && _selectedPhotos is { Count: > 0 })
+        {
+            _photoUploadError = null;
+            _isUploadingPhoto = true;
+            StateHasChanged();
+
+            var result = await FileUploadService.UploadCampPhotoAsync(CampId, _selectedPhotos[0]);
+
+            _isUploadingPhoto = false;
+
+            // The refused photo is dropped: the next "Další" goes on with the current photo instead of sending the same
+            // file again (the organizer could not leave the step without picking another photo).
+            _selectedPhotos = null;
+
+            if (!result.Success)
+            {
+                _photoUploadError = result.ErrorMessage ?? "Nepodařilo se nahrát fotku.";
+                StateHasChanged();
+                return false;
+            }
+
+            // Refresh only the PhotoUrl – reloading the whole camp would overwrite unsaved form edits.
+            Dispatcher.Dispatch(new RefreshCampEditPhotoAction(CampId));
+        }
+
+        if (Form.CurrentStep == 0)
+            _photoUploadError = null;
+
+        return true;
+    }
+
+    private void HandleBack()
+    {
+        Dispatcher.Dispatch(new CampFormPreviousStepAction());
+    }
+
+    private async Task HandleStepClick(int stepIndex)
+    {
+        var current = Form.CurrentStep;
+        if (stepIndex == current) return;
+
+        // Going ahead leaves the current step the same way "Další" does (validation, photo upload).
+        if (stepIndex > current && !await LeaveCurrentStepAsync()) return;
+
+        Dispatcher.Dispatch(new SetCampFormStepAction(stepIndex));
+    }
+
+    private void ShowDeleteConfirmation()
+    {
+        _showDeleteConfirm = true;
+    }
+
+    private void HideDeleteConfirmation()
+    {
+        _showDeleteConfirm = false;
+    }
+
+    private void OnDeleteConfirmChanged(bool value)
+    {
+        _showDeleteConfirm = value;
+    }
+
+    private void HandleDelete()
+    {
+        _showDeleteConfirm = false;
+        Dispatcher.Dispatch(new DeleteCampAction(CampId));
+    }
+
+    // An existing camp may already have started: its start date is only required, not checked against today.
+    private Dictionary<string, string> ValidateStep(int step) =>
+        CampFormValidation.ValidateStep(Form, step, startMustBeAfter: null, nowUtc: TimeProvider.GetUtcNow().UtcDateTime);
+}

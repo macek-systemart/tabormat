@@ -1,0 +1,79 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The parent's answer to an offered place (D-129): accepting turns the waiting application into a new one that holds the place, declining
+   gives the place back and keeps the parent in the line. Declining asks first, because the place is offered to somebody else afterwards.
+   The buttons sit in the next-step notice of the header (ParentApplicationHeader); the page reloads the application when this reports. *@
+<button type="button"
+        class="inline-flex items-center justify-center gap-1 h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-all disabled:opacity-50"
+        disabled="@_isAnswering"
+        data-offer-accept
+        @onclick="AcceptAsync">
+    @if (_isAnswering)
+    {
+        <span class="material-symbols-outlined animate-spin text-[18px]" aria-hidden="true">progress_activity</span>
+    }
+    Přijmout místo
+</button>
+<button type="button"
+        class="inline-flex items-center justify-center gap-1 h-11 px-4 rounded-lg border border-border bg-bg-card text-text-primary text-sm font-semibold hover:bg-bg-input transition-colors disabled:opacity-50"
+        disabled="@_isAnswering"
+        data-offer-decline
+        @onclick="() => _isDeclineDialogOpen = true">
+    Odmítnout
+</button>
+
+<ConfirmDialog IsOpen="@_isDeclineDialogOpen"
+               IsOpenChanged="@(open => _isDeclineDialogOpen = open)"
+               Title="Odmítnout nabízené místo?"
+               Message="Místo se uvolní a pořadatel ho může nabídnout dalšímu náhradníkovi. Na čekací listině zůstanete na svém pořadí, přihlášku můžete také zrušit."
+               ConfirmText="Odmítnout místo"
+               CancelText="Zpět"
+               Danger="true"
+               OnConfirm="DeclineAsync" />
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    /// <summary>The answer was stored: the page reloads the application (the status and the offer changed).</summary>
+    [Parameter]
+    public EventCallback<WaitlistOfferAnswerResponse> OnAnswered { get; set; }
+
+    /// <summary>The server refused (the offer lapsed, the place is gone): the page reloads to show what is true now.</summary>
+    [Parameter]
+    public EventCallback OnRefused { get; set; }
+
+    private bool _isAnswering;
+    private bool _isDeclineDialogOpen;
+
+    private Task AcceptAsync() => AnswerAsync(ApiClient.AcceptWaitlistOfferAsync, "Místo je vaše, přihláška čeká na posouzení pořadatelem.", "Nabízené místo se nepodařilo přijmout.");
+
+    private Task DeclineAsync() => AnswerAsync(ApiClient.DeclineWaitlistOfferAsync, "Místo jste odmítli, na čekací listině zůstáváte.", "Nabízené místo se nepodařilo odmítnout.");
+
+    private async Task AnswerAsync(Func<Guid, CancellationToken, Task<WaitlistOfferAnswerResponse>> answer, string success, string failure)
+    {
+        _isAnswering = true;
+        try
+        {
+            var response = await answer(ApplicationId, CancellationToken.None);
+            NotificationService.ShowSuccess(success);
+            await OnAnswered.InvokeAsync(response);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, failure).Message);
+            await OnRefused.InvokeAsync();
+        }
+        finally
+        {
+            _isAnswering = false;
+        }
+    }
+}

@@ -1,0 +1,196 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@implements IDisposable
+
+@inject ITabormatApiClient ApiClient
+
+@* Picks an application for an e-mail of the mailbox (D-101): the assignment and "Uložit do ..." both need one. It opens with the
+   suggestions of the detail (applications of the sender, the assigned one first), the search looks for others by the child, the
+   guardian or the parent. Every row says who the sender is for that application, because that decides what the organizer may do
+   with the attachment (approve at once only for a parent or a guardian). *@
+<fieldset class="space-y-3 min-w-0" data-inbox-picker>
+    <legend class="text-sm font-semibold text-text-primary">Přihláška</legend>
+
+    <SearchInput Placeholder="Hledat podle dítěte nebo rodiče..."
+                 Value="@_search"
+                 ValueChanged="OnSearchTyped"
+                 OnSearch="OnSearchAsync"
+                 OnClear="OnSearchClearedAsync" />
+
+    @if (_failed)
+    {
+        <p class="text-sm text-status-error-text" role="alert" data-inbox-picker-error>Přihlášky se nepodařilo vyhledat. Zkuste to znovu.</p>
+    }
+    else if (_isSearching)
+    {
+        <p class="text-sm text-text-muted" role="status" data-inbox-picker-searching>Hledám…</p>
+    }
+    else if (NothingFound)
+    {
+        <p class="text-sm text-text-muted" data-inbox-picker-empty>
+            @(string.IsNullOrWhiteSpace(_appliedSearch)
+                ? "Podle odesílatele se žádná přihláška nenašla. Vyhledejte ji podle jména dítěte nebo rodiče."
+                : "Žádná přihláška neodpovídá hledání.")
+        </p>
+    }
+
+    @if (Candidates.Count > 0 && !_isSearching)
+    {
+        <ul class="space-y-2" data-inbox-picker-list>
+            @foreach (var candidate in Candidates)
+            {
+                var isSelected = Selected?.ApplicationId == candidate.ApplicationId;
+                var match = InboxLabels.SenderMatch(candidate.SenderMatch);
+                <li>
+                    <label class="@RowClass(isSelected)" data-inbox-picker-option data-application-id="@candidate.ApplicationId">
+                        <input type="radio"
+                               name="@_groupName"
+                               class="@($"mt-1 {InboxStyles.Radio}")"
+                               checked="@isSelected"
+                               @onchange="() => SelectAsync(candidate)" />
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-semibold text-text-primary break-words">@InboxLabels.ChildAndCamp(candidate.ChildName, candidate.CampName)</span>
+                            <span class="mt-1 flex flex-wrap items-center gap-2">
+                                <StatusPill ApplicationStatus="@candidate.Status" />
+                                @if (match.Length > 0)
+                                {
+                                    <span data-inbox-picker-match><Badge Text="@match" Variant="@(candidate.SenderMatch == InboxSenderMatch.Parent ? Badge.BadgeVariant.Success : Badge.BadgeVariant.Warning)" Size="Badge.BadgeSize.Sm" /></span>
+                                }
+                            </span>
+                        </span>
+                    </label>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-inbox-picker-required>@ErrorMessage</p>
+    }
+</fieldset>
+
+@code {
+    private readonly string _groupName = $"inbox-picker-{Guid.NewGuid():N}";
+    private CancellationTokenSource? _searchCts;
+    private List<InboxApplicationCandidateResponse> _found = new();
+    private string? _search;
+    private string? _appliedSearch;
+    private bool _isSearching;
+    private bool _failed;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid EmailId { get; set; }
+
+    /// <summary>What the detail suggested (applications of the sender); shown until the organizer searches.</summary>
+    [Parameter]
+    public IReadOnlyList<InboxApplicationCandidateResponse> Suggestions { get; set; } = [];
+
+    [Parameter]
+    public InboxApplicationCandidateResponse? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<InboxApplicationCandidateResponse?> SelectedChanged { get; set; }
+
+    /// <summary>Why the choice is not valid ("Vyberte přihlášku."); null when it is.</summary>
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private bool NothingFound => string.IsNullOrWhiteSpace(_appliedSearch) ? Suggestions.Count == 0 : _found.Count == 0;
+
+    // A chosen application stays in the list when a search no longer finds it: it is still the one that will be used.
+    private IReadOnlyList<InboxApplicationCandidateResponse> Candidates
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_appliedSearch))
+            {
+                return Suggestions;
+            }
+
+            return Selected is not null && _found.All(c => c.ApplicationId != Selected.ApplicationId)
+                ? [Selected, .. _found]
+                : _found;
+        }
+    }
+
+    private static string RowClass(bool isSelected) =>
+        "flex items-start gap-3 rounded-lg border px-3 py-3 min-h-11 cursor-pointer transition-colors "
+        + (isSelected ? "border-primary-strong bg-primary-5" : "border-border hover:bg-bg-input");
+
+    private void OnSearchTyped(string? value) => _search = value;
+
+    private async Task OnSearchAsync(string? value)
+    {
+        _search = value;
+        var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (term is null)
+        {
+            await OnSearchClearedAsync();
+            return;
+        }
+
+        // Only the answer to the last term counts.
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        var cts = _searchCts = new CancellationTokenSource();
+        _appliedSearch = term;
+        _isSearching = true;
+        _failed = false;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ApiClient.FindInboxApplicationCandidatesAsync(OrganizerId, EmailId, term, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                _found = result?.ToList() ?? new List<InboxApplicationCandidateResponse>();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return; // a newer term is on its way and owns the state
+        }
+        catch (Exception)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                _found = new();
+                _failed = true;
+            }
+        }
+        finally
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                _isSearching = false;
+            }
+        }
+    }
+
+    private Task OnSearchClearedAsync()
+    {
+        _searchCts?.Cancel();
+        _search = null;
+        _appliedSearch = null;
+        _found = new();
+        _isSearching = false;
+        _failed = false;
+        return Task.CompletedTask;
+    }
+
+    private Task SelectAsync(InboxApplicationCandidateResponse candidate)
+    {
+        Selected = candidate;
+        return SelectedChanged.InvokeAsync(candidate);
+    }
+
+    public void Dispose()
+    {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+    }
+}

@@ -1,0 +1,65 @@
+@page "/organizer/camps/{CampId:guid}/invoices"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject ITabormatApiClient ApiClient
+@inject IState<AuthState> AuthState
+
+<AppPageTitle Text="Faktury" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@LabelPlural(CzechCase.Nominative)</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="@($"/organizer/camps/{CampId}")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@(string.IsNullOrWhiteSpace(_campName) ? "Detail" : _campName)</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">Faktury</span>
+    </div>
+
+    @* The same panel as the Faktury tab of the camp detail *@
+    <InvoiceManagementPanel CampId="@CampId" EventType="@_eventType" IsFreeEvent="@_isFreeEvent" ContentSpacing="space-y-6">
+        <Heading>
+            <div class="min-w-0">
+                <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Faktury</h1>
+                @if (!string.IsNullOrWhiteSpace(_campName))
+                {
+                    <p class="text-sm text-text-muted mt-1 truncate" data-invoices-camp-name>@_campName</p>
+                }
+            </div>
+        </Heading>
+    </InvoiceManagementPanel>
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    private EventType _eventType = EventType.Camp;
+    private string? _campName;
+    private bool _isFreeEvent;
+    // The breadcrumb names the list the way the sidebar does, after the events of the organizer (D-092), not after this event.
+    private string LabelPlural(CzechCase c) => EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, c);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The camp names the page and tells whether it is free (no invoices, D-052); the invoices load in the panel, and
+        // without the camp the page says "Detail".
+        try
+        {
+            var camp = await ApiClient.GetCampDetailAsync(CampId);
+            _eventType = camp.EventType;
+            _campName = camp.Name;
+            _isFreeEvent = Tabormat.Shared.FreeEvent.IsFree(camp.Price);
+        }
+        catch { /* keep default */ }
+    }
+}

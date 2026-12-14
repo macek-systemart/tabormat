@@ -1,0 +1,35 @@
+namespace Tabormat.Frontend.Auth;
+
+/// <summary>
+/// Where a signed-in user lands after login, and where one who opens a sign-in page while already signed in is sent: a safe
+/// <c>returnUrl</c>, otherwise the home page of the role. A return URL that is itself a page for visitors without an account
+/// (login, registration, forgot/reset password, the e-mail verification link) is ignored: logging in "back to the login page"
+/// left the filled form on screen.
+/// </summary>
+public static class PostLoginRedirect
+{
+    private static readonly string[] VisitorPages =
+        ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"];
+
+    /// <summary>The safe local return URL, or null when there is none or it points at a visitor-only page.</summary>
+    public static string? ReturnTarget(string? returnUrl)
+    {
+        if (SafeReturnUrl.OrNull(returnUrl) is not { } url)
+        {
+            return null;
+        }
+
+        var path = url.Split('?', '#')[0].TrimEnd('/');
+        return VisitorPages.Contains(path, StringComparer.OrdinalIgnoreCase) ? null : url;
+    }
+
+    public static string HomeFor(string? role) => role switch
+    {
+        "Organizer" => "/organizer/dashboard",
+        "Parent" => "/parent/camps",
+        "Admin" => "/ai-asistent",
+        _ => "/auth/login"
+    };
+
+    public static string TargetFor(string? role, string? returnUrl) => ReturnTarget(returnUrl) ?? HomeFor(role);
+}

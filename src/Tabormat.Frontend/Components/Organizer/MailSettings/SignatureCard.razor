@@ -1,0 +1,380 @@
+@implements IDisposable
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The signature of the organizer's e-mails to parents (D-107, D-110; the API is api/organizers/{id}/mail-settings/signature): one
+   text for the 12 e-mails to parents, the replies from the mailbox and the bulk e-mails, with an event block (name, term, place and
+   contact of the event) above it that can be switched off. Loads its own data (D-063) and keeps its own state (D-084): until it is
+   saved the text is a draft, "Uložit" saves it with the switch, and "Obnovit výchozí" puts the signature built from the profile
+   into the editor (it is saved only with "Uložit", and the server then keeps it as "the default", which follows the profile).
+   The preview is the server's rendering of the draft with a sample event, shown in a sandboxed frame (no scripts, links do
+   nothing); it follows the draft after a short pause and an older answer never replaces a newer one. The logo is inserted as
+   an address of the API (LogoUrl), which a mail client reads without signing in. *@
+@if (_isLoading)
+{
+    <section class="@CardClass" data-signature-skeleton>
+        <div class="space-y-1">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-56" Height="h-7" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Height="h-15 sm:h-10" />
+        </div>
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-mail-signature-card="error">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Podpis e-mailů</h2>
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+else
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-mail-signature-card>
+        <div class="space-y-1">
+            <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Podpis e-mailů</h2>
+            <p class="text-sm text-text-secondary">
+                Podpis se přidá na konec e-mailů rodičům (přihlášky, dokumenty, faktury a platby), odpovědí ze schránky a hromadných e-mailů.
+                Dokud ho nezměníte, skládá se z údajů ve vašem profilu a fakturačních údajů.
+            </p>
+        </div>
+
+        <div class="space-y-1">
+            <Toggle Label="Přidat blok akce" Value="_includeEventBlock" ValueChanged="OnBlockChanged" Disabled="_isSaving" />
+            <p class="text-sm text-text-secondary">
+                Nad podpisem je název akce, termín, místo a kontakt akce. Přidá se jen k e-mailu, který k nějaké akci patří.
+            </p>
+        </div>
+
+        <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-4 py-2 min-h-11 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@(_isSaving || _isRestoring)"
+                        data-signature-restore
+                        @ref="_restoreButton"
+                        @onclick="RestoreAsync">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+                    Obnovit výchozí
+                </button>
+                @if (_logoUrl is not null)
+                {
+                    <button type="button"
+                            class="inline-flex items-center gap-2 px-4 py-2 min-h-11 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled="@_isSaving"
+                            data-signature-logo
+                            @onclick="InsertLogo">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">image</span>
+                        Vložit logo
+                    </button>
+                }
+                else
+                {
+                    <p class="text-sm text-text-secondary" data-signature-logo-hint>
+                        Chcete v podpisu logo? Nahrajte ho v <a href="/organizer/profile" class="text-link underline">profilu</a>.
+                    </p>
+                }
+            </div>
+
+            <TmRichTextEditor @ref="_editor"
+                              Label="Podpis e-mailů"
+                              Value="@_html"
+                              ValueChanged="OnHtmlChanged"
+                              MaxLength="EmailSignatureLimits.MaxLength"
+                              ErrorMessage="@(OverLimit ? TooLongMessage : null)"
+                              Disabled="_isSaving" />
+        </div>
+
+        <div class="space-y-2">
+            <div class="space-y-0.5">
+                <h3 class="text-sm font-semibold text-text-primary">Náhled</h3>
+                <p class="text-sm text-text-secondary">Tak podpis uvidí rodič, s ukázkovou akcí. Odkazy v náhledu nefungují.</p>
+            </div>
+            @if (_previewError is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-signature-preview-error>@_previewError</p>
+            }
+            @if (OverLimit)
+            {
+                @* The last preview would show a text that is no longer in the editor. *@
+                <p class="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-text-secondary" data-signature-preview-paused>
+                    Náhled se ukáže, až podpis zkrátíte.
+                </p>
+            }
+            else if (_previewHtml is not null)
+            {
+                @* Tall enough for the default signature with the event block (a sandboxed frame cannot be measured): about 320 px at
+                   the width of a desktop card, 400 px at 390 px. A longer own signature scrolls inside. *@
+                <iframe srcdoc="@PreviewDocument(_previewHtml)"
+                        sandbox=""
+                        tabindex="-1"
+                        class="w-full h-112 sm:h-88 rounded-lg border border-border bg-white"
+                        title="Náhled podpisu"
+                        data-signature-preview></iframe>
+            }
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="text-sm text-status-error-text font-medium" role="alert" data-signature-error>@_error</p>
+        }
+
+        <div class="flex flex-wrap items-center gap-3">
+            <button type="button"
+                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled="@(_isSaving || OverLimit)"
+                    data-signature-save
+                    @ref="_saveButton"
+                    @onclick="SaveAsync">
+                @(_isSaving ? "Ukládání..." : "Uložit")
+            </button>
+            @* The switch and the text are a draft until "Uložit" (the switch of the notices below saves at once): say so next to the button. *@
+            <p class="text-sm text-text-secondary" role="status" data-signature-unsaved>@(Dirty && !_isSaving ? "Změny zatím nejsou uložené." : null)</p>
+        </div>
+    </section>
+
+    <ConfirmDialog IsOpen="_confirmRestore"
+                   IsOpenChanged="@(value => _confirmRestore = value)"
+                   Title="Obnovit výchozí podpis?"
+                   Message="Váš podpis v editoru se nahradí výchozím, který se skládá z údajů v profilu. Změna se uloží až tlačítkem Uložit."
+                   ConfirmText="Obnovit výchozí"
+                   CancelText="Zrušit"
+                   OnConfirm="RestoreDefaultAsync" />
+}
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private const string TooLongMessage = "Podpis je příliš dlouhý, nejvýš 20 000 znaků.";
+
+    private readonly string _titleId = $"mail-signature-title-{Guid.NewGuid():N}";
+
+    private TmRichTextEditor? _editor;
+    private ElementReference _saveButton;
+    private ElementReference _restoreButton;
+
+    // What the server has, and what the organizer is writing.
+    private string _savedHtml = string.Empty;
+    private bool _savedEventBlock = true;
+    private bool _isDefault;
+    private string? _logoUrl;
+    private string _html = string.Empty;
+    private bool _includeEventBlock = true;
+
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private bool _isSaving;
+    private bool _isRestoring;
+    private bool _confirmRestore;
+    private string? _error;
+    private bool _focusSavePending;
+    private bool _focusRestorePending;
+
+    private string? _previewHtml;
+    private string? _previewError;
+    private CancellationTokenSource? _previewCts;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>How long the draft rests before the preview asks the server; 0 asks at once (tests).</summary>
+    [Parameter]
+    public int PreviewDelayMs { get; set; } = 600;
+
+    private bool OverLimit => _html.Length > EmailSignatureLimits.MaxLength;
+
+    private bool Dirty => _html != _savedHtml || _includeEventBlock != _savedEventBlock;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSavePending)
+        {
+            _focusSavePending = false;
+            await _saveButton.FocusAsync();
+        }
+
+        if (_focusRestorePending)
+        {
+            _focusRestorePending = false;
+            await _restoreButton.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            Apply(await ApiClient.GetOrganizerEmailSignatureAsync(OrganizerId));
+            SchedulePreview(0);
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Podpis e-mailů se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // What the server answered becomes both the saved state and the draft.
+    private void Apply(EmailSignatureResponse response)
+    {
+        _savedHtml = response.Html ?? string.Empty;
+        _savedEventBlock = response.IncludeEventBlock;
+        _isDefault = response.IsDefault;
+        _logoUrl = string.IsNullOrWhiteSpace(response.LogoUrl) ? null : response.LogoUrl;
+        _html = _savedHtml;
+        _includeEventBlock = _savedEventBlock;
+    }
+
+    private void OnHtmlChanged(string? html)
+    {
+        _html = html ?? string.Empty;
+        _error = null;
+        SchedulePreview(PreviewDelayMs);
+    }
+
+    private void OnBlockChanged(bool include)
+    {
+        _includeEventBlock = include;
+        _error = null;
+        SchedulePreview(0);
+    }
+
+    private void InsertLogo()
+    {
+        if (_logoUrl is not null)
+        {
+            _editor?.InsertHtml($"<img src=\"{System.Net.WebUtility.HtmlEncode(_logoUrl)}\" alt=\"Logo\" style=\"max-width:200px;height:auto;\">");
+        }
+    }
+
+    private Task RestoreAsync()
+    {
+        // Nothing to lose when the editor shows the saved default as it is.
+        if (Dirty || !_isDefault)
+        {
+            _confirmRestore = true;
+            return Task.CompletedTask;
+        }
+
+        return RestoreDefaultAsync();
+    }
+
+    private async Task RestoreDefaultAsync()
+    {
+        _isRestoring = true;
+        _error = null;
+        try
+        {
+            var response = await ApiClient.GetOrganizerDefaultEmailSignatureAsync(OrganizerId);
+            _html = response.Html ?? string.Empty;
+            SchedulePreview(0);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Výchozí podpis se nepodařilo načíst.").Message;
+        }
+        finally
+        {
+            // The button is off while the default loads, and the focus (from the keyboard, or given back by the dialog) falls off a button that is
+            // off: it goes back to the button.
+            _isRestoring = false;
+            _focusRestorePending = true;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving || OverLimit)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            var saved = await ApiClient.UpdateOrganizerEmailSignatureAsync(
+                OrganizerId, new EmailSignatureRequest { Html = _html, IncludeEventBlock = _includeEventBlock });
+            Apply(saved);
+            NotificationService.ShowSuccess("Podpis e-mailů je uložený.");
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Podpis se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+            _focusSavePending = true;
+        }
+    }
+
+    // One preview at a time: a newer draft cancels the older request, and only the answer of the newest is shown.
+    private void SchedulePreview(int delayMs)
+    {
+        _previewCts?.Cancel();
+        if (OverLimit)
+        {
+            // The server would refuse it; the editor already says why.
+            _previewCts = null;
+            return;
+        }
+
+        var cts = _previewCts = new CancellationTokenSource();
+        _ = RunPreviewAsync(delayMs, cts.Token);
+    }
+
+    private async Task RunPreviewAsync(int delayMs, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (delayMs > 0)
+            {
+                await Task.Delay(delayMs, cancellationToken);
+            }
+
+            var response = await ApiClient.PreviewOrganizerEmailSignatureAsync(
+                OrganizerId, new EmailSignatureRequest { Html = _html, IncludeEventBlock = _includeEventBlock }, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _previewHtml = response.Html ?? string.Empty;
+            _previewError = null;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _previewError = ApiServerError.Describe(ex, "Náhled podpisu se nepodařilo načíst.").Message;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // The signature in the body of a short sample mail; links do nothing (no scripts, no popups in the sandbox).
+    private static string PreviewDocument(string signatureHtml) =>
+        "<!DOCTYPE html><html lang=\"cs\"><head><meta charset=\"utf-8\"><base target=\"_blank\">"
+        + "<style>body{margin:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2937}p{margin:0 0 12px 0}</style></head><body>"
+        + "<p>Dobrý den,</p><p>děkujeme za přihlášku. Další informace Vám pošleme e-mailem.</p><p>S pozdravem</p>"
+        + signatureHtml
+        + "</body></html>";
+
+    public void Dispose() => _previewCts?.Cancel();
+}

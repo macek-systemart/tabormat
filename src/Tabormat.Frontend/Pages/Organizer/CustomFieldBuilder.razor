@@ -1,0 +1,39 @@
+@page "/organizer/camps/{CampId:guid}/custom-fields"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject IState<AuthState> AuthState
+
+<AppPageTitle Text="Vlastní pole" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@LabelPlural(CzechCase.Nominative)</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <a href="@($"/organizer/camps/{CampId}")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Detail</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">Vlastní pole</span>
+    </div>
+
+    @* Page heading *@
+    <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Vlastní pole</h1>
+
+    @* Custom field panel *@
+    <CustomFieldPanel CampId="@CampId" />
+</div>
+
+@code {
+    [Parameter] public Guid CampId { get; set; }
+
+    // The breadcrumb names the list the way the sidebar does, after the events of the organizer (D-092), not after this event.
+    private string LabelPlural(CzechCase c) => EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, c);
+}

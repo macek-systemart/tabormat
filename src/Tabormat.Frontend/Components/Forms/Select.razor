@@ -1,0 +1,105 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+<div class="space-y-1.5">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_selectId">
+            @Label
+            @if (Required)
+            {
+                <span class="text-status-error-text ml-0.5">*</span>
+            }
+        </label>
+    }
+
+    <div class="relative">
+        <select id="@_selectId"
+                class="@SelectCssClass"
+                value="@Value"
+                @onchange="OnChange"
+                aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+                aria-describedby="@AriaDescribedBy"
+                aria-required="@(Required ? "true" : null)"
+                aria-label="@(string.IsNullOrEmpty(Label) ? AriaLabel : null)">
+            @if (!string.IsNullOrEmpty(Placeholder))
+            {
+                <option value="" disabled selected="@(string.IsNullOrEmpty(Value))">@Placeholder</option>
+            }
+            @if (Options != null)
+            {
+                @foreach (var option in Options)
+                {
+                    <option value="@option.Value" selected="@(Value == option.Value)">@option.Label</option>
+                }
+            }
+        </select>
+        <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-xl" aria-hidden="true">keyboard_arrow_down</span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+</div>
+
+@code {
+    private string _selectId = $"select-{Guid.NewGuid():N}";
+    private string _errorId = $"error-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>Accessible name of a select rendered without a visible <see cref="Label"/>.</summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public List<SelectOption>? Options { get; set; }
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private string SelectCssClass
+    {
+        get
+        {
+            var baseClasses = "w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input bg-none dark:bg-black/20 text-text-primary dark:text-white appearance-none focus:ring-2 transition-all outline-none cursor-pointer";
+
+            // B-142: an invalid field keeps its error colour also with the focus.
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+
+            return $"{baseClasses} {borderClass}".Trim();
+        }
+    }
+
+    private string? AriaDescribedBy
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(ErrorMessage)) return _errorId;
+            return null;
+        }
+    }
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    public record SelectOption(string Value, string Label);
+}

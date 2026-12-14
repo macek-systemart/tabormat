@@ -1,0 +1,49 @@
+@* The confirmation after a visitor registered in the auth step, confirmed the e-mail with the code and was signed in
+   (Pages/Parent/ApplicationWizard.razor, D-059). B-081: no screen of its own with another click — it sits on top of the
+   first step ("Dítě") until the parent moves on, and takes the focus once, so a keyboard or screen reader user hears it
+   and continues with the first field. *@
+<div class="mb-6 flex items-start gap-3 rounded-xl border border-status-success-text/30 bg-status-success-bg px-4 py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong"
+     tabindex="-1"
+     @ref="_root"
+     data-registration-success>
+    <span class="material-symbols-outlined text-[22px] text-status-success-text shrink-0" aria-hidden="true">check_circle</span>
+    <div class="min-w-0 space-y-0.5 text-sm text-text-primary">
+        <p class="font-bold">Registrace byla úspěšná</p>
+        <p>
+            Váš účet <span class="font-semibold break-all">@Email</span> je ověřený a jste přihlášeni.
+            @if (Wizard?.Camp is { } camp)
+            {
+                <span data-registration-success-camp>Teď vyplníte přihlášku na @Wizard.EventAccusative <span class="font-semibold">@camp.Name</span>.</span>
+            }
+        </p>
+    </div>
+</div>
+
+@code {
+    private ElementReference _root;
+
+    /// <summary>The new account's e-mail.</summary>
+    [Parameter]
+    public string? Email { get; set; }
+
+    /// <summary>The camp the parent is applying to (named in the confirmation).</summary>
+    [Parameter]
+    public ApplicationWizardContext? Wizard { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            await _root.FocusAsync();
+        }
+        catch
+        {
+            // Without JS (prerendering, a test host) the confirmation is still read in the page order.
+        }
+    }
+}

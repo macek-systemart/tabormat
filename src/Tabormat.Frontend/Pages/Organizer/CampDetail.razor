@@ -1,0 +1,390 @@
+@page "/organizer/camps/{CampId:guid}"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Navigation
+@using Tabormat.Frontend.Components.Organizer.CampDetail
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.CampDetail
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject IState<CampDetailState> CampDetailState
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject IState<AuthState> AuthState
+
+@* The camp detail is a frame: breadcrumb, header and tabs. Each tab is its own component and loads its own data when
+   it is shown (Components/Organizer/CampDetail, the shared panels in Components/Special). *@
+
+<AppPageTitle Text="@(CampDetailState.Value.Camp?.Name ?? $"Detail {Label(CzechCase.Genitive)}")" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        @* The link names the list as the sidebar and the list heading do, after the events of the organizer (D-092). *@
+        <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, CzechCase.Nominative)</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">@(CampDetailState.Value.Camp?.Name ?? "Detail")</span>
+    </div>
+
+    @if (CampDetailState.Value.IsLoading)
+    {
+        @* Header card skeleton *@
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <div class="flex flex-col md:flex-row gap-6">
+                <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Width="w-full md:w-48" Height="h-32" />
+                <div class="flex-1 space-y-3">
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-2/3" Height="h-8" />
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-1/3" Height="h-4" />
+                    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-1/4" Height="h-6" />
+                </div>
+            </div>
+        </div>
+        @* Tabs skeleton *@
+        <div class="flex gap-4">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-20" Height="h-8" Count="4" />
+        </div>
+        @* Stat cards skeleton *@
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="3" />
+        </div>
+        @* Details card skeleton *@
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Height="h-48" />
+    }
+    else if (CampDetailState.Value.ErrorMessage is not null)
+    {
+        <ErrorState Message="@CampDetailState.Value.ErrorMessage" OnRetry="RetryLoadCamp" />
+    }
+    else if (CampDetailState.Value.Camp is not null)
+    {
+        var camp = CampDetailState.Value.Camp;
+
+        <CampDetailHeader Camp="@camp"
+                          CampId="@CampId"
+                          IsTogglingRegistration="@CampDetailState.Value.IsTogglingRegistration"
+                          Readiness="@CampDetailState.Value.Readiness"
+                          AnnounceReadiness="@CampDetailState.Value.ReadinessAnnounced"
+                          OnToggleRegistration="OnToggleRegistration" />
+
+        @* Tabs: running the event in one row; what parents fill in and see (and the e-mails they get) under "Nastavení",
+           whose own row opens below it (UX review W1: twelve tabs in one row do not fit a 1366 px laptop). Every tab
+           keeps its own ?tab=<key>; the group itself is never the active tab. *@
+        <div class="space-y-3">
+            <Tabs Items="@TabsFor(camp)"
+                  Dense="true"
+                  ActiveTab="@PrimaryTabOf(CampDetailState.Value.ActiveTab)"
+                  OnTabChanged="OnPrimaryTabChanged" />
+            @if (IsSettingsTab(CampDetailState.Value.ActiveTab))
+            {
+                <Tabs Items="@SettingsTabs"
+                      Dense="true"
+                      Secondary="true"
+                      Label="Záložky nastavení"
+                      ActiveTab="@CampDetailState.Value.ActiveTab"
+                      OnTabChanged="OnTabChanged" />
+            }
+        </div>
+
+        @* Tab content. The wrapper keeps the tabs' dialogs and floating bar (fixed overlays next to the tab's content)
+           out of this list's spacing, which would shift or shorten them. *@
+        @if (ProposalKindsOf(CampDetailState.Value.ActiveTab) is { } proposalKinds)
+        {
+            @* The draft of a bulk e-mail (D-126) is not used with a click: its card opens the form of the bulk e-mail with the text, and the person sends it from there. *@
+            <McpProposals @ref="_proposals"
+                          @key="@($"proposals-{CampDetailState.Value.ActiveTab}")"
+                          Compact="true"
+                          Kinds="proposalKinds"
+                          TargetId="@CampId"
+                          Title="@(proposalKinds.Contains(McpProposals.BulkEmailKind) ? "Koncept od AI asistenta" : "Návrh AI asistenta")"
+                          OnApplied="OnProposalApplied"
+                          OnOpenDraft="OnOpenDraft" />
+        }
+
+        <div @key="_proposalRound">
+            @switch (CampDetailState.Value.ActiveTab)
+            {
+                case "overview":
+                    <CampOverviewTab Camp="@camp" CampId="@CampId" OnShowParticipants='() => OnTabChanged("participants")' OnShowWaitlist='() => OnTabChanged("waitlist")' />
+                    break;
+                case "participants":
+                    <CampParticipantsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" IsFreeEvent="@FreeEvent.IsFree(camp.Price)" HasTransportOptions="@camp.HasTransportOptions" />
+                    break;
+                case "readiness":
+                    <CampReadinessTab CampId="@CampId" OrganizerId="@camp.OrganizerId" />
+                    break;
+                case "waitlist":
+                    <CampWaitlistTab CampId="@CampId" EventType="@_eventType" />
+                    break;
+                case "documents":
+                    <CampRequiredDocumentsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" />
+                    break;
+                case "check-in":
+                    <CampCheckInTab CampId="@CampId" />
+                    break;
+                case "invoices":
+                    <div data-tab="invoices">
+                        <InvoiceManagementPanel CampId="@CampId" EventType="@_eventType" IsFreeEvent="@FreeEvent.IsFree(camp.Price)">
+                            <Heading>
+                                <h2 class="text-lg font-bold text-text-primary">Faktury</h2>
+                            </Heading>
+                        </InvoiceManagementPanel>
+                    </div>
+                    break;
+                case "email-templates":
+                    <div data-tab="email-templates" class="space-y-4">
+                        <EmailTemplatePanel @ref="_emailTemplatePanel" CampId="@CampId" EventType="@_eventType" />
+                    </div>
+                    break;
+                case "custom-fields":
+                    <div data-tab="custom-fields" class="space-y-4">
+                        <CustomFieldPanel CampId="@CampId" />
+                    </div>
+                    break;
+                case "parent-info":
+                    <CampParentInfoTab @ref="_parentInfoTab" CampId="@CampId" />
+                    break;
+                case "transport":
+                    <CampTransportTab CampId="@CampId" />
+                    break;
+                case "changes":
+                    <CampParentChangesTab CampId="@CampId" CampEnd="@camp.EndDate" />
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@if (_draft is not null && CampDetailState.Value.Camp is { } draftCamp)
+{
+    <BulkEmailModal CampId="@CampId"
+                    OrganizerId="@draftCamp.OrganizerId"
+                    SelectedIds="@_draftIds"
+                    InitialSubject="@_draftSubject"
+                    InitialBody="@_draftBody"
+                    ProposalId="@_draft.Id"
+                    DraftClientName="@AiConsent.ShortName(_draft.ClientName)"
+                    OnClose="() => _draft = null"
+                    OnSent="OnDraftSent" />
+}
+
+@* Leaving the e-mail templates tab or the information for parents with unsaved edits *@
+<ConfirmDialog IsOpen="@_showTabDiscardConfirm"
+               IsOpenChanged="@(v => _showTabDiscardConfirm = v)"
+               Title="Zahodit neuložené změny?"
+               Message="@(CampDetailState.Value.ActiveTab == "parent-info" ? "Informace pro rodiče obsahují neuložené změny. Při přepnutí na jinou záložku se ztratí." : "E-mailová šablona obsahuje neuložené změny. Při přepnutí na jinou záložku se ztratí.")"
+               ConfirmText="Zahodit změny"
+               CancelText="Zůstat u úprav"
+               Danger="true"
+               OnConfirm="ConfirmTabDiscard"
+               OnCancel="() => _pendingTab = null" />
+
+@code {
+    [Parameter]
+    public Guid CampId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private EventType _eventType => CampDetailState.Value.Camp?.EventType ?? EventType.Camp;
+    private string Label(CzechCase c) => EventTypeLabelService.GetName(_eventType, c);
+    private string LabelCap(CzechCase c) => EventTypeLabelService.GetNameCapitalized(_eventType, c);
+
+    // Náhradníci (D-128) only where an event keeps a waitlist or somebody already waits; the number is the length of the line, which
+    // the response carries for the owner and the administrator only.
+    private static IReadOnlyList<Tabs.TabItem> TabsFor(CampDetailResponse camp)
+    {
+        var tabs = new List<Tabs.TabItem>
+        {
+            new("Přehled", "overview", "dashboard"),
+            new("Účastníci", "participants", "group"),
+            new("Připravenost", "readiness", "fact_check"),
+            new("Dokumenty", "documents", "description"),
+            new("Nástup", "check-in", "how_to_reg"),
+            new("Faktury", "invoices", "receipt_long"),
+            new("Nastavení", SettingsGroup, "settings")
+        };
+
+        var waiting = camp.WaitlistCount ?? 0;
+        if (camp.AllowWaitlist || waiting > 0)
+        {
+            tabs.Insert(2, new(waiting > 0 ? $"Náhradníci ({waiting})" : "Náhradníci", "waitlist", "hourglass_top"));
+        }
+
+        return tabs;
+    }
+
+    // The settings of the event, one row under the tab "Nastavení" (UX review W1); a new settings tab is added here. The first one opens with a click on "Nastavení".
+    private static readonly IReadOnlyList<Tabs.TabItem> SettingsTabs =
+    [
+        new("E-mailové šablony", "email-templates", "mail"),
+        new("Vlastní pole", "custom-fields", "tune"),
+        new("Informace pro rodiče", "parent-info", "info"),
+        new("Doprava", "transport", "directions_bus"),
+        new("Změny po odeslání", "changes", "edit_note"),
+    ];
+
+    private const string SettingsGroup = "settings";
+
+    private static bool IsSettingsTab(string tab) => SettingsTabs.Any(t => t.Key == tab);
+
+    private static string PrimaryTabOf(string tab) => IsSettingsTab(tab) ? SettingsGroup : tab;
+
+    // The group is not a tab of its own: ?tab=settings and a click on "Nastavení" open its first tab.
+    private static string TabOf(string tab) => tab == SettingsGroup ? SettingsTabs[0].Key : tab;
+
+    private void OnPrimaryTabChanged(string tab) => OnTabChanged(TabOf(tab));
+
+    private string? _tabParameter;
+
+    // The proposals of an AI assistant for what each tab shows (D-123): the strip above the tab lists them; the information for parents has its own inside its tab.
+    private static readonly IReadOnlyDictionary<string, string[]> _proposalKinds = new Dictionary<string, string[]>
+    {
+        ["overview"] = ["camp_update"],
+        ["participants"] = ["bulk_email"],
+        ["readiness"] = ["bulk_email"],
+        ["documents"] = ["required_document_create", "required_document_update"],
+        ["transport"] = ["transport_option_create", "transport_option_update"],
+        ["invoices"] = ["camp_invoice_numbering", "invoice_generation"],
+        ["email-templates"] = ["camp_email_template"],
+        ["custom-fields"] = ["custom_field_create", "custom_field_update"],
+    };
+
+    private static string[]? ProposalKindsOf(string tab) => _proposalKinds.GetValueOrDefault(tab);
+
+    // The tab loads its own data (D-063): after a proposal was used the tab is built again, and the page's event is read again.
+    private int _proposalRound;
+
+    private void OnProposalApplied(ApplyMcpProposalResponse result)
+    {
+        _proposalRound++;
+        Dispatcher.Dispatch(new RefreshCampDetailAction(CampId));
+    }
+
+    // The draft of a bulk e-mail of an AI assistant (D-126): the form opens with its text and its recipients; the send of the person closes it on the server.
+    private McpProposals? _proposals;
+    private McpProposalResponse? _draft;
+    private List<Guid> _draftIds = [];
+    private string? _draftSubject;
+    private string? _draftBody;
+
+    private void OnOpenDraft(McpProposalResponse proposal)
+    {
+        _draftIds = proposal.Changes.FirstOrDefault(c => c.Field == "applicationIds")?.Ids ?? [];
+        _draftSubject = proposal.Changes.FirstOrDefault(c => c.Field == "subject")?.After;
+        _draftBody = proposal.Changes.FirstOrDefault(c => c.Field == "body")?.After;
+        _draft = proposal;
+    }
+
+    private void OnDraftSent()
+    {
+        if (_draft is { } sent)
+        {
+            _proposals?.RemoveSent(sent.Id);
+        }
+
+        _draft = null;
+        _proposalRound++;
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Dispatcher.Dispatch(new ResetCampDetailAction());
+        if (!string.IsNullOrEmpty(Tab))
+        {
+            Dispatcher.Dispatch(new SetCampDetailTabAction(TabOf(Tab)));
+        }
+        _tabParameter = Tab;
+        Dispatcher.Dispatch(new LoadCampDetailAction(CampId));
+    }
+
+    private void RetryLoadCamp() => Dispatcher.Dispatch(new LoadCampDetailAction(CampId));
+
+    // The e-mail template editor keeps its text only in the panel: switching to another tab would throw away what has
+    // not been saved without a word (O19), unlike switching templates inside the panel.
+    private EmailTemplatePanel? _emailTemplatePanel;
+    private CampParentInfoTab? _parentInfoTab;
+    private bool _showTabDiscardConfirm;
+    private string? _pendingTab;
+
+    private void OnTabChanged(string tab)
+    {
+        if (tab != CampDetailState.Value.ActiveTab
+            && ((CampDetailState.Value.ActiveTab == "email-templates" && _emailTemplatePanel?.HasUnsavedChanges == true)
+                || (CampDetailState.Value.ActiveTab == "parent-info" && _parentInfoTab?.HasUnsavedChanges == true)))
+        {
+            _pendingTab = tab;
+            _showTabDiscardConfirm = true;
+            return;
+        }
+
+        ApplyTabChange(tab);
+    }
+
+    private void ConfirmTabDiscard()
+    {
+        var tab = _pendingTab;
+        _pendingTab = null;
+        if (tab is not null)
+        {
+            ApplyTabChange(tab);
+        }
+    }
+
+    // Leaving a tab removes its component, and with it the tab's selection and floating bar.
+    private void ApplyTabChange(string tab)
+    {
+        RefreshWhenBackOnOverview(tab);
+        Dispatcher.Dispatch(new SetCampDetailTabAction(tab));
+
+        // The tab lives in the URL (?tab=), so a refresh or a shared link opens the same tab. Replace: switching tabs
+        // does not add history entries the Back button would have to walk through. The order of a tab's table (?sort=,
+        // B-101) belongs to the tab it was chosen on.
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["tab"] = tab == "overview" ? null : tab,
+            [TableSort.QueryName] = null,
+        }), replace: true);
+    }
+
+    // Back/forward or a link to another ?tab= of this same page changes only the query: follow it.
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if (Tab == _tabParameter) return;
+
+        _tabParameter = Tab;
+        var tab = string.IsNullOrEmpty(Tab) ? "overview" : TabOf(Tab);
+        if (tab != CampDetailState.Value.ActiveTab)
+        {
+            RefreshWhenBackOnOverview(tab);
+            Dispatcher.Dispatch(new SetCampDetailTabAction(tab));
+        }
+    }
+
+    // Přehled shows the page's camp (new applications, occupancy) and loads nothing itself; what the other tabs changed
+    // (an approval, a cancellation) would otherwise stay out of it until a reload of the page (D-063). Quiet: the tab
+    // shows the camp it has until the fresh one arrives.
+    private void RefreshWhenBackOnOverview(string tab)
+    {
+        if (tab == "overview" && CampDetailState.Value.ActiveTab != "overview" && CampDetailState.Value.Camp is not null)
+        {
+            Dispatcher.Dispatch(new RefreshCampDetailAction(CampId));
+        }
+    }
+
+    // The rule of opening lives only on the server (RegistrationOpeningGuard). A refused opening lists the unmet conditions
+    // from the server's readiness next to the toggle (B-027, CampDetailEffects).
+    private void OnToggleRegistration(bool isOpen) =>
+        Dispatcher.Dispatch(new ToggleCampRegistrationAction(CampId, isOpen));
+}

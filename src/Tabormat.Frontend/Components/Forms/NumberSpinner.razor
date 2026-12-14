@@ -1,0 +1,152 @@
+@namespace Tabormat.Frontend.Components.Forms
+
+<div class="space-y-1.5">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="block text-sm font-semibold text-text-primary dark:text-white" for="@_inputId">
+            @Label
+            @if (Required)
+            {
+                <span class="text-status-error-text ml-0.5">*</span>
+            }
+        </label>
+    }
+
+    <div class="flex items-center">
+        <button type="button"
+                class="@DecrementButtonCssClass"
+                @onclick="Decrement"
+                disabled="@IsDecrementDisabled"
+                aria-label="Snížit hodnotu">
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">remove</span>
+        </button>
+
+        <input id="@_inputId"
+               type="number"
+               class="@InputCssClass"
+               value="@Value"
+               @onchange="OnManualInput"
+               min="@Min"
+               max="@Max"
+               step="@Step"
+               aria-invalid="@(!string.IsNullOrEmpty(ErrorMessage) ? "true" : null)"
+               aria-describedby="@AriaDescribedBy"
+               aria-required="@(Required ? "true" : null)" />
+
+        <button type="button"
+                class="@IncrementButtonCssClass"
+                @onclick="Increment"
+                disabled="@IsIncrementDisabled"
+                aria-label="Zvýšit hodnotu">
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">add</span>
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p id="@_errorId" class="text-xs text-status-error-text font-medium">@ErrorMessage</p>
+    }
+</div>
+
+@code {
+    private string _inputId = $"number-{Guid.NewGuid():N}";
+    private string _errorId = $"error-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public int Value { get; set; }
+
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+
+    [Parameter]
+    public int? Min { get; set; }
+
+    [Parameter]
+    public int? Max { get; set; }
+
+    [Parameter]
+    public int Step { get; set; } = 1;
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private bool IsDecrementDisabled => Min.HasValue && Value <= Min.Value;
+    private bool IsIncrementDisabled => Max.HasValue && Value >= Max.Value;
+
+    private string ButtonBaseClasses => "flex items-center justify-center w-10 h-10 rounded-lg border border-border-input bg-bg-input dark:bg-black/20 text-text-primary dark:text-white transition-all hover:bg-gray-100 dark:hover:bg-white/10 focus:ring-2 focus:ring-primary focus:outline-none";
+
+    private string DecrementButtonCssClass
+    {
+        get
+        {
+            var disabled = IsDecrementDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer";
+            return $"{ButtonBaseClasses} {disabled}".Trim();
+        }
+    }
+
+    private string IncrementButtonCssClass
+    {
+        get
+        {
+            var disabled = IsIncrementDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer";
+            return $"{ButtonBaseClasses} {disabled}".Trim();
+        }
+    }
+
+    private string InputCssClass
+    {
+        get
+        {
+            var baseClasses = "w-20 h-10 text-center rounded-lg bg-bg-input dark:bg-black/20 text-text-primary dark:text-white focus:ring-2 transition-all outline-none mx-2 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
+
+            // B-142: an invalid field keeps its error colour also with the focus.
+            var borderClass = !string.IsNullOrEmpty(ErrorMessage)
+                ? "border border-status-error-text focus:border-status-error-text focus:ring-status-error-text"
+                : "border border-border-input dark:border-white/10 focus:border-primary-strong focus:ring-primary";
+
+            return $"{baseClasses} {borderClass}".Trim();
+        }
+    }
+
+    private string? AriaDescribedBy => !string.IsNullOrEmpty(ErrorMessage) ? _errorId : null;
+
+    private async Task Decrement()
+    {
+        var newValue = Value - Step;
+        if (Min.HasValue && newValue < Min.Value)
+            newValue = Min.Value;
+
+        Value = newValue;
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private async Task Increment()
+    {
+        var newValue = Value + Step;
+        if (Max.HasValue && newValue > Max.Value)
+            newValue = Max.Value;
+
+        Value = newValue;
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private async Task OnManualInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var parsed))
+        {
+            if (Min.HasValue && parsed < Min.Value)
+                parsed = Min.Value;
+            if (Max.HasValue && parsed > Max.Value)
+                parsed = Max.Value;
+
+            Value = parsed;
+            await ValueChanged.InvokeAsync(Value);
+        }
+    }
+}

@@ -1,0 +1,44 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@* One side of the difference of a proposal (D-123): a text or a number as it is, or an HTML text the way the recipient reads it, in a sandboxed frame that runs no script and follows no
+   link. An empty value says so instead of showing an empty box. *@
+@if (string.IsNullOrWhiteSpace(Value))
+{
+    <p class="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-text-secondary" data-proposal-value="@Which" data-proposal-empty-value>Prázdné</p>
+}
+else if (IsHtml)
+{
+    <iframe srcdoc="@PreviewDocument(Value)"
+            sandbox=""
+            tabindex="-1"
+            class="w-full h-64 rounded-lg border border-border bg-white"
+            title="@Title"
+            data-proposal-value="@Which"
+            data-proposal-frame></iframe>
+}
+else
+{
+    <p class="rounded-lg border border-border bg-bg-card px-3 py-2 text-sm text-text-primary whitespace-pre-wrap break-words" data-proposal-value="@Which">@Value</p>
+}
+
+@code {
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public bool IsHtml { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary><c>before</c> or <c>after</c>: a hook for tests and for the screens.</summary>
+    [Parameter]
+    public string Which { get; set; } = string.Empty;
+
+    // The text in the page of a short sample mail, the way the preview of the signature shows it; links do nothing.
+    private static string PreviewDocument(string html) =>
+        "<!DOCTYPE html><html lang=\"cs\"><head><meta charset=\"utf-8\"><base target=\"_blank\">"
+        + "<style>body{margin:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2937}p{margin:0 0 12px 0}</style></head><body>"
+        + html
+        + "</body></html>";
+}

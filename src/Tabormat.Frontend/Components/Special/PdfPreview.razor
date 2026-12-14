@@ -1,0 +1,69 @@
+@namespace Tabormat.Frontend.Components.Special
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* A PDF preview (invoice, uploaded document). Wider screens show it in a frame. Phone browsers (Chrome on Android,
+   Safari on iOS) mostly draw a PDF frame empty, so below sm the frame gives way to "Otevřít PDF", a link that opens the
+   file in a new tab from a blob: URL (a data: URL cannot be opened as a page). Images are not PDFs and keep their own
+   preview (B-104). The link is outlined: the dialog's footer holds its decision (e.g. "Odeslat e-mailem"). The
+   attributes the host gives (data-* hooks, style) belong to the frame. *@
+<iframe src="@DataUrl" class="hidden sm:block @FrameClass" title="@Title" @attributes="FrameAttributes"></iframe>
+<div class="sm:hidden flex flex-col items-center gap-3 py-6 text-center" data-pdf-open>
+    <span class="material-symbols-outlined text-[40px] text-text-muted" aria-hidden="true">picture_as_pdf</span>
+    <p class="text-sm text-text-secondary">Na telefonu se PDF otevře v nové kartě.</p>
+    @if (_objectUrl is not null)
+    {
+        <a href="@_objectUrl"
+           target="_blank"
+           rel="noopener"
+           class="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-bg-input transition-colors"
+           data-pdf-open-link>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+            Otevřít PDF
+        </a>
+    }
+</div>
+
+@code {
+    /// <summary>The PDF as a data: URL (what the host fetched and shows in the frame).</summary>
+    [Parameter, EditorRequired]
+    public string DataUrl { get; set; } = string.Empty;
+
+    /// <summary>The accessible name of the frame.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The size and look of the frame on wider screens.</summary>
+    [Parameter]
+    public string FrameClass { get; set; } = "w-full h-96 rounded border border-border";
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? FrameAttributes { get; set; }
+
+    private string? _urlFor;
+    private string? _objectUrl;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_urlFor == DataUrl)
+        {
+            return;
+        }
+
+        _urlFor = DataUrl;
+        await RevokeAsync();
+        _objectUrl = await JS.InvokeAsync<string?>("Tabormat.createObjectUrl", DataUrl);
+        StateHasChanged();
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (_objectUrl is { } url)
+        {
+            _objectUrl = null;
+            await JS.InvokeVoidAsync("Tabormat.revokeObjectUrl", url);
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await RevokeAsync();
+}

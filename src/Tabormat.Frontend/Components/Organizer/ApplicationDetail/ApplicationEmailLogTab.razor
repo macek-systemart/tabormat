@@ -1,0 +1,377 @@
+@using Fluxor
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Organizer.Inbox
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.Inbox
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject IApiErrorHandler ApiErrorHandler
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+
+@* E-maily: the conversation about this application in one time line, newest first: the e-mails the platform sent about it
+   (the history of the application, with what the e-mail worker reported) and the e-mails of the organizer's mailbox that are
+   assigned to it (D-098; the mailbox page opens from the link). Loaded whenever the tab is shown. The two halves load apart:
+   when one fails, the other still shows, with the failure and a retry above it (when both fail, or the one that came is
+   empty, the whole tab is the error). A received e-mail shows the start of its text; "Zobrazit celý text" opens the whole
+   plain text with the answers sent to it and the reply form of the mailbox, so the organizer answers where he reads (B-292,
+   D-103). Opening it is reading it, as in the mailbox. Only the organizer has the mailbox: for the admin there are no received
+   e-mails here, so no text and no reply either. *@
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+}
+else if (_entries.Count == 0 && (_outgoingError ?? _incomingError) is { } failure)
+{
+    @* Nothing to show and a part missing: that must not read as "no e-mails". *@
+    <ErrorState Message="@failure" OnRetry="LoadAsync" />
+}
+else if (_entries.Count > 0)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <div>
+            <h2 class="text-xl font-bold text-text-primary">E-maily k přihlášce</h2>
+            <p class="text-sm text-text-secondary">Odeslané e-maily a přijaté e-maily přiřazené k této přihlášce, od nejnovějšího.</p>
+        </div>
+
+        @if (_outgoingError is not null)
+        {
+            <InlineLoadError Message="@_outgoingError" OnRetry="LoadAsync" />
+        }
+        @if (_incomingError is not null)
+        {
+            <InlineLoadError Message="@_incomingError" OnRetry="LoadAsync" />
+        }
+
+        <ol class="space-y-3" aria-label="E-maily k přihlášce" data-conversation>
+            @foreach (var entry in _entries)
+            {
+                @if (entry.Outgoing is { } sent)
+                {
+                    var delivery = ApplicationDetailFormat.DeliveryBadge(sent.DeliveryStatus);
+                    var deliveryHint = ApplicationDetailFormat.DeliveryHint(sent.DeliveryStatus);
+                    var (typeText, typeVariant) = GetEmailTypeBadge(sent.EmailType);
+                    <li @key="sent.Id" class="rounded-lg border border-border p-4 space-y-2" data-conversation-entry data-direction="outgoing">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <span class="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call_made</span>
+                                Odchozí
+                            </span>
+                            <span class="text-xs text-text-muted">@PragueTime.FormatDateTime(sent.SentAt)</span>
+                            <Badge Text="@typeText" Variant="@typeVariant" />
+                            @if (delivery is { } status)
+                            {
+                                <span data-delivery-status="@sent.DeliveryStatus"><Badge Text="@status.Text" Variant="@status.Variant" /></span>
+                            }
+                        </div>
+                        <p class="text-sm font-medium text-text-primary break-words">@sent.Subject</p>
+                        <p class="text-xs text-text-secondary">Odesílatel: @(sent.SentByUserName ?? "Systém")</p>
+                        @if (deliveryHint is not null)
+                        {
+                            <p class="text-xs text-text-secondary" data-delivery-hint>@deliveryHint</p>
+                        }
+                    </li>
+                }
+                else if (entry.Incoming is { } received)
+                {
+                    var expansion = _expanded.GetValueOrDefault(received.Id);
+                    <li @key="received.Id" class="rounded-lg border border-border p-4 space-y-2" data-conversation-entry data-direction="incoming">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <span class="inline-flex items-center gap-1 text-xs font-semibold text-status-info-text">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call_received</span>
+                                Příchozí
+                            </span>
+                            <span class="text-xs text-text-muted">@PragueTime.FormatDateTime(received.ReceivedAt)</span>
+                            @if (!received.IsRead)
+                            {
+                                <Badge Text="Nepřečteno" Variant="Badge.BadgeVariant.Info" />
+                            }
+                            @if (received.IsArchived)
+                            {
+                                <Badge Text="Archivováno" Variant="Badge.BadgeVariant.Neutral" />
+                            }
+                            @if (received.IsAutomatic)
+                            {
+                                <Badge Text="Automatická zpráva" Variant="Badge.BadgeVariant.Neutral" />
+                            }
+                        </div>
+                        <p class="text-sm font-medium text-text-primary break-words">@(string.IsNullOrWhiteSpace(received.Subject) ? "(bez předmětu)" : received.Subject)</p>
+                        <p class="text-xs text-text-secondary break-words">Od: @Sender(received)</p>
+                        @if (expansion is null && !string.IsNullOrWhiteSpace(received.Preview))
+                        {
+                            <p class="text-sm text-text-secondary break-words" data-incoming-preview>@received.Preview</p>
+                        }
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <button type="button"
+                                    class="inline-flex items-center gap-1 min-h-11 sm:min-h-0 text-sm font-medium text-link hover:underline"
+                                    aria-expanded="@(expansion is not null ? "true" : "false")"
+                                    aria-controls="@PanelId(received.Id)"
+                                    data-expand-text
+                                    @onclick="@(() => ToggleAsync(received))">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(expansion is not null ? "expand_less" : "expand_more")</span>
+                                @(expansion is not null ? "Skrýt text" : "Zobrazit celý text")
+                            </button>
+                            @if (received.AttachmentCount > 0)
+                            {
+                                <span class="inline-flex items-center gap-1 text-xs text-text-muted" data-attachment-count>
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">attach_file</span>
+                                    @AttachmentCountText(received.AttachmentCount)
+                                </span>
+                            }
+                            <a href="@($"/organizer/inbox/{received.Id}")"
+                               class="inline-flex items-center min-h-11 sm:min-h-0 text-sm font-medium text-link hover:underline"
+                               data-open-in-inbox>
+                                Otevřít v Poště
+                            </a>
+                        </div>
+                        @if (expansion is not null)
+                        {
+                            <div id="@PanelId(received.Id)" class="space-y-4 border-t border-border pt-3" data-incoming-expanded>
+                                @if (expansion.IsLoading)
+                                {
+                                    <p class="text-sm text-text-muted" role="status" aria-busy="true" data-incoming-loading>Načítání zprávy...</p>
+                                }
+                                else if (expansion.Error is not null)
+                                {
+                                    <InlineLoadError Message="@expansion.Error" OnRetry="@(() => LoadDetailAsync(received, expansion))" />
+                                }
+                                else if (expansion.Detail is { } detail)
+                                {
+                                    @if (string.IsNullOrWhiteSpace(detail.TextBody))
+                                    {
+                                        <p class="text-sm text-text-muted" data-incoming-text-empty>Zpráva nemá žádný text. Případnou formátovanou podobu a přílohy najdete v Poště.</p>
+                                    }
+                                    else
+                                    {
+                                        <pre class="whitespace-pre-wrap break-words font-sans text-sm text-text-primary" data-incoming-text>@detail.TextBody</pre>
+                                    }
+                                    <InboxSentReplies Replies="detail.Replies" Embedded="true" />
+                                    <InboxReplyForm @key="detail.Id" OrganizerId="OrganizerId" Message="detail" Embedded="true" OnSent="@(() => OnReplySentAsync(received))" />
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            }
+        </ol>
+    </div>
+}
+else
+{
+    <EmptyState Icon="mail" Title="Žádné e-maily" Description="K přihlášce zatím nebyl odeslán ani přijat žádný e-mail." />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    // One entry of the time line: a sent e-mail or a received one.
+    private sealed record Entry(DateTime At, ApplicationEmailLogResponse? Outgoing, InboxListItemResponse? Incoming);
+
+    // The mailbox answers in pages of at most 100; the archive is a view of its own (a message is in one or the other).
+    private const int InboxPageSize = 100;
+
+    // What "Zobrazit celý text" opened for one received e-mail: the whole e-mail as the mailbox's detail has it (its text and the answers sent to it).
+    private sealed class Expansion
+    {
+        public bool IsLoading { get; set; }
+
+        public string? Error { get; set; }
+
+        public InboxMessageDetailResponse? Detail { get; set; }
+    }
+
+    private readonly Dictionary<Guid, Expansion> _expanded = [];
+    private List<Entry> _entries = [];
+    private bool _isLoading;
+    private string? _outgoingError;
+    private string? _incomingError;
+
+    private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
+
+    private static string PanelId(Guid emailId) => $"incoming-text-{emailId:N}";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _expanded.Clear();
+        (_entries, _outgoingError, _incomingError) = await ReadConversationAsync();
+        _isLoading = false;
+    }
+
+    // After an answer is sent: the conversation is read again without the loading state (that would take the reply form down with its
+    // confirmation) and only a complete read replaces what is shown; a failure is not worth a message, the answer is sent.
+    private async Task RefreshAsync()
+    {
+        var (entries, outgoingError, incomingError) = await ReadConversationAsync();
+        if (outgoingError is null && incomingError is null)
+        {
+            _entries = entries;
+        }
+    }
+
+    private async Task<(List<Entry> Entries, string? OutgoingError, string? IncomingError)> ReadConversationAsync()
+    {
+        var outgoingTask = LoadOutgoingAsync();
+        var incomingTask = LoadIncomingAsync();
+        var (outgoing, outgoingError) = await outgoingTask;
+        var (incoming, incomingError) = await incomingTask;
+
+        // PragueTime treats a value without a kind as UTC, and so does the sort: both lists come from the API as UTC instants.
+        var entries = outgoing
+            .Select(e => new Entry(e.SentAt, e, null))
+            .Concat(incoming.Select(e => new Entry(e.ReceivedAt, null, e)))
+            .OrderByDescending(e => e.At)
+            .ToList();
+        return (entries, outgoingError, incomingError);
+    }
+
+    private async Task<(List<ApplicationEmailLogResponse> Items, string? Error)> LoadOutgoingAsync()
+    {
+        try
+        {
+            return ((await ApiClient.GetApplicationEmailsAsync(ApplicationId)).ToList(), null);
+        }
+        catch (Exception ex)
+        {
+            return ([], ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler, "Odeslané e-maily"));
+        }
+    }
+
+    private async Task<(List<InboxListItemResponse> Items, string? Error)> LoadIncomingAsync()
+    {
+        // Only the organizer has a mailbox (the admin does not read it, D-098; the page is not for him anyway).
+        if (AuthState.Value.OrganizerId is not { } organizerId)
+        {
+            return ([], null);
+        }
+
+        var received = new List<InboxListItemResponse>();
+        try
+        {
+            foreach (var archived in new[] { false, true })
+            {
+                var loaded = 0;
+                for (var page = 1; ; page++)
+                {
+                    var result = await ApiClient.ListInboxAsync(organizerId, applicationId: ApplicationId, archived: archived, page: page, pageSize: InboxPageSize);
+                    received.AddRange(result.Items);
+                    loaded += result.Items.Count;
+                    if (result.Items.Count == 0 || loaded >= result.TotalCount)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Half a list under an error would read as the whole conversation: the part that came is dropped, the error says what is missing.
+            return ([], ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler, "Přijaté e-maily"));
+        }
+
+        return (received, null);
+    }
+
+    private async Task ToggleAsync(InboxListItemResponse received)
+    {
+        if (_expanded.Remove(received.Id))
+        {
+            return;
+        }
+
+        var expansion = new Expansion();
+        _expanded[received.Id] = expansion;
+        await LoadDetailAsync(received, expansion);
+    }
+
+    private async Task LoadDetailAsync(InboxListItemResponse received, Expansion expansion)
+    {
+        expansion.IsLoading = true;
+        expansion.Error = null;
+        try
+        {
+            expansion.Detail = await ApiClient.GetInboxMessageAsync(OrganizerId, received.Id);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            expansion.Error = "Zpráva už neexistuje, mohla být smazána.";
+        }
+        catch (Exception ex)
+        {
+            expansion.Error = ApiServerError.Describe(ex, "Zprávu se nepodařilo načíst.").Message;
+        }
+        finally
+        {
+            expansion.IsLoading = false;
+        }
+
+        // Opening is reading, as in the mailbox (the API's GET does not mark it): a failure leaves the e-mail unread there, which is true.
+        if (expansion.Detail is { IsRead: false } detail)
+        {
+            await MarkReadAsync(received, detail);
+        }
+    }
+
+    private async Task MarkReadAsync(InboxListItemResponse received, InboxMessageDetailResponse detail)
+    {
+        try
+        {
+            var state = await ApiClient.UpdateInboxMessageAsync(OrganizerId, received.Id, new UpdateInboxMessageRequest { IsRead = true });
+            received.IsRead = state.IsRead;
+            detail.IsRead = state.IsRead;
+            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+        }
+        catch (Exception)
+        {
+            // Not worth a message: the e-mail stays unread in the mailbox.
+        }
+    }
+
+    // The server took the answer and the form says so: the conversation and the e-mail are read again, so the answer shows under the e-mail
+    // (B-282) and, when it is logged to the application, in the time line as a sent e-mail. The form stays (its key is the e-mail's).
+    private async Task OnReplySentAsync(InboxListItemResponse received)
+    {
+        await RefreshAsync();
+        if (!_expanded.TryGetValue(received.Id, out var expansion))
+        {
+            return;
+        }
+
+        try
+        {
+            expansion.Detail = await ApiClient.GetInboxMessageAsync(OrganizerId, received.Id);
+        }
+        catch (Exception)
+        {
+            // The answer is sent; the list of answers is there the next time the e-mail is opened.
+        }
+    }
+
+    private static string Sender(InboxListItemResponse received) =>
+        string.IsNullOrWhiteSpace(received.FromName) ? received.FromAddress : $"{received.FromName} ({received.FromAddress})";
+
+    private static string AttachmentCountText(int count) => count switch
+    {
+        1 => "1 příloha",
+        >= 2 and <= 4 => $"{count} přílohy",
+        _ => $"{count} příloh",
+    };
+
+    private static (string text, Badge.BadgeVariant variant) GetEmailTypeBadge(ApplicationEmailType emailType)
+    {
+        return emailType switch
+        {
+            ApplicationEmailType.System => ("Systém", Badge.BadgeVariant.Info),
+            ApplicationEmailType.Invoice => ("Fakturace", Badge.BadgeVariant.Warning),
+            ApplicationEmailType.Custom => ("Vlastní", Badge.BadgeVariant.Success),
+            _ => (emailType.ToString(), Badge.BadgeVariant.Neutral),
+        };
+    }
+}

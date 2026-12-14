@@ -1,0 +1,35 @@
+@inject NavigationManager Navigation
+
+@code {
+    [Parameter]
+    public string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var returnUrl = ReturnUrl;
+
+        if (string.IsNullOrWhiteSpace(returnUrl))
+        {
+            var currentUri = Navigation.Uri;
+            var baseUri = Navigation.BaseUri;
+
+            // Extract relative path from current URI
+            if (currentUri.StartsWith(baseUri, StringComparison.OrdinalIgnoreCase))
+            {
+                returnUrl = currentUri[baseUri.Length..];
+                if (!string.IsNullOrEmpty(returnUrl))
+                {
+                    returnUrl = "/" + returnUrl;
+                }
+            }
+        }
+
+        var loginUrl = "/auth/login";
+        if (SafeReturnUrl.IsLocal(returnUrl) && returnUrl != "/" && returnUrl != "/auth/login")
+        {
+            loginUrl = $"/auth/login?returnUrl={Uri.EscapeDataString(returnUrl!)}";
+        }
+
+        Navigation.NavigateTo(loginUrl, forceLoad: false);
+    }
+}

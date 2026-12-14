@@ -1,0 +1,22 @@
+{
+  "name": "web",
+  "type": "module",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "predev": "node scripts/changelog.mjs",
+    "build": "astro build",
+    "prebuild": "node scripts/changelog.mjs",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.4.13",
+    "qrcode-generator": "^2.0.4",
+    "starlight-llms-txt": "^0.12.0"
+  }
+}

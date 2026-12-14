@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "..\\Tabormat.slnx",
+    "projects": [
+      "tests\\Tabormat.Frontend.Tests\\Tabormat.Frontend.Tests.csproj",
+      "tests\\Tabormat.Tests\\Tabormat.Tests.csproj"
+    ]
+  }
+}

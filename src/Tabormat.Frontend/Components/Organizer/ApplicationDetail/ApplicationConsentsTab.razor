@@ -1,0 +1,103 @@
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject IApiErrorHandler ApiErrorHandler
+
+@* Souhlasy: loads the consents the parent gave whenever the tab is shown, with the wording of the organizer's texts the
+   parent agreed to (a consent from before the organizer's texts has none). *@
+@if (_isLoading)
+{
+    <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" />
+}
+else if (_error is not null)
+{
+    <ErrorState Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_consents is not null)
+{
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
+        <h2 class="text-xl font-bold text-text-primary">Souhlasy</h2>
+        <div class="space-y-3">
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-[20px] @(_consents.DataProcessingConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.DataProcessingConsent ? "Ano" : "Ne")">
+                    @(_consents.DataProcessingConsent ? "check_circle" : "cancel")
+                </span>
+                <span class="text-text-primary">Souhlas se zpracováním osobních údajů</span>
+                @if (_consents.DataProcessingConsentAt.HasValue)
+                {
+                    <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.DataProcessingConsentAt.Value))</span>
+                }
+            </div>
+            @if (_consents.DataProcessingConsent && _consents.DataProcessingConsentText is { } dataProcessingText)
+            {
+                <GivenWording Version="_consents.DataProcessingConsentVersion" Text="@dataProcessingText" Key="processing" />
+            }
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-[20px] @(_consents.CampTermsConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.CampTermsConsent ? "Ano" : "Ne")">
+                    @(_consents.CampTermsConsent ? "check_circle" : "cancel")
+                </span>
+                <span class="text-text-primary">Souhlas s podmínkami @EventTypeLabelService.GetName(EventType, CzechCase.Genitive)</span>
+                @if (_consents.CampTermsConsentAt.HasValue)
+                {
+                    <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.CampTermsConsentAt.Value))</span>
+                }
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-[20px] @(_consents.OrganizerPrivacyPolicyConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne")">
+                    @(_consents.OrganizerPrivacyPolicyConsent ? "check_circle" : "cancel")
+                </span>
+                <span class="text-text-primary">Zásady ochrany osobních údajů pořadatele@(_consents.OrganizerPrivacyPolicyVersion > 0 ? $" (verze {_consents.OrganizerPrivacyPolicyVersion})" : "")</span>
+                @if (_consents.OrganizerPrivacyPolicyConsentAt.HasValue)
+                {
+                    <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.OrganizerPrivacyPolicyConsentAt.Value))</span>
+                }
+            </div>
+            @if (_consents.OrganizerPrivacyPolicyConsent && _consents.OrganizerPrivacyPolicyConsentText is { } policyConsentText)
+            {
+                <GivenWording Version="_consents.OrganizerPrivacyPolicyConsentTextVersion" Text="@policyConsentText" Key="organizer-privacy" />
+            }
+            @if (!string.IsNullOrEmpty(_consents.ParentNote))
+            {
+                <div class="mt-4 p-4 bg-bg-input rounded-lg">
+                    <p class="text-sm font-medium text-text-secondary mb-1">Poznámka rodiče</p>
+                    <p class="text-text-primary">@_consents.ParentNote</p>
+                </div>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <EmptyState Icon="handshake" Title="Žádné souhlasy" Description="Souhlasy nebyly vyplněny." />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    [Parameter]
+    public EventType EventType { get; set; } = EventType.Camp;
+
+    private GetConsentsResponse? _consents;
+    private bool _isLoading;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            _consents = await ApiClient.GetConsentsAsync(ApplicationId);
+        }
+        catch (Exception ex) { _error = ApplicationDetailFormat.TabLoadErrorMessage(ex, ApiErrorHandler); }
+        finally { _isLoading = false; }
+    }
+}

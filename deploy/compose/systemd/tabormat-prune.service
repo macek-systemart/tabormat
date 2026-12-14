@@ -1,0 +1,11 @@
+# Retence záloh Tabormatu: update.sh prune smaže zálohy update.sh starší než 90 dní,
+# bez aktualizace, zálohy a restartu. Spouští ho tabormat-prune.timer; install.sh obojí nainstaluje se složkou instalace místo /opt/tabormat.
+[Unit]
+Description=Tabormat: smazání záloh starších než 90 dní
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tabormat
+ExecStart=/bin/bash /opt/tabormat/update.sh prune
+# Běžící aktualizace drží zámek instalace; update.sh na něj čeká nejvýš 10 minut.
+TimeoutStartSec=15min

@@ -1,0 +1,12 @@
+# Denní kontrola opravné verze Tabormatu (tabormat-update.service). Zapnutí: systemctl enable --now tabormat-update.timer
+[Unit]
+Description=Tabormat: denní kontrola opravné verze
+
+[Timer]
+# Noc s náhodným posunem do hodiny; zmeškaný běh (vypnutý server) se dohoní po startu.
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

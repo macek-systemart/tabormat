@@ -1,0 +1,148 @@
+@namespace Tabormat.Frontend.Components.Organizer
+
+@inject ITabormatApiClient ApiClient
+
+@* "Vložit rychlou odpověď" (D-125): puts one of the organizer's quick replies into the text field of the page (an answer from the mailbox, the draft of an AI assistant, a bulk e-mail). The text is put
+   in, never sent: the person reads it in the field, edits it and sends it with the button of the page. In an answer to one application the variables are filled in from it by the server (the render
+   endpoint), and a variable it cannot fill (the answer is not assigned to an application, the application has no guardian) stays in the text, which the note below says, so nobody sends "{{guardianName}}". A reply that an assistant wrote carries the warnings the server worked out for it (a foreign bank account or address), shown after the insertion.
+   In a bulk e-mail (Raw) the text goes in with its variables, because the server fills them in for every recipient when it sends. The list is read once, when the picker is shown. *@
+<div class="space-y-1.5" data-reply-snippet-picker>
+    @if (_loadError is not null)
+    {
+        <p class="text-xs text-text-muted" data-reply-snippet-load-error>@_loadError</p>
+    }
+    else if (_snippets is null)
+    {
+        <p class="text-xs text-text-muted" data-reply-snippet-loading>Načítám rychlé odpovědi...</p>
+    }
+    else if (_snippets.Count == 0)
+    {
+        <p class="text-xs text-text-muted" data-reply-snippet-none>
+            Rychlé odpovědi si přidáte v <a href="/organizer/mail-settings" class="font-semibold text-primary-strong underline underline-offset-2 hover:no-underline">nastavení pošty</a>.
+        </p>
+    }
+    else
+    {
+        <label class="block text-sm font-semibold text-text-primary" for="@_selectId">Rychlá odpověď</label>
+        @* Re-created after an insertion (@key), so it shows the prompt again and the same reply can be chosen twice. *@
+        <select @key="_selectVersion"
+                id="@_selectId"
+                class="h-11 w-full px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none disabled:opacity-50"
+                disabled="@_isInserting"
+                data-reply-snippet-select
+                @onchange="OnPickedAsync">
+            <option value="" selected>Vložit rychlou odpověď...</option>
+            @foreach (var snippet in _snippets)
+            {
+                <option value="@snippet.Id">@snippet.Name@(snippet.AiClientName is null ? null : " (vytvořil AI asistent)")</option>
+            }
+        </select>
+    }
+
+    @if (_error is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-reply-snippet-error>@_error</p>
+    }
+
+    @* The warnings say which inserted text they are about (UX review W7: two loose lines under the select read as if about the whole answer). *@
+    @if (_warnings.Count > 0)
+    {
+        <div class="rounded-lg border border-status-warning-text/40 bg-status-warning-bg px-3 py-2 space-y-1" role="status" data-reply-snippet-warnings>
+            <p class="text-sm font-bold text-status-warning-text">Zkontrolujte vloženou odpověď „@_warnedName“ od AI asistenta</p>
+            <ul class="list-disc pl-5 space-y-0.5">
+                @foreach (var warning in _warnings)
+                {
+                    <li class="text-sm text-status-warning-text" data-reply-snippet-warning="@warning.Code">@warning.Message</li>
+                }
+            </ul>
+        </div>
+    }
+
+    @if (_unfilled.Count > 0)
+    {
+        <p class="text-sm text-status-warning-text font-medium" role="status" data-reply-snippet-unfilled>
+            V textu zůstalo @string.Join(", ", _unfilled.Select(n => "{{" + n + "}}")), co se nepodařilo vyplnit. Nahraďte to, než text odešlete.
+        </p>
+    }
+</div>
+
+@code {
+    private readonly string _selectId = $"reply-snippet-select-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The application the variables are filled in for; without it the text goes in as it is.</summary>
+    [Parameter]
+    public Guid? ApplicationId { get; set; }
+
+    /// <summary>Insert the text with its variables (a bulk e-mail, where the server fills them in for every recipient), without asking the server to fill them in.</summary>
+    [Parameter]
+    public bool Raw { get; set; }
+
+    /// <summary>The text to put into the field of the page.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> OnInsert { get; set; }
+
+    private List<ReplySnippetResponse>? _snippets;
+    private string? _loadError;
+    private string? _error;
+    private bool _isInserting;
+    private int _selectVersion;
+    private List<string> _unfilled = [];
+    private List<McpProposalWarning> _warnings = [];
+    private string? _warnedName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _snippets = (await ApiClient.GetReplySnippetsAsync(OrganizerId)).Items.ToList();
+        }
+        catch (Exception ex)
+        {
+            _loadError = ApiServerError.Describe(ex, "Rychlé odpovědi se nepodařilo načíst.").Message;
+        }
+    }
+
+    private async Task OnPickedAsync(ChangeEventArgs e)
+    {
+        _error = null;
+        _unfilled = [];
+        _warnings = [];
+        if (!Guid.TryParse(e.Value?.ToString(), out var id) || _snippets?.FirstOrDefault(s => s.Id == id) is not { } snippet)
+        {
+            return;
+        }
+
+        _isInserting = true;
+        try
+        {
+            var text = snippet.Body;
+            if (!Raw && ApplicationId is { } applicationId)
+            {
+                text = (await ApiClient.RenderReplySnippetAsync(OrganizerId, id, new RenderReplySnippetRequest { ApplicationId = applicationId })).Text;
+            }
+
+            // What the server could not fill in (or what it was not asked to fill in) is named, so it is not sent as it stands; in a bulk e-mail the variables are the point.
+            if (!Raw)
+            {
+                _unfilled = [.. ReplyVariables.Used(text)];
+            }
+
+            // The organizer reads a reply of an assistant only here, in the field: what a draft of an assistant would be warned of (a bank account or an address that is not his) is shown beside it.
+            _warnings = [.. snippet.Warnings];
+            _warnedName = snippet.Name;
+            await OnInsert.InvokeAsync(text);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Rychlou odpověď se nepodařilo vložit.").Message;
+        }
+        finally
+        {
+            _isInserting = false;
+            _selectVersion++;
+        }
+    }
+}

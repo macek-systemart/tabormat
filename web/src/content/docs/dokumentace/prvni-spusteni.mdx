@@ -1,0 +1,59 @@
+---
+title: První spuštění
+description: Průvodce /setup – setup token, organizace, účet vlastníka, ověření pošty, schránka a značka.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Čerstvě nainstalovaný Tabormat nemá žádnou organizaci ani účet. Založí je průvodce prvním spuštěním na adrese
+`https://vase-domena.cz/setup`. Odkaz na něj je i na přihlašovací stránce, dokud instance není nastavená.
+
+## Setup token
+
+Průvodce chrání jednorázový token, aby instanci nemohl převzít někdo, kdo na ni narazí dřív než vy. Kde ho najdete:
+
+| Instalace | Token |
+|---|---|
+| Vlastní server | vypíše ho `install.sh`; později `docker compose exec tabormat cat /data/setup-token`, nebo `SETUP_TOKEN` v `.env`, pokud jste ho vyplnili |
+| Railway | proměnná `Setup__Token` ve Variables služby `Tabormat` |
+| Render | proměnná `Setup__Token` v Environment služby `tabormat` |
+| Jinak | proměnná prostředí `Setup__Token`; když chybí, instance token při startu vygeneruje do logu a do souboru `/data/setup-token` |
+
+Špatný token průvodce odmítne. Po dokončení průvodce soubor s tokenem zmizí a `/setup` už jen oznámí, že je Tabormat
+nastavený, s odkazem na přihlášení.
+
+## Kroky průvodce
+
+<Steps>
+
+1. **Token** – vložte setup token.
+2. **Organizace** – název, IČO a adresa. Údaje jdou později doplnit v profilu pořadatele.
+3. **Vlastník** – e-mail a heslo (aspoň 8 znaků) účtu, kterým budete Tabormat spravovat.
+4. **Pošta** – SMTP server organizace: server, port, zabezpečení, uživatelské jméno, heslo a adresa a jméno odesílatele. Tabormat pošle
+   na e-mail vlastníka 6místný kód přímo přes zadaný server. Kód platí 15 minut a máte na něj 5 pokusů. Teprve zadaný
+   kód založí organizaci a účet vlastníka a přihlásí vás. Který poskytovatel pošty funguje, popisuje
+   [Pošta](/dokumentace/posta/).
+5. **Schránka (volitelně)** – IMAP nebo POP3, ze kterého Tabormat stahuje odpovědi rodičů. Jde přidat i později
+   v Nastavení pošty.
+6. **Značka (volitelně)** – logo a hlavní barva organizace, viz [Vlastní značka](/dokumentace/vlastni-znacka/).
+
+</Steps>
+
+<Aside title="Klíče instance">
+  Podpisový klíč přihlášení a klíč k uloženým heslům pošty si instance při prvním startu vygeneruje do
+  `/data/secrets.json` (práva 0600), pokud je nedostala v proměnných prostředí. Proměnné mají přednost. Soubor patří do
+  záloh: bez klíče nepůjdou po obnově přečíst uložená hesla k poště.
+</Aside>
+
+## Co dál
+
+- **Profil pořadatele** – kontaktní e-mail, telefon, web a logo; **fakturační údaje** (IČO, DIČ, plátce DPH, účet) jsou
+  potřeba až pro faktury rodičům.
+- **Zásady ochrany osobních údajů a texty souhlasů** – bez nich nejde otevřít registrace na akci. Tabormat žádné
+  právní znění nedodává, vložte vlastní, viz [Zásady pro pořadatele](/dokumentace/zasady-pro-poradatele/).
+- **První akce** – průvodce založením akce ve 4 krocích; akce vznikne se zavřenou registrací a otevřete ji, až bude
+  připravená.
+- **Zálohy** – nastavte si je hned, viz [Zálohy a obnova](/dokumentace/zalohy/).
+
+Rodiče si účet zakládají sami při přihlášce. Registrace dalšího pořadatele je na instanci zavřená: jedna instalace
+slouží jedné organizaci.

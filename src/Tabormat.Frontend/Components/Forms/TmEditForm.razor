@@ -1,0 +1,134 @@
+@namespace Tabormat.Frontend.Components.Forms
+@using Microsoft.AspNetCore.Components.Forms
+
+<EditForm novalidate EditContext="@_editContext" OnSubmit="@HandleSubmit" FormName="@FormName">
+    <DataAnnotationsValidator />
+    <CascadingValue Value="this" IsFixed="true">
+        @ChildContent
+    </CascadingValue>
+</EditForm>
+
+@code {
+    private EditContext _editContext = default!;
+    private ValidationMessageStore? _validationMessageStore;
+
+    [Parameter, EditorRequired]
+    public object Model { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<EditContext> OnValidSubmit { get; set; }
+
+    [Parameter]
+    public EventCallback<EditContext> OnInvalidSubmit { get; set; }
+
+    [Parameter]
+    public string? FormName { get; set; }
+
+    /// <summary>
+    /// True if the form has no validation errors.
+    /// </summary>
+    public bool IsValid => !_editContext.GetValidationMessages().Any();
+
+    /// <summary>
+    /// True if the form is currently being submitted.
+    /// </summary>
+    public bool IsSubmitting { get; private set; }
+
+    /// <summary>
+    /// The underlying EditContext for advanced scenarios.
+    /// </summary>
+    public EditContext EditContext => _editContext;
+
+    protected override void OnParametersSet()
+    {
+        if (_editContext?.Model != Model)
+        {
+            _editContext = new EditContext(Model);
+            _editContext.OnFieldChanged += HandleFieldChanged;
+            _validationMessageStore = new ValidationMessageStore(_editContext);
+        }
+    }
+
+    private void HandleFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        // Real-time validation: validate the changed field
+        _editContext.Validate();
+        StateHasChanged();
+    }
+
+    private async Task HandleSubmit()
+    {
+        _validationMessageStore?.Clear();
+
+        var isValid = _editContext.Validate();
+
+        if (isValid)
+        {
+            if (OnValidSubmit.HasDelegate)
+            {
+                IsSubmitting = true;
+                StateHasChanged();
+
+                try
+                {
+                    await OnValidSubmit.InvokeAsync(_editContext);
+                }
+                finally
+                {
+                    IsSubmitting = false;
+                    StateHasChanged();
+                }
+            }
+        }
+        else
+        {
+            if (OnInvalidSubmit.HasDelegate)
+            {
+                await OnInvalidSubmit.InvokeAsync(_editContext);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds server-side validation errors to the form.
+    /// </summary>
+    public void AddServerErrors(Dictionary<string, string[]> errors)
+    {
+        if (_validationMessageStore == null) return;
+
+        _validationMessageStore.Clear();
+        foreach (var (field, messages) in errors)
+        {
+            var fieldIdentifier = string.IsNullOrEmpty(field)
+                ? new FieldIdentifier(Model, string.Empty)
+                : _editContext.Field(field);
+
+            foreach (var message in messages)
+            {
+                _validationMessageStore.Add(fieldIdentifier, message);
+            }
+        }
+
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    /// <summary>
+    /// Clears all server-side validation errors.
+    /// </summary>
+    public void ClearServerErrors()
+    {
+        _validationMessageStore?.Clear();
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    public void Dispose()
+    {
+        if (_editContext != null)
+        {
+            _editContext.OnFieldChanged -= HandleFieldChanged;
+        }
+    }
+}

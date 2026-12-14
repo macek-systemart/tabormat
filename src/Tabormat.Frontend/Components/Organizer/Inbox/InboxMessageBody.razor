@@ -1,0 +1,86 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@using Tabormat.Frontend.Components.Feedback
+
+@* The body of an e-mail of the mailbox (D-101, D-098 point 5). The default is the plain text, which Blazor escapes. "Zobrazit
+   formátovaně" puts what the API left of the HTML (SafeHtml: no images, scripts, forms, limited styles) into an iframe whose sandbox
+   allows no scripts, no same-origin (the document gets a throwaway origin and cannot reach the application) and no forms. The
+   page's CSP (frame-src data:) does not apply to a srcdoc frame but its policy is inherited, so inline styles work. Links (B-281, D-103):
+   the sandbox is EMPTY for a sender who did not pass the check, so his links do not open (a target=_blank link needs allow-popups; checked in
+   Chromium) and the text view shows their addresses; for a VERIFIED sender it is "allow-popups allow-popups-to-escape-sandbox", so a link
+   opens in a new window that is no part of the sandbox (the sanitizer gives every link target=_blank and rel=noopener noreferrer). *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-inbox-body>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Zpráva</h2>
+        @if (HasHtml)
+        {
+            <button type="button" class="@DialogButton.Secondary" data-inbox-toggle-format @onclick="Toggle">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(_formatted ? "notes" : "web")</span>
+                @(_formatted ? "Zobrazit jako text" : "Zobrazit formátovaně")
+            </button>
+        }
+    </div>
+
+    @if (_formatted && HasHtml)
+    {
+        <p class="text-xs text-text-muted" data-inbox-frame-note data-inbox-frame-links="@(AllowLinks ? "allowed" : "blocked")">
+            @if (AllowLinks)
+            {
+                <text>Formátovaná podoba bez obrázků a skriptů. Odkazy se otevírají v novém okně. Odesílatel prošel ověřením, přesto adresu před kliknutím zkontrolujte.</text>
+            }
+            else
+            {
+                <text>Formátovaná podoba bez obrázků a skriptů. Odesílatel není ověřený, odkazy se proto z bezpečnostních důvodů neotevírají. Jejich adresy najdete v textovém zobrazení.</text>
+            }
+        </p>
+        <iframe sandbox="@Sandbox"
+                srcdoc="@FrameDocument(SafeHtml!)"
+                referrerpolicy="no-referrer"
+                title="Formátovaný obsah zprávy"
+                class="w-full h-[28rem] rounded-lg border border-border bg-white resize-y"
+                data-inbox-html-frame></iframe>
+    }
+    else if (string.IsNullOrWhiteSpace(TextBody))
+    {
+        <p class="text-sm text-text-muted" data-inbox-text-empty>Zpráva nemá žádný text.</p>
+    }
+    else
+    {
+        <pre class="whitespace-pre-wrap break-words font-sans text-sm text-text-primary" data-inbox-text>@TextBody</pre>
+    }
+</section>
+
+@code {
+    private readonly string _headingId = $"inbox-body-{Guid.NewGuid():N}";
+    private bool _formatted;
+
+    [Parameter]
+    public string? TextBody { get; set; }
+
+    /// <summary>The sanitized HTML of the API (null: the e-mail has no HTML body).</summary>
+    [Parameter]
+    public string? SafeHtml { get; set; }
+
+    /// <summary>The sender passed the check of the sender (SPF, DKIM, DMARC): the links of the formatted view may open (B-281).</summary>
+    [Parameter]
+    public bool AllowLinks { get; set; }
+
+    /// <summary>Empty (nothing is allowed) unless the links may open; even then no scripts, no same-origin and no forms.</summary>
+    public const string LinkSandbox = "allow-popups allow-popups-to-escape-sandbox";
+
+    private string Sandbox => AllowLinks ? LinkSandbox : string.Empty;
+
+    private bool HasHtml => !string.IsNullOrWhiteSpace(SafeHtml);
+
+    private void Toggle() => _formatted = !_formatted;
+
+    /// <summary>
+    /// The document of the frame: the sanitized body in a light page of our own (e-mails are written for a white background, so the
+    /// frame stays light in the dark theme) with a policy of its own that allows nothing but inline styles.
+    /// </summary>
+    public static string FrameDocument(string safeHtml) =>
+        "<!doctype html><html lang=\"cs\"><head><meta charset=\"utf-8\">"
+        + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'\">"
+        + "<style>html{color-scheme:light}body{margin:12px;background:#fff;color:#111827;font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;overflow-wrap:anywhere}a{color:#1d4ed8}</style>"
+        + "</head><body>" + safeHtml + "</body></html>";
+}

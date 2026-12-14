@@ -1,0 +1,187 @@
+@namespace Tabormat.Frontend.Components.Organizer.CampDetail
+
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Shared
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* The information for parents of the event (D-123; the API is api/camps/{id}/parent-info): what to bring, when and where to come, the contact
+   during the event. The parent reads it on the detail of the application they sent (only while the application is alive) and the organizer can put
+   it into an e-mail template as {{campParentInfo}}. Loads its own data (D-063) and keeps its own state (D-084): the text is a draft until "Uložit".
+   An AI assistant may propose a text (a strip above the editor, "Použít" changes the saved text; the strip reloads the text after it). *@
+@if (_isLoading)
+{
+    <section class="@CardClass" data-parent-info-skeleton>
+        <div class="space-y-1">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-56" Height="h-7" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Height="h-15 sm:h-10" />
+        </div>
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Rectangle" Height="h-40" />
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section class="@CardClass" aria-labelledby="@_titleId" data-parent-info="error">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Informace pro rodiče</h2>
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    </section>
+}
+else
+{
+    <div class="space-y-4" data-tab="parent-info">
+        <McpProposals Compact="true" Kind="camp_parent_info" TargetId="CampId" Title="Návrh AI asistenta: informace pro rodiče" OnApplied="OnProposalAppliedAsync" />
+
+        <section class="@CardClass" aria-labelledby="@_titleId" data-parent-info>
+            <div class="space-y-1">
+                <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Informace pro rodiče</h2>
+                <p class="text-sm text-text-secondary">
+                    Co mají rodiče vědět před akcí: co s sebou, kdy a kam přijet, jak se s vámi spojit. Rodič to uvidí v sekci „Informace k akci“ na detailu odeslané přihlášky
+                    (u zrušené přihlášky ani u rozpracovaného konceptu ne) a můžete to vložit do e-mailu proměnnou <span class="font-mono">{{campParentInfo}}</span> v e-mailových šablonách.
+                    Nepište sem rodná čísla, zdravotní údaje ani hesla.
+                </p>
+            </div>
+
+            <TmRichTextEditor @ref="_editor"
+                              Label="Informace pro rodiče"
+                              Value="@_html"
+                              ValueChanged="OnHtmlChanged"
+                              MaxLength="CampParentInfo.MaxLength"
+                              Placeholder="@CampParentInfo.Placeholder"
+                              ErrorMessage="@(OverLimit ? TooLongMessage : null)"
+                              Disabled="_isSaving" />
+
+            @if (_error is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-parent-info-error>@_error</p>
+            }
+
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@(_isSaving || OverLimit || !Dirty)"
+                        data-parent-info-save
+                        @ref="_saveButton"
+                        @onclick="SaveAsync">
+                    @(_isSaving ? "Ukládání..." : "Uložit")
+                </button>
+                <p class="text-sm text-text-secondary" role="status" data-parent-info-unsaved>@(Dirty && !_isSaving ? "Změny zatím nejsou uložené." : null)</p>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private const string TooLongMessage = "Informace jsou příliš dlouhé, nejvýš 50 000 znaků.";
+
+    private readonly string _titleId = $"parent-info-title-{Guid.NewGuid():N}";
+
+    private TmRichTextEditor? _editor;
+    private ElementReference _saveButton;
+
+    // What the server has, and what the organizer is writing.
+    private string _savedHtml = string.Empty;
+    private string _html = string.Empty;
+
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private bool _isSaving;
+    private string? _error;
+    private bool _focusSavePending;
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>The text in the editor is not what the server has: leaving the tab would lose it (the page asks first).</summary>
+    public bool HasUnsavedChanges => !_isLoading && _loadError is null && Dirty;
+
+    private bool OverLimit => _html.Length > CampParentInfo.MaxLength;
+
+    private bool Dirty => _html != _savedHtml;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSavePending)
+        {
+            _focusSavePending = false;
+            await _saveButton.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            Apply(await ApiClient.GetParentInfoAsync(CampId));
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Informace pro rodiče se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    // What the server answered becomes both the saved state and the draft.
+    private void Apply(CampParentInfoResponse response)
+    {
+        _savedHtml = response.Html ?? string.Empty;
+        _html = _savedHtml;
+    }
+
+    private void OnHtmlChanged(string? html)
+    {
+        _html = html ?? string.Empty;
+        _error = null;
+    }
+
+    // A proposal that was used set the saved text: the editor shows it (what was typed meanwhile is replaced, and the strip showed the difference against the saved text).
+    private async Task OnProposalAppliedAsync(ApplyMcpProposalResponse _)
+    {
+        try
+        {
+            Apply(await ApiClient.GetParentInfoAsync(CampId));
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Informace pro rodiče se nepodařilo znovu načíst.").Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving || OverLimit)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            Apply(await ApiClient.UpdateParentInfoAsync(CampId, new UpdateCampParentInfoRequest { Html = _html }));
+            NotificationService.ShowSuccess("Informace pro rodiče jsou uložené.");
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Informace pro rodiče se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+            _focusSavePending = true;
+        }
+    }
+}

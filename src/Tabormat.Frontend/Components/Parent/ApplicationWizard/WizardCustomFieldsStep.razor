@@ -1,0 +1,390 @@
+@using Tabormat.Frontend.Store.ApplicationWizard
+@using Fluxor
+
+@inject IState<ApplicationWizardState> WizardState
+
+@* Step „Doplňující údaje“ of the application wizard (Pages/Parent/ApplicationWizard.razor): the organizer's custom
+   fields. An answer goes through the page (OnFieldChange): it dispatches the action, refreshes the step's errors and
+   re-renders. A picked file goes to the page too (OnFieldFilesSelected), which keeps it for the submit. *@
+
+<section class="space-y-6" data-step="custom-fields">
+    <div class="space-y-2">
+        <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Doplňující údaje</h1>
+        <p class="text-text-secondary">Doplňte dodatečné informace vyžadované pořadatelem.</p>
+    </div>
+
+    @if (Wizard.IsCustomFieldsLoading)
+    {
+        <div class="space-y-4">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(Wizard.CustomFieldsLoadError))
+    {
+        <div class="space-y-4">
+            <Alert Variant="Alert.AlertVariant.Error" Message="@Wizard.CustomFieldsLoadError" />
+            <button type="button"
+                    class="px-4 h-10 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                    @onclick="OnReload">
+                Zkusit načíst doplňující údaje znovu
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-4">
+            @foreach (var customField in Wizard.CustomFields)
+            {
+                var fieldError = GetCustomFieldValidationError(customField.Id);
+                <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4"
+                         data-custom-field-id="@customField.Id"
+                         data-custom-field-type="@customField.FieldType">
+                    @* The organizer's field name is the input's own label (accessible name, asterisk when required);
+                       only fields made of several controls get a heading that names the group. *@
+                    @if (IsCustomFieldGroup(customField))
+                    {
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 id="@($"custom-field-label-{customField.Id}")" class="text-sm font-semibold text-text-primary">
+                                @customField.Label
+                                @if (customField.IsRequired)
+                                {
+                                    <span class="text-status-error-text ml-0.5" aria-hidden="true">*</span>
+                                }
+                            </h2>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(customField.Description))
+                        {
+                            <p class="-mt-2 text-sm text-text-secondary" data-custom-field-description>@customField.Description</p>
+                        }
+                    }
+
+                    @switch (customField.FieldType)
+                    {
+                        case CustomFieldType.ShortText:
+                            <div data-custom-field-input="short-text">
+                                <TextInput Label="@customField.Label"
+                                           Placeholder="Vyplňte odpověď"
+                                           Value="@GetCustomFieldStringValue(customField.Id)"
+                                           ValueChanged="@(value => OnCustomFieldTextChanged(customField, value))"
+                                           Required="@customField.IsRequired"
+                                           MaxLength="@GetCustomFieldMaxLength(customField)"
+                                           ErrorMessage="@fieldError" />
+                            </div>
+                            break;
+
+                        case CustomFieldType.LongText:
+                            <div data-custom-field-input="long-text">
+                                <Textarea Label="@customField.Label"
+                                          Placeholder="Vyplňte odpověď"
+                                          Value="@GetCustomFieldStringValue(customField.Id)"
+                                          ValueChanged="@(value => OnCustomFieldTextChanged(customField, value))"
+                                          Required="@customField.IsRequired"
+                                          MaxLength="@GetCustomFieldMaxLength(customField)"
+                                          Rows="5"
+                                          ErrorMessage="@fieldError" />
+                            </div>
+                            break;
+
+                        case CustomFieldType.Number:
+                            <div data-custom-field-input="number">
+                                <NumberInput Label="@customField.Label"
+                                             Value="@GetCustomFieldValue(customField.Id)?.NumberValue"
+                                             ValueChanged="@(value => OnCustomFieldNumberChanged(customField, value))"
+                                             Min="@customField.ValidationMinValue"
+                                             Max="@customField.ValidationMaxValue"
+                                             Required="@customField.IsRequired"
+                                             ErrorMessage="@fieldError" />
+                            </div>
+                            break;
+
+                        case CustomFieldType.Date:
+                            <div data-custom-field-input="date">
+                                <DatePicker Label="@customField.Label"
+                                            Value="@GetCustomFieldDateValue(customField.Id)"
+                                            ValueChanged="@(value => OnCustomFieldDateChanged(customField, value))"
+                                            Min="@GetCustomFieldDateMin(customField)"
+                                            Max="@GetCustomFieldDateMax(customField)"
+                                            Required="@customField.IsRequired"
+                                            ErrorMessage="@fieldError" />
+                            </div>
+                            break;
+
+                        case CustomFieldType.Select:
+                            <div data-custom-field-input="select">
+                                <Select Label="@customField.Label"
+                                        Placeholder="Vyberte možnost"
+                                        Value="@GetCustomFieldStringValue(customField.Id)"
+                                        ValueChanged="@(value => OnCustomFieldSelectChanged(customField, value))"
+                                        Options="@GetCustomFieldSelectOptions(customField)"
+                                        Required="@customField.IsRequired"
+                                        ErrorMessage="@fieldError" />
+                            </div>
+                            break;
+
+                        case CustomFieldType.MultiSelect:
+                            <div class="space-y-3" data-custom-field-input="multi-select" role="group" aria-labelledby="@($"custom-field-label-{customField.Id}")">
+                                @foreach (var option in GetCustomFieldOptions(customField))
+                                {
+                                    var optionValue = GetCustomFieldOptionValue(option);
+                                    <div class="rounded-lg border border-border px-3 py-2" data-custom-field-option="@optionValue">
+                                        <Checkbox Label="@option.Label"
+                                                  Checked="@IsCustomFieldMultiSelectOptionChecked(customField.Id, optionValue)"
+                                                  CheckedChanged="@(isChecked => OnCustomFieldMultiSelectOptionChanged(customField, optionValue, isChecked))" />
+                                    </div>
+                                }
+
+                                @if (customField.ValidationMaxSelectCount.HasValue)
+                                {
+                                    <p class="text-xs text-text-muted">
+                                        Lze vybrat maximálně @CzechPlural.Format(customField.ValidationMaxSelectCount.Value, "možnost", "možnosti", "možností").
+                                    </p>
+                                }
+
+                                @if (!string.IsNullOrWhiteSpace(fieldError))
+                                {
+                                    <p class="text-xs text-status-error-text font-medium">@fieldError</p>
+                                }
+                            </div>
+                            break;
+
+                        case CustomFieldType.Checkbox:
+                            <div class="space-y-2" data-custom-field-input="checkbox">
+                                <Checkbox Label="@customField.Label"
+                                          Required="@customField.IsRequired"
+                                          Checked="@GetCustomFieldCheckboxValue(customField.Id)"
+                                          CheckedChanged="@(value => OnCustomFieldCheckboxChanged(customField, value))"
+                                          Invalid="@(!string.IsNullOrWhiteSpace(fieldError))"
+                                          DescribedBy="@(!string.IsNullOrWhiteSpace(fieldError) ? $"custom-field-error-{customField.Id}" : null)" />
+                                @if (!string.IsNullOrWhiteSpace(fieldError))
+                                {
+                                    <p id="@($"custom-field-error-{customField.Id}")" class="text-xs text-status-error-text font-medium">@fieldError</p>
+                                }
+                            </div>
+                            break;
+
+                        case CustomFieldType.File:
+                            <div class="space-y-2" data-custom-field-input="file">
+                                <FileUpload LabelledBy="@($"custom-field-label-{customField.Id}")"
+                                            Required="@customField.IsRequired"
+                                            AcceptedFileTypes="@GetCustomFieldAcceptedFileTypes(customField)"
+                                            MaxFileSizeMB="@GetCustomFieldMaxFileSize(customField)"
+                                            Multiple="false"
+                                            ErrorMessage="@GetCustomFieldFileErrorMessage(customField.Id, fieldError)"
+                                            OnFilesSelected="@(files => OnFieldFilesSelected.InvokeAsync((customField, files)))" />
+                                @if (!string.IsNullOrWhiteSpace(GetCustomFieldFileName(customField.Id)))
+                                {
+                                    <p class="text-xs text-status-success-text font-medium" data-custom-field-file="@customField.Id">
+                                        Vybraný soubor: @GetCustomFieldFileName(customField.Id)
+                                    </p>
+                                }
+                            </div>
+                            break;
+
+                        default:
+                            <Alert Variant="Alert.AlertVariant.Error"
+                                   Message="Tento typ doplňujícího údaje není podporován." />
+                            break;
+                    }
+
+                    @* A single control carries the field name as its label; the organizer's description reads
+                       as a hint under it, not as a line above the label. *@
+                    @if (!IsCustomFieldGroup(customField) && !string.IsNullOrWhiteSpace(customField.Description))
+                    {
+                        <p class="-mt-2 text-sm text-text-secondary" data-custom-field-description>@customField.Description</p>
+                    }
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>The camp's custom fields, their loading state and the files picked for them; a reference type, so the
+    /// step re-renders with the page.</summary>
+    [Parameter, EditorRequired]
+    public ApplicationWizardContext Wizard { get; set; } = null!;
+
+    /// <summary>The page's DispatchFieldChange: dispatches the action and refreshes the step's errors.</summary>
+    [Parameter]
+    public EventCallback<object> OnFieldChange { get; set; }
+
+    /// <summary>A file was picked (or the selection cleared) for a File field.</summary>
+    [Parameter]
+    public EventCallback<(CustomFieldResponse CustomField, IReadOnlyList<IBrowserFile> Files)> OnFieldFilesSelected { get; set; }
+
+    /// <summary>Loads the custom fields again after a failed load.</summary>
+    [Parameter]
+    public EventCallback OnReload { get; set; }
+
+    private Task OnCustomFieldTextChanged(CustomFieldResponse customField, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return OnFieldChange.InvokeAsync(new RemoveApplicationWizardCustomFieldValueAction(customField.Id));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
+            CustomFieldId: customField.Id,
+            FieldType: customField.FieldType,
+            StringValue: value)));
+    }
+
+    private Task OnCustomFieldNumberChanged(CustomFieldResponse customField, decimal? value)
+    {
+        // An emptied field is no answer (a required one is then reported), not 0.
+        if (!value.HasValue)
+        {
+            return OnFieldChange.InvokeAsync(new RemoveApplicationWizardCustomFieldValueAction(customField.Id));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
+            CustomFieldId: customField.Id,
+            FieldType: customField.FieldType,
+            NumberValue: value)));
+    }
+
+    private Task OnCustomFieldDateChanged(CustomFieldResponse customField, DateOnly? value)
+    {
+        if (!value.HasValue)
+        {
+            return OnFieldChange.InvokeAsync(new RemoveApplicationWizardCustomFieldValueAction(customField.Id));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
+            CustomFieldId: customField.Id,
+            FieldType: customField.FieldType,
+            DateValue: value)));
+    }
+
+    private Task OnCustomFieldSelectChanged(CustomFieldResponse customField, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return OnFieldChange.InvokeAsync(new RemoveApplicationWizardCustomFieldValueAction(customField.Id));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
+            CustomFieldId: customField.Id,
+            FieldType: customField.FieldType,
+            StringValue: value)));
+    }
+
+    private Task OnCustomFieldMultiSelectOptionChanged(CustomFieldResponse customField, string optionValue, bool isChecked)
+    {
+        var selectedValues = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (WizardState.Value.CustomFieldValues.TryGetValue(customField.Id, out var existingValue) &&
+            existingValue.MultiSelectValues is { Length: > 0 })
+        {
+            foreach (var selectedValue in existingValue.MultiSelectValues.Where(v => !string.IsNullOrWhiteSpace(v)))
+            {
+                selectedValues.Add(selectedValue);
+            }
+        }
+
+        if (isChecked)
+        {
+            selectedValues.Add(optionValue);
+        }
+        else
+        {
+            selectedValues.Remove(optionValue);
+        }
+
+        if (selectedValues.Count == 0)
+        {
+            return OnFieldChange.InvokeAsync(new RemoveApplicationWizardCustomFieldValueAction(customField.Id));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
+            CustomFieldId: customField.Id,
+            FieldType: customField.FieldType,
+            MultiSelectValues: selectedValues.ToArray())));
+    }
+
+    private Task OnCustomFieldCheckboxChanged(CustomFieldResponse customField, bool value)
+    {
+        if (!value && !customField.IsRequired)
+        {
+            return OnFieldChange.InvokeAsync(new RemoveApplicationWizardCustomFieldValueAction(customField.Id));
+        }
+
+        return OnFieldChange.InvokeAsync(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
+            CustomFieldId: customField.Id,
+            FieldType: customField.FieldType,
+            BoolValue: value)));
+    }
+
+    private ApplicationWizardCustomFieldValue? GetCustomFieldValue(Guid customFieldId)
+        => WizardState.Value.CustomFieldValues.TryGetValue(customFieldId, out var value) ? value : null;
+
+    private string? GetCustomFieldStringValue(Guid customFieldId)
+        => GetCustomFieldValue(customFieldId)?.StringValue;
+
+    private DateOnly? GetCustomFieldDateValue(Guid customFieldId)
+        => GetCustomFieldValue(customFieldId)?.DateValue;
+
+    private bool GetCustomFieldCheckboxValue(Guid customFieldId)
+        => GetCustomFieldValue(customFieldId)?.BoolValue ?? false;
+
+    private static DateOnly? GetCustomFieldDateMin(CustomFieldResponse customField)
+        => customField.ValidationMinDate.HasValue
+            ? DateOnly.FromDateTime(customField.ValidationMinDate.Value.Date)
+            : null;
+
+    private static DateOnly? GetCustomFieldDateMax(CustomFieldResponse customField)
+        => customField.ValidationMaxDate.HasValue
+            ? DateOnly.FromDateTime(customField.ValidationMaxDate.Value.Date)
+            : null;
+
+    private static int GetCustomFieldMaxLength(CustomFieldResponse customField)
+        => customField.ValidationMaxLength.GetValueOrDefault(0);
+
+    private string? GetCustomFieldValidationError(Guid customFieldId)
+        => WizardState.Value.ValidationErrors.TryGetValue(ApplicationWizardCustomFields.ValidationKey(customFieldId), out var error)
+            ? error
+            : null;
+
+    private string? GetCustomFieldFileName(Guid customFieldId)
+        => GetCustomFieldValue(customFieldId)?.FileName;
+
+    private string? GetCustomFieldFileErrorMessage(Guid customFieldId, string? validationError)
+    {
+        if (Wizard.CustomFieldUploadErrors.TryGetValue(customFieldId, out var uploadError))
+        {
+            return uploadError;
+        }
+
+        return validationError;
+    }
+
+    private bool IsCustomFieldMultiSelectOptionChecked(Guid customFieldId, string optionValue)
+    {
+        var selectedValues = GetCustomFieldValue(customFieldId)?.MultiSelectValues;
+        if (selectedValues is null || selectedValues.Length == 0)
+        {
+            return false;
+        }
+
+        return selectedValues.Any(value => string.Equals(value, optionValue, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static List<CustomFieldOptionResponse> GetCustomFieldOptions(CustomFieldResponse customField)
+        => ApplicationWizardCustomFields.Options(customField);
+
+    private static string GetCustomFieldOptionValue(CustomFieldOptionResponse option)
+        => ApplicationWizardCustomFields.OptionValue(option);
+
+    private static List<Select.SelectOption> GetCustomFieldSelectOptions(CustomFieldResponse customField)
+        => GetCustomFieldOptions(customField)
+            .Select(option => new Select.SelectOption(GetCustomFieldOptionValue(option), option.Label))
+            .ToList();
+
+    private static bool IsCustomFieldGroup(CustomFieldResponse customField)
+        => customField.FieldType is CustomFieldType.MultiSelect or CustomFieldType.File;
+
+    private static int GetCustomFieldMaxFileSize(CustomFieldResponse customField)
+        => ApplicationWizardCustomFields.MaxFileSizeMB(customField);
+
+    private static string[] GetCustomFieldAcceptedFileTypes(CustomFieldResponse customField)
+        => ApplicationWizardCustomFields.AcceptedFileTypes(customField);
+}

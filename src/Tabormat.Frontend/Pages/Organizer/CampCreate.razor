@@ -1,0 +1,119 @@
+@page "/organizer/camps/create"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Organizer.CampForm
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.CampCreate
+@using Tabormat.Frontend.Store.CampForm
+@using Tabormat.Shared.Enums
+@using Fluxor
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IState<CampFormState> FormState
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject INotificationService NotificationService
+@inject TimeProvider TimeProvider
+
+<AppPageTitle Text="@($"Vytvořit {Label(CzechCase.Accusative)}")" />
+
+<WizardLayout Title="@($"Vytvořit {Label(CzechCase.Accusative)}")"
+              Steps="CampFormSteps.WizardSteps"
+              CurrentStep="Form.CurrentStep"
+              NextDisabled="@Form.IsSubmitting"
+              OnNext="HandleNext"
+              OnBack="HandleBack"
+              LastStepLabel="@($"Vytvořit {Label(CzechCase.Accusative)}")"
+              OnStepClick="HandleStepClick">
+    <ChildContent>
+        <CampFormSteps Form="Form"
+                       Mode="CampFormMode.Create"
+                       MinStartDate="MinStartDate"
+                       OnPhotosSelected="OnPhotosSelected" />
+    </ChildContent>
+</WizardLayout>
+
+@code {
+    private CampFormState Form => FormState.Value;
+    private string Label(CzechCase c) => EventTypeLabelService.GetName(Form.EventType, c);
+
+    private BufferedFile? _bufferedPhoto;
+
+    private DateOnly MinStartDate => CalendarDate.TodayDate(TimeProvider).AddDays(1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        Dispatcher.Dispatch(new ResetCampFormAction());
+
+        // An organizer whose events are all of one other type came here from "Vytvořit nové soustředění / novou akci"
+        // (D-092): the form starts with that type, not with the camp of D-051 (UX review B-233). No events, camps or a
+        // mix of types keep the camp.
+        if (AuthState.Value.EventTypes is { Count: > 0 } types
+            && types.Distinct().Count() == 1
+            && types[0] != EventType.Camp)
+        {
+            Dispatcher.Dispatch(new SetCampEventTypeAction(types[0]));
+        }
+
+        // What opening the registration of the new camp will need (B-027), for the last step.
+        if (AuthState.Value.OrganizerId is { } organizerId)
+            Dispatcher.Dispatch(new LoadCampFormReadinessAction(null, organizerId));
+    }
+
+    private async Task OnPhotosSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        if (files.Count > 0)
+        {
+            var file = files[0];
+            using var stream = file.OpenReadStream(5 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _bufferedPhoto = new BufferedFile(ms.ToArray(), file.Name, file.ContentType);
+        }
+    }
+
+    private void HandleNext()
+    {
+        // A second click while the camp is being created would POST it again (duplicate camp).
+        if (Form.IsSubmitting) return;
+
+        // A new camp starts tomorrow at the earliest.
+        var errors = CampFormValidation.ValidateStep(Form, Form.CurrentStep,
+            startMustBeAfter: CalendarDate.TodayDate(TimeProvider), nowUtc: TimeProvider.GetUtcNow().UtcDateTime);
+        if (errors.Count > 0)
+        {
+            Dispatcher.Dispatch(new SetValidationErrorsAction(errors));
+            return;
+        }
+
+        Dispatcher.Dispatch(new ClearValidationErrorsAction());
+
+        if (Form.CurrentStep == 3)
+        {
+            Dispatcher.Dispatch(new SubmitCampAction(_bufferedPhoto));
+        }
+        else
+        {
+            Dispatcher.Dispatch(new CampFormNextStepAction());
+        }
+    }
+
+    private void HandleBack()
+    {
+        Dispatcher.Dispatch(new CampFormPreviousStepAction());
+    }
+
+    private void HandleStepClick(int stepIndex)
+    {
+        if (stepIndex < Form.CurrentStep)
+        {
+            Dispatcher.Dispatch(new SetCampFormStepAction(stepIndex));
+        }
+    }
+}

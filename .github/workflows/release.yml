@@ -1,0 +1,312 @@
+name: Release
+
+# Vydání z tagu vX.Y.Z nebo vX.Y.Z-rc.N:
+#   1. tools/release-info.sh určí značky image a ověří, že CHANGELOG.md má sekci verze, a vydání ani image verze ještě nesmí existovat
+#      (dřív, než se cokoli staví),
+#   2. image pro amd64 (ubuntu-latest) a arm64 (ubuntu-24.04-arm) se staví nativně a nahrají se jen podle otisku (digest),
+#   3. image každé architektury na jejím runneru naběhne s PostgreSQL 17 a odpoví na /health (smoke),
+#   4. jeden manifest pro obě architektury dostane značky: stabilní verze x.y.z, a jen když je nejvyšší ve své řadě x.y, v hlavní
+#      verzi a celkově, i x.y, x a latest; předběžná verze (-rc.N) jen svou značku,
+#   5. GitHub Release s poznámkami z CHANGELOG.md, souborem SHA256SUMS (kontrolní součty deploy/compose, ověřuje je install.sh)
+#      a install.sh (README instalace ho stahuje z releases/latest/download/ a ověřuje proti SHA256SUMS),
+#   6. stabilní verze označená jako nejnovější spustí pages.yml na main, který obnoví https://tabormat.cz/latest.json.
+#
+# Vydaný tag se znovu nevydává (druhý běh by přepsal značky image, i x.y a latest, novým buildem): krok 1 selže, když vydání nebo
+# image verze existuje, a selže i tehdy, když vydání nejde ověřit (u image registr hlásí chybějící oprávnění stejně jako chybějící
+# značku, rozhoduje tedy hlavně vydání). Běh, který selhal v půlce, se opakuje tlačítkem „Re-run failed jobs“
+# (úspěšný krok 1 se znovu nespouští), ne novým spuštěním.
+#
+# Spouštění: dokud je repozitář soukromý, jen ručně (workflow_dispatch s už nahraným tagem), protože soukromé repozitáře platí
+# minuty runnerů. Po zveřejnění repozitáře odkomentujte blok „push tagů“ níže; tag se pak vezme z pushe a nic dalšího se měnit nemusí.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag vydání, který už je v repozitáři (vX.Y.Z nebo vX.Y.Z-rc.N)"
+        required: true
+        type: string
+  # --- push tagů (odkomentovat po zveřejnění repozitáře) ---
+  # push:
+  #   tags: ["v*"]
+  # --- konec bloku ---
+
+# Jedno vydání najednou a rozběhnuté se nepřerušuje (napůl označený image nebo vydání bez souborů je horší než čekání).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/macek-systemart/tabormat
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  prepare:
+    name: Značky a poznámky
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      prerelease: ${{ steps.info.outputs.prerelease }}
+      latest: ${{ steps.info.outputs.latest }}
+      image_tags: ${{ steps.info.outputs.image_tags }}
+      sha: ${{ steps.info.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: info
+        name: tools/release-info.sh
+        run: |
+          set -euo pipefail
+          info="$(bash tools/release-info.sh tags "$RELEASE_TAG")"
+          printf '%s\n' "$info" | tee -a "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          version="$(printf '%s\n' "$info" | sed -n 's/^version=//p')"
+          bash tools/release-info.sh notes "$version" > /dev/null
+          [ -n "$(git ls-files -- deploy/compose)" ] || { echo "::error::Tag $RELEASE_TAG nemá soubory deploy/compose (SHA256SUMS by byl prázdný)."; exit 1; }
+          [ -f deploy/compose/install.sh ] || { echo "::error::Tag $RELEASE_TAG nemá deploy/compose/install.sh (soubor vydání)."; exit 1; }
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Projde jen jednoznačné „neexistuje“; jiná chyba (síť, oprávnění) běh zastaví, protože by mohla zakrýt vydaný tag. Registr
+      # ale odepřený přístup k image vypíše jako „not found“, takže spolehlivá je kontrola vydání; image jen zachytí běh, který
+      # selhal mezi manifestem a vydáním.
+      - name: Vydání ani image verze ještě neexistuje
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.info.outputs.version }}
+        run: |
+          set -euo pipefail
+          if out="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName 2>&1)"; then
+            echo "::error::Vydání $RELEASE_TAG už existuje. Vydaný tag se znovu nevydává (nová verze = nový tag); běh, který selhal v půlce, opakujte tlačítkem Re-run failed jobs."
+            exit 1
+          elif [[ "$out" != *"release not found"* ]]; then
+            echo "::error::Nejde ověřit, že vydání $RELEASE_TAG neexistuje: $out"
+            exit 1
+          fi
+          if out="$(docker buildx imagetools inspect "$IMAGE:$VERSION" 2>&1)"; then
+            echo "::error::Image $IMAGE:$VERSION už v registru je (běh, který selhal po manifestu?). Vydaný tag se znovu nevydává; běh opakujte tlačítkem Re-run failed jobs."
+            exit 1
+          elif [[ "$out" != *": not found"* ]]; then
+            echo "::error::Nejde ověřit, že image $IMAGE:$VERSION neexistuje: $out"
+            exit 1
+          fi
+          echo "Vydání $RELEASE_TAG ani image $IMAGE:$VERSION zatím neexistuje."
+
+  build-amd64:
+    name: Image linux/amd64
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Kontext je checkout tagu (context: .), ne výchozí git kontext akce: ten by u ručního spuštění stavěl commit větve, ze které
+      # se workflow spustil, a ne commit tagu.
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: |
+            GIT_SHA=${{ needs.prepare.outputs.sha }}
+            APP_VERSION=${{ needs.prepare.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=Tabormat
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+            org.opencontainers.image.licenses=MIT
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+  # Stejný build jako build-amd64, jen na nativním runneru arm64 (bez emulace QEMU).
+  build-arm64:
+    name: Image linux/arm64
+    needs: prepare
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          build-args: |
+            GIT_SHA=${{ needs.prepare.outputs.sha }}
+            APP_VERSION=${{ needs.prepare.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=Tabormat
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+            org.opencontainers.image.licenses=MIT
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+  # Image každé architektury na jejím runneru: naběhne s PostgreSQL 17 (migrace prázdné databáze) a odpoví na /health. Značky
+  # (manifest) dostane, až když projde obě.
+  smoke:
+    name: Smoke linux/${{ matrix.arch }}
+    needs: [prepare, build-amd64, build-arm64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image s PostgreSQL odpoví na /health
+        env:
+          DIGEST: ${{ matrix.arch == 'amd64' && needs.build-amd64.outputs.digest || needs.build-arm64.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          [ -n "$DIGEST" ] || { echo "::error::Chybí otisk image linux/$ARCH."; exit 1; }
+          ref="$IMAGE@$DIGEST"
+          docker pull -q "$ref"
+          [ "$(docker image inspect -f '{{.Architecture}}' "$ref")" = "$ARCH" ] || { echo "::error::Image $ref není pro $ARCH."; exit 1; }
+          docker network create smoke
+          # Databáze jen pro tento běh v síti bez publikovaného portu, proto bez hesla (trust).
+          docker run -d --name smoke-db --network smoke -e POSTGRES_USER=tabormat -e POSTGRES_DB=tabormat \
+            -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+          for i in $(seq 1 60); do
+            if docker exec smoke-db pg_isready -h 127.0.0.1 -U tabormat -d tabormat > /dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker run -d --name smoke-app --network smoke -p 127.0.0.1:8080:8080 -v smoke-data:/data \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e "ConnectionStrings__tabormatdb=Host=smoke-db;Database=tabormat;Username=tabormat" \
+            -e Frontend__BaseUrl=https://smoke.example.com -e PublicUrls__Api=https://smoke.example.com \
+            "$ref"
+          for i in $(seq 1 60); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8080/health)" = 200 ]; then
+              echo "linux/$ARCH: /health 200 ($((i * 3)) s)"
+              exit 0
+            fi
+            [ "$(docker inspect -f '{{.State.Running}}' smoke-app)" = true ] || break
+            sleep 3
+          done
+          echo "::error::Image linux/$ARCH neodpověděl na /health."
+          docker logs --tail 100 smoke-app
+          exit 1
+
+  manifest:
+    name: Manifest a značky
+    needs: [prepare, build-amd64, build-arm64, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Manifest pro amd64 a arm64
+        env:
+          IMAGE_TAGS: ${{ needs.prepare.outputs.image_tags }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIGEST_AMD64: ${{ needs.build-amd64.outputs.digest }}
+          DIGEST_ARM64: ${{ needs.build-arm64.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [ -n "$DIGEST_AMD64" ] && [ -n "$DIGEST_ARM64" ] || { echo "::error::Chybí otisk image některé architektury."; exit 1; }
+          read -ra tags <<<"$IMAGE_TAGS"
+          args=()
+          for tag in "${tags[@]}"; do args+=(--tag "$IMAGE:$tag"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST_AMD64" "$IMAGE@$DIGEST_ARM64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          echo "Značky: ${tags[*]}"
+
+  github-release:
+    name: GitHub Release
+    needs: [prepare, manifest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - name: Poznámky, SHA256SUMS a vydání
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          bash tools/release-info.sh notes "$VERSION" > "$out/notes.md"
+          # Kontrolní součty všech souborů deploy/compose v tagu, cesty vůči deploy/compose (formát sha256sum, čte je install.sh).
+          (cd deploy/compose && git ls-files -z | xargs -0 sha256sum --) > "$out/SHA256SUMS"
+          [ -s "$out/SHA256SUMS" ] || { echo "::error::SHA256SUMS je prázdný."; exit 1; }
+          cat "$out/SHA256SUMS"
+          # install.sh je i v SHA256SUMS (cesta install.sh), takže stažený soubor jde ověřit: sha256sum -c --ignore-missing SHA256SUMS
+          cp deploy/compose/install.sh "$out/install.sh"
+          flags=(--verify-tag --title "Tabormat $VERSION" --notes-file "$out/notes.md")
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease --latest=false); else flags+=("--latest=$LATEST"); fi
+          gh release create "$RELEASE_TAG" "${flags[@]}" "$out/SHA256SUMS" "$out/install.sh"
+      # Web se staví z main (aktuální obsah webu), ne z tagu; pravidla prostředí github-pages navíc nasazení z tagu nemusí povolit.
+      # Událost workflow_dispatch vytvořená tokenem GITHUB_TOKEN nový běh spustí (jiné události tohoto tokenu ne).
+      - name: latest.json na webu (pages.yml)
+        if: needs.prepare.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

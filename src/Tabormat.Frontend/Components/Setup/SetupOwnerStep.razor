@@ -1,0 +1,112 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Shared
+
+@* Step 3: the owner's account, the first organizer of the instance. The e-mail is verified in the next step by a code that comes through the
+   instance's own SMTP server, so it has to be an address the owner reads. *@
+<form @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-setup-form="owner">
+    <TextInput Label="E-mail vlastníka"
+               Type="email"
+               Autocomplete="username"
+               Placeholder="vas@email.cz"
+               Value="@Model.Request.OwnerEmail"
+               ValueChanged="@(v => Set(EmailField, v))"
+               Required="true"
+               MaxLength="256"
+               HelperText="Na tuto adresu přijde ověřovací kód a bude to přihlašovací e-mail."
+               ErrorMessage="@Error(EmailField)" />
+
+    <TextInput Label="Heslo"
+               Type="password"
+               Autocomplete="new-password"
+               Placeholder="Minimálně 8 znaků"
+               Value="@Model.Request.Password"
+               ValueChanged="@(v => Set(PasswordField, v))"
+               Required="true"
+               MaxLength="256"
+               ErrorMessage="@Error(PasswordField)" />
+
+    <TextInput Label="Potvrzení hesla"
+               Type="password"
+               Autocomplete="new-password"
+               Placeholder="Zopakujte heslo"
+               Value="@Model.PasswordConfirm"
+               ValueChanged="@(v => Set(ConfirmField, v))"
+               Required="true"
+               MaxLength="256"
+               ErrorMessage="@Error(ConfirmField)" />
+
+    <div class="flex justify-between pt-2">
+        <button type="button" class="@SetupStyles.SecondaryButton" data-setup-back @onclick="OnBack">Zpět</button>
+        <button type="submit" class="@SetupStyles.PrimaryButton" data-setup-next>Pokračovat</button>
+    </div>
+</form>
+
+@code {
+    private const string EmailField = "OwnerEmail";
+    private const string PasswordField = "Password";
+    private const string ConfirmField = "PasswordConfirm";
+
+    [Parameter, EditorRequired]
+    public SetupWizardModel Model { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnBack { get; set; }
+
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+
+    private readonly Dictionary<string, string> _errors = new();
+
+    private string? Error(string field) => _errors.GetValueOrDefault(field);
+
+    private void Set(string field, string? value)
+    {
+        switch (field)
+        {
+            case EmailField: Model.Request.OwnerEmail = value ?? string.Empty; break;
+            case PasswordField: Model.Request.Password = value ?? string.Empty; break;
+            case ConfirmField: Model.PasswordConfirm = value ?? string.Empty; break;
+        }
+
+        _errors.Remove(field);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _errors.Clear();
+        var request = Model.Request;
+        request.OwnerEmail = request.OwnerEmail.Trim();
+
+        if (request.OwnerEmail.Length == 0)
+        {
+            _errors[EmailField] = "E-mail je povinný.";
+        }
+        else if (!ContactRules.IsValidEmail(request.OwnerEmail))
+        {
+            _errors[EmailField] = "Neplatný formát e-mailu.";
+        }
+
+        if (request.Password.Length == 0)
+        {
+            _errors[PasswordField] = "Heslo je povinné.";
+        }
+        else if (request.Password.Length < 8)
+        {
+            _errors[PasswordField] = "Heslo musí mít alespoň 8 znaků.";
+        }
+
+        if (!_errors.ContainsKey(PasswordField) && Model.PasswordConfirm != request.Password)
+        {
+            _errors[ConfirmField] = "Hesla se neshodují.";
+        }
+
+        if (_errors.Count > 0)
+        {
+            return;
+        }
+
+        await OnNext.InvokeAsync();
+    }
+}

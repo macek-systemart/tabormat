@@ -1,0 +1,140 @@
+@namespace Tabormat.Frontend.Components.Data
+@using Tabormat.Shared
+@inject ApiUrlProvider ApiUrl
+
+@* One camp card for both catalogs (public "/" and the parent's "/parent/camps"): who and what, when / where / for
+   whom, price and places, then the action. The whole card opens the detail ("Zobrazit detail" stretches over it, one
+   tab stop). "Přihlásit dítě" is the action the parent came for, toned rather than solid so that a page of twelve
+   cards does not shout over the names, dates and prices. A full camp or a closed registration shows a calm label with
+   the word the detail uses (D-046) instead of a button that cannot be pressed. *@
+<article class="relative bg-bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-border-input transition duration-200 flex flex-col overflow-hidden"
+         data-camp-id="@Camp.Id">
+    @* Photo. Without one, a slim band on a phone (one column, nothing to align with) instead of 160 px of empty surface;
+       from md up the cards of a row keep the same height. The name below says what it shows (alt=""). *@
+    <div class="@(HasPhoto ? "h-40" : "h-16 md:h-40") w-full bg-bg-input overflow-hidden">
+        @if (HasPhoto)
+        {
+            <img src="@ApiUrl.ToAbsoluteUrl(Camp.PhotoUrl)" alt="" class="w-full h-full object-cover" loading="lazy" />
+        }
+        else
+        {
+            <div class="w-full h-full flex items-center justify-center">
+                <span class="material-symbols-outlined text-4xl text-text-muted" aria-hidden="true">camping</span>
+            </div>
+        }
+    </div>
+
+    <div class="p-5 flex flex-col flex-1 gap-4">
+        <div class="space-y-1">
+            <h2 class="text-lg font-bold leading-snug text-text-primary break-words">@Camp.Name</h2>
+            <p class="text-sm text-text-muted">@Camp.OrganizerName</p>
+        </div>
+
+        @* B-070: when and where on the first line, for whom on the second (a long place wraps under the term); the price
+           keeps its own line below, next to the free places. *@
+        <ul class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-text-secondary" data-card-facts>
+            <li class="flex items-start gap-2">
+                <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">calendar_today</span>
+                <span>@CzechFormat.Term(Camp.StartDate, Camp.EndDate)</span>
+            </li>
+            @if (!string.IsNullOrEmpty(Camp.Location))
+            {
+                <li class="flex items-start gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">location_on</span>
+                    <span class="break-words min-w-0">@Camp.Location</span>
+                </li>
+            }
+            @if (Camp.MinAge.HasValue || Camp.MaxAge.HasValue)
+            {
+                <li class="basis-full flex items-start gap-2">
+                    <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">cake</span>
+                    <span>@CzechPlural.AgeRange(Camp.MinAge, Camp.MaxAge, " – ")</span>
+                </li>
+            }
+        </ul>
+
+        <div class="flex-1"></div>
+
+        <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+            <p class="text-xl font-bold text-text-primary" data-camp-price>@Money.FormatPrice(Camp.Price, Camp.Currency)</p>
+            @if (Camp.Capacity.HasValue)
+            {
+                <div class="text-right">
+                    <p class="text-sm" data-capacity-info>
+                        <span class="text-text-muted">Volná místa</span>
+                        <span class="@FreePlacesColorClass(AvailableSpaces) font-medium">@AvailableSpaces / @Camp.Capacity</span>
+                    </p>
+                    @if (Camp.GenderBreakdown is { } breakdown && (breakdown.MaleCount > 0 || breakdown.FemaleCount > 0 || breakdown.OtherCount > 0))
+                    {
+                        <p class="text-xs text-text-muted" data-gender-breakdown>
+                            @CzechPlural.GenderBreakdown(breakdown)
+                        </p>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="text-sm font-medium @(Camp.IsRegistrationOpen ? "text-status-success-text" : "text-status-error-text")" data-registration-status>
+                    @(Camp.IsRegistrationOpen ? "Registrace otevřena" : "Registrace uzavřena")
+                </p>
+            }
+        </div>
+
+        <div class="flex items-center gap-2">
+            @if (!Camp.IsRegistrationOpen || WaitlistRules.RefusesApplicationsWhenFull(IsFull, Camp.AllowWaitlist))
+            {
+                <span class="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-status-neutral-bg text-status-neutral-text text-sm font-semibold whitespace-nowrap"
+                      data-camp-unavailable>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">block</span>
+                    @(Camp.IsRegistrationOpen ? "Obsazeno" : "Registrace uzavřena")
+                </span>
+            }
+            else if (IsFull)
+            {
+                @* A full event with a waitlist (D-128): the application still goes on, as a waiting one that holds no place. *@
+                <a href="@($"/parent/camps/{Camp.Id}/apply")"
+                   class="relative z-10 flex-1 inline-flex items-center justify-center gap-2 min-h-11 px-4 py-1.5 rounded-lg bg-primary-10 text-primary-strong text-sm font-bold text-center leading-tight hover:bg-primary-20 transition-colors"
+                   data-camp-apply data-camp-waitlist>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hourglass_top</span>
+                    Obsazeno — přihlásit jako náhradník
+                </a>
+            }
+            else
+            {
+                <a href="@($"/parent/camps/{Camp.Id}/apply")"
+                   class="relative z-10 flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-primary-10 text-primary-strong text-sm font-bold whitespace-nowrap hover:bg-primary-20 transition-colors"
+                   data-camp-apply>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">how_to_reg</span>
+                    Přihlásit dítě
+                </a>
+            }
+            <a href="@($"/parent/camps/{Camp.Id}")"
+               class="inline-flex items-center justify-center h-11 px-3 rounded-lg text-sm font-semibold text-link whitespace-nowrap hover:bg-bg-input transition-colors after:absolute after:inset-0 after:content-['']">
+                Zobrazit detail
+            </a>
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public PublicCampListItemResponse Camp { get; set; } = default!;
+
+    private bool HasPhoto => !string.IsNullOrEmpty(Camp.PhotoUrl);
+
+    /// <summary>A new application would not get a place (D-133): the places are held, or the free ones are for the substitutes who wait. The server decides, also when the capacity is not shown.</summary>
+    private bool IsFull => Camp.IsFull;
+
+    private int AvailableSpaces => Camp.Capacity.HasValue && Camp.CurrentApplicationCount.HasValue
+        ? Math.Max(0, Camp.Capacity.Value - Camp.CurrentApplicationCount.Value)
+        : 0;
+
+    /// <summary>The colour of "Volná místa" (the catalog card and the camp detail, B-020): red when the camp is full,
+    /// yellow for the last five places, green otherwise.</summary>
+    public static string FreePlacesColorClass(int freePlaces) => freePlaces switch
+    {
+        <= 0 => "text-status-error-text",
+        <= 5 => "text-status-warning-text",
+        _ => "text-status-success-text",
+    };
+}

@@ -1,0 +1,17 @@
+@* The wording of an organizer's consent text that the parent agreed to, kept with the consent (ApplicationConsentsTab). *@
+<div class="ml-8 text-sm text-text-secondary space-y-1" data-consent-given-text="@Key">
+    <p class="text-xs text-text-muted">Odsouhlasené znění@(Version > 0 ? $" (verze {Version})" : "")</p>
+    <p class="whitespace-pre-line">@Text</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    [Parameter]
+    public int Version { get; set; }
+
+    /// <summary>Which consent (the data-* hook of the tests).</summary>
+    [Parameter, EditorRequired]
+    public string Key { get; set; } = string.Empty;
+}

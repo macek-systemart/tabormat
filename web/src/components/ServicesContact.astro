@@ -1,0 +1,18 @@
+---
+// Contact for paid services from web/src/data/support.json (services_email); without it the page says no contact is published.
+import raw from '../data/support.json';
+import { loadSupport } from '../lib/support.mjs';
+
+const { servicesEmail } = loadSupport(raw);
+---
+
+{
+  servicesEmail ? (
+    <p>
+      Napište na <a href={`mailto:${servicesEmail}`}>{servicesEmail}</a>: kdo jste, kolik akcí a přihlášek ročně máte, kde chcete Tabormat
+      provozovat a s čím potřebujete pomoct. Ozveme se s návrhem postupu a ceny.
+    </p>
+  ) : (
+    <p>Kontaktní e-mail pro poptávky zatím není zveřejněný. Tabormat si můžete nainstalovat sami podle návodů na tomto webu.</p>
+  )
+}

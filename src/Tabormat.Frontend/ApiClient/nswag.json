@@ -1,0 +1,48 @@
+{
+  "runtime": "Net100",
+  "documentGenerator": {
+    "fromDocument": {
+      "json": "../../Tabormat.Api/contract/Tabormat.Api.json"
+    }
+  },
+  "codeGenerators": {
+    "openApiToCSharpClient": {
+      "className": "TabormatApiClient",
+      "operationGenerationMode": "SingleClientFromOperationId",
+      "namespace": "Tabormat.Frontend.ApiClient",
+      "generateDtoTypes": false,
+      "additionalNamespaceUsages": [
+        "Tabormat.Shared.DTOs",
+        "Tabormat.Shared.Enums"
+      ],
+      "additionalContractNamespaceUsages": [],
+      "generateClientInterfaces": true,
+      "generateClientClasses": true,
+      "clientBaseClass": null,
+      "useHttpClientCreationMethod": false,
+      "useHttpRequestMessageCreationMethod": false,
+      "generateExceptionClasses": true,
+      "exceptionClass": "ApiException",
+      "useBaseUrl": false,
+      "generateBaseUrlProperty": false,
+      "generateSyncMethods": false,
+      "generatePrepareRequestAndProcessResponseAsAsyncMethods": false,
+      "exposeJsonSerializerSettings": false,
+      "jsonLibrary": "SystemTextJson",
+      "injectHttpClient": true,
+      "disposeHttpClient": false,
+      "parameterDateTimeFormat": "s",
+      "parameterDateFormat": "yyyy-MM-dd",
+      "queryNullValue": "",
+      "generateDefaultValues": true,
+      "generateDataAnnotations": false,
+      "wrapDtoExceptions": true,
+      "wrapResponses": false,
+      "generateResponseClasses": true,
+      "responseClass": "SwaggerResponse",
+      "handleReferences": false,
+      "generateOptionalParameters": true,
+      "output": "TabormatApiClient.Generated.cs"
+    }
+  }
+}

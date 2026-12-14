@@ -1,0 +1,20 @@
+# Caddy před Tabormatem: automatické HTTPS a předávání požadavků aplikaci.
+# Hodnoty {$…} dosadí compose.yml z .env (TABORMAT_DOMAIN, ACME_EMAIL; CADDY_SITE_SCHEME je „http://“ v režimu HTTP-only, jinak
+# prázdné; CADDY_TRUSTED_PROXIES jsou proxy před Caddy, „gateway“ nahradí brána sítě projektu, jinak prázdné). Caddy je nahradí ještě
+# před čtením souboru.
+{
+	email {$ACME_EMAIL}
+	servers {
+		# X-Forwarded-For od klienta mimo tyto rozsahy Caddy zahodí; od proxy v nich vezme první adresu zprava, která proxy není.
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
+{$CADDY_SITE_SCHEME}{$TABORMAT_DOMAIN} {
+	# Caddy nastaví X-Forwarded-For, -Proto a -Host; aplikace jim věří jen ze sítě projektu (compose.yml) a bere poslední
+	# adresu, proto X-Forwarded-For nese jen adresu návštěvníka (za důvěryhodnou proxy tu, kterou poslala).
+	reverse_proxy tabormat:8080 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}

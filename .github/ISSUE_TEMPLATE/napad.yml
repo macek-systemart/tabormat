@@ -1,0 +1,34 @@
+name: Nápad
+description: Návrh nové funkce nebo zlepšení.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Než nápad zapíšete, podívejte se do plánu vývoje (docs/ROADMAP.md) a backlogu (docs/BACKLOG.md), jestli už tam není.
+        Otevřenou debatu bez konkrétního návrhu raději začněte v diskusích.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Jaký problém to řeší
+      description: Kdo to potřebuje (pořadatel, rodič, provozovatel instance) a co dnes musí dělat jinak nebo ručně.
+    validations:
+      required: true
+  - type: textarea
+    id: navrh
+    attributes:
+      label: Návrh řešení
+      description: Jak by to mělo fungovat z pohledu uživatele.
+    validations:
+      required: true
+  - type: textarea
+    id: alternativy
+    attributes:
+      label: Zvažované alternativy
+  - type: checkboxes
+    id: kontrola
+    attributes:
+      label: Kontrola
+      options:
+        - label: Návrh neobsahuje skutečné osobní údaje, hesla ani tokeny.
+          required: true

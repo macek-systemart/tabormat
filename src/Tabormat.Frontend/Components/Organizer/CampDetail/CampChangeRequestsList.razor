@@ -1,0 +1,88 @@
+@namespace Tabormat.Frontend.Components.Organizer.CampDetail
+
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+
+@* Žádosti o opravu of one event that wait for the organizer (D-144): the child, what the parent asks to correct and since when. The decision is made in the application, which a row opens
+   (the same place the dashboard tile leads to). Loads its own data (D-063). *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_titleId" data-camp-change-requests>
+    <div class="space-y-1">
+        <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Žádosti o opravu čekající na vás</h2>
+        <p class="text-sm text-text-secondary">Rodiče žádají o opravu jména, data narození, rodného čísla nebo pojišťovny dítěte. Rozhodnete v přihlášce.</p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="2" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorState Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_items.Count == 0)
+    {
+        <p class="text-sm text-text-muted" data-camp-change-requests-empty>Žádná žádost o opravu nečeká.</p>
+    }
+    else
+    {
+        <ul class="divide-y divide-border" data-camp-change-requests-list>
+            @foreach (var item in _items)
+            {
+                <li @key="item.Id" class="py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-change-request-id="@item.Id">
+                    <div class="min-w-0">
+                        <p class="font-semibold text-text-primary break-words">@(item.ChildName ?? "—")</p>
+                        <p class="text-sm text-text-secondary break-words">@string.Join(", ", item.Fields.Select(f => f.Label.ToLower(System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"))))
+                            <span class="text-text-muted">· @PragueTime.FormatDateTime(item.CreatedAt)</span></p>
+                    </div>
+                    <a href="@($"/organizer/camps/{CampId}/participants/{item.ApplicationId}")"
+                       class="inline-flex items-center min-h-11 text-link text-sm font-semibold hover:underline"
+                       data-open-application>Otevřít přihlášku</a>
+                </li>
+            }
+        </ul>
+        @if (_total > _items.Count)
+        {
+            <p class="text-xs text-text-muted">Zobrazeno @_items.Count z @_total, nejdéle čekající první.</p>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 20;
+
+    private readonly string _titleId = $"camp-change-requests-title-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    private List<ChangeRequestResponse> _items = [];
+    private int _total;
+    private bool _isLoading = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+        try
+        {
+            var page = await ApiClient.GetCampChangeRequestsAsync(CampId, ChangeRequestStatus.Pending, 1, PageSize);
+            _items = page.Items.ToList();
+            _total = page.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            (_error, _) = ApiServerError.Describe(ex, "Nepodařilo se načíst žádosti o opravu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

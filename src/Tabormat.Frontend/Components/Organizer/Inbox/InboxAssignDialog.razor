@@ -1,0 +1,267 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* "Změnit přiřazení": where an e-mail belongs (D-101, D-098): to an application (its event follows), only to an event, or to nothing.
+   The server decides what is allowed (an application of the organizer that was submitted, of the event when one is given). *@
+<Modal Title="Přiřazení zprávy"
+       Size="Modal.ModalSize.Lg"
+       IsOpen="IsOpen"
+       IsOpenChanged="OnOpenChanged">
+    <ChildContent>
+        <div class="space-y-5" data-inbox-assign>
+            <fieldset class="space-y-2">
+                <legend class="text-sm font-semibold text-text-primary mb-2">Kam zpráva patří</legend>
+                @foreach (var (value, label) in Modes)
+                {
+                    <label class="flex items-center gap-3 min-h-11 cursor-pointer text-sm text-text-primary" data-inbox-assign-mode="@value">
+                        <input type="radio"
+                               name="@_groupName"
+                               class="@InboxStyles.Radio"
+                               checked="@(_mode == value)"
+                               @onchange="() => OnModeChanged(value)" />
+                        @label
+                    </label>
+                }
+            </fieldset>
+
+            @if (_mode == AssignMode.Application)
+            {
+                <InboxApplicationPicker OrganizerId="OrganizerId"
+                                        EmailId="Message.Id"
+                                        Suggestions="Message.Suggestions"
+                                        Selected="_selected"
+                                        SelectedChanged="OnSelected"
+                                        ErrorMessage="@_pickerError" />
+            }
+            else if (_mode == AssignMode.Camp)
+            {
+                <div class="space-y-1.5" data-inbox-assign-camp>
+                    <label class="block text-sm font-semibold text-text-primary" for="@_campSelectId">Akce</label>
+                    @if (_isLoadingCamps)
+                    {
+                        <p class="text-sm text-text-muted" role="status">Načítám akce…</p>
+                    }
+                    else if (_campsError is not null)
+                    {
+                        <p class="text-sm text-status-error-text" role="alert">@_campsError</p>
+                    }
+                    else
+                    {
+                        <div class="relative">
+                            <select id="@_campSelectId"
+                                    class="@InboxStyles.DialogSelect"
+                                    value="@(_campId?.ToString() ?? string.Empty)"
+                                    aria-required="true"
+                                    aria-invalid="@(_campError is null ? null : "true")"
+                                    aria-describedby="@(_campError is null ? null : _campErrorId)"
+                                    @onchange="OnCampChanged">
+                                <option value="">Vyberte akci…</option>
+                                @foreach (var camp in _camps)
+                                {
+                                    <option value="@camp.Id">@camp.Name</option>
+                                }
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                            </div>
+                        </div>
+                    }
+                    @if (_campError is not null)
+                    {
+                        <p id="@_campErrorId" class="text-sm text-status-error-text font-medium" role="alert">@_campError</p>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="text-sm text-text-muted" data-inbox-assign-none>Zpráva zůstane bez přihlášky i bez akce a najdete ji v pohledu Nepřiřazené.</p>
+            }
+
+            @if (_error is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-inbox-assign-error="true" />
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button" class="@DialogButton.Secondary" data-inbox-dialog-cancel @onclick="CloseAsync">Zrušit</button>
+            <button type="button" class="@DialogButton.Primary" disabled="@_isSaving" data-inbox-dialog-save @onclick="SaveAsync">
+                @if (_isSaving)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm" aria-hidden="true">progress_activity</span>
+                }
+                Uložit přiřazení
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    private enum AssignMode { Application, Camp, None }
+
+    private static readonly (AssignMode Value, string Label)[] Modes =
+    [
+        (AssignMode.Application, "K přihlášce"),
+        (AssignMode.Camp, "Jen k akci"),
+        (AssignMode.None, "Nepřiřazovat"),
+    ];
+
+    private readonly string _groupName = $"inbox-assign-{Guid.NewGuid():N}";
+    private readonly string _campSelectId = $"inbox-assign-camp-{Guid.NewGuid():N}";
+    private readonly string _campErrorId = $"inbox-assign-camp-error-{Guid.NewGuid():N}";
+
+    private bool _wasOpen;
+    private AssignMode _mode = AssignMode.Application;
+    private InboxApplicationCandidateResponse? _selected;
+    private Guid? _campId;
+    private List<CampListItemResponse> _camps = new();
+    private bool _campsLoaded;
+    private bool _isLoadingCamps;
+    private bool _isSaving;
+    private string? _campsError;
+    private string? _pickerError;
+    private string? _campError;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public InboxMessageDetailResponse Message { get; set; } = null!;
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>Zrušit, the close button, Escape or the backdrop.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>The server assigned the e-mail (the toast is already shown); carries the e-mail as the detail has it now.</summary>
+    [Parameter]
+    public EventCallback<InboxMessageDetailResponse> OnAssigned { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var opened = IsOpen && !_wasOpen;
+        _wasOpen = IsOpen;
+        if (!opened)
+        {
+            return;
+        }
+
+        // Every opening starts from where the e-mail is now; an e-mail that is not assigned starts with the sender's application when he has exactly one (B-294).
+        _isSaving = false;
+        _pickerError = null;
+        _campError = null;
+        _error = null;
+        _selected = InboxPreselection.StartingCandidate(Message);
+        _campId = Message.CampId;
+        _mode = Message.ApplicationId is null && Message.CampId is not null ? AssignMode.Camp : AssignMode.Application;
+        if (_mode == AssignMode.Camp)
+        {
+            await LoadCampsAsync();
+        }
+    }
+
+    private async Task OnModeChanged(AssignMode mode)
+    {
+        _mode = mode;
+        _error = null;
+        _pickerError = null;
+        _campError = null;
+        if (mode == AssignMode.Camp)
+        {
+            await LoadCampsAsync();
+        }
+    }
+
+    private async Task LoadCampsAsync()
+    {
+        if (_campsLoaded)
+        {
+            return;
+        }
+
+        _isLoadingCamps = true;
+        _campsError = null;
+        try
+        {
+            _camps = (await ApiClient.GetAllOrganizerCampsAsync(OrganizerId)).OrderBy(c => c.StartDate).ThenBy(c => c.Name).ToList();
+            _campsLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            _campsError = InboxLabels.Failure(ex, "Akce se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoadingCamps = false;
+        }
+    }
+
+    private void OnSelected(InboxApplicationCandidateResponse? candidate)
+    {
+        _selected = candidate;
+        _pickerError = null;
+        _error = null;
+    }
+
+    private void OnCampChanged(ChangeEventArgs e)
+    {
+        _campId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        _campError = null;
+        _error = null;
+    }
+
+    private async Task OnOpenChanged(bool open)
+    {
+        if (!open)
+        {
+            await CloseAsync();
+        }
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _pickerError = _mode == AssignMode.Application && _selected is null ? "Vyberte přihlášku." : null;
+        _campError = _mode == AssignMode.Camp && _campId is null ? "Vyberte akci." : null;
+        if (_pickerError is not null || _campError is not null)
+        {
+            return;
+        }
+
+        var request = _mode switch
+        {
+            AssignMode.Application => new AssignInboxMessageRequest { ApplicationId = _selected!.ApplicationId },
+            AssignMode.Camp => new AssignInboxMessageRequest { CampId = _campId },
+            _ => new AssignInboxMessageRequest(),
+        };
+
+        _isSaving = true;
+        try
+        {
+            var detail = await ApiClient.AssignInboxMessageAsync(OrganizerId, Message.Id, request);
+            NotificationService.ShowSuccess(_mode switch
+            {
+                AssignMode.Application => "Zpráva byla přiřazena k přihlášce.",
+                AssignMode.Camp => "Zpráva byla přiřazena k akci.",
+                _ => "Přiřazení zprávy bylo zrušeno.",
+            });
+            await OnAssigned.InvokeAsync(detail);
+        }
+        catch (Exception ex)
+        {
+            _error = InboxLabels.Failure(ex, "Zprávu se nepodařilo přiřadit.");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

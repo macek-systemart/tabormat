@@ -1,0 +1,630 @@
+@page "/organizer/profile"
+@layout Tabormat.Frontend.Components.Layout.AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Layout
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Components.Organizer.InvoiceNumbering
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Fluxor
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IFileUploadService FileUploadService
+@inject IBrandStyles BrandStyles
+@implements IAsyncDisposable
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+@inject ApiUrlProvider ApiUrl
+@inject NavigationManager PageNavigation
+
+<AppPageTitle Text="Profil organizace" />
+
+<div class="space-y-6">
+    @* Breadcrumb *@
+    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+        <span class="text-text-muted text-sm font-medium">/</span>
+        <span class="text-text-primary text-sm font-medium">Profil organizace</span>
+    </div>
+
+    <McpProposals Compact="true" Kinds="_proposalKinds" Title="Návrh AI asistenta: profil a číslování faktur" OnApplied="ReloadAfterProposal" />
+
+    @* Page heading *@
+    <div class="flex flex-wrap justify-between items-center gap-4">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Profil organizace</h1>
+    </div>
+
+    @* Error alert *@
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadProfile" />
+    }
+    else
+    {
+
+    @* Loading *@
+    @if (_isLoading)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else
+    {
+        @* The forms are max-w-2xl; full-width cards left their right half empty. Tabs and forms share
+           one narrower column. *@
+        <div class="max-w-3xl space-y-6" data-profile-column>
+        @* Tabs *@
+        <Tabs Items="@_tabs" ActiveTab="@_activeTab" OnTabChanged="@(tab => _activeTab = tab)" />
+
+        @* Tab: Profil organizace *@
+        @if (_activeTab == "profile")
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-profile-tab>
+                <div class="space-y-6 max-w-2xl">
+                    <TextInput Label="Název organizace"
+                               Placeholder="Název vaší organizace"
+                               Value="@_profileForm.OrganizationName"
+                               ValueChanged="@((string? v) => _profileForm.OrganizationName = v ?? string.Empty)"
+                               Required="true"
+                               ErrorMessage="@GetFieldError("OrganizationName")" />
+
+                    <TextInput Label="Zkrácený název"
+                               Placeholder="Zkrácený název"
+                               Value="@_profileForm.ShortName"
+                               ValueChanged="@((string? v) => _profileForm.ShortName = v)"
+                               ErrorMessage="@GetFieldError("ShortName")" />
+
+                    <TextInput Label="Web"
+                               Placeholder="https://www.vase-organizace.cz"
+                               Value="@_profileForm.Website"
+                               ValueChanged="@((string? v) => _profileForm.Website = v)"
+                               Type="url"
+                               ErrorMessage="@GetFieldError("Website")" />
+
+                    <TextInput Label="Kontaktní e-mail"
+                               Placeholder="info@organizace.cz"
+                               Value="@_profileForm.ContactEmail"
+                               ValueChanged="@((string? v) => _profileForm.ContactEmail = v ?? string.Empty)"
+                               Required="true"
+                               Type="email"
+                               ErrorMessage="@GetFieldError("ContactEmail")" />
+
+                    <TextInput Label="Kontaktní telefon"
+                               Placeholder="+420 123 456 789"
+                               Value="@_profileForm.ContactPhone"
+                               ValueChanged="@((string? v) => _profileForm.ContactPhone = v)"
+                               Type="tel"
+                               ErrorMessage="@GetFieldError("ContactPhone")" />
+
+                    @* The look of the organization: the logo and the colour are the brand of the instance (the layouts, the titles, the colours of the
+                       application, for parents too). A colour being chosen is previewed on the whole page until it is saved or the page is left. *@
+                    <div class="space-y-6 border-t border-border pt-6" data-profile-appearance>
+                        <div class="space-y-1">
+                            <h2 class="text-lg font-bold text-text-primary">Vzhled</h2>
+                            <p class="text-sm text-text-secondary">Logo a barva organizace se ukazují v celé aplikaci, i rodičům na přihlášce a v katalogu.</p>
+                        </div>
+
+                        @* Logo upload *@
+                        <div class="space-y-1.5">
+                            <label id="logo-label" class="block text-sm font-semibold text-text-primary dark:text-white">Logo organizace</label>
+                            @if (!string.IsNullOrEmpty(_logoUrl))
+                            {
+                                <div class="mb-3 flex items-center gap-4" data-current-logo>
+                                    <img src="@ApiUrl.ToAbsoluteUrl(_logoUrl)" alt="Logo organizace" class="h-16 w-auto max-w-48 rounded-lg object-contain bg-white p-1 border border-border" loading="lazy" />
+                                    <span class="text-sm text-text-secondary">Aktuální logo</span>
+                                </div>
+                            }
+                            @* A refused logo is dropped and the field starts over (_logoFieldKey): its preview would look kept. *@
+                            <FileUpload @key="_logoFieldKey"
+                                        Label=""
+                                        LabelledBy="logo-label"
+                                        AcceptedFileTypes="@(new[] { ".jpg", ".jpeg", ".png" })"
+                                        MaxFileSizeMB="5"
+                                        OnFilesSelected="OnLogoSelected" />
+                            @if (!string.IsNullOrEmpty(_logoError))
+                            {
+                                <p class="text-sm text-status-error-text" role="alert" data-logo-error>@_logoError</p>
+                            }
+                        </div>
+
+                        <BrandColorField Value="@_profileForm.BrandColor" ValueChanged="@OnBrandColorChanged" ErrorMessage="@GetFieldError("BrandColor")" />
+                    </div>
+
+                    @* Save button *@
+                    <div class="flex gap-3 pt-4">
+                        <button type="button"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled="@_isSavingProfile"
+                                data-save-profile
+                                @onclick="SaveProfile">
+                            @if (_isSavingProfile)
+                            {
+                                <span class="inline-flex items-center gap-2">
+                                    <span class="animate-spin material-symbols-outlined text-[16px]" aria-hidden="true">progress_activity</span>
+                                    Ukládání...
+                                </span>
+                            }
+                            else
+                            {
+                                <span>Uložit profil</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            @if (OrganizerId != Guid.Empty)
+            {
+                @* How the e-mails are sent (the SMTP server of the instance or the own one) and where the replies go (D-097): a page of its own. *@
+                <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 flex flex-wrap items-center justify-between gap-4" aria-labelledby="mail-settings-link-title" data-mail-settings-link-card>
+                    <div class="min-w-0 flex-1 basis-64 space-y-1">
+                        <h2 id="mail-settings-link-title" class="text-lg font-bold text-text-primary">Nastavení pošty</h2>
+                        <p class="text-sm text-text-secondary">Odkud odcházejí vaše e-maily rodičům (přes SMTP server této instalace, nebo přes váš vlastní SMTP server) a kam rodiče odpovídají.</p>
+                    </div>
+                    <a href="/organizer/mail-settings"
+                       class="inline-flex items-center justify-center rounded-lg h-10 px-5 bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                       data-mail-settings-link>Otevřít Nastavení pošty</a>
+                </section>
+            }
+        }
+
+        @* Tab: Fakturační údaje *@
+        @if (_activeTab == "billing")
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-billing-tab>
+                <div class="space-y-6 max-w-2xl">
+                    <TextInput Label="Fakturační název"
+                               Placeholder="Název organizace pro fakturaci"
+                               Value="@_billingForm.BillingName"
+                               ValueChanged="@((string? v) => _billingForm.BillingName = v ?? string.Empty)"
+                               Required="true"
+                               ErrorMessage="@GetBillingFieldError("BillingName")" />
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        <TextInput Label="IČO"
+                                   Placeholder="12345678"
+                                   Value="@_billingForm.ICO"
+                                   ValueChanged="@((string? v) => _billingForm.ICO = v)"
+                                   ErrorMessage="@GetBillingFieldError("ICO")" />
+
+                        <TextInput Label="DIČ"
+                                   Placeholder="CZ12345678"
+                                   Value="@_billingForm.DIC"
+                                   ValueChanged="@((string? v) => _billingForm.DIC = v)"
+                                   ErrorMessage="@GetBillingFieldError("DIC")" />
+                    </div>
+
+                    <Checkbox Label="Jsem plátce DPH"
+                              @bind-Checked="_billingForm.IsVatPayer"
+                              Disabled="@_isSavingBilling" />
+
+                    <TextInput Label="Ulice"
+                               Placeholder="Ulice a číslo popisné"
+                               Value="@_billingForm.Street"
+                               ValueChanged="@((string? v) => _billingForm.Street = v ?? string.Empty)"
+                               Required="true"
+                               ErrorMessage="@GetBillingFieldError("Street")" />
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        <TextInput Label="Město"
+                                   Placeholder="Praha"
+                                   Value="@_billingForm.City"
+                                   ValueChanged="@((string? v) => _billingForm.City = v ?? string.Empty)"
+                                   Required="true"
+                                   ErrorMessage="@GetBillingFieldError("City")" />
+
+                        <TextInput Label="PSČ"
+                                   Placeholder="110 00"
+                                   Value="@_billingForm.PostalCode"
+                                   ValueChanged="@((string? v) => _billingForm.PostalCode = v ?? string.Empty)"
+                                   Required="true"
+                                   ErrorMessage="@GetBillingFieldError("PostalCode")" />
+                    </div>
+
+                    <TextInput Label="Země"
+                               Placeholder="CZ"
+                               Value="@_billingForm.Country"
+                               ValueChanged="@((string? v) => _billingForm.Country = v ?? "CZ")"
+                               ErrorMessage="@GetBillingFieldError("Country")" />
+
+                    <TextInput Label="Bankovní účet"
+                               Placeholder="123456789/0100"
+                               Value="@_billingForm.BankAccount"
+                               ValueChanged="@OnBankAccountChanged"
+                               ErrorMessage="@GetBillingFieldError("BankAccount")" />
+
+                    <TextInput Label="IBAN"
+                               Placeholder="CZ6508000000192000145399"
+                               Value="@_billingForm.BankAccountIBAN"
+                               ValueChanged="@((string? v) => _billingForm.BankAccountIBAN = v)"
+                               ErrorMessage="@GetBillingFieldError("BankAccountIBAN")"
+                               HelperText="@(_ibanAutoFilled ? "Vypočteno z čísla účtu" : null)" />
+
+                    @* Save button *@
+                    <div class="flex gap-3 pt-4">
+                        <button type="button"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled="@_isSavingBilling"
+                                data-save-billing
+                                @onclick="SaveBilling">
+                            @if (_isSavingBilling)
+                            {
+                                <span class="inline-flex items-center gap-2">
+                                    <span class="animate-spin material-symbols-outlined text-[16px]" aria-hidden="true">progress_activity</span>
+                                    Ukládání...
+                                </span>
+                            }
+                            else
+                            {
+                                <span>Uložit fakturační údaje</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            @* Numbering of the invoices to parents (D-054): its own card and save. *@
+            @if (OrganizerId != Guid.Empty)
+            {
+                <InvoiceNumberingCard OrganizerId="OrganizerId" />
+            }
+        }
+        </div>
+    }
+
+    } @* end else (no error) *@
+</div>
+
+@code {
+    // A proposal that changed the data of this page: the page loads it again (the data of this page is its own, D-063).
+    private void ReloadAfterProposal() => PageNavigation.NavigateTo(PageNavigation.Uri, forceLoad: true);
+
+    private static readonly string[] _proposalKinds = ["organizer_profile", "organizer_invoice_numbering"];
+
+    private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
+
+    private string _activeTab = "profile";
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isNetworkError;
+    private bool _isSavingProfile;
+    private bool _isSavingBilling;
+    private bool _dataLoaded;
+    private string? _logoUrl;
+    private string? _logoError;
+    private int _logoFieldKey;
+    private List<IBrowserFile> _selectedLogoFiles = new();
+    private Dictionary<string, string> _profileFieldErrors = new();
+    private Dictionary<string, string> _billingFieldErrors = new();
+    private bool _ibanAutoFilled;
+    private bool _previewing;
+
+    // Form models
+    private UpdateOrganizerRequest _profileForm = new();
+    private UpdateBillingInfoRequest _billingForm = new() { Country = "CZ" };
+
+    private StateChangeListener? _authListener;
+
+    // The profile loads once the organizer is known (a session restored after the page opened).
+    protected override void OnInitialized() =>
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, TryLoadDataAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await TryLoadDataAsync();
+        }
+    }
+
+    private async Task TryLoadDataAsync()
+    {
+        if (_dataLoaded) return;
+
+        var organizerId = AuthState.Value.OrganizerId;
+        if (!organizerId.HasValue || organizerId == Guid.Empty)
+            return;
+
+        _dataLoaded = true;
+        await LoadProfile();
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _authListener?.Dispose();
+        if (_previewing)
+        {
+            // A colour that was not saved does not outlive the page.
+            _previewing = false;
+            await BrandStyles.ClearPreviewAsync();
+        }
+    }
+
+    private async Task LoadProfile()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        _isNetworkError = false;
+        StateHasChanged();
+
+        try
+        {
+            var profile = await ApiClient.GetOrganizerProfileAsync(OrganizerId);
+
+            _profileForm = new UpdateOrganizerRequest
+            {
+                OrganizationName = profile.OrganizationName,
+                ShortName = profile.ShortName,
+                Website = profile.Website,
+                ContactEmail = profile.ContactEmail,
+                ContactPhone = profile.ContactPhone,
+                // The form carries the colour: an empty one clears it (null would keep it).
+                BrandColor = profile.BrandColor ?? string.Empty
+            };
+
+            _logoUrl = profile.LogoUrl;
+
+            if (profile.BillingInfo != null)
+            {
+                _billingForm = new UpdateBillingInfoRequest
+                {
+                    BillingName = profile.BillingInfo.BillingName,
+                    ICO = profile.BillingInfo.ICO,
+                    DIC = profile.BillingInfo.DIC,
+                    Street = profile.BillingInfo.Street,
+                    City = profile.BillingInfo.City,
+                    PostalCode = profile.BillingInfo.PostalCode,
+                    Country = profile.BillingInfo.Country ?? "CZ",
+                    BankAccount = profile.BillingInfo.BankAccount,
+                    BankAccountIBAN = profile.BillingInfo.BankAccountIBAN,
+                    IsVatPayer = profile.BillingInfo.IsVatPayer
+                };
+
+                // Auto-fill IBAN from Czech bank account if not set
+                if (string.IsNullOrWhiteSpace(_billingForm.BankAccountIBAN)
+                    && CzechIbanCalculator.TryComputeIban(_billingForm.BankAccount, out var computedIban))
+                {
+                    _billingForm.BankAccountIBAN = computedIban;
+                    _ibanAutoFilled = true;
+                }
+            }
+        }
+        catch (ApiException<ProblemDetails> ex) when (ex.Result != null)
+        {
+            _errorMessage = ApiServerError.MessageOr(ex, "Nepodařilo se načíst profil.");
+            _isNetworkError = false;
+        }
+        catch (ApiException ex)
+        {
+            _errorMessage = ex.StatusCode == 403
+                ? "Nemáte oprávnění k zobrazení tohoto profilu."
+                : "Nepodařilo se načíst profil.";
+            _isNetworkError = false;
+        }
+        catch (HttpRequestException)
+        {
+            _errorMessage = ApiServerError.ConnectionFailed;
+            _isNetworkError = true;
+        }
+        catch (Exception)
+        {
+            _errorMessage = "Nepodařilo se načíst profil.";
+            _isNetworkError = false;
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        _profileFieldErrors.Clear();
+        _logoError = null;
+        if (!string.IsNullOrWhiteSpace(_profileForm.BrandColor) && !BrandColor.IsValid(_profileForm.BrandColor))
+        {
+            _profileFieldErrors["BrandColor"] = BrandColor.InvalidMessage;
+            return;
+        }
+
+        // As the setup sends it: trimmed and upper-case, an empty text for no colour.
+        _profileForm.BrandColor = BrandColor.Normalize(_profileForm.BrandColor) ?? string.Empty;
+
+        _isSavingProfile = true;
+        var saved = false;
+        StateHasChanged();
+
+        try
+        {
+            // Upload logo if selected
+            if (_selectedLogoFiles.Count > 0)
+            {
+                var result = await FileUploadService.UploadLogoAsync(OrganizerId, _selectedLogoFiles[0]);
+                // The refused logo is dropped: the next "Uložit profil" saves the rest instead of sending the same file
+                // again (the profile could not be saved without picking another logo).
+                _selectedLogoFiles.Clear();
+                if (!result.Success)
+                {
+                    _logoError = result.ErrorMessage;
+                    _logoFieldKey++;
+                    _isSavingProfile = false;
+                    StateHasChanged();
+                    return;
+                }
+            }
+
+            await ApiClient.UpdateOrganizerProfileAsync(OrganizerId, _profileForm);
+            saved = true;
+            NotificationService.ShowSuccess("Profil byl úspěšně uložen.");
+
+            // Update organization name in Fluxor store so Header/Sidebar refresh
+            if (!string.IsNullOrWhiteSpace(_profileForm.OrganizationName))
+            {
+                Dispatcher.Dispatch(new UpdateOrganizationNameAction(_profileForm.OrganizationName));
+            }
+
+            // Reload to get updated data (including new logo URL)
+            await LoadProfile();
+        }
+        catch (ApiException<ProblemDetails> ex) when (ex.Result != null)
+        {
+            // ASP.NET Core validation errors ("errors" at the root of the problem JSON) → messages at the fields.
+            foreach (var (fieldName, messages) in ApiErrorHandler.GetValidationErrors(ex.Result))
+            {
+                _profileFieldErrors[fieldName] = string.Join(", ", messages);
+            }
+
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Nepodařilo se uložit profil."));
+        }
+        catch (ApiException)
+        {
+            NotificationService.ShowError("Nepodařilo se uložit profil.");
+        }
+        catch (HttpRequestException)
+        {
+            NotificationService.ShowError(ApiServerError.ConnectionFailed);
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Nepodařilo se uložit profil.");
+        }
+        finally
+        {
+            _isSavingProfile = false;
+            StateHasChanged();
+        }
+
+        if (saved)
+        {
+            // The name, the logo and the colour are the brand of the instance: the page shows the saved one (and drops the preview) without a reload.
+            // Outside the save: the profile is saved, a failure here is no failure of the save (the preview then stays to be dropped on leaving).
+            try
+            {
+                await BrandStyles.ApplySavedAsync();
+                _previewing = false;
+            }
+            catch (Exception)
+            {
+                // The brand of the page follows with the next load.
+            }
+        }
+    }
+
+    private async Task OnBrandColorChanged(string? value)
+    {
+        _profileForm.BrandColor = value ?? string.Empty;
+        _profileFieldErrors.Remove("BrandColor");
+        _previewing = true;
+        await BrandStyles.PreviewAsync(_profileForm.BrandColor);
+    }
+
+    private void OnBankAccountChanged(string? value)
+    {
+        _billingForm.BankAccount = value;
+
+        // Auto-fill IBAN from Czech bank account if IBAN is empty or was previously auto-filled
+        if (string.IsNullOrWhiteSpace(_billingForm.BankAccountIBAN) || _ibanAutoFilled)
+        {
+            if (CzechIbanCalculator.TryComputeIban(value, out var iban))
+            {
+                _billingForm.BankAccountIBAN = iban;
+                _ibanAutoFilled = true;
+            }
+            else
+            {
+                if (_ibanAutoFilled)
+                {
+                    _billingForm.BankAccountIBAN = null;
+                }
+                _ibanAutoFilled = false;
+            }
+        }
+    }
+
+    private async Task SaveBilling()
+    {
+        _billingFieldErrors.Clear();
+        _isSavingBilling = true;
+        StateHasChanged();
+
+        try
+        {
+            var response = await ApiClient.UpdateBillingInfoAsync(OrganizerId, _billingForm);
+
+            // Update local form with response
+            _billingForm = new UpdateBillingInfoRequest
+            {
+                BillingName = response.BillingName,
+                ICO = response.ICO,
+                DIC = response.DIC,
+                Street = response.Street,
+                City = response.City,
+                PostalCode = response.PostalCode,
+                Country = response.Country ?? "CZ",
+                BankAccount = response.BankAccount,
+                BankAccountIBAN = response.BankAccountIBAN,
+                IsVatPayer = response.IsVatPayer
+            };
+
+            NotificationService.ShowSuccess("Fakturační údaje byly úspěšně uloženy.");
+        }
+        catch (ApiException<ProblemDetails> ex) when (ex.Result != null)
+        {
+            // ASP.NET Core validation errors ("errors" at the root of the problem JSON) → messages at the fields.
+            foreach (var (fieldName, messages) in ApiErrorHandler.GetValidationErrors(ex.Result))
+            {
+                _billingFieldErrors[fieldName] = string.Join(", ", messages);
+            }
+
+            NotificationService.ShowError(ApiServerError.MessageOr(ex, "Nepodařilo se uložit fakturační údaje."));
+        }
+        catch (ApiException)
+        {
+            NotificationService.ShowError("Nepodařilo se uložit fakturační údaje.");
+        }
+        catch (HttpRequestException)
+        {
+            NotificationService.ShowError(ApiServerError.ConnectionFailed);
+        }
+        catch (Exception)
+        {
+            NotificationService.ShowError("Nepodařilo se uložit fakturační údaje.");
+        }
+        finally
+        {
+            _isSavingBilling = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnLogoSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        _logoError = null;
+        _selectedLogoFiles = files.ToList();
+    }
+
+    private static readonly IReadOnlyList<Tabs.TabItem> _tabs =
+    [
+        new("Základní údaje", "profile", "business", new Dictionary<string, object> { ["data-tab"] = "profile" }),
+        new("Fakturační údaje", "billing", "receipt_long", new Dictionary<string, object> { ["data-tab"] = "billing" }),
+    ];
+
+    private string? GetFieldError(string fieldName) =>
+        _profileFieldErrors.TryGetValue(fieldName, out var error) ? error : null;
+
+    private string? GetBillingFieldError(string fieldName) =>
+        _billingFieldErrors.TryGetValue(fieldName, out var error) ? error : null;
+}

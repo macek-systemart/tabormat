@@ -1,0 +1,31 @@
+@namespace Tabormat.Frontend.Components.Data
+
+@* B-070: on a phone the catalog filters (age, term, place) took ~300 px above the first camp. Below md they are folded
+   behind this button next to the search, which says how many of them are set; from md up the button is gone and the
+   filters are always shown. The page keeps the filters in the DOM (hidden with CSS), so their values survive. *@
+<button type="button"
+        class="md:hidden shrink-0 inline-flex items-center justify-center gap-2 h-12 px-4 rounded-lg border text-sm font-semibold transition-colors @(ActiveCount > 0 ? "border-primary-strong bg-primary-10 text-text-primary" : "border-border-input bg-bg-input text-text-primary hover:bg-bg-page")"
+        aria-expanded="@(Open ? "true" : "false")"
+        aria-controls="@Controls"
+        data-catalog-filters-toggle
+        @onclick="() => OpenChanged.InvokeAsync(!Open)">
+    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+    @(ActiveCount > 0 ? $"Filtry ({ActiveCount})" : "Filtry")
+</button>
+
+@code {
+    /// <summary>The filters are unfolded (on a phone).</summary>
+    [Parameter]
+    public bool Open { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OpenChanged { get; set; }
+
+    /// <summary>How many filters are set (age, term, place), shown as "Filtry (n)".</summary>
+    [Parameter]
+    public int ActiveCount { get; set; }
+
+    /// <summary>The id of the filters' container (aria-controls).</summary>
+    [Parameter, EditorRequired]
+    public string Controls { get; set; } = string.Empty;
+}

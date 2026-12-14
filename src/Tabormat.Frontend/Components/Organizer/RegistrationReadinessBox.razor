@@ -1,0 +1,77 @@
+@namespace Tabormat.Frontend.Components.Organizer
+
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@* "Než otevřete registraci": only the conditions of opening the registration that are not met yet, each with a link to
+   where the organizer fixes it (B-027). The camp detail shows it next to the registration toggle (also after a refused
+   opening, announced), the camp form on its last step. Nothing when everything is met or the registration is open.
+   A refused opening changes the box (warning colours, "Registraci zatím nejde otevřít"): the box is usually on the page
+   already, so without a visible change the click on the toggle would seem to do nothing. @key re-inserts the element,
+   so screen readers announce the new role=alert (an alert role added to an existing element is often not read). *@
+@if (Unmet.Count > 0)
+{
+    <div @key="Announce"
+         class="@(Announce ? "bg-status-warning-bg" : "bg-status-info-bg") rounded-lg p-4 flex items-start gap-3"
+         role="@(Announce ? "alert" : null)"
+         data-before-opening
+         data-readiness-announced="@(Announce ? "true" : null)">
+        <span class="material-symbols-outlined @TextClass mt-0.5" aria-hidden="true">@(Announce ? "warning" : "info")</span>
+        <div class="text-sm @TextClass space-y-1 min-w-0">
+            <p class="font-semibold">@(Announce ? "Registraci zatím nejde otevřít" : "Než otevřete registraci")</p>
+            @if (!string.IsNullOrEmpty(Lead))
+            {
+                <p data-readiness-lead>@Lead</p>
+            }
+            <ul class="list-disc pl-5 space-y-1">
+                @foreach (var condition in Unmet)
+                {
+                    var (href, linkText) = FixOf(condition.Condition);
+                    <li data-readiness-condition="@condition.Condition">
+                        @condition.Message
+                        <a href="@href"
+                           target="@(LinksInNewTab ? "_blank" : null)"
+                           rel="@(LinksInNewTab ? "noopener" : null)"
+                           class="font-semibold underline hover:no-underline">@linkText</a>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The conditions from the API; null (not loaded) shows nothing.</summary>
+    [Parameter]
+    public RegistrationReadinessResponse? Readiness { get; set; }
+
+    /// <summary>The box answers a refused opening: screen readers announce it (role=alert) and it turns into a warning.</summary>
+    [Parameter]
+    public bool Announce { get; set; }
+
+    /// <summary>An optional sentence under the title (the camp form says when and where the registration is opened).</summary>
+    [Parameter]
+    public string? Lead { get; set; }
+
+    /// <summary>The links open in a new tab: the camp form would lose what was filled in on leaving the page.</summary>
+    [Parameter]
+    public bool LinksInNewTab { get; set; }
+
+    private string TextClass => Announce ? "text-status-warning-text" : "text-status-info-text";
+
+    private IReadOnlyList<RegistrationConditionResponse> Unmet =>
+        Readiness is null || Readiness.IsRegistrationOpen
+            ? Array.Empty<RegistrationConditionResponse>()
+            : Readiness.Conditions.Where(c => !c.IsMet).ToList();
+
+    /// <summary>
+    /// Where each condition is fixed: the privacy policy editor (also the "Začínáme" checklist of the dashboard, B-095).
+    /// The server returns no other condition.
+    /// </summary>
+    public static (string Href, string Text) FixOf(RegistrationCondition condition) => condition switch
+    {
+        RegistrationCondition.PrivacyPolicy => ("/organizer/privacy-policy", "Vyplnit zásady"),
+        RegistrationCondition.ConsentTexts => ("/organizer/privacy-policy#consent-texts", "Vyplnit texty souhlasů"),
+        _ => ("/organizer/dashboard", "Přejít na přehled")
+    };
+}

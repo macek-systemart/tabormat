@@ -1,0 +1,8 @@
+@inject IInstanceInfo InstanceInfo
+
+@* Reads the public facts of the instance (IInstanceInfo) once when the application starts. The pages get them from the root cascading value that
+   AddInstanceInfo registers, which renders again only the components that take them (AppPageTitle), never the router and its page. Renders nothing. *@
+
+@code {
+    protected override Task OnInitializedAsync() => InstanceInfo.LoadAsync();
+}

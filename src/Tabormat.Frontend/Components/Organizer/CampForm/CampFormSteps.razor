@@ -1,0 +1,433 @@
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Organizer
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.CampForm
+@using Tabormat.Shared
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject IDispatcher Dispatcher
+
+@* The four steps of the camp form (Store/CampForm) shared by Pages/Organizer/CampCreate and CampEdit; the pages keep the
+   wizard frame, the step navigation and what only they do (load, save, delete, photo upload). A field is added here
+   once: its input below, the state and setter in Store/CampForm, its rule in CampFormValidation. Where the two pages
+   still differ, Mode (texts, layout) and MinStartDate keep each page's behaviour. *@
+
+@if (Form.CurrentStep == 0)
+{
+    <section class="space-y-6">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-3xl font-black text-text-primary dark:text-white tracking-tight">Základní informace</h1>
+            <p class="text-text-secondary dark:text-gray-400">@(IsCreate
+                ? $"Začněme základními údaji o {Label(CzechCase.Locative)}, které zaujmou rodiče."
+                : $"Upravte základní údaje o {Label(CzechCase.Locative)}.")</p>
+        </div>
+
+        <div class="bg-bg-card dark:bg-[#152a1d] rounded-xl border border-border dark:border-white/10 p-6 md:p-8 shadow-sm space-y-8">
+            @* Camp Name *@
+            <TextInput Label="@($"Název {Label(CzechCase.Genitive)}")"
+                       Placeholder="@($"např. Letní {EventTypeLabelService.GetAdjective("přírodovědn", Form.EventType, CzechCase.Nominative)} {Label(CzechCase.Nominative)}")"
+                       Value="@Form.Name"
+                       ValueChanged="OnNameChanged"
+                       Required="true"
+                       MaxLength="120"
+                       ErrorMessage="@GetValidationError("Name")" />
+
+            @* Event Type *@
+            <div data-event-type>
+                <Select Label="Typ akce"
+                        Value="@Form.EventType.ToString()"
+                        ValueChanged="OnEventTypeChanged"
+                        Options="_eventTypeOptions"
+                        Required="true" />
+            </div>
+
+            @* Description *@
+            <Textarea Label="Popis"
+                      Placeholder="@($"Popište aktivity {Label(CzechCase.Genitive)}, cíle a co mohou děti očekávat...")"
+                      Value="@Form.Description"
+                      ValueChanged="OnDescriptionChanged"
+                      MaxLength="2000"
+                      Rows="6"
+                      ErrorMessage="@GetValidationError("Description")" />
+
+            @* Photo Upload: the page keeps the chosen file (create sends it with the new camp, edit uploads it). A refused
+               upload is the field's error (aria-invalid: the wizard focuses the field and counts it in its summary), and
+               the field starts over (_photoFieldKey) so the refused photo's preview does not look as if it were kept. *@
+            <FileUpload @key="_photoFieldKey"
+                        Label="@($"Fotka {Label(CzechCase.Genitive)}")"
+                        AcceptedFileTypes="@(new[] { ".jpg", ".jpeg", ".png" })"
+                        MaxFileSizeMB="5"
+                        Multiple="false"
+                        ExistingFileUrl="@ExistingPhotoUrl"
+                        ErrorMessage="@PhotoError"
+                        OnFilesSelected="OnPhotosSelected" />
+
+            @* Website URL *@
+            <TextInput Label="URL webu"
+                       Placeholder="https://www.vas-tabor.cz"
+                       Value="@Form.WebsiteUrl"
+                       ValueChanged="OnWebsiteUrlChanged"
+                       Type="url"
+                       MaxLength="500"
+                       HelperText="@($"Volitelné – odkaz na web {Label(CzechCase.Genitive)}")"
+                       ErrorMessage="@GetValidationError("WebsiteUrl")" />
+
+            @* Terms & Conditions *@
+            <div class="pt-6 border-t border-border dark:border-white/5">
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">gavel</span>
+                    <h3 class="font-bold text-text-primary dark:text-white">@($"Podmínky {Label(CzechCase.Genitive)}")</h3>
+                </div>
+                <div data-terms-enabled>
+                    <Checkbox Label="@($"Vyžadovat souhlas s podmínkami {Label(CzechCase.Genitive)}")"
+                              Checked="@Form.TermsEnabled"
+                              CheckedChanged="OnTermsEnabledChanged" />
+                    <p class="text-xs text-text-secondary dark:text-gray-400 mt-1 ml-6">@($"Při přihlášce bude nutné odsouhlasit podmínky {Label(CzechCase.Genitive)}.")</p>
+                </div>
+
+                @if (Form.TermsEnabled)
+                {
+                    <div class="mt-4" data-terms-text>
+                        <Textarea Label="Text podmínek"
+                                  Placeholder="@($"Zadejte text podmínek {Label(CzechCase.Genitive)}, které musí rodič odsouhlasit při přihlášce...")"
+                                  Value="@Form.TermsText"
+                                  ValueChanged="OnTermsTextChanged"
+                                  MaxLength="10000"
+                                  Rows="6"
+                                  ErrorMessage="@GetValidationError("TermsText")" />
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+else if (Form.CurrentStep == 1)
+{
+    <section class="space-y-6">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-3xl font-black text-text-primary dark:text-white tracking-tight">Termíny a logistika</h1>
+            <p class="text-text-secondary dark:text-gray-400">@(IsCreate
+                ? $"Nastavte datum a místo konání {Label(CzechCase.Genitive)}, případně i plán registrace."
+                : $"Upravte datum a místo konání {Label(CzechCase.Genitive)}, případně i plán registrace.")</p>
+        </div>
+
+        <div class="bg-bg-card dark:bg-[#152a1d] rounded-xl border border-border dark:border-white/10 p-6 md:p-8 shadow-sm space-y-8">
+            @if (IsCreate)
+            {
+                @* Camp Dates - side by side *@
+                <div class="grid md:grid-cols-2 gap-4 md:gap-6">
+                    @StartDateField
+                    @EndDateField
+                </div>
+            }
+            else
+            {
+                @StartDateField
+                @EndDateField
+            }
+
+            @* Location *@
+            <TextInput Label="Místo konání"
+                       Placeholder="např. Sázava, Středočeský kraj"
+                       Value="@Form.Location"
+                       ValueChanged="OnLocationChanged"
+                       Required="true"
+                       MaxLength="120"
+                       ErrorMessage="@GetValidationError("Location")" />
+
+            @* Registration schedule (B-014): on this step with the end date it must fit in. The scheduler (every 15
+               minutes) opens and closes the registration at these Prague times, the opening only when its conditions
+               are met (RegistrationOpeningGuard). *@
+            <div class="pt-6 border-t border-border dark:border-white/5" data-registration-schedule-fields>
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">schedule</span>
+                    <h3 class="font-bold text-text-primary dark:text-white">Plán registrace</h3>
+                </div>
+                <p class="text-xs text-text-secondary dark:text-gray-400 mb-4">Volitelné. V zadaný čas (český čas) se registrace sama otevře a uzavře. Čas se kontroluje každých 15 minut a registrace se otevře, jen když budou splněné podmínky otevření.</p>
+                <div class="@(IsCreate ? "grid md:grid-cols-2 gap-4 md:gap-6" : "space-y-8")">
+                    <DateTimePicker Label="Otevřít registraci od"
+                                    Value="@Form.RegistrationOpenFrom"
+                                    ValueChanged="OnRegistrationOpenFromChanged"
+                                    ErrorMessage="@GetValidationError("RegistrationOpenFrom")" />
+                    <DateTimePicker Label="Otevřít registraci do"
+                                    Value="@Form.RegistrationOpenTo"
+                                    ValueChanged="OnRegistrationOpenToChanged"
+                                    HelperText="Nejpozději v poslední den akce."
+                                    ErrorMessage="@GetValidationError("RegistrationOpenTo")" />
+                </div>
+            </div>
+        </div>
+    </section>
+}
+else if (Form.CurrentStep == 2)
+{
+    <section class="space-y-6">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-3xl font-black text-text-primary dark:text-white tracking-tight">Publikum a kapacita</h1>
+            <p class="text-text-secondary dark:text-gray-400">@(IsCreate
+                ? "Nastavte maximální kapacitu a věkové omezení pro účastníky."
+                : "Upravte maximální kapacitu a věkové omezení pro účastníky.")</p>
+        </div>
+
+        <div class="bg-bg-card dark:bg-[#152a1d] rounded-xl border border-border dark:border-white/10 p-6 md:p-8 shadow-sm space-y-8">
+            @* Capacity *@
+            <NumberSpinner Label="Kapacita"
+                           Value="@(Form.Capacity ?? CampFormState.DefaultCapacity)"
+                           ValueChanged="OnCapacityChanged"
+                           Min="1"
+                           Required="true"
+                           ErrorMessage="@GetValidationError("Capacity")" />
+
+            @if (IsCreate)
+            {
+                @* Age Range header *@
+                <div class="pt-6 border-t border-border dark:border-white/5">
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">face</span>
+                        <h3 class="font-bold text-text-primary dark:text-white">Věk účastníků</h3>
+                    </div>
+                    <div class="grid md:grid-cols-2 gap-4 md:gap-6">
+                        @MinAgeField
+                        @MaxAgeField
+                    </div>
+                </div>
+            }
+            else
+            {
+                @MinAgeField
+                @MaxAgeField
+            }
+
+            @* RequireBirthNumber toggle *@
+            <div class="pt-6 border-t border-border dark:border-white/5">
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">badge</span>
+                    <h3 class="font-bold text-text-primary dark:text-white">Přihlášky</h3>
+                </div>
+                <div data-require-birth-number>
+                    <Checkbox Label="Vyžadovat rodné číslo"
+                              Checked="@Form.RequireBirthNumber"
+                              CheckedChanged="OnRequireBirthNumberChanged" />
+                    <p class="text-xs text-text-secondary dark:text-gray-400 mt-1 ml-6">Při přihlášce bude nutné zadat rodné číslo dítěte (pro české a slovenské děti).</p>
+                </div>
+                <div data-show-capacity class="mt-3">
+                    <Checkbox Label="Zobrazit kapacitu veřejně"
+                              Checked="@Form.ShowCapacity"
+                              CheckedChanged="OnShowCapacityChanged" />
+                    <p class="text-xs text-text-secondary dark:text-gray-400 mt-1 ml-6">Na veřejné stránce se zobrazí aktuální obsazenost a celková kapacita.</p>
+                </div>
+                @* D-128, D-129: what happens to an application sent after the last place went. *@
+                <div data-allow-waitlist class="mt-3">
+                    <Checkbox Label="Čekací listina"
+                              Checked="@Form.AllowWaitlist"
+                              CheckedChanged="OnAllowWaitlistChanged" />
+                    <p class="text-xs text-text-secondary dark:text-gray-400 mt-1 ml-6">Když je kapacita naplněná, další přihlášky se přijmou jako náhradníci a místo nedrží. Uvolněné místo nabídnete vy, komu chcete. Bez čekací listiny se přihlášky po naplnění odmítají.</p>
+                </div>
+                @if (Form.AllowWaitlist)
+                {
+                    <div data-waitlist-offer-days class="mt-3 ml-6 max-w-xs">
+                        <NumberSpinner Label="Platnost nabídky místa (dní)"
+                                       Value="@Form.WaitlistOfferDays"
+                                       ValueChanged="OnWaitlistOfferDaysChanged"
+                                       Min="@WaitlistRules.MinOfferDays"
+                                       Max="@WaitlistRules.MaxOfferDays"
+                                       ErrorMessage="@GetValidationError("WaitlistOfferDays")" />
+                        <p class="text-xs text-text-secondary dark:text-gray-400 mt-1">Po tuto dobu se nabídnuté místo drží rodiči. Pak nabídka vyprší a místo je zase volné.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+else if (Form.CurrentStep == 3)
+{
+    <section class="space-y-6">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-3xl font-black text-text-primary dark:text-white tracking-tight">Cena</h1>
+            @* Not "and publish": the step publishes nothing (the camp is created with closed registration); the box below
+               says what opening the registration still needs. *@
+            <p class="text-text-secondary dark:text-gray-400">@(IsCreate
+                ? $"Nastavte cenu {Label(CzechCase.Genitive)}."
+                : $"Upravte cenu {Label(CzechCase.Genitive)}.")</p>
+        </div>
+
+        @* No "Cena" card heading: the step title and the field label already say it (the heading was there for the old
+           "Cena a publikování" title). *@
+        <div class="bg-bg-card dark:bg-[#152a1d] rounded-xl border border-border dark:border-white/10 p-6 md:p-8 shadow-sm space-y-8">
+            @* Price *@
+            <TextInput Label="Cena (Kč)"
+                       Placeholder="např. 5000"
+                       Value="@DecimalInput.Format(Form.Price)"
+                       ValueChanged="OnPriceChanged"
+                       Type="number"
+                       Step="any"
+                       Required="true"
+                       HelperText="@PriceHelperText"
+                       ErrorMessage="@GetValidationError("Price")" />
+        </div>
+
+        @* Only what still blocks opening the registration (B-027, the conditions of the server). Nothing when all
+           is met or the registration of the edited camp is open. *@
+        @* Leaving the form loses what was filled in: the links open in a new tab, and a new camp is told that it can be
+           created now and opened later. *@
+        <RegistrationReadinessBox Readiness="Form.Readiness"
+                                  LinksInNewTab="true"
+                                  Lead="@(IsCreate ? $"{LabelCap(CzechCase.Nominative)} vznikne s uzavřenou registrací. Otevřete ji v detailu, až vyřídíte (odkazy se otevřou v novém panelu):" : null)" />
+    </section>
+
+    @if (Form.IsSubmitting)
+    {
+        <div class="flex items-center justify-center py-4 gap-2 text-text-secondary">
+            <span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span>
+            <span class="text-sm font-medium">@(IsCreate ? $"Vytváření {Label(CzechCase.Genitive)}…" : "Ukládání změn...")</span>
+        </div>
+    }
+}
+
+@if (!string.IsNullOrEmpty(Form.ErrorMessage))
+{
+    <div role="alert" class="bg-status-error-bg text-status-error-text rounded-lg p-4 text-sm font-medium">
+        @Form.ErrorMessage
+    </div>
+}
+
+@code {
+    /// <summary>The steps of the form for the wizard frame of the pages (sidebar, stepper).</summary>
+    public static readonly List<WizardLayout.WizardStep> WizardSteps = new()
+    {
+        new WizardLayout.WizardStep("info", "Základní info", "Název, popis, fotky"),
+        new WizardLayout.WizardStep("calendar_month", "Termíny a logistika", "Datum, místo a registrace"),
+        new WizardLayout.WizardStep("group", "Publikum a kapacita", "Věk a kapacita"),
+        new WizardLayout.WizardStep("payments", "Cena", "Cena pro rodiče")
+    };
+
+    /// <summary>The form values, the current step and its errors.</summary>
+    [Parameter, EditorRequired]
+    public CampFormState Form { get; set; } = new();
+
+    /// <summary>Which page shows the form: the texts and the layout of some fields differ.</summary>
+    [Parameter]
+    public CampFormMode Mode { get; set; }
+
+    /// <summary>The earliest start date offered (a new camp: tomorrow); <c>null</c> for no minimum.</summary>
+    [Parameter]
+    public DateOnly? MinStartDate { get; set; }
+
+    /// <summary>The current photo of the camp (absolute URL), shown in the photo field.</summary>
+    [Parameter]
+    public string? ExistingPhotoUrl { get; set; }
+
+    /// <summary>Why the chosen photo could not be uploaded, shown under the photo field (the page drops that photo).</summary>
+    [Parameter]
+    public string? PhotoError { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<IBrowserFile>> OnPhotosSelected { get; set; }
+
+    private int _photoFieldKey;
+    private string? _lastPhotoError;
+
+    protected override void OnParametersSet()
+    {
+        // A new refusal resets the photo field: its preview showed the photo the page has just dropped.
+        if (!string.IsNullOrEmpty(PhotoError) && PhotoError != _lastPhotoError)
+            _photoFieldKey++;
+        _lastPhotoError = PhotoError;
+    }
+
+    private bool IsCreate => Mode == CampFormMode.Create;
+
+    // At 0 Kč the field confirms what a free event means for the organizer (D-052: no invoices to parents).
+    private string PriceHelperText => Form.Price == 0
+        ? "Akce zdarma: rodičům se nevystavují faktury."
+        : IsCreate ? "Cena v Kč včetně DPH, pokud se uplatňuje. Akce zdarma: zadejte 0." : "Akce zdarma: zadejte 0.";
+
+    private string Label(CzechCase c) => EventTypeLabelService.GetName(Form.EventType, c);
+    private string LabelCap(CzechCase c) => EventTypeLabelService.GetNameCapitalized(Form.EventType, c);
+
+    private static readonly List<Select.SelectOption> _eventTypeOptions = new()
+    {
+        new Select.SelectOption("Camp", "Tábor"),
+        new Select.SelectOption("Training", "Soustředění"),
+        new Select.SelectOption("Other", "Jiná akce")
+    };
+
+    private RenderFragment StartDateField =>
+        @<DatePicker Label="Datum zahájení"
+                     Value="@Form.StartDate"
+                     ValueChanged="OnStartDateChanged"
+                     Min="@MinStartDate"
+                     Required="true"
+                     ErrorMessage="@GetValidationError("StartDate")" />;
+
+    private RenderFragment EndDateField =>
+        @<DatePicker Label="Datum ukončení"
+                     Value="@Form.EndDate"
+                     ValueChanged="OnEndDateChanged"
+                     Min="@(Form.StartDate ?? MinStartDate)"
+                     Required="true"
+                     ErrorMessage="@GetValidationError("EndDate")" />;
+
+    private RenderFragment MinAgeField =>
+        @<NumberSpinner Label="Minimální věk"
+                        Value="@(Form.MinAge ?? 0)"
+                        ValueChanged="OnMinAgeChanged"
+                        Min="0"
+                        Max="99"
+                        ErrorMessage="@GetValidationError("MinAge")" />;
+
+    private RenderFragment MaxAgeField =>
+        @<NumberSpinner Label="Maximální věk"
+                        Value="@(Form.MaxAge ?? 0)"
+                        ValueChanged="OnMaxAgeChanged"
+                        Min="0"
+                        Max="99"
+                        ErrorMessage="@GetValidationError("MaxAge")" />;
+
+    private void OnNameChanged(string? value) => Dispatcher.Dispatch(new SetCampNameAction(value ?? string.Empty));
+
+    private void OnDescriptionChanged(string? value) => Dispatcher.Dispatch(new SetCampDescriptionAction(value));
+
+    private void OnWebsiteUrlChanged(string? value) => Dispatcher.Dispatch(new SetCampWebsiteUrlAction(value));
+
+    private void OnEventTypeChanged(string? value)
+    {
+        if (Enum.TryParse<EventType>(value, out var eventType))
+            Dispatcher.Dispatch(new SetCampEventTypeAction(eventType));
+    }
+
+    private void OnStartDateChanged(DateOnly? value) => Dispatcher.Dispatch(new SetCampStartDateAction(value));
+
+    private void OnEndDateChanged(DateOnly? value) => Dispatcher.Dispatch(new SetCampEndDateAction(value));
+
+    private void OnLocationChanged(string? value) => Dispatcher.Dispatch(new SetCampLocationAction(value));
+
+    private void OnRegistrationOpenFromChanged(DateTime? value) => Dispatcher.Dispatch(new SetCampRegistrationOpenFromAction(value));
+
+    private void OnRegistrationOpenToChanged(DateTime? value) => Dispatcher.Dispatch(new SetCampRegistrationOpenToAction(value));
+
+    private void OnCapacityChanged(int value) => Dispatcher.Dispatch(new SetCampCapacityAction(value));
+
+    private void OnMinAgeChanged(int value) => Dispatcher.Dispatch(new SetCampMinAgeAction(value > 0 ? value : null));
+
+    private void OnMaxAgeChanged(int value) => Dispatcher.Dispatch(new SetCampMaxAgeAction(value > 0 ? value : null));
+
+    private void OnRequireBirthNumberChanged(bool value) => Dispatcher.Dispatch(new SetCampRequireBirthNumberAction(value));
+
+    private void OnShowCapacityChanged(bool value) => Dispatcher.Dispatch(new SetCampShowCapacityAction(value));
+
+    private void OnAllowWaitlistChanged(bool value) => Dispatcher.Dispatch(new SetCampAllowWaitlistAction(value));
+
+    private void OnWaitlistOfferDaysChanged(int value) => Dispatcher.Dispatch(new SetCampWaitlistOfferDaysAction(value));
+
+    private void OnTermsEnabledChanged(bool value) => Dispatcher.Dispatch(new SetCampTermsEnabledAction(value));
+
+    private void OnTermsTextChanged(string? value) => Dispatcher.Dispatch(new SetCampTermsTextAction(value));
+
+    // The number input hands over "4500.50" whatever the culture (cs-CZ would drop it).
+    private void OnPriceChanged(string? value) => Dispatcher.Dispatch(new SetCampPriceAction(DecimalInput.ParseOrNull(value)));
+
+    private string? GetValidationError(string fieldName) =>
+        Form.ValidationErrors.TryGetValue(fieldName, out var error) ? error : null;
+}

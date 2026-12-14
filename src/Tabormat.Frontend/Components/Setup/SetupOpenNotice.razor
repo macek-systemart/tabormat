@@ -1,0 +1,27 @@
+@namespace Tabormat.Frontend.Components.Setup
+
+@using Fluxor
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+
+@inject ISetupAvailability Availability
+@inject IState<AuthState> AuthState
+
+@* The link to the first-run setup on the login and the home page. It stands only while the instance has no organizer (the server says so) and
+   only for a visitor: a signed-in user has an account, so the instance is set up for them. A server that cannot be asked shows nothing. *@
+@if (_open && !AuthState.Value.IsAuthenticated)
+{
+    <div class="flex items-start gap-3 rounded-lg bg-status-info-bg text-status-info-text px-4 py-3 text-sm" data-setup-notice>
+        <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">rocket_launch</span>
+        <p>
+            Tato instalace Tabormatu ještě není nastavená.
+            <a href="/setup" class="inline-flex items-center min-h-11 font-semibold underline hover:no-underline" data-setup-link>Spustit první nastavení</a>
+        </p>
+    </div>
+}
+
+@code {
+    private bool _open;
+
+    protected override async Task OnInitializedAsync() => _open = await Availability.IsOpenAsync();
+}

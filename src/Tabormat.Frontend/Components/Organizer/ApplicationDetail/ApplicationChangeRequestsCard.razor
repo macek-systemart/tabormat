@@ -1,0 +1,188 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Žádosti o opravu: what the parent asks to correct in the core of the child (the name, the date of birth, the birth number, the health insurance company; D-144). A waiting request shows what
+   is on file and what is asked for; the organizer approves (the values go to the application and the parent is told) or rejects with a note the parent reads. The birth number is shown here
+   while the request waits (the organizer compares it with the document) and never after the decision. Nothing is shown while there are no requests. *@
+@if (_pending.Count > 0)
+{
+    @foreach (var request in _pending)
+    {
+        <section @key="request.Id" class="bg-bg-card rounded-xl border-2 border-status-warning-text/40 shadow-sm p-6 space-y-4" aria-labelledby="@($"change-request-title-{request.Id}")" data-change-request="Pending" data-change-request-id="@request.Id">
+            <div class="space-y-1">
+                <h2 id="@($"change-request-title-{request.Id}")" class="text-lg font-bold text-text-primary">Rodič žádá o opravu údajů dítěte</h2>
+                <p class="text-xs text-text-muted">Podáno @PragueTime.FormatDateTime(request.CreatedAt)</p>
+                @if (!string.IsNullOrWhiteSpace(request.Note))
+                {
+                    <p class="text-sm text-text-secondary break-words" data-change-request-note>„@request.Note“</p>
+                }
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm" data-change-request-fields>
+                    <thead class="border-b border-border">
+                        <tr>
+                            <th class="py-2 pr-4 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Údaj</th>
+                            <th class="py-2 pr-4 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Teď v přihlášce</th>
+                            <th class="py-2 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Rodič žádá</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border">
+                        @foreach (var field in request.Fields)
+                        {
+                            <tr data-change-field="@field.Key">
+                                <th class="py-2 pr-4 font-medium text-text-primary" scope="row">@field.Label</th>
+                                @if (field.ValuesHidden)
+                                {
+                                    <td class="py-2 text-text-muted" colspan="2" data-change-hidden>Hodnoty se tu nezobrazují.</td>
+                                }
+                                else
+                                {
+                                    <td class="py-2 pr-4 text-text-secondary break-words" data-change-current>@Shown(field.CurrentValue)</td>
+                                    <td class="py-2 font-medium text-text-primary break-words" data-change-requested>@Shown(field.RequestedValue)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (_rejecting == request.Id)
+            {
+                <Textarea Label="Důvod zamítnutí (nepovinné, rodič ho přečte)" Rows="3" MaxLength="500" @bind-Value="_rejectNote" />
+            }
+
+            @if (_error is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-change-request-error />
+            }
+
+            <div class="flex flex-wrap gap-3">
+                @if (_rejecting == request.Id)
+                {
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg border border-status-error-text text-status-error-text text-sm font-semibold hover:bg-status-error-bg transition-colors disabled:opacity-50"
+                            data-confirm-reject
+                            disabled="@_isBusy"
+                            @onclick="() => RejectAsync(request.Id)">
+                        Zamítnout žádost
+                    </button>
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                            data-cancel-reject
+                            disabled="@_isBusy"
+                            @onclick="() => { _rejecting = null; _rejectNote = null; }">
+                        Zpět
+                    </button>
+                }
+                else
+                {
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                            data-approve-request
+                            disabled="@_isBusy"
+                            @onclick="() => ApproveAsync(request.Id)">
+                        Schválit opravu
+                    </button>
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                            data-reject-request
+                            disabled="@_isBusy"
+                            @onclick="() => StartReject(request.Id)">
+                        Zamítnout
+                    </button>
+                }
+            </div>
+        </section>
+    }
+}
+else if (_loadError is not null)
+{
+    <ErrorState Message="@_loadError" OnRetry="LoadAsync" />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    /// <summary>The page reloads the application once a request was decided: the child tab shows the new values and the history the new rows.</summary>
+    [Parameter]
+    public EventCallback OnDecided { get; set; }
+
+    private List<ChangeRequestResponse> _pending = [];
+    private bool _isBusy;
+    private Guid? _rejecting;
+    private string? _rejectNote;
+    private string? _loadError;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        try
+        {
+            _pending = (await ApiClient.GetApplicationChangeRequestsAsync(ApplicationId)).Where(r => r.Status == ChangeRequestStatus.Pending).ToList();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _) = ApiServerError.Describe(ex, "Nepodařilo se načíst žádosti o opravu.");
+        }
+    }
+
+    private void StartReject(Guid requestId)
+    {
+        _error = null;
+        _rejectNote = null;
+        _rejecting = requestId;
+    }
+
+    private async Task ApproveAsync(Guid requestId)
+    {
+        await DecideAsync(() => ApiClient.ApproveChangeRequestAsync(requestId), "Oprava je schválená, údaje v přihlášce jsou nové a rodič má e-mail.", "Opravu se nepodařilo schválit.");
+    }
+
+    private async Task RejectAsync(Guid requestId)
+    {
+        await DecideAsync(
+            () => ApiClient.RejectChangeRequestAsync(requestId, new RejectChangeRequestRequest { Note = string.IsNullOrWhiteSpace(_rejectNote) ? null : _rejectNote.Trim() }),
+            "Žádost je zamítnutá, rodič má e-mail.", "Žádost se nepodařilo zamítnout.");
+    }
+
+    private async Task DecideAsync(Func<Task> call, string success, string failure)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _error = null;
+        _isBusy = true;
+        try
+        {
+            await call();
+            _rejecting = null;
+            _rejectNote = null;
+            NotificationService.ShowSuccess(success);
+            await LoadAsync();
+            await OnDecided.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, failure).Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private static string Shown(string? value) => string.IsNullOrWhiteSpace(value) ? "(prázdné)" : value;
+}

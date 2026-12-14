@@ -1,0 +1,475 @@
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
+
+@* The Připravenost tab of the event (D-124): the submitted applications that are not ready, each with what is missing (the parent's turn) and what waits for the organizer, a summary
+   of the whole event by kind ("12 bez dokumentu, 5 neuhrazeno") that is also the filter, the status filter and the selection for "Urgovat vybrané" (a bulk e-mail with the quick reply
+   "Co chybí", where {{missingItems}} is each parent's own list). The server counts it (the same service as the card of the parent and the AI assistant); the tab loads its own
+   data (D-063) and keeps its own state (D-084). Nothing is sent from here: the e-mail goes out only when a person sends it from the form (D-017). Next to the kinds, "Urgovat chybějící dokumenty"
+   (W1, D-142) opens the form of the document reminder: the e-mail "Urgence chybějícího dokumentu" of the event to the parents whose application lacks a document, chosen and counted by the server. *@
+<div data-tab="readiness" class="space-y-4">
+    <div class="space-y-1">
+        <h2 class="text-lg font-bold text-text-primary">Připravenost</h2>
+        <p class="text-sm text-text-secondary">Co ještě chybí u odeslaných přihlášek. Vyberte přihlášky a urgujte rodiče jedním e-mailem, každý v něm dostane seznam toho svého.</p>
+    </div>
+
+    @if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else if (_data is null)
+    {
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-readiness-skeleton>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+        </div>
+    }
+    else
+    {
+        <section class="bg-bg-card rounded-xl border border-border shadow-sm p-4 sm:p-6 space-y-3" aria-labelledby="readiness-summary-title" data-readiness-summary>
+            <h3 id="readiness-summary-title" class="text-sm font-semibold text-text-primary" data-readiness-headline>
+                @if (_data.ApplicableCount == 0)
+                {
+                    <text>Zatím není žádná odeslaná přihláška.</text>
+                }
+                else if (_data.ReadyCount == _data.ApplicableCount)
+                {
+                    <text>Všech @CzechPlural.Format(_data.ApplicableCount, "přihláška", "přihlášky", "přihlášek") je připraveno.</text>
+                }
+                else
+                {
+                    <text>@_data.ReadyCount z @CzechPlural.Format(_data.ApplicableCount, "přihlášky", "přihlášek", "přihlášek") je připraveno, @(_data.ApplicableCount - _data.ReadyCount) ne.</text>
+                }
+            </h3>
+
+            @if (_data.KindCounts.Count > 0)
+            {
+                <ul class="flex flex-wrap gap-2" aria-label="Filtr podle toho, co chybí">
+                    @foreach (var count in _data.KindCounts)
+                    {
+                        var active = _kind == count.Kind;
+                        <li>
+                            <button type="button"
+                                    class="@KindClass(active)"
+                                    aria-pressed="@(active ? "true" : "false")"
+                                    data-readiness-kind="@count.Kind"
+                                    @onclick="() => ToggleKindAsync(count.Kind)">
+                                <strong class="tabular-nums">@count.Count</strong> @KindLabel(count.Kind)
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (HasDocumentGap)
+            {
+                <div class="pt-1">
+                    <button type="button"
+                            class="inline-flex items-center gap-2 min-h-11 px-4 rounded-lg border border-border-input bg-bg-card text-sm font-semibold text-text-primary hover:bg-bg-page transition-colors"
+                            data-reminder-open
+                            @onclick="() => _reminderOpen = true">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_unread</span>
+                        Urgovat chybějící dokumenty
+                    </button>
+                </div>
+            }
+
+            @if (_reminderSent is not null)
+            {
+                <p class="text-sm text-status-success-text font-medium" role="status" data-reminder-sent>@_reminderSent</p>
+            }
+        </section>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="relative">
+                <select class="appearance-none h-12 pl-4 pr-10 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-medium focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none cursor-pointer"
+                        aria-label="Filtr stavu přihlášky"
+                        value="@_status"
+                        data-readiness-status-filter
+                        @onchange="OnStatusChangedAsync">
+                    <option value="">Stav: Vše</option>
+                    @foreach (var status in _data.StatusCounts)
+                    {
+                        <option value="@status.Status">@CzechLabels.ForApplicationStatus(status.Status) (@status.Count)</option>
+                    }
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-text-primary">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
+                </div>
+            </div>
+            @if (_kind is not null || !string.IsNullOrEmpty(_status))
+            {
+                <button type="button"
+                        class="inline-flex items-center gap-2 h-12 px-4 rounded-lg border border-border-input bg-bg-input text-text-primary text-sm font-semibold hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                        data-readiness-clear
+                        @onclick="ClearFiltersAsync">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt_off</span>
+                    Vymazat filtry
+                </button>
+            }
+        </div>
+
+        @if (_data.Rows.Items.Count == 0)
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm">
+                <EmptyState Icon="task_alt"
+                            Title="@(_data.ApplicableCount == 0 ? "Žádné přihlášky" : _kind is null && string.IsNullOrEmpty(_status) ? "Vše je připraveno" : "Žádná přihláška neodpovídá filtru")"
+                            Description="@(_data.ApplicableCount == 0 ? "Až rodiče odešlou přihlášky, uvidíte tady, co jim ještě chybí." : _kind is null && string.IsNullOrEmpty(_status) ? "U žádné odeslané přihlášky nic nechybí a nic nečeká na vás." : "Zkuste jiný filtr nebo ho vymažte.")" />
+            </div>
+        }
+        else
+        {
+            <div class="@(_selected.Count > 0 ? "pb-24" : null)" data-readiness-wrapper>
+                <div class="w-full overflow-hidden rounded-xl border border-border shadow-sm bg-bg-card">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm" data-readiness-table>
+                            <thead class="bg-bg-page dark:bg-white/5 border-b border-border">
+                                <tr>
+                                    <th class="px-4 py-3 w-12" scope="col">
+                                        <input type="checkbox"
+                                               checked="@AllOnPageSelected"
+                                               @onchange="OnSelectPageChanged"
+                                               class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary"
+                                               aria-label="Vybrat všechny přihlášky na stránce" />
+                                    </th>
+                                    <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
+                                    <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Zástupce</th>
+                                    @* On a phone the status gives its width to what is missing, the reason of the tab (the status filter above still says it). *@
+                                    <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Stav</th>
+                                    <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Co chybí</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-border">
+                                @foreach (var row in _data.Rows.Items)
+                                {
+                                    <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors" data-readiness-row="@row.ApplicationId">
+                                        <td class="px-4 py-4 w-12">
+                                            <input type="checkbox"
+                                                   aria-label="@($"Vybrat {NameOf(row)}")"
+                                                   checked="@_selected.Contains(row.ApplicationId)"
+                                                   @onchange="() => ToggleRow(row.ApplicationId)"
+                                                   class="w-4 h-4 text-primary-strong bg-white dark:bg-white/10 border-gray-300 dark:border-white/20 rounded focus:ring-primary" />
+                                        </td>
+                                        <td class="px-4 py-4 font-bold text-text-primary">
+                                            <a href="@($"/organizer/camps/{CampId}/participants/{row.ApplicationId}")" class="hover:underline focus-visible:underline" data-row-link>@NameOf(row)</a>
+                                        </td>
+                                        <td class="hidden md:table-cell px-4 py-4 text-text-secondary">@(string.IsNullOrWhiteSpace(row.GuardianName) ? "—" : row.GuardianName)</td>
+                                        <td class="hidden sm:table-cell px-4 py-4"><StatusPill ApplicationStatus="@row.Status" DotIndicator="true" /></td>
+                                        <td class="px-4 py-4">
+                                            @* What is missing is the content of the tab, so it reads as text, one item a line: what the parent owes first, with a warning icon, what waits for the organizer quieter.
+                                               Pills of 10 px were too small to read, and on a phone they broke a word a line and ran out of the table (UX review W7). *@
+                                            <ul class="space-y-1 min-w-[10rem]" data-readiness-items>
+                                                @foreach (var item in row.Items)
+                                                {
+                                                    var missing = item.Severity == ReadinessSeverity.Missing;
+                                                    <li class="flex items-start gap-1.5 @(missing ? "text-text-primary" : "text-text-secondary")" data-readiness-item="@item.Kind" data-severity="@item.Severity">
+                                                        <span class="material-symbols-outlined text-[18px] leading-5 shrink-0 @(missing ? "text-status-warning-text" : "text-text-muted")" aria-hidden="true">@(missing ? "error" : "hourglass_top")</span>
+                                                        <span class="min-w-0 break-words">@item.Label</span>
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (TotalPages > 1)
+                    {
+                        <div class="px-6 py-3 border-t border-border">
+                            <Pagination CurrentPage="@_page"
+                                        TotalPages="@TotalPages"
+                                        TotalItems="@_data.Rows.TotalCount"
+                                        PageSize="@PageSize"
+                                        OnPageChanged="OnPageChangedAsync" />
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@if (_reminderOpen)
+{
+    <MissingDocumentsReminderModal CampId="@CampId"
+                                   OnClose="() => _reminderOpen = false"
+                                   OnSent="OnReminderSent" />
+}
+
+@if (_emailOpen)
+{
+    <BulkEmailModal CampId="@CampId"
+                    OrganizerId="@OrganizerId"
+                    SelectedIds="@_urged"
+                    SkippedCount="@_skipped"
+                    OnIncludeSkipped="UrgeAnyway"
+                    InitialSubject="@ReplySnippetDefaults.MissingItemsSubject"
+                    InitialBody="@_missingItemsBody"
+                    OnClose="() => _emailOpen = false"
+                    OnSent="OnEmailSent" />
+}
+
+@* The answer to "Urgovat vybrané" when nobody of the selection lacks anything stands right above the button that asked: below the table it was out of sight
+   and the click seemed to do nothing (UX review W7). *@
+<FloatingActionBar SelectedCount="@_selected.Count" OnDeselectAll="DeselectAll" Notice="@(_nothingToUrge ? NothingToUrgeNotice : null)">
+    <Actions>
+        <button type="button"
+                class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10 dark:hover:bg-white/20 transition-colors"
+                data-readiness-nudge
+                @onclick="OpenEmailAsync">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_unread</span>
+            Urgovat vybrané
+        </button>
+    </Actions>
+</FloatingActionBar>
+
+@code {
+    private const int PageSize = 25;
+
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    /// <summary>The organizer of the event: whose quick reply "Co chybí" the nudge starts from.</summary>
+    [Parameter]
+    public Guid OrganizerId { get; set; }
+
+    private CampReadinessResponse? _data;
+    private string? _loadError;
+    private bool _isNetworkError;
+    private ReadinessItemKind? _kind;
+    private string? _status;
+    private int _page = 1;
+    private int _loadVersion;
+
+    // The selection stays while the organizer filters and turns the pages; a number read from the server is never what decides who gets the e-mail.
+    private readonly HashSet<Guid> _selected = [];
+    private bool _emailOpen;
+
+    // The urge of a missing document (D-142): whether its form is open and what it said after it sent.
+    private bool _reminderOpen;
+    private string? _reminderSent;
+
+    // What each application seen so far lacks (the selection may reach back to a page that is no longer shown), who the e-mail goes to and how many selected ones were left out of it.
+    private readonly Dictionary<Guid, int> _missing = [];
+    private List<Guid> _urged = [];
+    private int _skipped;
+    private bool _nothingToUrge;
+    private string _missingItemsBody = ReplySnippetDefaults.All.Single(d => d.Key == ReplySnippetDefaults.MissingItemsKey).Body;
+
+    private int TotalPages => _data is null ? 1 : Math.Max(1, (int)Math.Ceiling(_data.Rows.TotalCount / (double)PageSize));
+
+    // The urge has someone to write to only while an application has a document that is missing, rejected or invalid.
+    private bool HasDocumentGap => _data is not null
+        && _data.KindCounts.Any(c => c.Kind is ReadinessItemKind.DocumentMissing or ReadinessItemKind.DocumentRejected or ReadinessItemKind.DocumentInvalid);
+
+    private bool AllOnPageSelected => _data is { Rows.Items.Count: > 0 } && _data.Rows.Items.All(r => _selected.Contains(r.ApplicationId));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        // A slower answer of an earlier filter must not replace the table of the filter chosen after it.
+        var version = ++_loadVersion;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            var data = await ApiClient.GetCampReadinessAsync(CampId, _kind?.ToString(), string.IsNullOrEmpty(_status) ? null : _status, _page, PageSize);
+            if (version == _loadVersion)
+            {
+                _data = data;
+                foreach (var row in data.Rows.Items)
+                {
+                    _missing[row.ApplicationId] = row.MissingCount;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (version == _loadVersion)
+            {
+                (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Připravenost přihlášek se nepodařilo načíst.");
+            }
+        }
+    }
+
+    private async Task ReloadAsync(int page)
+    {
+        _page = page;
+        await LoadAsync();
+    }
+
+    private Task ToggleKindAsync(ReadinessItemKind kind)
+    {
+        _kind = _kind == kind ? null : kind;
+        return ReloadAsync(1);
+    }
+
+    private Task OnStatusChangedAsync(ChangeEventArgs e)
+    {
+        _status = e.Value?.ToString();
+        return ReloadAsync(1);
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        _kind = null;
+        _status = null;
+        return ReloadAsync(1);
+    }
+
+    private Task OnPageChangedAsync(int page) => ReloadAsync(page);
+
+    private void ToggleRow(Guid id)
+    {
+        _nothingToUrge = false;
+        if (!_selected.Remove(id))
+        {
+            _selected.Add(id);
+        }
+    }
+
+    private void OnSelectPageChanged(ChangeEventArgs e)
+    {
+        _nothingToUrge = false;
+        var all = e.Value is true || string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        foreach (var row in _data?.Rows.Items ?? [])
+        {
+            if (all)
+            {
+                _selected.Add(row.ApplicationId);
+            }
+            else
+            {
+                _selected.Remove(row.ApplicationId);
+            }
+        }
+    }
+
+    private void DeselectAll()
+    {
+        _selected.Clear();
+        _nothingToUrge = false;
+    }
+
+    // The nudge starts from the organizer's own quick reply "Co chybí" when he has one (he may have changed the wording), else from the suggested text. A reply an AI assistant created under that name
+    // is not "his own": it is text nobody has read yet, so it never becomes the start of an e-mail to parents without the organizer choosing it himself in the form.
+    //
+    // It goes only to the parents who have something to complete: an application whose row only waits for the organizer (a document to review, an invoice not issued yet) lacks nothing, and the text of
+    // the urge ("nám ještě chybí:") would have nothing under it. The selected ones left out are counted in the form, where the organizer can add them anyway (C6 of the independent review of W7).
+    private async Task OpenEmailAsync()
+    {
+        if (_selected.Count == 0)
+        {
+            return;
+        }
+
+        _urged = [.. _selected.Where(id => _missing.GetValueOrDefault(id) > 0)];
+        _skipped = _selected.Count - _urged.Count;
+        _nothingToUrge = _urged.Count == 0;
+        if (_nothingToUrge)
+        {
+            return;
+        }
+
+        await OpenFormAsync();
+    }
+
+    private async Task OpenFormAsync()
+    {
+        if (OrganizerId != Guid.Empty)
+        {
+            try
+            {
+                var own = (await ApiClient.GetReplySnippetsAsync(OrganizerId)).Items
+                    .FirstOrDefault(s => s.AiClientName is null && string.Equals(s.Name.Trim(), ReplySnippetDefaults.All.Single(d => d.Key == ReplySnippetDefaults.MissingItemsKey).Name, StringComparison.CurrentCultureIgnoreCase));
+                if (own is not null)
+                {
+                    _missingItemsBody = own.Body;
+                }
+            }
+            catch (Exception)
+            {
+                // The suggested text is a start, not a need: the form opens with it.
+            }
+        }
+
+        _emailOpen = true;
+    }
+
+    // The organizer's own selection has the last word: the ones that lack nothing are added to the e-mail, or the e-mail is written to them when there is nobody else.
+    private async Task UrgeAnyway()
+    {
+        _urged = [.. _selected];
+        _skipped = 0;
+        _nothingToUrge = false;
+        if (!_emailOpen)
+        {
+            await OpenFormAsync();
+        }
+    }
+
+    private async Task OnReminderSent(int parents)
+    {
+        _reminderOpen = false;
+        _reminderSent = $"Urgence odešla {CzechPlural.Format(parents, "rodiči", "rodičům", "rodičům")}.";
+        await LoadAsync();
+    }
+
+    private async Task OnEmailSent()
+    {
+        _emailOpen = false;
+        DeselectAll();
+        await LoadAsync();
+    }
+
+    // It floats over the table: the card underneath keeps the warning colour (translucent in the dark theme) from showing the rows through.
+    private RenderFragment NothingToUrgeNotice => @<div class="rounded-xl bg-bg-card shadow-lg" role="status" data-readiness-nothing-to-urge>
+        <div class="rounded-xl border border-status-warning-text/40 bg-status-warning-bg p-4 space-y-2">
+            <p class="text-sm text-status-warning-text font-medium">U vybraných přihlášek nic nechybí: čeká se na vás, nebo je vše hotovo. Urgence by rodiče o nic nežádala.</p>
+            <button type="button" class="min-h-11 px-4 rounded-lg border border-border-input bg-bg-card text-sm font-semibold text-text-primary hover:bg-bg-page transition-colors" data-readiness-urge-anyway @onclick="UrgeAnyway">
+                Přesto napsat rodičům vybraných
+            </button>
+        </div>
+    </div>;
+
+    private static string NameOf(CampReadinessRowResponse row)
+    {
+        var name = $"{row.ChildFirstName} {row.ChildLastName}".Trim();
+        return name.Length == 0 ? "Bez jména" : name;
+    }
+
+    private static string KindClass(bool active) =>
+        "inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border text-sm transition-colors "
+        + (active
+            ? "border-primary-strong bg-primary/10 text-text-primary font-semibold"
+            : "border-border bg-bg-input text-text-secondary hover:bg-bg-page");
+
+    private static string KindLabel(ReadinessItemKind kind) => kind switch
+    {
+        ReadinessItemKind.DocumentMissing => "bez dokumentu",
+        ReadinessItemKind.DocumentRejected => "s odmítnutým dokumentem",
+        ReadinessItemKind.DocumentPendingReview => "s dokumentem ke kontrole",
+        ReadinessItemKind.DocumentInvalid => "s neplatným dokumentem",
+        ReadinessItemKind.DocumentDateMissing => "bez data vystavení dokumentu",
+        ReadinessItemKind.OriginalNotPresented => "bez předloženého originálu",
+        ReadinessItemKind.OriginalNotReturned => "s nevráceným originálem",
+        ReadinessItemKind.OriginalPresented => "s předloženým originálem",
+        ReadinessItemKind.CompletionRequested => "čeká na doplnění",
+        ReadinessItemKind.InvoiceNotIssued => "bez faktury",
+        ReadinessItemKind.InvoiceUnpaid => "neuhrazeno",
+        ReadinessItemKind.InvoicePartiallyPaid => "částečně uhrazeno",
+        ReadinessItemKind.InvoiceOverdue => "po splatnosti",
+        ReadinessItemKind.CustomFieldMissing => "bez odpovědi na otázku",
+        ReadinessItemKind.TransportMissing => "bez vybrané dopravy",
+        _ => "jiná položka",
+    };
+}

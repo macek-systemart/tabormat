@@ -1,0 +1,69 @@
+# Render Blueprint: Tabormat z hotového image, Render Postgres a disk pro /data.
+# Specifikace: https://render.com/docs/blueprint-spec (ověřeno 2026-12-11). Postup a limity: docs/HOSTING.md.
+#
+# Co to stojí (ceník https://render.com/pricing, 2026-12-11): služba 0.5c-512mb 7 USD, disk 0,25 USD za GB a měsíc (10 GB = 2,50 USD),
+# Postgres 0.1c-256mb 6 USD, dohromady zhruba 15,50 USD měsíčně. Plán free nejde: nemá disk, po 15 minutách bez provozu usne (pošta
+# z fronty pak neodchází), blokuje odchozí porty 465 a 587 a databáze free po 30 dnech zanikne.
+#
+# Aktualizace: služba z image se po vydání nové verze sama nenasadí (autoDeployTrigger na image nepůsobí). Novou verzi nasadí
+# „Manual Deploy“ v dashboardu nebo deploy hook (URL hooku je tajemství).
+services:
+  - type: web
+    name: tabormat
+    runtime: image
+    image:
+      # Hlavní verze 1: ruční nasazení vezme nejnovější 1.x. Přechod na další hlavní verzi je vědomý krok (poznámky k vydání).
+      url: ghcr.io/macek-systemart/tabormat:1
+    # 512 MB: kontejner aplikace měl v e2e stacku pod zátěží testů zhruba 350 MB (orientační měření, ne zátěž instance).
+    # Když ho Render ukončí pro nedostatek paměti, zvyšte plán na 1c-2g.
+    plan: 0.5c-512mb
+    region: frankfurt
+    healthCheckPath: /health
+    # Datová složka instance: nahrané soubory, vygenerované klíče (secrets.json), setup token a zálohy. Disk je jen na placeném plánu,
+    # služba s diskem jde nasadit jen s krátkým výpadkem a nejde škálovat na víc instancí. Render jednou denně dělá snímek disku a drží
+    # ho 7 dní. Image běží jako uživatel bez rootu (uid 1654); komu Render disk přidělí, dokumentace neuvádí (neověřeno, ověřit
+    # nahráním souboru při zkušebním nasazení).
+    disk:
+      name: tabormat-data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      # Image poslouchá na 8080 (ASPNETCORE_HTTP_PORTS), výchozí PORT Renderu je 10000.
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tabormat-db
+          property: connectionString
+      # Klíče vygeneruje Render jednou při založení (generateValue: náhodných 256 bitů v base64, jen když proměnná ještě neexistuje).
+      # MailSecrets__Key (klíč k heslům pošty, base64 přesně 32 bajtů) Blueprint nenastavuje: přesný tvar hodnoty generateValue Render
+      # neuvádí, proto klíč při prvním startu vygeneruje aplikace do /data/secrets.json na disku. Ten soubor patří do zálohy.
+      - key: Setup__Token
+        generateValue: true
+      - key: JwtSettings__SecretKey
+        generateValue: true
+      # Adresu instance (Frontend__BaseUrl, PublicUrls__Api) aplikace vezme z RENDER_EXTERNAL_URL (https://<jméno>.onrender.com).
+      # Pro vlastní doménu nastavte obě na https://vase-domena.cz.
+      #
+      # Veřejný provoz na službu přeposílá proxy Renderu (https://render.com/docs/web-services), proto aplikace věří hlavičkám
+      # X-Forwarded-For a X-Forwarded-Proto z jakékoli adresy; bez toho by všichni návštěvníci sdíleli adresu proxy a limit přihlášení by je
+      # brzdil společně. Služby téhož workspace vidí službu v soukromé síti a hlavičky by mohly podvrhnout. Kolik proxy je před službou,
+      # Render neuvádí (neověřeno); aplikace bere poslední adresu v X-Forwarded-For.
+      - key: ForwardedHeaders__KnownNetworks__0
+        value: "0.0.0.0/0"
+      - key: ForwardedHeaders__KnownNetworks__1
+        value: "::/0"
+      # Tlačítko „Aktualizovat teď“ v aplikaci: po založení služby uložte do proměnné Updates__RenderDeployHookUrl adresu deploy hooku
+      # z nastavení služby (tajemství, do repa nepatří). Poštu posílá SMTP organizace z průvodce /setup; záložní SMTP instance
+      # (Smtp__Host) potřebuje i Smtp__FromEmail, jinak aplikace nenastartuje. Ostatní proměnné: docs/ARCHITECTURE.md §9.
+
+databases:
+  - name: tabormat-db
+    # Hlavní verze 17: pg_dump v image je verze 17 a záloha musí mít stejnou nebo vyšší verzi než server. Verzi nejde později změnit.
+    postgresMajorVersion: "17"
+    plan: 0.1c-256mb
+    region: frankfurt
+    databaseName: tabormat
+    user: tabormat
+    # Jen soukromá síť Renderu (aplikace se připojuje interní adresou).
+    ipAllowList: []

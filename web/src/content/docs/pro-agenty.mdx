@@ -1,0 +1,37 @@
+---
+title: Pro AI agenty
+description: llms.txt, pokyny AGENTS.md a instalační skill Tabormatu pro Claude Code.
+---
+
+## Dokumentace pro jazykové modely
+
+Celá dokumentace tohoto webu je i ve formátu [llms.txt](https://llmstxt.org/):
+
+- [`/llms.txt`](/llms.txt) – přehled s odkazy;
+- [`/llms-full.txt`](/llms-full.txt) – celá dokumentace v jednom souboru;
+- [`/llms-small.txt`](/llms-small.txt) – zkrácená verze pro menší kontext.
+
+## Vývoj Tabormatu
+
+Pokyny pro agenty, kteří mění kód Tabormatu (příkazy, testy, konvence, ochrana dat), jsou v
+[`AGENTS.md`](https://github.com/macek-systemart/tabormat/blob/main/AGENTS.md) v kořeni repozitáře.
+
+## Instalace s Claude Code
+
+Skill [`tabormat-install`](https://github.com/macek-systemart/tabormat/tree/main/skills/tabormat-install) provede Claude Code
+instalací Tabormatu na vlastní server přes Docker Compose, na Railway nebo na Render: zkontroluje předpoklady (DNS, porty,
+Docker, odchozí SMTP), spustí instalaci, ověří, že instance odpovídá, a řekne vám, kde najdete setup token.
+
+Claude Code hledá skilly ve složce `~/.claude/skills/<jméno>/SKILL.md` (pro všechny projekty) nebo
+`.claude/skills/<jméno>/SKILL.md` v projektu ([dokumentace Claude Code](https://code.claude.com/docs/en/skills)):
+
+```sh
+mkdir -p ~/.claude/skills/tabormat-install
+curl -fsSL -o ~/.claude/skills/tabormat-install/SKILL.md \
+  https://raw.githubusercontent.com/macek-systemart/tabormat/main/skills/tabormat-install/SKILL.md
+```
+
+Pak v Claude Code napište třeba „Nainstaluj Tabormat na můj server“ nebo spusťte `/tabormat-install`.
+
+Skill nic nemaže a před každým krokem, který mění server (instalace balíčků, firewall, spuštění instalace), se zeptá.
+Hesla a klíče z `.env` nevypisuje do konverzace.

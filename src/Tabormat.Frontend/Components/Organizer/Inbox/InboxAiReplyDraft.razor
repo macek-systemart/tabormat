@@ -1,0 +1,321 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@inject IInboxReplyClient ReplyClient
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* "Koncept od AI asistenta" (D-120): an answer that a connected AI application wrote for this e-mail and did not send. The organizer reads it, edits it
+   and sends it through the ordinary reply (from the address of the event, with the signature) or discards it. The text is written by the assistant, which may
+   have read a hostile message, so it is shown as plain text in a field the organizer controls, never as markup, and nothing leaves until he presses the button.
+   The draft leaves without attachments (the attachments of the ordinary form below are not sent with it), and the box says so. Discarding asks first: the text
+   cannot be brought back. The server removes the draft when any reply to the message is sent. What the organizer has to look at first is counted by the server
+   (Draft.Warnings: a link or an account that is not his, a signed link, a character that is not seen, the address the reply goes to, the sender that is not verified, an address
+   that is not the family's)
+   and said above the buttons; it never blocks the sending, the decision is the click of a person (D-120, third correction round). *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-inbox-ai-draft>
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary focus:outline-none" tabindex="-1" @ref="_heading">Koncept od AI asistenta</h2>
+        <p class="text-sm text-text-secondary" data-inbox-ai-draft-origin>
+            @* The name the application chose for itself, cut like the sentences of the consent page (AiConsent.ShortName): a long one would push the rest away. *@
+            Napsal ho připojený asistent (<strong class="text-text-primary break-words" data-inbox-ai-draft-client>@AiConsent.ShortName(Draft.ClientName)</strong>, @PragueTime.FormatDateTime(Draft.UpdatedAt)).
+            Nic se neodeslalo.@if (Message.CanReply)
+            {
+                @* On a message that cannot be answered the box says below that only Zahodit is left; it does not ask to send first (UX review M3). *@
+                <text> Přečtěte si ho, případně upravte, a odešlete, nebo zahoďte.</text>
+            }
+        </p>
+    </div>
+
+    @if (!Message.CanReply)
+    {
+        <p class="text-sm text-text-secondary" data-inbox-ai-draft-disabled>
+            @(Message.IsAutomatic
+                ? "Na automatickou zprávu nejde odpovědět, koncept jde jen zahodit."
+                : "Zpráva nemá adresu, na kterou by šlo odpovědět, koncept jde jen zahodit.")
+        </p>
+    }
+    else
+    {
+        <p class="text-sm text-text-secondary" data-inbox-ai-draft-target>
+            @* A long address breaks at its hyphens first and anywhere only when it must (break-all cut it in the middle of a word, "@ve|lmi", UX review B-406). *@
+            Odpověď půjde na adresu <strong class="text-text-primary wrap-anywhere">@Message.ReplyAddress</strong> s vaším podpisem, bez příloh.
+        </p>
+
+        @* The organizer may put one of his quick replies into the text (D-125): it is filled in for the application of the message and is his, not the assistant's. *@
+        <ReplySnippetPicker OrganizerId="OrganizerId" ApplicationId="SnippetApplicationId" OnInsert="InsertSnippet" />
+
+        <Textarea @key="_bodyVersion"
+                  Label="Text konceptu"
+                  Value="@_body"
+                  ValueChanged="OnBodyChanged"
+                  MaxLength="10000"
+                  Rows="6"
+                  Required="true"
+                  ErrorMessage="@_bodyError" />
+
+        @* The warnings are about the text as the assistant wrote it and about the message; an organizer who edits the text sees them still, which is the safe side.
+           One quiet block with a list, not a box per warning: six boxes were taller than the text and outweighed the button (UX review B-406). A standing note of the
+           box, not an event: no role=alert. The send button points at its heading (aria-describedby), so a keyboard user who tabs from the text to the button hears it. *@
+        @if (Draft.Warnings.Count > 0)
+        {
+            @* The icon stands in the line of the heading, not in a column of its own: on a phone the list keeps the width for the sentences. *@
+            <div class="border-l-4 rounded-lg px-4 py-3 bg-status-warning-bg border-status-warning-text text-status-warning-text text-sm space-y-2" data-inbox-ai-draft-warnings>
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">warning</span>
+                    <h3 id="@_warningsHeadingId" class="font-bold">Před odesláním zkontrolujte</h3>
+                </div>
+                <ul class="list-disc pl-5 space-y-1 break-words">
+                    @foreach (var warning in Draft.Warnings)
+                    {
+                        <li data-inbox-ai-draft-warning="@warning">
+                            @if (warning == InboxReplyDraftWarning.ReplyAddressDiffers)
+                            {
+                                @* The two addresses in bold, so the organizer compares them; said without "Reply-To", which he does not know. *@
+                                <text>Zpráva přišla z adresy <strong>@Message.FromAddress</strong>, ale odesílatel chce odpověď na <strong>@Message.ReplyAddress</strong>. Ověřte, že ta adresa opravdu patří jemu.</text>
+                            }
+                            else if (warning == InboxReplyDraftWarning.RecipientNotGuardian)
+                            {
+                                @* The address in bold, so the organizer looks at it; what to do depends on whether the message has a family to compare it with.
+                                   A message that is not assigned has this warning always, also from the parent himself (the mail is only suggested to an application):
+                                   the step that ends it is in the sentence, it opens the dialog of the assignment, and after it the server counts the warning again (UX review B-417). *@
+                                if (Message.ApplicationId is null)
+                                {
+                                    <text>Zpráva není přiřazená k přihlášce, takže adresu <strong>@Message.ReplyAddress</strong> není s čím porovnat. </text>
+                                    @if (OnAssignRequested.HasDelegate)
+                                    {
+                                        <button type="button" class="font-semibold underline underline-offset-2 hover:no-underline" data-inbox-ai-draft-assign @onclick="() => OnAssignRequested.InvokeAsync()">Přiřaďte ji k přihlášce</button><text>, nebo si adresu ověřte jinak.</text>
+                                    }
+                                    else
+                                    {
+                                        <text>Přiřaďte ji k přihlášce, nebo si adresu ověřte jinak.</text>
+                                    }
+                                }
+                                else if (ReplyGoesToAGuardianAddress)
+                                {
+                                    @* The guardian himself wrote, often: the organizer sees him in the application and would not know why he is warned. The parent wrote that address
+                                       and nobody verified it (D-121), so the step is to ask the parent, whose address is verified (UX review D-121). *@
+                                    <text>Adresa <strong>@Message.ReplyAddress</strong> je v přihlášce uvedená jako e-mail zástupce, který nikdo neověřil. Než pošlete údaje o dítěti, ověřte si u rodiče, že zástupci opravdu patří.</text>
+                                }
+                                else
+                                {
+                                    <text>Adresa <strong>@Message.ReplyAddress</strong> není e-mail rodiče přiřazené přihlášky. Než pošlete údaje o dítěti, ověřte, komu patří.</text>
+                                }
+                            }
+                            else
+                            {
+                                @WarningText(warning)
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (Draft.Warnings.Any(TextWarnings.Contains))
+                {
+                    <p data-inbox-ai-draft-warnings-note>Upozornění k textu platí pro verzi od asistenta, po vaší úpravě nezmizí.</p>
+                }
+            </div>
+        }
+    }
+
+    @* A failed send or discard is said here, next to the buttons, also when the message cannot be answered and only Zahodit is left. *@
+    @if (_error is not null)
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-inbox-ai-draft-error="true" />
+    }
+
+    @* On a phone the buttons are full width, the send on top (like the consent page); from sm up side by side on the right. *@
+    <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+        <button type="button" class="@DialogButton.Secondary" disabled="@_isBusy" data-inbox-ai-draft-discard @ref="_discardButton" @onclick="() => _confirmDiscard = true">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+            Zahodit koncept
+        </button>
+        @if (Message.CanReply)
+        {
+            <button type="button" class="@DialogButton.Primary" disabled="@_isBusy" data-inbox-ai-draft-send aria-describedby="@(Draft.Warnings.Count > 0 ? _warningsHeadingId : null)" @onclick="SendAsync">
+                @if (_isSending)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm" aria-hidden="true">progress_activity</span>
+                }
+                else
+                {
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+                }
+                Odeslat odpověď
+            </button>
+        }
+    </div>
+</section>
+
+<ConfirmDialog IsOpen="@_confirmDiscard"
+               IsOpenChanged="@((bool open) => _confirmDiscard = open)"
+               Title="Zahodit koncept?"
+               Message="Text konceptu od AI asistenta se smaže a nepůjde vrátit. Nic se neodešle."
+               ConfirmText="Zahodit koncept"
+               Danger="true"
+               OnConfirm="DiscardAsync" />
+
+@code {
+    private readonly string _headingId = $"inbox-ai-draft-{Guid.NewGuid():N}";
+    private readonly string _warningsHeadingId = $"inbox-ai-draft-warnings-{Guid.NewGuid():N}";
+
+    // The warnings about the text of the draft; the others are about the message (where the reply goes, who sent it). Only these stay after an edit, so the note is said only with them.
+    private static readonly HashSet<InboxReplyDraftWarning> TextWarnings =
+    [
+        InboxReplyDraftWarning.ForeignLink, InboxReplyDraftWarning.SignedLink, InboxReplyDraftWarning.ForeignAccount,
+        InboxReplyDraftWarning.BirthNumber, InboxReplyDraftWarning.HiddenCharacter,
+    ];
+
+    private string? _body;
+    private string? _bodyError;
+    private int _bodyVersion;
+    private string? _error;
+    private bool _isSending;
+    private bool _isDiscarding;
+    private bool _confirmDiscard;
+
+    private ElementReference _heading;
+
+    // Zahodit is off while the draft is discarded, so the browser drops the focus from it to the page; a discard that failed gives it back (UX review M3).
+    private ElementReference _discardButton;
+    private bool _refocusDiscard;
+
+    private bool _isBusy => _isSending || _isDiscarding;
+
+    // The names and the list of what is missing go into the text only where the server does not warn about the address of the answer (it is the e-mail of the parent of the application the message is
+    // assigned to); otherwise the reply goes in with its variables, which the picker names, and the organizer fills them in himself.
+    private Guid? SnippetApplicationId =>
+        Draft.Warnings.Contains(InboxReplyDraftWarning.RecipientNotGuardian) || Draft.Warnings.Contains(InboxReplyDraftWarning.ReplyAddressDiffers) ? null : Message.ApplicationId;
+
+    // The reply goes to the address the message came from and that address is a guardian's of the assigned application (the server matches the sender, From, with the application:
+    // the suggestion of the assigned application carries it). A reply to another address (Reply-To) is not known to be anybody's, so it keeps the plain sentence.
+    private bool ReplyGoesToAGuardianAddress =>
+        Message.ApplicationId is { } applicationId
+        && string.Equals(Message.ReplyAddress?.Trim(), Message.FromAddress?.Trim(), StringComparison.OrdinalIgnoreCase)
+        && Message.Suggestions.FirstOrDefault(c => c.ApplicationId == applicationId)?.SenderMatch is InboxSenderMatch.PrimaryGuardian or InboxSenderMatch.SecondaryGuardian;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public InboxMessageDetailResponse Message { get; set; } = null!;
+
+    /// <summary>The draft shown (the page passes <see cref="InboxMessageDetailResponse.AiReplyDraft"/> of the message).</summary>
+    [Parameter, EditorRequired]
+    public InboxReplyDraftResponse Draft { get; set; } = null!;
+
+    /// <summary>The server took the answer: the page reads the e-mail again, the draft is gone and the answer shows under the e-mail.</summary>
+    [Parameter]
+    public EventCallback OnSent { get; set; }
+
+    /// <summary>The draft was discarded (or was already gone): the page hides the box.</summary>
+    [Parameter]
+    public EventCallback OnDiscarded { get; set; }
+
+    /// <summary>The organizer asked from the warning about the recipient to assign the message to an application: the page opens its dialog of the assignment.</summary>
+    [Parameter]
+    public EventCallback OnAssignRequested { get; set; }
+
+    protected override void OnInitialized() => _body = Draft.Body;
+
+    /// <summary>
+    /// The sentence of a warning of the draft (the counting is the server's, <see cref="InboxReplyDraftResponse.Warnings"/>): what is there and what to do, in the words of an organizer
+    /// (UX review B-406). The ones about the text start with the thing found, so the list reads as a checklist under its heading, not as "Koncept obsahuje" again and again.
+    /// <see cref="InboxReplyDraftWarning.ReplyAddressDiffers"/> is written in the markup, with the two addresses in bold.
+    /// </summary>
+    private static string WarningText(InboxReplyDraftWarning warning) => warning switch
+    {
+        InboxReplyDraftWarning.ForeignLink => "Odkaz nebo e-mailová adresa, které nejsou vaše ani Tabormatu. Ověřte, kam vedou.",
+        InboxReplyDraftWarning.SignedLink => "Odkaz na dokument v Tabormatu, který otevře kdokoli, kdo ho dostane. Odkaz z textu smažte.",
+        InboxReplyDraftWarning.ForeignAccount => "Číslo účtu, které nemáte ve fakturačních údajích. Ověřte, že platba půjde vám.",
+        InboxReplyDraftWarning.BirthNumber => "Číslo, které vypadá jako rodné číslo. Rodné číslo e-mailem neposílejte, smažte ho.",
+        InboxReplyDraftWarning.HiddenCharacter => "Neviditelné znaky, které mohou změnit, jak text uvidí příjemce. Odpověď raději napište vlastními slovy.",
+        InboxReplyDraftWarning.SenderNotVerified => "Odesílatele se nepodařilo ověřit, zprávu mohl poslat i někdo jiný. Než pošlete citlivé údaje nebo vyhovíte žádosti, ověřte si ho jinak, třeba telefonem.",
+        _ => string.Empty,
+    };
+
+    /// <summary>Focuses the heading of the box (and so scrolls it into view): the bar on top of the thread of a message leads here on a phone (B-403).</summary>
+    public async Task FocusHeadingAsync() => await _heading.FocusAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_refocusDiscard)
+        {
+            _refocusDiscard = false;
+            await _discardButton.FocusAsync();
+        }
+    }
+
+    private void OnBodyChanged(string? value)
+    {
+        _body = value;
+        _bodyError = null;
+    }
+
+    private void InsertSnippet(string text)
+    {
+        var combined = string.IsNullOrWhiteSpace(_body) ? text : $"{_body.TrimEnd()}\n\n{text}";
+        if (combined.Length > 10000)
+        {
+            _bodyError = "Po vložení by text měl víc než 10 000 znaků. Zkraťte ho a vložte odpověď znovu.";
+            return;
+        }
+
+        _body = combined;
+        _bodyError = null;
+        _bodyVersion++;
+    }
+
+    private async Task SendAsync()
+    {
+        _error = null;
+        _bodyError = string.IsNullOrWhiteSpace(_body) ? "Napište text odpovědi." : null;
+        if (_bodyError is not null)
+        {
+            return;
+        }
+
+        _isSending = true;
+        try
+        {
+            var outcome = await ReplyClient.SendAsync(OrganizerId, Message.Id, _body!, []);
+            if (outcome.Reply is null)
+            {
+                _error = outcome.Error ?? InboxReplyClient.Failed;
+                return;
+            }
+
+            NotificationService.ShowSuccess($"Odpověď byla odeslána na adresu {outcome.Reply.Recipient}.");
+            await OnSent.InvokeAsync();
+        }
+        finally
+        {
+            _isSending = false;
+        }
+    }
+
+    private async Task DiscardAsync()
+    {
+        _error = null;
+        _isDiscarding = true;
+        try
+        {
+            await ApiClient.DiscardInboxReplyDraftAsync(OrganizerId, Message.Id);
+            NotificationService.ShowSuccess("Koncept byl zahozen.");
+            await OnDiscarded.InvokeAsync();
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // Already gone (sent from another tab, discarded twice): the aim is reached.
+            NotificationService.ShowSuccess("Koncept byl zahozen.");
+            await OnDiscarded.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = InboxLabels.Failure(ex, "Koncept se nepodařilo zahodit.");
+            _refocusDiscard = true;
+        }
+        finally
+        {
+            _isDiscarding = false;
+        }
+    }
+}

@@ -1,0 +1,48 @@
+@namespace Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Services
+
+@* A column header that sorts its table by a click (B-101): a button in the th, aria-sort on the sorted column and an
+   arrow for the direction. The arrow is an SVG, not a Material Symbols ligature, so the header's text stays its title;
+   unsorted columns show a faint up/down mark that says the column can be sorted. *@
+<th scope="col" class="@Class" aria-sort="@Sort.AriaSort(Key)" data-sort-key="@Key">
+    <button type="button"
+            class="inline-flex items-center gap-1 min-h-11 md:min-h-0 -mx-1 px-1 rounded uppercase tracking-wider @(IsSorted ? "text-text-primary" : null) hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            @onclick="() => OnSort.InvokeAsync(Key)">
+        @Title
+        <svg class="h-3.5 w-3.5 shrink-0 @(IsSorted ? null : "opacity-40")" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" data-sort-mark="@Mark">
+            @if (Mark != "descending")
+            {
+                <path d="M8 2.5l3.5 4.5h-7z" />
+            }
+            @if (Mark != "ascending")
+            {
+                <path d="M8 13.5L4.5 9h7z" />
+            }
+        </svg>
+    </button>
+</th>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The column's key in <c>?sort=</c>.</summary>
+    [Parameter, EditorRequired]
+    public string Key { get; set; } = string.Empty;
+
+    /// <summary>The table's current order.</summary>
+    [Parameter]
+    public TableSort Sort { get; set; }
+
+    /// <summary>A click on the header; the table toggles its order (<see cref="TableSort.Toggle"/>).</summary>
+    [Parameter]
+    public EventCallback<string> OnSort { get; set; }
+
+    /// <summary>The classes of the th (padding, size, visibility).</summary>
+    [Parameter]
+    public string Class { get; set; } = "px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted";
+
+    private bool IsSorted => Sort.Key == Key;
+
+    private string Mark => IsSorted ? (Sort.Descending ? "descending" : "ascending") : "none";
+}

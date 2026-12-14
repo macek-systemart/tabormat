@@ -1,0 +1,14 @@
+# Automatická instalace opravných verzí Tabormatu (x.y.z v rámci běžící x.y) přes update.sh. Spouští ho tabormat-update.timer.
+# Předpokládá instalaci v /opt/tabormat; jinou složku nahraďte v obou řádcích níže (README.md, Automatická aktualizace).
+[Unit]
+Description=Tabormat: aktualizace na nejnovější opravnou verzi
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tabormat
+ExecStart=/bin/bash /opt/tabormat/update.sh patch
+# Záloha a start nové verze trvají minuty; delší běh ukončí systemd.
+TimeoutStartSec=45min

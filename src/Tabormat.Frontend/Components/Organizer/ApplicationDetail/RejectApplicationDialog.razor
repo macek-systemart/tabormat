@@ -1,0 +1,64 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+
+@* "Zamítnout" asks for the reason the parent gets in the rejection e-mail and sees in the application detail (B-022);
+   the page changes the status. The organizer sees it in the header (B-100). *@
+<Modal Title="Důvod zamítnutí"
+       IsOpen="@IsOpen"
+       IsOpenChanged="IsOpenChanged"
+       Size="Modal.ModalSize.Md">
+    <ChildContent>
+        <div class="space-y-4">
+            <p class="text-text-secondary">Důvod pošleme rodiči v e-mailu o zamítnutí a uvidí ho i v detailu přihlášky.</p>
+            <Textarea Label="Důvod zamítnutí"
+                      Value="@Reason"
+                      ValueChanged="ReasonChanged"
+                      MaxLength="500"
+                      Required="true"
+                      Placeholder="Zadejte důvod zamítnutí..." />
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button"
+                    class="px-4 py-2 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    @onclick="OnCancel">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                    disabled="@(string.IsNullOrWhiteSpace(Reason) || IsChangingStatus)"
+                    @onclick="OnConfirm">
+                @if (IsChangingStatus)
+                {
+                    <span class="material-symbols-outlined animate-spin text-sm mr-1" aria-hidden="true">progress_activity</span>
+                }
+                Zamítnout
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>The close button, Escape or the backdrop (false).</summary>
+    [Parameter]
+    public EventCallback<bool> IsOpenChanged { get; set; }
+
+    [Parameter]
+    public string Reason { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string?> ReasonChanged { get; set; }
+
+    [Parameter]
+    public bool IsChangingStatus { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+}

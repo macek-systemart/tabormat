@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <!-- Kultura cs-CZ nezávisle na prohlížeči: načíst celá ICU data, ne jen shard podle jazyka prohlížeče. -->
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
+  </PropertyGroup>
+
+  <!-- Production build optimizations -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fluxor.Blazor.Web" />
+    <PackageReference Include="Fluxor.Blazor.Web.ReduxDevTools" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tabormat.Shared\Tabormat.Shared.csproj" />
+  </ItemGroup>
+
+  <!-- npm manifesty a konfigurace generátoru klienta patří jen k buildu, ne do výstupu aplikace (a tím ani do publishe API, které na tento projekt odkazuje). -->
+  <ItemGroup>
+    <Content Update="package.json;package-lock.json;ApiClient\nswag.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <!-- Tailwind CSS build: Styles/app.css → wwwroot/css/app.css (generovaný, ne v gitu). Tailwind skenuje třídy
+       v .razor/.cs/.html, proto jsou vstupy i ty; jinak by CSS po změně komponenty zůstalo staré. -->
+  <ItemGroup>
+    <TailwindInput Include="Styles/**/*.css;**/*.razor;**/*.cs;wwwroot/index.html" Exclude="bin/**;obj/**;node_modules/**" />
+  </ItemGroup>
+  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild" Condition="'$(SkipTailwind)' != 'true'" Inputs="@(TailwindInput)" Outputs="$(MSBuildProjectDirectory)/wwwroot/css/app.css">
+    <Exec Command="npx @tailwindcss/cli -i Styles/app.css -o wwwroot/css/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMsBuild="true" />
+  </Target>
+
+</Project>

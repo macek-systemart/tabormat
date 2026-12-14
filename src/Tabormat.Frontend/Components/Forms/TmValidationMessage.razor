@@ -1,0 +1,70 @@
+@namespace Tabormat.Frontend.Components.Forms
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Linq.Expressions
+@typeparam TValue
+
+@if (_messages.Any())
+{
+    <div class="@ContainerCssClass" role="alert" aria-live="polite">
+        @foreach (var message in _messages)
+        {
+            <p class="text-xs text-status-error-text font-medium">@message</p>
+        }
+    </div>
+}
+
+@code {
+    private IEnumerable<string> _messages = Enumerable.Empty<string>();
+    private EditContext? _previousEditContext;
+    private FieldIdentifier _fieldIdentifier;
+
+    [CascadingParameter]
+    private EditContext? CurrentEditContext { get; set; }
+
+    [Parameter, EditorRequired]
+    public Expression<Func<TValue>> For { get; set; } = default!;
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private string ContainerCssClass => string.IsNullOrEmpty(Class) ? "mt-1" : Class;
+
+    protected override void OnParametersSet()
+    {
+        if (CurrentEditContext == null)
+            return;
+
+        _fieldIdentifier = FieldIdentifier.Create(For);
+
+        if (_previousEditContext != CurrentEditContext)
+        {
+            DetachValidationStateChangedListener();
+            CurrentEditContext.OnValidationStateChanged += OnValidationStateChanged;
+            _previousEditContext = CurrentEditContext;
+        }
+
+        _messages = CurrentEditContext.GetValidationMessages(_fieldIdentifier);
+    }
+
+    private void OnValidationStateChanged(object? sender, ValidationStateChangedEventArgs e)
+    {
+        if (CurrentEditContext != null)
+        {
+            _messages = CurrentEditContext.GetValidationMessages(_fieldIdentifier);
+            StateHasChanged();
+        }
+    }
+
+    private void DetachValidationStateChangedListener()
+    {
+        if (_previousEditContext != null)
+        {
+            _previousEditContext.OnValidationStateChanged -= OnValidationStateChanged;
+        }
+    }
+
+    public void Dispose()
+    {
+        DetachValidationStateChangedListener();
+    }
+}

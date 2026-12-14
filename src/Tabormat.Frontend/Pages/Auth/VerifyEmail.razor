@@ -1,0 +1,124 @@
+@page "/auth/verify-email"
+@layout PublicLayout
+@implements IDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Store.Auth
+
+@inject IState<AuthState> AuthState
+@inject NavigationManager Navigation
+@inject INotificationService NotificationService
+
+<AppPageTitle Text="Ověření e-mailu" />
+
+@* The link from the registration e-mail (D-059): /auth/verify-email#email=…&code=…. The fragment never reaches the
+   server, so the code stays out of the proxy's access log (B-155); the page reads it, removes it from the address bar and
+   offers „Ověřit a přihlásit se“ with the code filled in. The verification also needs the password of the registration
+   (the link alone would let whoever registered someone else's address get its owner to activate it), so the page asks
+   for it; the click verifies (a mail scanner that opens the link does not), signs in and goes to the role's home. *@
+<div class="space-y-6" data-verify-email-page>
+    <div class="text-center space-y-1">
+        <h1 class="text-xl font-bold text-text-primary">Ověření e-mailu</h1>
+        @if (_email is not null)
+        {
+            <p class="text-sm text-text-secondary">
+                Ověřte e-mail <strong class="font-semibold text-text-primary break-all">@_email</strong> kódem z odkazu
+                a heslem, které jste zadali při registraci. Tím se zároveň přihlásíte.
+            </p>
+        }
+    </div>
+
+    @if (_email is null)
+    {
+        <div data-verify-email-incomplete>
+            <Alert Variant="Alert.AlertVariant.Error"
+                   Message="Odkaz pro ověření e-mailu je neúplný. Otevřete ho z e-mailu celý, nebo zadejte kód na stránce, kde jste se registrovali." />
+        </div>
+
+        <div class="text-center text-sm">
+            <p class="text-text-secondary">
+                Kód už neplatí? Přihlaste se a pošleme vám nový.
+            </p>
+            <a href="/auth/login" class="inline-flex items-center min-h-11 text-link hover:underline font-medium">Přihlásit se</a>
+        </div>
+    }
+    else
+    {
+        <EmailVerificationForm Email="@_email" InitialCode="@_code" OnVerifying="() => _verifiedHere = true"
+                               ResendHint="Kód už neplatí? Pošleme vám nový." />
+    }
+</div>
+
+@code {
+    private string? _email;
+    private string? _code;
+    private bool _verifiedHere;
+    private StateChangeListener? _authListener;
+
+    protected override void OnInitialized()
+    {
+        ReadLink();
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthStateChangedAsync);
+
+        if (AuthState.Value.IsAuthenticated)
+        {
+            // Already signed in (the code was entered in another tab): nothing to verify here.
+            Navigation.NavigateTo(PostLoginRedirect.HomeFor(AuthState.Value.Role));
+        }
+    }
+
+    /// <summary>The e-mail and the code from the link's fragment; the fragment is then removed from the address bar.</summary>
+    private void ReadLink()
+    {
+        var fragment = new Uri(Navigation.Uri).Fragment.TrimStart('#');
+        if (string.IsNullOrEmpty(fragment))
+        {
+            return;
+        }
+
+        foreach (var pair in fragment.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = pair.IndexOf('=');
+            if (separator <= 0)
+            {
+                continue;
+            }
+
+            var value = Uri.UnescapeDataString(pair[(separator + 1)..]);
+            switch (pair[..separator])
+            {
+                case "email":
+                    _email = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+                    break;
+                case "code":
+                    _code = value.Trim();
+                    break;
+            }
+        }
+
+        // The code does not stay in the history or in a copied address.
+        Navigation.NavigateTo("/auth/verify-email", new NavigationOptions { ReplaceHistoryEntry = true });
+    }
+
+    private Task OnAuthStateChangedAsync()
+    {
+        var state = AuthState.Value;
+        if (state.IsAuthenticated)
+        {
+            if (_verifiedHere)
+            {
+                NotificationService.ShowSuccess("E-mail je ověřený a jste přihlášeni.");
+            }
+
+            Navigation.NavigateTo(PostLoginRedirect.HomeFor(state.Role));
+            return Task.CompletedTask;
+        }
+
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+}

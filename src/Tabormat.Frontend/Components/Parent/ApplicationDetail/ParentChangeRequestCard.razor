@@ -1,0 +1,284 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* Žádost o opravu: the name, the date of birth, the birth number and the health insurance company of the child cannot be written once the application is sent, so the parent asks and the
+   organizer approves or rejects (D-144). The card lists the requests of the application (the birth number of a request is never shown here) and offers the form while none waits. Only
+   what the parent fills in is asked for; the server checks every rule again. *@
+<div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5" data-change-request-card>
+    <div class="space-y-1">
+        <h2 class="text-xl font-bold text-text-primary">Požádat o opravu údajů dítěte</h2>
+        <p class="text-sm text-text-secondary">
+            Jméno, příjmení, datum narození, rodné číslo a zdravotní pojišťovnu dítěte po odeslání přihlášky sami nemění. Napište, co má být jinak; pořadatel žádost schválí, nebo zamítne,
+            a dá vám vědět e-mailem.
+        </p>
+    </div>
+
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-64" Height="h-6" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        @if (_requests.Count > 0)
+        {
+            <ul class="space-y-3" aria-label="Vaše žádosti o opravu" data-change-request-list>
+                @foreach (var request in _requests)
+                {
+                    <li @key="request.Id" class="rounded-lg border border-border p-4 space-y-2" data-change-request="@request.Status">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <Badge Text="@StatusText(request.Status)" Variant="@StatusVariant(request.Status)" />
+                            <span class="text-xs text-text-muted">@PragueTime.FormatDateTime(request.CreatedAt)</span>
+                        </div>
+                        <p class="text-sm text-text-primary" data-change-request-fields>Žádáte o opravu: @string.Join(", ", request.Fields.Select(FieldText))</p>
+                        @if (!string.IsNullOrWhiteSpace(request.Note))
+                        {
+                            <p class="text-sm text-text-secondary break-words">„@request.Note“</p>
+                        }
+                        @if (request.Status == ChangeRequestStatus.Rejected && !string.IsNullOrWhiteSpace(request.DecisionNote))
+                        {
+                            <p class="text-sm text-text-secondary break-words" data-change-request-decision>Poznámka pořadatele: @request.DecisionNote</p>
+                        }
+                        @if (request.Status == ChangeRequestStatus.Pending)
+                        {
+                            <button type="button"
+                                    class="h-10 px-4 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                                    data-withdraw-request
+                                    disabled="@_isBusy"
+                                    @onclick="() => WithdrawAsync(request.Id)">
+                                Vzít žádost zpět
+                            </button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (_requests.Any(r => r.Status == ChangeRequestStatus.Pending))
+        {
+            <Alert Variant="Alert.AlertVariant.Info" Message="Jedna žádost čeká na pořadatele. Další můžete podat, až ji vyřídí nebo ji vezmete zpět." data-change-request-waiting />
+        }
+        else if (!_formOpen)
+        {
+            <button type="button"
+                    class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors"
+                    data-open-change-request
+                    @onclick="OpenForm">
+                Požádat o opravu
+            </button>
+        }
+        else
+        {
+            <div class="space-y-4" data-change-request-form>
+                <p class="text-sm text-text-secondary">Vyplňte jen to, co se má změnit. Prázdné údaje zůstanou, jak jsou.</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <TextInput Label="Jméno" MaxLength="50" @bind-Value="_firstName" />
+                    <TextInput Label="Příjmení" MaxLength="50" @bind-Value="_lastName" />
+                    <TextInput Label="Rodné číslo" Placeholder="např. 105512/1234" MaxLength="11" HelperText="Formát XXXXXX/XXXX, datum narození se z něj doplní samo." @bind-Value="_birthNumber" />
+                    <DatePicker Label="Datum narození" Value="@_dateOfBirth" ValueChanged="OnDateOfBirthChanged"
+                                HelperText="U českého dítěte vychází z rodného čísla, tam změňte rodné číslo." />
+                    <Select Label="Zdravotní pojišťovna" Placeholder="Nechat, jak je" Options="_insuranceOptions" Value="@_insuranceId" ValueChanged="OnInsuranceChanged" />
+                </div>
+                <Textarea Label="Vysvětlení pro pořadatele (nepovinné)" Rows="3" MaxLength="500" Placeholder="Co je špatně a proč." @bind-Value="_note" />
+
+                @if (_error is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-change-request-error />
+                }
+
+                <div class="flex flex-wrap gap-3">
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                            data-send-change-request
+                            disabled="@_isBusy"
+                            @onclick="SendAsync">
+                        @(_isBusy ? "Odesílání…" : "Odeslat žádost")
+                    </button>
+                    <button type="button"
+                            class="h-11 px-5 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                            data-cancel-change-request
+                            disabled="@_isBusy"
+                            @onclick="CloseForm">
+                        Zrušit
+                    </button>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid ApplicationId { get; set; }
+
+    /// <summary>The tab reloads what depends on the requests (the history of the application) after a request was sent or taken back.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private List<ChangeRequestResponse> _requests = [];
+    private List<Select.SelectOption> _insuranceOptions = [];
+    private bool _isLoading = true;
+    private bool _isBusy;
+    private bool _formOpen;
+    private string? _loadError;
+    private string? _error;
+
+    private string? _firstName;
+    private string? _lastName;
+    private string? _birthNumber;
+    private DateOnly? _dateOfBirth;
+    private string? _insuranceId;
+    private string? _note;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            _requests = (await ApiClient.GetApplicationChangeRequestsAsync(ApplicationId)).ToList();
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _) = ApiServerError.Describe(ex, "Nepodařilo se načíst vaše žádosti o opravu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OpenForm()
+    {
+        _error = null;
+        _formOpen = true;
+        if (_insuranceOptions.Count > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _insuranceOptions = (await ApiClient.GetHealthInsuranceCompaniesAsync()).Select(c => new Select.SelectOption(c.Id.ToString(), c.Name)).ToList();
+        }
+        catch (Exception)
+        {
+            // Without the list the other fields still work; the insurance company is then not offered.
+            _insuranceOptions = [];
+        }
+    }
+
+    private void CloseForm()
+    {
+        _formOpen = false;
+        _error = null;
+    }
+
+    private Task OnDateOfBirthChanged(DateOnly? value)
+    {
+        _dateOfBirth = value;
+        return Task.CompletedTask;
+    }
+
+    private Task OnInsuranceChanged(string? value)
+    {
+        _insuranceId = value;
+        return Task.CompletedTask;
+    }
+
+    private async Task SendAsync()
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _error = null;
+        _isBusy = true;
+        try
+        {
+            await ApiClient.CreateChangeRequestAsync(ApplicationId, new CreateChangeRequestRequest
+            {
+                FirstName = Blank(_firstName),
+                LastName = Blank(_lastName),
+                BirthNumber = Blank(_birthNumber),
+                DateOfBirth = _dateOfBirth?.ToDateTime(TimeOnly.MinValue),
+                HealthInsuranceCompanyId = Guid.TryParse(_insuranceId, out var insuranceId) ? insuranceId : null,
+                Note = Blank(_note),
+            });
+            // The birth number the parent typed does not stay in the form once it is sent.
+            _firstName = _lastName = _birthNumber = _insuranceId = _note = null;
+            _dateOfBirth = null;
+            _formOpen = false;
+            NotificationService.ShowSuccess("Žádost o opravu je odeslaná. Pořadatel ji vyřídí a dá vám vědět e-mailem.");
+            await LoadAsync();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Žádost se nepodařilo odeslat.").Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task WithdrawAsync(Guid requestId)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            await ApiClient.WithdrawChangeRequestAsync(requestId);
+            NotificationService.ShowSuccess("Žádost je vzatá zpět.");
+            await LoadAsync();
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(ApiServerError.Describe(ex, "Žádost se nepodařilo vzít zpět.").Message);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string FieldText(ChangeRequestFieldResponse field) => field.Label.ToLower(System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"));
+
+    private static string StatusText(ChangeRequestStatus status) => status switch
+    {
+        ChangeRequestStatus.Pending => "Čeká na pořadatele",
+        ChangeRequestStatus.Approved => "Schváleno",
+        ChangeRequestStatus.Rejected => "Zamítnuto",
+        ChangeRequestStatus.Withdrawn => "Vzato zpět",
+        _ => status.ToString(),
+    };
+
+    private static Badge.BadgeVariant StatusVariant(ChangeRequestStatus status) => status switch
+    {
+        ChangeRequestStatus.Pending => Badge.BadgeVariant.Warning,
+        ChangeRequestStatus.Approved => Badge.BadgeVariant.Success,
+        ChangeRequestStatus.Rejected => Badge.BadgeVariant.Error,
+        _ => Badge.BadgeVariant.Neutral,
+    };
+}

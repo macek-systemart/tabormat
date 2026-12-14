@@ -1,0 +1,60 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@* The brand of the instance in the logo of a layout (AuthFrame, PublicPageLayout, Sidebar): the logo of the organization, or the tent on the brand colour,
+   and its name. Without a brand (no organization or several of them, the facts not read yet, a test without the cascade) the tent and the name of the
+   software. It renders its two parts only: the link of the layout around them leads home and the name is its name (the logo is decorative, alt="").
+   The facts come from the root cascading value of the instance (AddInstanceInfo), so the layouts need no service for it. *@
+@if (ShowsLogo)
+{
+    <img src="@Instance!.LogoUrl" alt="" class="@($"{LogoClass} shrink-0 rounded-lg object-contain bg-white")" data-brand-logo @onerror="OnLogoFailed" />
+}
+else
+{
+    <span class="@($"{BoxClass} shrink-0 rounded-lg bg-primary flex items-center justify-center text-on-primary")" data-brand-icon>
+        <span class="material-symbols-outlined @IconClass" aria-hidden="true">camping</span>
+    </span>
+}
+<span class="@NameClass" data-brand-name>@Name</span>
+
+@code {
+    [CascadingParameter] public InstanceInfoResponse? Instance { get; set; }
+
+    /// <summary>Md: the headers (the public header, the sidebar), one line, a long name is cut. Lg: the sign-in pages, a long name wraps.</summary>
+    [Parameter] public BrandMarkSize Size { get; set; } = BrandMarkSize.Md;
+
+    /// <summary>
+    /// A header shared with other controls on a phone (the public header): next to a logo the name is for screen readers only below sm, because there
+    /// is room for a few letters of it only. Without a logo the name stays and truncates.
+    /// </summary>
+    [Parameter] public bool LogoOnlyOnPhone { get; set; }
+
+    // A logo that does not load (its file is gone) leaves the tent: the address that failed is remembered, a new address is tried again.
+    private string? _failedLogo;
+
+    public enum BrandMarkSize
+    {
+        Md,
+        Lg,
+    }
+
+    /// <summary>The name in the logo: the name of the organization, or the name of the software.</summary>
+    public static string NameOf(InstanceInfoResponse? instance) =>
+        string.IsNullOrWhiteSpace(instance?.OrganizationName) ? AppPageTitle.SoftwareName : instance.OrganizationName.Trim();
+
+    private string Name => NameOf(Instance);
+
+    private bool ShowsLogo => !string.IsNullOrWhiteSpace(Instance?.LogoUrl) && Instance.LogoUrl != _failedLogo;
+
+    private string BoxClass => Size == BrandMarkSize.Lg ? "size-10" : "size-8";
+
+    // The height of the tent, the width of the logo itself up to a limit: a wide logo stays readable instead of shrinking into the square.
+    private string LogoClass => Size == BrandMarkSize.Lg ? "h-10 w-auto max-w-40" : "h-8 w-auto max-w-24";
+
+    private string IconClass => Size == BrandMarkSize.Lg ? "text-[24px]" : "text-[20px]";
+
+    private string NameClass => Size == BrandMarkSize.Lg
+        ? "min-w-0 break-words text-xl sm:text-2xl font-bold tracking-tight text-text-primary"
+        : LogoOnlyOnPhone && ShowsLogo ? "min-w-0 truncate text-xl font-bold text-text-primary max-sm:sr-only" : "min-w-0 truncate text-xl font-bold text-text-primary";
+
+    private void OnLogoFailed() => _failedLogo = Instance?.LogoUrl;
+}

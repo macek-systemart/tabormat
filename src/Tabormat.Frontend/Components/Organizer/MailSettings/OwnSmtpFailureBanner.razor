@@ -1,0 +1,102 @@
+
+@* The state of the mail where the organizer has to notice it (D-097): the Overview and the top of the mail settings. It stands
+   only while something is wrong: the mail is not set up at all (no own server in use and none on the instance: the e-mails wait
+   and go out once it is), the own server is chosen but has never passed the test, or its last use or test failed (a verified
+   server: the e-mails are tried again, no other server sends them; an unverified one is not used). The words of a failure are the category's (OwnSmtpFailureText), never a text of
+   the organizer's server. It is a standing note of the page, not an event, so a screen reader reads it in the page order; right
+   after a test that failed the page asks for it to be announced (Announce). *@
+@if (Kind is { } kind)
+{
+    <section class="border-l-4 rounded-lg px-4 py-3 bg-status-warning-bg border-status-warning-text text-status-warning-text"
+             role="@(Announce ? "alert" : null)"
+             aria-labelledby="@_titleId"
+             data-own-smtp-banner="@kind">
+        <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0" aria-hidden="true">warning</span>
+            <div class="flex-1 min-w-0 space-y-1">
+                <h2 id="@_titleId" class="text-sm font-bold">@Title(kind)</h2>
+                <p class="text-sm" data-own-smtp-banner-text>@Detail(kind)</p>
+                @if (ShowLink)
+                {
+                    <a href="/organizer/mail-settings"
+                       class="inline-flex items-center min-h-11 sm:min-h-0 text-sm font-semibold underline hover:no-underline"
+                       data-own-smtp-banner-link>Otevřít Nastavení pošty</a>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    public const string FailureKind = "failure";
+    public const string UnverifiedKind = "unverified";
+    public const string NotConfiguredKind = "notConfigured";
+
+    private readonly string _titleId = $"own-smtp-banner-{Guid.NewGuid():N}";
+
+    /// <summary>The mail settings of the organizer; null (not loaded, or not loadable) shows nothing.</summary>
+    [Parameter]
+    public MailSettingsResponse? Settings { get; set; }
+
+    /// <summary>The Overview links to the settings; the settings page itself does not link to itself.</summary>
+    [Parameter]
+    public bool ShowLink { get; set; }
+
+    /// <summary>True right after a test that failed: the banner is then read out at once (role alert).</summary>
+    [Parameter]
+    public bool Announce { get; set; }
+
+    /// <summary>
+    /// Why the banner is there: <see cref="FailureKind"/> when the last use or test of the own server failed, <see cref="NotConfiguredKind"/> when
+    /// the e-mails have no way out, <see cref="UnverifiedKind"/> when a server is saved but has not passed a test yet (and the e-mails go through
+    /// the server of the instance); null when there is nothing to say.
+    /// </summary>
+    public static string? KindOf(MailSettingsResponse? settings) =>
+        settings is null ? null
+        : settings is { LastFailureAt: not null } ? FailureKind
+        : settings.MailNotConfigured ? NotConfiguredKind
+        : !string.IsNullOrWhiteSpace(settings.Host) && settings.VerifiedAt is null ? UnverifiedKind
+        : null;
+
+    private string? Kind => KindOf(Settings);
+
+    private static string Title(string kind) => kind switch
+    {
+        FailureKind => "Váš vlastní SMTP server nefunguje",
+        NotConfiguredKind => "Pošta není nastavená",
+        _ => "Váš vlastní SMTP server zatím není ověřený"
+    };
+
+    // Where the organizer sets the mail up: the Overview names the page (and links to it), the page itself points down to its card.
+    private string Where => ShowLink ? "v Nastavení pošty" : "níže v části Odesílání e-mailů";
+
+    private string Detail(string kind)
+    {
+        if (kind == NotConfiguredKind)
+        {
+            var waiting = Settings!.WaitingEmailCount;
+            var count = waiting > 0 ? $" Teď čeká {PluralForms.Format(waiting, "e-mail", "e-maily", "e-mailů")}." : string.Empty;
+            // Without the key of the instance the own server cannot be set here: the banner does not send the organizer to a form that is not there.
+            var next = Settings.OwnSmtpAvailable
+                ? $" Nastavte vlastní SMTP server {Where}."
+                : " Vlastní SMTP server tu teď nastavit nejde, poštu musí nastavit ten, kdo instalaci Tabormatu spravuje.";
+            return "E-maily rodičům zatím nemají odkud odejít. Neztratí se, počkají a odejdou, jakmile bude pošta nastavená." + count + next;
+        }
+
+        if (kind == UnverifiedKind)
+        {
+            return $"Dokud ho neotestujete, server se nepoužívá. Otestujte spojení {Where} a e-maily rodičům začnou odcházet přes něj.";
+        }
+
+        var text = OwnSmtpFailureText.For(Settings!.LastFailureCategory);
+        var when = PragueTime.FormatDateTime(Settings.LastFailureAt!.Value);
+        // Only a verified server is used (D-097): its failure makes the e-mails wait and try it again; a server that failed its test is not
+        // used at all, so the e-mails go the way they would without it.
+        var meanwhile = Settings.VerifiedAt is not null
+            ? "Do té doby se e-maily rodičům zkoušejí odeslat znovu a přes jiný server neodejdou."
+            : Settings.MailNotConfigured
+                ? "Dokud test neprojde, server se nepoužívá a e-maily rodičům počkají, až bude pošta nastavená."
+                : "Dokud test neprojde, server se nepoužívá a e-maily rodičům odcházejí přes SMTP server této instalace.";
+        return $"{text.Title} ({when}). {text.Advice} {meanwhile}";
+    }
+}

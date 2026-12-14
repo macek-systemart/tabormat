@@ -1,0 +1,210 @@
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+
+@* The urge of a missing document (W1, D-142), opened from the Připravenost tab: the parents of the applications that have no document of the chosen type (or only a rejected one, or one valid for
+   too short a time) get the e-mail "Urgence chybějícího dokumentu" of the event with the list of their own gaps. Nobody types the text here (it is the template of the event) and nobody picks the
+   recipients: the server finds them, the form says how many e-mails it makes and what the first parent would read, and the organizer sends it (D-017). Nothing is sent before the click. *@
+<Modal IsOpen="true" Title="Urgovat chybějící dokumenty" Size="Modal.ModalSize.Lg" OnClose="OnClose">
+    <ChildContent>
+        <div class="space-y-4" data-reminder-modal>
+            <p class="text-sm text-text-secondary">
+                Rodiče dostanou e-mail se seznamem jejich dokumentů, které chybí, byly zamítnuty nebo mají příliš krátkou platnost. Text e-mailu je šablona „Urgence chybějícího dokumentu“ v Nastavení na záložce E-mailové šablony.
+            </p>
+
+            @if (!string.IsNullOrEmpty(_error) && !_loadFailed)
+            {
+                <div data-reminder-error>
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+                </div>
+            }
+
+            @if (_preview is null)
+            {
+                @if (_loadFailed)
+                {
+                    <ErrorState Message="@_error" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+                }
+                else
+                {
+                    <div data-reminder-skeleton>
+                        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+                    </div>
+                }
+            }
+            else
+            {
+                <Select Label="Dokument"
+                        Value="@_documentValue"
+                        ValueChanged="OnDocumentChangedAsync"
+                        Options="@Options" />
+
+                <p class="text-sm text-text-primary" role="status" data-reminder-count>
+                    @if (_preview.ParentCount == 0)
+                    {
+                        @(_preview.WithoutEmailCount > 0
+                            ? "Rodiče těchto přihlášek nemají e-mail, nikomu není co poslat."
+                            : "Žádné přihlášce tento dokument nechybí, nikomu není co poslat.")
+                    }
+                    else
+                    {
+                        <text>E-mail dostane <strong>@CzechPlural.Format(_preview.ParentCount, "rodič", "rodiče", "rodičů")</strong> (@CzechPlural.Format(_preview.ApplicationCount, "přihláška", "přihlášky", "přihlášek")).</text>
+                    }
+                </p>
+
+                @if (_preview.ParentCount > 0 && _preview.WithoutEmailCount > 0)
+                {
+                    <p class="text-sm text-status-warning-text font-medium" data-reminder-without-email>
+                        @CzechPlural.Format(_preview.WithoutEmailCount, "přihláška", "přihlášky", "přihlášek") bez e-mailu rodiče @CzechPlural.Select(_preview.WithoutEmailCount, "se vynechá", "se vynechají", "se vynechá").
+                    </p>
+                }
+
+                @if (_preview.Recipients.Count > 0)
+                {
+                    <ul class="divide-y divide-border rounded-lg border border-border" data-reminder-recipients>
+                        @foreach (var recipient in _preview.Recipients)
+                        {
+                            <li class="px-4 py-2 space-y-0.5" data-reminder-recipient="@recipient.ApplicationId">
+                                <p class="text-sm font-semibold text-text-primary">
+                                    @(string.IsNullOrWhiteSpace(recipient.ChildName) ? "Bez jména" : recipient.ChildName)
+                                    @if (!recipient.HasParentEmail)
+                                    {
+                                        <span class="ml-2 text-xs font-medium text-status-warning-text" data-reminder-no-email>bez e-mailu rodiče</span>
+                                    }
+                                </p>
+                                <p class="text-sm text-text-secondary">@string.Join("; ", recipient.Items)</p>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                @if (_preview.Subject is not null && _preview.Body is not null)
+                {
+                    <div class="space-y-1.5">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-text-muted">Náhled e-mailu prvního rodiče</p>
+                        <p class="text-sm font-medium text-text-primary" data-reminder-subject>@_preview.Subject</p>
+                        <iframe srcdoc="@_preview.Body"
+                                sandbox="allow-same-origin"
+                                class="w-full min-h-[320px] rounded-lg border border-border bg-white"
+                                data-reminder-body
+                                title="Náhled e-mailu"></iframe>
+                    </div>
+                }
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="flex justify-end gap-3">
+            <button type="button"
+                    class="@DialogButton.Secondary"
+                    disabled="@_sending"
+                    data-reminder-cancel
+                    @onclick="OnClose">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="@DialogButton.Primary"
+                    disabled="@(_sending || _loading || _preview is null || _preview.ParentCount == 0)"
+                    data-reminder-send
+                    @onclick="SendAsync">
+                @(_sending ? "Odesílání…" : _preview is { ParentCount: > 0 } ? $"Odeslat {CzechPlural.Format(_preview.ParentCount, "rodiči", "rodičům", "rodičům")}" : "Odeslat")
+            </button>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid CampId { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>Raised after the e-mails were queued, with how many parents they go to; the tab closes the form and reloads.</summary>
+    [Parameter]
+    public EventCallback<int> OnSent { get; set; }
+
+    private MissingDocumentsReminderPreviewResponse? _preview;
+    private string _documentValue = string.Empty;
+    private string? _error;
+    private bool _loadFailed;
+    private bool _isNetworkError;
+    private bool _loading;
+    private bool _sending;
+    private int _loadVersion;
+
+    private Guid? RequiredDocumentId => Guid.TryParse(_documentValue, out var id) ? id : null;
+
+    private List<Select.SelectOption> Options =>
+    [
+        new(string.Empty, "Všechny dokumenty"),
+        .. (_preview?.Documents ?? []).Select(d => new Select.SelectOption(d.RequiredDocumentId.ToString(), $"{d.Name} ({d.ApplicationCount})")),
+    ];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        // A slower answer of an earlier choice must not replace the preview of the document chosen after it.
+        var version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        _loadFailed = false;
+        try
+        {
+            var preview = await ApiClient.PreviewMissingDocumentsReminderAsync(CampId, RequiredDocumentId);
+            if (version == _loadVersion)
+            {
+                _preview = preview;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (version == _loadVersion)
+            {
+                (_error, _isNetworkError) = ApiServerError.Describe(ex, "Náhled urgence se nepodařilo načíst.");
+                _loadFailed = _preview is null;
+            }
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private async Task OnDocumentChangedAsync(string? value)
+    {
+        _documentValue = value ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task SendAsync()
+    {
+        if (_sending || _loading || _preview is null || _preview.ParentCount == 0)
+        {
+            return;
+        }
+
+        _sending = true;
+        _error = null;
+        try
+        {
+            var response = await ApiClient.SendMissingDocumentsReminderAsync(CampId, new MissingDocumentsReminderRequest { RequiredDocumentId = RequiredDocumentId });
+            await OnSent.InvokeAsync(response.RecipientCount);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Urgenci se nepodařilo odeslat.").Message;
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+}

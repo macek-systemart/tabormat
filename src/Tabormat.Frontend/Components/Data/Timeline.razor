@@ -1,0 +1,138 @@
+@namespace Tabormat.Frontend.Components.Data
+
+<div class="flex flex-col overflow-y-auto" role="list" style="@(MaxHeight != null ? $"max-height: {MaxHeight}" : "")">
+    @if (Items != null)
+    {
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var item = Items[i];
+            var isLast = i == Items.Count - 1;
+
+            <div class="flex gap-3" role="listitem">
+                @* Left column: icon circle + vertical line *@
+                <div class="flex flex-col items-center">
+                    <div class="@GetIconCircleClasses(item)" data-timeline-icon>
+                        <span class="material-symbols-outlined text-sm" aria-hidden="true">@item.Icon</span>
+                    </div>
+                    @if (!isLast)
+                    {
+                        <div class="w-px flex-1 bg-border dark:bg-white/10 min-h-[16px]" data-timeline-connector></div>
+                    }
+                </div>
+
+                @* Right column: title, description, timestamp *@
+                <div class="pb-4 flex-1 min-w-0">
+                    <p class="text-sm font-semibold text-text-primary dark:text-white" data-timeline-title>@item.Title</p>
+                    @if (!string.IsNullOrEmpty(item.Description))
+                    {
+                        <p class="text-sm text-text-muted dark:text-gray-400" data-timeline-description>@item.Description</p>
+                    }
+                    <p class="text-xs text-text-muted dark:text-gray-400 mt-1" data-timestamp>@FormatRelativeTime(item.Timestamp)</p>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TimelineItem> Items { get; set; } = Array.Empty<TimelineItem>();
+
+    [Parameter]
+    public string? MaxHeight { get; set; }
+
+    /// <summary>
+    /// Optional: inject a "now" for testability of relative timestamps.
+    /// </summary>
+    [Parameter]
+    public DateTime? Now { get; set; }
+
+    private string GetIconCircleClasses(TimelineItem item)
+    {
+        var baseClasses = "flex items-center justify-center h-8 w-8 rounded-full shrink-0";
+        var colorClasses = item.IconColor switch
+        {
+            TimelineIconColor.Primary => "bg-primary/20 text-primary-strong",
+            TimelineIconColor.Success => "bg-status-success-bg text-status-success-text",
+            TimelineIconColor.Warning => "bg-status-warning-bg text-status-warning-text",
+            TimelineIconColor.Error => "bg-status-error-bg text-status-error-text",
+            TimelineIconColor.Info => "bg-status-info-bg text-status-info-text",
+            TimelineIconColor.Neutral => "bg-status-neutral-bg text-status-neutral-text",
+            _ => "bg-primary/20 text-primary-strong"
+        };
+        return $"{baseClasses} {colorClasses}";
+    }
+
+    private string FormatRelativeTime(DateTime timestamp)
+    {
+        var now = Now ?? DateTime.UtcNow;
+        var diff = now - timestamp;
+
+        if (diff.TotalSeconds < 60)
+            return "právě teď";
+        if (diff.TotalMinutes < 60)
+        {
+            var minutes = (int)diff.TotalMinutes;
+            return $"před {minutes} {GetMinuteWord(minutes)}";
+        }
+        if (diff.TotalHours < 24)
+        {
+            var hours = (int)diff.TotalHours;
+            return $"před {hours} {GetHourWord(hours)}";
+        }
+        if (diff.TotalDays < 2)
+            return "včera";
+        if (diff.TotalDays < 7)
+        {
+            var days = (int)diff.TotalDays;
+            return $"před {days} dny";
+        }
+        if (diff.TotalDays < 30)
+        {
+            var weeks = (int)(diff.TotalDays / 7);
+            return $"před {weeks} {GetWeekWord(weeks)}";
+        }
+
+        return timestamp.ToString("dd.MM.yyyy");
+    }
+
+    private static string GetMinuteWord(int count) => count switch
+    {
+        1 => "minutou",
+        _ when count >= 2 && count <= 4 => "minutami",
+        _ => "minutami"
+    };
+
+    private static string GetHourWord(int count) => count switch
+    {
+        1 => "hodinou",
+        _ when count >= 2 && count <= 4 => "hodinami",
+        _ => "hodinami"
+    };
+
+    private static string GetWeekWord(int count) => count switch
+    {
+        1 => "týdnem",
+        _ when count >= 2 && count <= 4 => "týdny",
+        _ => "týdny"
+    };
+
+    public class TimelineItem
+    {
+        public string Icon { get; set; } = "info";
+        public TimelineIconColor IconColor { get; set; } = TimelineIconColor.Primary;
+        public string Title { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public DateTime Timestamp { get; set; }
+    }
+
+    public enum TimelineIconColor
+    {
+        Primary,
+        Success,
+        Warning,
+        Error,
+        Info,
+        Neutral
+    }
+}

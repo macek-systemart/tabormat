@@ -1,0 +1,105 @@
+@namespace Tabormat.Frontend.Components.Feedback
+@implements IDisposable
+@inject IToastService ToastService
+
+@* Always rendered (even when empty) so screen readers register the live region before toasts are added. *@
+<div class="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col gap-2 p-3 sm:inset-x-auto sm:right-4 sm:top-4 sm:w-96 sm:p-0"
+     role="status"
+     aria-live="polite"
+     data-toast-host>
+    @foreach (var toast in ToastService.Toasts)
+    {
+        var style = StyleFor(toast.Level);
+
+        @* Stable @key keeps the DOM node (and its running progress animation) alive when other toasts come and go. *@
+        <div @key="toast.Id"
+             class="pointer-events-auto overflow-hidden rounded-lg bg-bg-card shadow-lg"
+             role="@(toast.Level == ToastLevel.Error ? "alert" : null)"
+             data-toast
+             data-toast-level="@toast.Level.ToString().ToLowerInvariant()">
+            <div class="relative border-l-4 px-4 pt-3 pb-4 @style.Container">
+                <div class="flex items-start gap-3">
+                    <span class="material-symbols-outlined text-[20px] mt-0.5 shrink-0 @style.Icon" aria-hidden="true">@style.IconName</span>
+
+                    <p class="flex-1 min-w-0 text-sm break-words">@toast.Message</p>
+
+                    <button type="button"
+                            class="shrink-0 p-1 rounded-lg transition-colors @style.CloseButton"
+                            aria-label="Zavřít oznámení"
+                            @onclick="() => ToastService.Dismiss(toast.Id)">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                    </button>
+                </div>
+
+                @* Remaining-time bar: pure CSS animation, so the component never re-renders on a tick. *@
+                <div class="absolute inset-x-0 bottom-0 h-1 bg-black/10 dark:bg-white/10 motion-reduce:hidden" aria-hidden="true" data-toast-progress-track>
+                    <div class="h-full origin-left animate-toast-progress @style.ProgressBar"
+                         style="animation-duration: @((int)toast.Duration.TotalMilliseconds)ms"
+                         data-toast-progress></div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        ToastService.OnChange += HandleToastsChanged;
+    }
+
+    // Raised from timer threads, so marshal to the renderer's context.
+    private void HandleToastsChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ToastService.OnChange -= HandleToastsChanged;
+    }
+
+    private static ToastStyle StyleFor(ToastLevel level) => level switch
+    {
+        ToastLevel.Success => new ToastStyle(
+            "check_circle",
+            "bg-status-success-bg border-green-500 text-status-success-text",
+            "text-status-success-text",
+            "text-status-success-text hover:bg-green-100 dark:hover:bg-green-900/30",
+            "bg-green-500"),
+        ToastLevel.Error => new ToastStyle(
+            "error",
+            "bg-status-error-bg border-red-500 text-status-error-text",
+            "text-status-error-text",
+            "text-status-error-text hover:bg-red-100 dark:hover:bg-red-900/30",
+            "bg-red-500"),
+        ToastLevel.Warning => new ToastStyle(
+            "warning",
+            "bg-status-warning-bg border-yellow-500 text-status-warning-text",
+            "text-status-warning-text",
+            "text-status-warning-text hover:bg-yellow-100 dark:hover:bg-yellow-900/30",
+            "bg-yellow-500"),
+        _ => new ToastStyle(
+            "info",
+            "bg-status-info-bg border-blue-500 text-status-info-text",
+            "text-status-info-text",
+            "text-status-info-text hover:bg-blue-100 dark:hover:bg-blue-900/30",
+            "bg-blue-500")
+    };
+
+    private sealed record ToastStyle(string IconName, string Container, string Icon, string CloseButton, string ProgressBar);
+}

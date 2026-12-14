@@ -1,0 +1,33 @@
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+@implements IDisposable
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IState<AuthState> AuthStore
+@inject IDispatcher Dispatcher
+
+@* Keeps the Fluxor AuthState in step with the token store: when the session ends outside an explicit logout
+   (the server rejected the refresh token), the user-related store state is cleared. The route guard then sends
+   protected pages to the login page with a returnUrl; public pages stay where they are. *@
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+    }
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> stateTask) => _ = SyncAsync(stateTask);
+
+    private async Task SyncAsync(Task<AuthenticationState> stateTask)
+    {
+        var state = await stateTask;
+        if (state.User.Identity?.IsAuthenticated != true && AuthStore.Value.IsAuthenticated)
+        {
+            await InvokeAsync(() => Dispatcher.Dispatch(new SessionEndedAction()));
+        }
+    }
+
+    public void Dispose()
+    {
+        AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+    }
+}

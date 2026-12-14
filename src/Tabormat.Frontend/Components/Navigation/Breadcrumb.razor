@@ -1,0 +1,45 @@
+@namespace Tabormat.Frontend.Components.Navigation
+
+@* The trail sits in the header between the menu button and the theme/user buttons. It must never wrap: on a phone a long
+   camp name made the header 140 px tall and the text ran over those buttons. So the list does not wrap and every item
+   can shrink (min-w-0) and is cut with an ellipsis, the parents first (shrink-[3]) so that the current page stays
+   readable; the nav clips whatever is left. Below sm only the current page shows (the parents of the trail are
+   reachable from the menu); from sm up the whole trail is shown. A camp name can have 120 characters, so also a
+   parent at 640+ px has to be able to give way. *@
+<nav aria-label="Drobečková navigace" class="flex items-center text-sm min-w-0 overflow-hidden">
+    @if (Items is not null)
+    {
+        <ol class="flex flex-nowrap items-center min-w-0">
+            @for (var i = 0; i < Items.Count; i++)
+            {
+                var item = Items[i];
+                var isLast = i == Items.Count - 1;
+
+                @if (i > 0)
+                {
+                    <li class="mx-2 text-text-muted hidden sm:block shrink-0" aria-hidden="true">/</li>
+                }
+
+                @if (isLast)
+                {
+                    <li aria-current="page" class="min-w-0 max-w-full shrink-0"><span class="block truncate font-bold text-text-primary dark:text-white">@item.Label</span></li>
+                }
+                else
+                {
+                    <li class="hidden sm:block min-w-0 shrink"><a href="@item.Href" class="block truncate text-link hover:underline">@item.Label</a></li>
+                }
+            }
+        </ol>
+    }
+</nav>
+
+@code {
+    [Parameter]
+    public IReadOnlyList<BreadcrumbItem>? Items { get; set; }
+
+    public class BreadcrumbItem
+    {
+        public string Label { get; set; } = string.Empty;
+        public string? Href { get; set; }
+    }
+}

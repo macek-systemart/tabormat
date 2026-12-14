@@ -1,0 +1,49 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.UI
+@using Fluxor
+
+@inject IState<UIState> UIState
+@inject IDispatcher Dispatcher
+@inject IThemeService ThemeService
+
+<main>
+    @Body
+</main>
+
+@code {
+    private StateChangeListener? _uiListener;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // A theme change applies the resulting theme (A21: no async void handler).
+            _uiListener = new StateChangeListener(UIState, InvokeAsync, DispatchExceptionAsync, ApplyCurrentThemeAsync);
+            Dispatcher.Dispatch(new LoadThemeFromStorageAction());
+        }
+    }
+
+    private async Task ApplyCurrentThemeAsync()
+    {
+        try
+        {
+            var isDark = UIState.Value.Theme switch
+            {
+                ThemeMode.Dark => true,
+                ThemeMode.Light => false,
+                ThemeMode.System => await ThemeService.GetSystemPrefersDarkAsync(),
+                _ => false
+            };
+
+            await ThemeService.ApplyThemeAsync(isDark);
+        }
+        catch
+        {
+            // JS interop may not be available during prerendering
+        }
+    }
+
+    public void Dispose() => _uiListener?.Dispose();
+}

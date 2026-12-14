@@ -1,0 +1,185 @@
+# E2E stack pro Playwright (tests/e2e). Spouští tools/e2e-stack.sh. Porty se nekříží s Aspire dev stackem.
+#   aplikace (frontend i API, jeden origin) http://localhost:15081 · Mailpit http://localhost:18025 · Postgres 127.0.0.1:15432 (jen testy)
+#   GreenMail (schránka pořadatele, D-100): REST API 127.0.0.1:18081 · SMTP 127.0.0.1:13025 (jen testy)
+#   veřejné demo (Demo__Enabled, druhá instance ze stejného image, vlastní databáze tabormat_demo) http://localhost:15082
+# Prostředí "E2E" (ne Production) — nic nejde ven, e-maily končí v Mailpitu, příchozí pošta jen ze schránek v GreenMailu.
+# Služba `tabormat` se staví z kořenového Dockerfile, ze kterého je i produkční image (jedna cesta k obrazu, žádná e2e varianta); vrstvy z
+# Docker cache drží restore a build, takže se při změně zdrojů přestaví jen publish. Playwright běží v kontejneru `playwright` (profil
+# runner) v síti stacku, ne na hostu (D-136).
+name: tabormat-e2e
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tabormat
+      POSTGRES_PASSWORD: tabormat-e2e
+    # Jen loopback: e2e testy přes něj nastaví stav, který API vyrobit neumí (tests/e2e/support/db.ts).
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tabormat"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    # Otisk jako u aplikací: přestavba aplikací založí znovu i databázi. Soubory aplikací (fotky, dokumenty, faktury) jsou v tmpfs /data jejich
+    # kontejnerů a přestavba je zahodí; řádky, které by ji přežily, by na ně ukazovaly (404 na fotce akce z minulého běhu v každém katalogu).
+    labels:
+      tabormat.e2e.fingerprint: "${E2E_FINGERPRINT:-none}"
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  mailpit:
+    image: axllent/mailpit:v1.31.6
+    environment:
+      # Vlastní SMTP pořadatele (D-097) se v e2e přihlašuje k Mailpitu: přijme libovolné jméno a heslo i bez TLS. SMTP instance se nepřihlašuje
+      # (Smtp__Username je prázdné), takže ostatní specy tím nejsou dotčené.
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports:
+      - "127.0.0.1:18025:8025"
+
+  # „Schránka pořadatele“ pro stahování pošty přes IMAP a POP3 (D-100, E5): skutečný server, ke kterému se API přihlásí. Prostá spojení
+  # bez TLS (API je v E2E povolí přes MailSecurity__AllowPrivateHosts), v síti stacku greenmail:3143 (IMAP), greenmail:3110 (POP3).
+  # Uživatele zakládá test přes REST API (support/greenmail.ts), poštu do jeho schránky vkládá přes SMTP a API si ji stáhne.
+  #   REST API 127.0.0.1:18081 · SMTP 127.0.0.1:13025 (jen testy). Bez healthchecku (obraz nemá nástroj k dotazu): test na API počká sám.
+  greenmail:
+    image: greenmail/standalone:2.1.15
+    environment:
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0"
+    ports:
+      - "127.0.0.1:18081:8080"
+      - "127.0.0.1:13025:3025"
+
+  tabormat:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        GIT_SHA: e2e
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      ASPNETCORE_ENVIRONMENT: E2E
+      ConnectionStrings__tabormatdb: "Host=postgres;Database=tabormat;Username=tabormat;Password=tabormat-e2e"
+      JwtSettings__SecretKey: "e2e-only-jwt-secret-key-not-used-anywhere-else-0123456789"
+      Frontend__BaseUrl: http://localhost:15081
+      # Veřejná adresa API (D-107): logo v podpisu e-mailů, issuer OAuth; aplikace je jeden origin, shodná s Frontend__BaseUrl.
+      PublicUrls__Api: http://localhost:15081
+      # Nejlevnější BCrypt (D-135): hash při work factoru 12 stojí 0,25 až 0,4 s CPU a e2e testy zakládají a přihlašují stovky účtů.
+      # Jen pro lokální prostředí (E2E); API v jiném prostředí s hodnotou pod 12 nenastartuje.
+      Security__PasswordHashWorkFactor: "4"
+      # Testy zakládají vlastní pořadatele registrací; instance jinak dovoluje jen jednoho, kterého založí průvodce prvním spuštěním.
+      Instance__AllowMultipleOrganizers: "true"
+      # Setup token prvního nastavení (flows/setup): s testovacím přepínačem výše zůstává `/setup` otevřené, tak mu stack dá vlastní token
+      # (aspoň 16 znaků), aby se nevygeneroval do souboru v kontejneru. Shodný s `E2E.setupToken` v tests/e2e/support/env.ts.
+      Setup__Token: "e2e-setup-token-0123456789abcdef"
+      RateLimiting__AuthPermitLimit: "1000"
+      # Připojení AI aplikací (D-108): matice obrazovek (projekty matice × varianty souhlasu) a flow registrují desítky klientů z jedné adresy
+      # (brána Dockeru); výchozích 30 registrací a 60 autorizací za minutu, 60 nových klientů za hodinu a 120 výměn kódu za minutu by skončilo 429.
+      Mcp__RegisterPermitLimit: "1000"
+      Mcp__AuthorizePermitLimit: "1000"
+      Mcp__TokenPermitLimit: "1000"
+      Mcp__NewClientsPerNetworkPerHour: "1000"
+      Mcp__OpenRequestsPerNetwork: "1000"
+      Seq__Url: http://127.0.0.1:1
+      # Ověření odesílatele příchozí pošty (D-094) vypnuté: e2e stack nemá spolehlivé veřejné DNS a test pošty by závisel na síti.
+      # Výsledek je pak Unknown s důvodem „vypnuté“ a žádný DNS dotaz; ověření samo pokrývají unit testy s falešným DNS.
+      MailVerification__Enabled: "false"
+      # SMTP instance (e-maily odesílá API samo): Mailpit v síti stacku, bez přihlášení a TLS.
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__UseSsl: "false"
+      Smtp__Username: ""
+      Smtp__Password: ""
+      Smtp__FromEmail: noreply@tabormat.test
+      Smtp__FromName: Tabormat E2E
+      Smtp__Enabled: "true"
+      # Klíč šifrování hesel vlastního SMTP pořadatele (D-095): base64 z 32 bajtů, jen pro e2e.
+      MailSecrets__Key: "ZTJlLW9ubHktbWFpbC1zZWNyZXRzLWtleS0zMmJ5ISE="
+      # Test spojení vlastního SMTP (D-097) i odesílání vlastním SMTP míří na Mailpit v síti stacku: uvolnění stráže pro externí servery, povolené jen v E2E.
+      MailSecurity__AllowPrivateHosts: "true"
+      # Stahování pošty ze schránky pořadatele (D-100), jediná cesta příchozí pošty: kolo každé 2 s místo 5 minut, ať test na zprávu nečeká;
+      # schránka je GreenMail v síti stacku (greenmail:3143 IMAP, greenmail:3110 POP3, bez TLS), host i port projdou stráží díky
+      # MailSecurity__AllowPrivateHosts výše. Testy do schránky doručují přes SMTP GreenMailu (tests/e2e/support/inbox.ts).
+      MailboxPolling__Interval: "00:00:02"
+    # Otisk vstupů, ze kterých stack vznikl (tools/e2e-stack.sh up a status ho čtou přes docker inspect): stack je jeden na stroj, ale
+    # worktree je víc, takže pravdu o tom, co běží, říká až kontejner.
+    labels:
+      tabormat.e2e.fingerprint: "${E2E_FINGERPRINT:-none}"
+    # Datová složka instance (/data: soubory, klíče, setup token) je v paměti jako Postgres: `down` ji zahodí a žádný anonymní svazek nezůstane.
+    tmpfs:
+      - /data:uid=1654,gid=1654,mode=0755
+    ports:
+      - "127.0.0.1:15081:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\r\n\r\n\" >&3 && grep -q 200 <&3'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  # Veřejné demo (fáze 6, projekt `demo` v tests/e2e/playwright.config.ts): tentýž image jako `tabormat` (žádný druhý build ani tag; compose ho
+  # postaví u služby `tabormat` dřív, než kontejnery založí), jen s Demo__Enabled. Nad prázdnou databází tabormat_demo (vytvoří ji migrace) se
+  # při startu naseeduje ukázkovými daty (DemoStartup), healthcheck tedy čeká i na seed. Jedna organizace, žádný SMTP ani schránka: pošta
+  # končí v tabulce ukázky (/ukazka/posta), ne v Mailpitu. Přestavba stacku založí databázi znovu (viz postgres), demo se pak naseeduje znovu.
+  tabormat-demo:
+    image: tabormat-e2e-tabormat
+    pull_policy: never
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      ASPNETCORE_ENVIRONMENT: E2E
+      ConnectionStrings__tabormatdb: "Host=postgres;Database=tabormat_demo;Username=tabormat;Password=tabormat-e2e"
+      # Vlastní podpisový klíč: token hlavní instance demo nepřijme (a naopak).
+      JwtSettings__SecretKey: "e2e-demo-only-jwt-secret-key-not-used-anywhere-else-0123456789"
+      Frontend__BaseUrl: http://localhost:15082
+      PublicUrls__Api: http://localhost:15082
+      # Jen v prostředí E2E, viz služba tabormat (D-135).
+      Security__PasswordHashWorkFactor: "4"
+      Demo__Enabled: "true"
+      # Demo nejde spolu s více organizacemi (DemoSettingsValidator).
+      Instance__AllowMultipleOrganizers: "false"
+      # Všechna přihlášení testů jdou z jedné adresy (brána Dockeru); výchozích 10 za minutu by opakovaný běh projektu demo shodilo na 429.
+      RateLimiting__AuthPermitLimit: "1000"
+      Seq__Url: http://127.0.0.1:1
+      MailVerification__Enabled: "false"
+      # Klíč hesel pošty pořadatele, jen pro e2e: produkční demo (Production) si ho při prvním startu vygeneruje do /data/secrets.json, prostředí
+      # E2E ne, a bez něj by nastavení pošty dema ukazovalo hlášku o chybějícím klíči místo formuláře, který demo jen zamkne. Týž klíč jako
+      # služba tabormat (veřejný klíč e2e, mimo E2E ho aplikace odmítne).
+      MailSecrets__Key: "ZTJlLW9ubHktbWFpbC1zZWNyZXRzLWtleS0zMmJ5ISE="
+    labels:
+      tabormat.e2e.fingerprint: "${E2E_FINGERPRINT:-none}"
+    tmpfs:
+      - /data:uid=1654,gid=1654,mode=0755
+    ports:
+      - "127.0.0.1:15082:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\r\n\r\n\" >&3 && grep -q 200 <&3'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  # Playwright v kontejneru (D-136), spouští ho `bash tools/e2e-stack.sh test` (profil runner, `up` ho nezakládá). Kontejner má vlastní
+  # síťový prostor jmen, takže Chromium nevidí síťová rozhraní hostu, která Docker (Testcontainers souběžných testů) vytváří a ruší,
+  # a nepadá na net::ERR_NETWORK_CHANGED. Adresy localhost:15081, :18025 a další, které aplikace a testy používají, se na těchto
+  # portech uvnitř kontejneru přesměrují na služby stacku (tools/e2e-forward.mjs), takže prohlížeč vidí stejné originy jako na hostu.
+  # Verze obrazu = verze @playwright/test z tests/e2e/package.json (tools/e2e-stack.sh ji dosadí do PLAYWRIGHT_VERSION).
+  playwright:
+    profiles: ["runner"]
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION:-0}-noble
+    init: true
+    ipc: host
+    working_dir: /repo/tests/e2e
+    # Soubory v repu (test-results, playwright-report, artifacts) patří uživateli hostu (tools/e2e-stack.sh nastaví E2E_UID, E2E_GID).
+    user: "${E2E_UID:-0}:${E2E_GID:-0}"
+    environment:
+      HOME: /tmp
+      # Počet workerů, celkový limit běhu (min) a násobitel časových limitů z prostředí hostu (tools/hw-profile.mjs, tests/e2e/support/timeouts.ts);
+      # nenastavené zůstanou výchozí.
+      E2E_WORKERS:
+      E2E_GLOBAL_TIMEOUT_MIN:
+      TABORMAT_TIMEOUT_FACTOR:
+    volumes:
+      - ../..:/repo
+    entrypoint: ["node", "/repo/tools/e2e-forward.mjs"]
+    command: ["node", "node_modules/@playwright/test/cli.js", "test"]

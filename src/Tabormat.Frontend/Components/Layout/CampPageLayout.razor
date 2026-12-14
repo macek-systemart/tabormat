@@ -1,0 +1,111 @@
+@namespace Tabormat.Frontend.Components.Layout
+
+@inherits LayoutComponentBase
+@implements IDisposable
+
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.Catalog
+@using Fluxor
+
+@inject IState<AuthState> AuthState
+@inject IState<CatalogState> CatalogState
+@inject NavigationManager Navigation
+@inject IInstanceFeatures InstanceFeatures
+
+@* D-058: the public camp detail and the application wizard (/parent/camps/{id}[/apply]). A signed-in parent gets them in
+   the AppShell with the parent navigation (Moje přihlášky, Moje děti); a visitor, the organizer (a preview of the page
+   for parents, no catalog) and the admin keep the public layout. The layout is chosen once per page, when the auth
+   store knows the user: a sign-in, a registration or an ended session inside the page keeps it until the next
+   navigation, because swapping the layout under a live page re-creates the page (the wizard would lose what the parent
+   typed, its registration success and its recovery after an ended session). *@
+@if (_shell is Shell.App)
+{
+    @* The parent menu even when the session ends inside the page (AppShell would fall back to the organizer's). It names the
+       events after the catalog like the parent menu of the other pages (D-092), otherwise the item turned „Akce“ on the detail. *@
+    <AppShell Body="@Body">
+        <SidebarContent>
+            <Sidebar Role="Sidebar.SidebarRole.Parent" UserName="@UserName" McpAvailable="@_mcpAvailable"
+                     EventContext="@CatalogState.Value.CatalogEventType" EventContextPending="@(!CatalogState.Value.IsResolved)" />
+        </SidebarContent>
+    </AppShell>
+}
+else if (_shell is Shell.Public)
+{
+    <PublicPageLayout Body="@Body" />
+}
+else
+{
+    @* Until the auth store knows whether somebody is signed in (after F5 or a direct link): a moment, then the layout. *@
+    <div class="min-h-screen bg-bg-page flex items-center justify-center" role="status" aria-live="polite" data-camp-layout-loading>
+        <span class="material-symbols-outlined text-4xl text-primary-strong animate-spin" aria-hidden="true">progress_activity</span>
+        <span class="sr-only">Načítání…</span>
+    </div>
+}
+
+@code {
+    private enum Shell { App, Public }
+
+    private Shell? _shell;
+    // The page (path) the layout was chosen for; a query change (?draft=) stays on the same page.
+    private string? _chosenForPath;
+    private StateChangeListener? _authListener;
+    // Whether the instance offers the AI assistant (the item of the parent's menu); on until the answer comes.
+    private bool _mcpAvailable = true;
+
+    private string UserName => !string.IsNullOrWhiteSpace(AuthState.Value.FullName)
+        ? AuthState.Value.FullName
+        : AuthState.Value.Email ?? string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthStateChangedAsync);
+    }
+
+    // What the instance offers is read after the first render, so the choice of the layout is not held up by it.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && (await InstanceFeatures.GetAsync()).McpAvailable is var available && available != _mcpAvailable)
+        {
+            _mcpAvailable = available;
+            StateHasChanged();
+        }
+    }
+
+    // A new page (navigation between the camp detail and the wizard keeps this layout instance) chooses again.
+    protected override void OnParametersSet() => Choose();
+
+    // Only the first choice waits for the auth store; afterwards an auth change does not swap the layout of the page.
+    private Task OnAuthStateChangedAsync()
+    {
+        if (_shell is null)
+        {
+            Choose();
+            StateHasChanged();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Choose()
+    {
+        var auth = AuthState.Value;
+        if (!auth.IsStoreInitialized)
+        {
+            return;
+        }
+
+        var path = new Uri(Navigation.Uri).AbsolutePath;
+        if (_shell is not null && string.Equals(path, _chosenForPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _chosenForPath = path;
+        _shell = auth.IsAuthenticated && string.Equals(auth.Role, "Parent", StringComparison.OrdinalIgnoreCase)
+            ? Shell.App
+            : Shell.Public;
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+}
