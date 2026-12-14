@@ -31,7 +31,7 @@ export const E2E = {
   target,
   isLocal: target === 'local',
   baseUrl: process.env.E2E_BASE_URL ?? selected.baseUrl,
-  // Aplikace, na kterou míří odkazy z API (e-maily, návrat z platební brány). Liší se od baseUrl jen u náhledu
+  // Aplikace, na kterou míří odkazy z API (e-maily). Liší se od baseUrl jen u náhledu
   // z worktree (bash tools/ux-preview.sh <port>): ten sdílí API stacku, které dál odkazuje na aplikaci stacku.
   appUrl: process.env.E2E_APP_URL ?? process.env.E2E_BASE_URL ?? selected.baseUrl,
   apiUrl: process.env.E2E_API_URL ?? selected.apiUrl,

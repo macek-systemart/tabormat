@@ -4,8 +4,9 @@ using Tabormat.Api.IntegrationTests.Infrastructure;
 
 namespace Tabormat.Api.IntegrationTests;
 
-// gdpr-email#11: API povolovalo přílohy hromadného e-mailu do 30 MB, produkční nginx ale propustí jen 10 MB
-// (413 s HTML, UI ukázalo obecnou chybu). Limit je 8 MB a API ho vrací česky dřív, než sáhne na tábor.
+// gdpr-email#11: API povolovalo přílohy hromadného e-mailu do 30 MB, reverzní proxy s limitem těla 10 MB (např. nginx
+// s client_max_body_size 10m) ale požadavek odmítne (413 s HTML, UI ukázalo obecnou chybu). Limit je 8 MB a API ho vrací
+// česky dřív, než sáhne na tábor.
 public class BulkEmailAttachmentLimitTests
 {
     private TabormatApiFactory _factory = null!;

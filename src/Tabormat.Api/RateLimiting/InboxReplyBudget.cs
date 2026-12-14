@@ -1,10 +1,10 @@
 namespace Tabormat.Api.RateLimiting;
 
 /// <summary>
-/// The replies a user may send from the mailbox in an hour (<c>RateLimiting:InboxReplyPermitLimit</c>, 30 by default): the answer leaves from the domain of the platform through its SES,
-/// so the budget is the user's, not a connection's. Only the REST action of the application asks it: a reply an AI assistant writes is a draft that a person sends through that action
-/// (D-120, third correction round), so no tool counts replies. A fixed window per user that starts with the first reply (like the other limits of the API: a burst on either side of the
-/// boundary can be twice the limit, B-385).
+/// The replies a user may send from the mailbox in an hour (<c>RateLimiting:InboxReplyPermitLimit</c>, 30 by default): the answer goes through the outbox and the organization's SMTP
+/// server, so the limit guards the reputation of its sender and the quota of its mail provider; the budget is the user's, not a connection's. Only the REST action of the application
+/// asks it: a reply an AI assistant writes is a draft that a person sends through that action (D-120, third correction round), so no tool counts replies. A fixed window per user that
+/// starts with the first reply (like the other limits of the API: a burst on either side of the boundary can be twice the limit, B-385).
 /// </summary>
 public sealed class InboxReplyBudget(int permitLimit, TimeProvider timeProvider)
 {

@@ -8,7 +8,8 @@ namespace Tabormat.Application.Services;
 /// </summary>
 public static class BulkEmailAttachments
 {
-    // 8 MB: the whole multipart request must stay under the production nginx limit (client_max_body_size 10m).
+    // 8 MB: headroom for the whole multipart request under a reverse proxy that limits request bodies to 10 MB (e.g. nginx with
+    // client_max_body_size 10m; its default of 1m is too small for attachments).
     public const long MaxTotalSize = 8 * 1024 * 1024;
     public const int MaxCount = 10;
 

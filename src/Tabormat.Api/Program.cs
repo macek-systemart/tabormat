@@ -122,7 +122,7 @@ try
     builder.Services.AddTabormatMcp();
 
     // Auth endpointy: limit na klientskou IP (dřív jedno globální okno pro všechny = 10 požadavků za minutu
-    // zablokovalo přihlášení celé instanci). IP je za nginx v X-Forwarded-For (viz UseForwardedHeaders níže);
+    // zablokovalo přihlášení celé instanci). IP je za reverzní proxy v X-Forwarded-For (viz UseForwardedHeaders níže);
     // IPv6 klient ovládá celou /64, proto se IPv6 počítá po /64 prefixech (ClientNetwork). Ochrana účtu proti
     // zkoušení hesel je zámek (e-mail, síť klienta) a strop neúspěšných pokusů e-mailu v AuthService (LoginLockout).
     var authPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
@@ -228,8 +228,9 @@ try
 
     // Configure the HTTP request pipeline.
     // 0. Forwarded headers (must be first – fixes https:// URLs behind reverse proxy)
-    //    API kontejner je dosažitelný jen přes nginx na hostu (port svázaný na 127.0.0.1), požadavky tedy přichází
-    //    z docker bridge sítě; té (a loopbacku) se věří jako proxy. Jinak by RemoteIpAddress byla pro všechny stejná.
+    //    Aplikace stojí za reverzní proxy (v krabici deploy/compose Caddy ze sítě projektu). Jako proxy se věří jen sítím
+    //    z ForwardedHeaders:KnownNetworks (bez nastavení docker bridge 172.16.0.0/12, krabice nastaví všechny privátní rozsahy)
+    //    a loopbacku, a jen poslednímu hopu. Jinak by RemoteIpAddress byla pro všechny stejná.
     var forwardedHeadersOptions = new ForwardedHeadersOptions
     {
         ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,

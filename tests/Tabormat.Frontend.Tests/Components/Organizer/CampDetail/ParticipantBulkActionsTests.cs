@@ -636,7 +636,8 @@ public class ParticipantBulkActionsTests : CampDetailTestBase
     [Test]
     public void BulkEmailModal_FilesOverEightMegabytes_AreRejectedBeforeUpload()
     {
-        // gdpr-email#11: the UI allowed 30 MB, but production nginx rejects requests over 10 MB with 413.
+        // gdpr-email#11: the UI allowed 30 MB, but a reverse proxy that limits request bodies to 10 MB (e.g. nginx with
+        // client_max_body_size 10m) rejects the request with 413.
         var response = CreateParticipantsResponse(CreateParticipant("Jan", "Novák"));
         var cut = RenderParticipantsTab(response);
         cut.Find("tbody input[type='checkbox']").Change(true);

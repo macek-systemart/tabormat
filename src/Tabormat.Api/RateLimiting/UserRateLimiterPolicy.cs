@@ -11,7 +11,7 @@ public static class InboxRateLimits
     /// <summary>A download of an attachment or of the source of a message reads the raw message and holds the decoded part in memory.</summary>
     public const string Download = "inbox-download";
 
-    /// <summary>The answer from the mailbox goes out from the domain of the platform through its SES: a budget per user (<see cref="InboxReplyBudget"/>), not per message.</summary>
+    /// <summary>The answer from the mailbox goes out through the outbox and the organization's SMTP server, whose reputation and provider quota it spends: a budget per user (<see cref="InboxReplyBudget"/>), not per message.</summary>
     public const string ReplyError = "Odeslali jste příliš mnoho odpovědí ze schránky. Zkuste to znovu za chvíli.";
 
     public const string DownloadError = "Stahujete nebo ukládáte příliš mnoho příloh najednou. Počkejte, až se dokončí předchozí.";
