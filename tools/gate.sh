@@ -101,7 +101,8 @@ if [ "$FORCE" = 0 ] && [ -z "$BASE$IT_EXTRA$E2E_EXTRA" ] && marker_hit; then exi
 # --- Stroj ----------------------------------------------------------------------------------------------------------------------------------------
 eval "$(node tools/hw-profile.mjs)" || true
 echo "${TABORMAT_HW_SUMMARY:-stroj: profil nedostupný, platí výchozí hodnoty}"
-timeout --version 2>/dev/null | grep -q 'GNU coreutils' || { echo "chybí timeout z GNU coreutils (macOS: brew install coreutils)" >&2; exit 2; }
+# timeout s --kill-after (GNU coreutils i uutils v Ubuntu 26.04); zkouší se chování, ne jméno implementace.
+timeout --kill-after=1 5 true 2>/dev/null || { echo "chybí timeout s --kill-after (GNU coreutils nebo uutils; macOS: brew install coreutils)" >&2; exit 2; }
 
 print_table() {
   printf '\n== souhrn (%s) ==\n' "$mode"
