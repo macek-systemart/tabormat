@@ -114,21 +114,23 @@ internal sealed record DemoApplication(string Key, DemoEventKey Event, string Ch
 
 /// <summary>
 /// The fictional data of the public demo (taken from the former e2e seed): one organization, six families, nine children and fourteen applications
-/// in every state the organizer sees. Everything is made up (the organization, the people, the IČO, the bank account, the birth numbers); the addresses
-/// of the accounts are in <see cref="DemoAccounts.Domain"/>. The dates are relative to today (<see cref="DemoCalendar"/>).
+/// in every state the organizer sees. Everything is made up (the organization, the people, the birth numbers). The IČO and the bank account deliberately
+/// fail their checksums and the phones start with 0 after +420, which is never assigned, so none of them belongs to a real subject; the streets are real,
+/// the house numbers are made up. The addresses of the accounts are in <see cref="DemoAccounts.Domain"/>. The dates are relative to today
+/// (<see cref="DemoCalendar"/>).
 /// </summary>
 internal static class DemoData
 {
     public const string OrganizationName = "Táborníci z Vysočiny, z.s.";
     public const string ShortName = "Táborníci";
     public const string OrganizerLocal = "poradatel";
-    public const string ContactPhone = "+420 777 100 200";
-    public const string Ico = "27123456";
+    public const string ContactPhone = "+420 000 100 200";
+    public const string Ico = "27123450";
     public const string Street = "Lesní 12";
     public const string City = "Jihlava";
     public const string PostalCode = "58601";
-    public const string BankAccount = "2701234562/2010";
-    public const string BankAccountIban = "CZ0520100000002701234562";
+    public const string BankAccount = "2701234560/2010";
+    public const string BankAccountIban = "CZ5920100000002701234560";
 
     public static string OrganizerEmail => $"{OrganizerLocal}@{DemoAccounts.Domain}";
 
@@ -190,13 +192,13 @@ internal static class DemoData
 
     public static readonly IReadOnlyList<DemoFamily> Families =
     [
-        new("rodic1", "Jana", "Svobodová", Relationship.Mother, "+420 603 111 222", "Polní 7, 586 01 Jihlava",
-            new DemoSecondGuardian("Pavel", "Svoboda", Relationship.Father, $"pavel.svoboda@{DemoAccounts.Domain}", "+420 603 333 444")),
-        new("rodic2", "Petr", "Horák", Relationship.Father, "+420 604 210 310", "Brněnská 41, 586 01 Jihlava"),
-        new("rodic3", "Lucie", "Marková", Relationship.Mother, "+420 605 220 320", "Za Prachárnou 3, 586 01 Jihlava"),
-        new("rodic4", "Martin", "Král", Relationship.Father, "+420 606 230 330", "U Pivovaru 15, 588 13 Polná"),
-        new("rodic5", "Kateřina", "Veselá", Relationship.Mother, "+420 607 240 340", "Hradní 2, 588 56 Telč"),
-        new("rodic6", "Tomáš", "Procházka", Relationship.Father, "+420 608 250 350", "Nádražní 18, 396 01 Humpolec"),
+        new("rodic1", "Jana", "Svobodová", Relationship.Mother, "+420 000 111 222", "Polní 7, 586 01 Jihlava",
+            new DemoSecondGuardian("Pavel", "Svoboda", Relationship.Father, $"pavel.svoboda@{DemoAccounts.Domain}", "+420 000 333 444")),
+        new("rodic2", "Petr", "Horák", Relationship.Father, "+420 000 210 310", "Brněnská 41, 586 01 Jihlava"),
+        new("rodic3", "Lucie", "Marková", Relationship.Mother, "+420 000 220 320", "Za Prachárnou 3, 586 01 Jihlava"),
+        new("rodic4", "Martin", "Král", Relationship.Father, "+420 000 230 330", "U Pivovaru 15, 588 13 Polná"),
+        new("rodic5", "Kateřina", "Veselá", Relationship.Mother, "+420 000 240 340", "Hradní 2, 588 56 Telč"),
+        new("rodic6", "Tomáš", "Procházka", Relationship.Father, "+420 000 250 350", "Nádražní 18, 396 01 Humpolec"),
     ];
 
     public static DemoFamily Family(string local) => Families.Single(f => f.Local == local);

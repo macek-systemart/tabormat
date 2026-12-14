@@ -1,6 +1,8 @@
+using System.Numerics;
 using Microsoft.Extensions.Time.Testing;
 using Tabormat.Application.Services;
 using Tabormat.Infrastructure.Demo;
+using Tabormat.Shared;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Tests.Infrastructure;
@@ -170,6 +172,67 @@ public class DemoDataTests
 
         // The former e2e seed had a second organizer, the „Orlíci“; a demo has one organization.
         Assert.That(texts, Has.None.Matches("(?i)orl[ií]"));
+    }
+
+    // The public demo prints the organization's IČO and account on invoices and in the QR payment: values that pass their checksums
+    // may belong to a real subject. Nothing in Tabormat checks the checksums, so the seed still passes.
+    [Test]
+    public void Ico_and_bank_account_fail_their_checksums()
+    {
+        var prefix = DemoData.Ico[..7];
+        var account = DemoData.BankAccount.Split('/')[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DemoData.Ico, Does.Match(@"^\d{8}$"));
+            Assert.That(Enumerable.Range(0, 10).Count(d => IsValidIco(prefix + d)), Is.EqualTo(1), "the check of the IČO accepts one last digit");
+            Assert.That(IsValidIco(DemoData.Ico), Is.False, "IČO");
+            Assert.That(account, Does.Match(@"^\d{2,10}$"), "an account without a prefix");
+            Assert.That(Enumerable.Range(0, 10).Count(d => IsValidAccount(account[..^1] + d)), Is.EqualTo(1), "the check of the account accepts one last digit");
+            Assert.That(IsValidAccount(account), Is.False, "account");
+        });
+    }
+
+    [Test]
+    public void Billing_details_and_phones_pass_the_checks_of_the_seed()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(BillingDetailsValidator.Validate(DemoData.Ico, null, "CZ", false), Is.Null);
+            Assert.That(CzechIbanCalculator.TryComputeIban(DemoData.BankAccount, out var iban), Is.True);
+            Assert.That(iban, Is.EqualTo(DemoData.BankAccountIban), "the IBAN the profile computes from the account");
+            Assert.That(Mod97(DemoData.BankAccountIban), Is.EqualTo(1), "ISO 13616 check of the IBAN");
+
+            var phones = DemoData.Families.SelectMany(f => new[] { f.Phone, f.Second?.Phone }).Append(DemoData.ContactPhone).OfType<string>();
+            foreach (var phone in phones)
+            {
+                // Czech numbers starting with 0 are never assigned to a subscriber.
+                Assert.That(phone, Does.StartWith("+420 0"), phone);
+                Assert.That(ContactRules.CheckPhone(phone), Is.EqualTo(PhoneNumberProblem.None), phone);
+            }
+        });
+    }
+
+    // IČO: the weights 8 to 2 over the first seven digits, the eighth is (11 − sum mod 11) mod 10.
+    private static bool IsValidIco(string ico)
+    {
+        var sum = Enumerable.Range(0, 7).Sum(i => (ico[i] - '0') * (8 - i));
+        return (11 - (sum % 11)) % 10 == ico[7] - '0';
+    }
+
+    // The number of a Czech account (without the prefix): the weights 6, 3, 7, 9, 10, 5, 8, 4, 2, 1 of its ten digits sum to a multiple of 11.
+    private static bool IsValidAccount(string number)
+    {
+        int[] weights = [6, 3, 7, 9, 10, 5, 8, 4, 2, 1];
+        var digits = number.PadLeft(10, '0');
+        return Enumerable.Range(0, 10).Sum(i => (digits[i] - '0') * weights[i]) % 11 == 0;
+    }
+
+    private static int Mod97(string iban)
+    {
+        var rearranged = iban[4..] + iban[..4];
+        var digits = string.Concat(rearranged.Select(c => char.IsLetter(c) ? (c - 'A' + 10).ToString() : c.ToString()));
+        return (int)(BigInteger.Parse(digits) % 97);
     }
 
     [Test]
