@@ -21,6 +21,7 @@ public class InvoiceGeneratorServiceTests
     private Mock<IInvoiceRepository> _mockInvoiceRepo = null!;
     private Mock<IOrganizerBillingRepository> _mockBillingRepo = null!;
     private Mock<IPrimaryGuardianRepository> _mockGuardianRepo = null!;
+    private Mock<IChildInfoRepository> _mockChildRepo = null!;
     private Mock<IPdfGeneratorService> _mockPdfGenerator = null!;
     private Mock<IFileStorageService> _mockFileStorage = null!;
     private FakeTimeProvider _clock = null!;
@@ -48,6 +49,7 @@ public class InvoiceGeneratorServiceTests
         _mockInvoiceRepo = new Mock<IInvoiceRepository>();
         _mockBillingRepo = new Mock<IOrganizerBillingRepository>();
         _mockGuardianRepo = new Mock<IPrimaryGuardianRepository>();
+        _mockChildRepo = new Mock<IChildInfoRepository>();
         _mockPdfGenerator = new Mock<IPdfGeneratorService>();
         _mockFileStorage = new Mock<IFileStorageService>();
         _clock = new FakeTimeProvider(Now);
@@ -57,6 +59,7 @@ public class InvoiceGeneratorServiceTests
             new InvoiceNumberAllocator(_mockInvoiceRepo.Object),
             _mockBillingRepo.Object,
             _mockGuardianRepo.Object,
+            _mockChildRepo.Object,
             _mockPdfGenerator.Object,
             _mockFileStorage.Object,
             _clock);
@@ -119,6 +122,26 @@ public class InvoiceGeneratorServiceTests
 
     private void VerifyReservedFrom(string seriesKey) =>
         _mockInvoiceRepo.Verify(r => r.ReserveCounterValueAsync(seriesKey, It.IsAny<Func<CancellationToken, Task<int>>>(), 1, It.IsAny<CancellationToken>()), Times.Once);
+
+    // --- Who the invoice is for ---
+
+    // The event may not ask for the guardian, or the parent left an optional one out: the invoice is for the child and goes to the account. A guardian the application does have stays the recipient.
+    [TestCase(null, null, null, "Eliška Malá", "parent@example.com")]
+    [TestCase("", "", "jana@example.com", "Eliška Malá", "jana@example.com")]
+    [TestCase("Jana", "", "", "Jana", "parent@example.com")]
+    public async Task GenerateInvoiceAsync_WithoutTheNameOfTheGuardian_IsForTheChild(string? firstName, string? lastName, string? guardianEmail, string expectedName, string expectedEmail)
+    {
+        _application.Parent.Email = "parent@example.com";
+        _mockGuardianRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(guardianEmail is null ? null : new PrimaryGuardian { FirstName = firstName!, LastName = lastName!, Email = guardianEmail });
+        _mockChildRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChildInfo { FirstName = "Eliška", LastName = "Malá" });
+
+        var (_, error, _) = await _service.GenerateInvoiceAsync(_applicationId);
+
+        Assert.That(error, Is.Null);
+        Assert.That((_pdf!.RecipientName, _pdf.RecipientEmail, _pdf.RecipientAddress), Is.EqualTo((expectedName, expectedEmail, (string?)null)));
+    }
 
     // --- Successful generation ---
 
@@ -459,7 +482,7 @@ public class InvoiceGeneratorServiceTests
     // DUZP, i.e. not a valid tax document.
     [TestCase("VatPayerWithoutDic", 422, "MISSING_BILLING_DETAILS: Pořadatel je plátce DPH, ale ve fakturačních údajích chybí DIČ. Doplňte ho v profilu organizátora.")]
     [TestCase("VatPayerWithBlankDic", 422, "MISSING_BILLING_DETAILS: Pořadatel je plátce DPH, ale ve fakturačních údajích chybí DIČ. Doplňte ho v profilu organizátora.")]
-    [TestCase("NoPrimaryGuardian", 400, "Informace o primárním zákonném zástupci nejsou k dispozici pro tuto přihlášku.")]
+    [TestCase("NoGuardianAndNoChild", 400, "V přihlášce chybí jméno zákonného zástupce i dítěte, fakturu není na koho vystavit.")]
     public async Task GenerateInvoiceAsync_Rejected_ReturnsExactErrorAndGeneratesNothing(string scenario, int expectedStatus, string expectedError)
     {
         switch (scenario)
@@ -485,7 +508,7 @@ public class InvoiceGeneratorServiceTests
                 _application.Camp.Organizer!.IsVatPayer = true;
                 _billingInfo.DIC = "  ";
                 break;
-            case "NoPrimaryGuardian":
+            case "NoGuardianAndNoChild":
                 _mockGuardianRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>()))
                     .ReturnsAsync((PrimaryGuardian?)null);
                 break;

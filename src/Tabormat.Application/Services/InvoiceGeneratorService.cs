@@ -15,6 +15,7 @@ public class InvoiceGeneratorService : IInvoiceGeneratorService
     private readonly IInvoiceNumberAllocator _invoiceNumberAllocator;
     private readonly IOrganizerBillingRepository _billingRepository;
     private readonly IPrimaryGuardianRepository _primaryGuardianRepository;
+    private readonly IChildInfoRepository _childInfoRepository;
     private readonly IPdfGeneratorService _pdfGeneratorService;
     private readonly IFileStorageService _fileStorageService;
     private readonly TimeProvider _timeProvider;
@@ -32,6 +33,7 @@ public class InvoiceGeneratorService : IInvoiceGeneratorService
         IInvoiceNumberAllocator invoiceNumberAllocator,
         IOrganizerBillingRepository billingRepository,
         IPrimaryGuardianRepository primaryGuardianRepository,
+        IChildInfoRepository childInfoRepository,
         IPdfGeneratorService pdfGeneratorService,
         IFileStorageService fileStorageService,
         TimeProvider timeProvider)
@@ -41,6 +43,7 @@ public class InvoiceGeneratorService : IInvoiceGeneratorService
         _invoiceNumberAllocator = invoiceNumberAllocator;
         _billingRepository = billingRepository;
         _primaryGuardianRepository = primaryGuardianRepository;
+        _childInfoRepository = childInfoRepository;
         _pdfGeneratorService = pdfGeneratorService;
         _fileStorageService = fileStorageService;
         _timeProvider = timeProvider;
@@ -85,11 +88,13 @@ public class InvoiceGeneratorService : IInvoiceGeneratorService
             return (null, "MISSING_BILLING_DETAILS: Pořadatel je plátce DPH, ale ve fakturačních údajích chybí DIČ. Doplňte ho v profilu organizátora.", 422);
         }
 
-        // Load primary guardian
+        // Who pays: the first guardian; without his name (the event may not ask for it) the child, with the e-mail of the account.
         var guardian = await _primaryGuardianRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
-        if (guardian is null)
+        var child = ApplicationContact.NameOf(guardian) is null ? await _childInfoRepository.GetByApplicationIdAsync(applicationId, cancellationToken) : null;
+        var recipientName = ApplicationContact.NameOf(guardian) ?? ApplicationContact.FullName(child?.FirstName, child?.LastName);
+        if (recipientName is null)
         {
-            return (null, "Informace o primárním zákonném zástupci nejsou k dispozici pro tuto přihlášku.", 400);
+            return (null, "V přihlášce chybí jméno zákonného zástupce i dítěte, fakturu není na koho vystavit.", 400);
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -137,9 +142,9 @@ public class InvoiceGeneratorService : IInvoiceGeneratorService
                 BankAccountIBAN = billingInfo.BankAccountIBAN,
                 // DUZP and the VAT breakdown follow the same flag: only a VAT payer issues a tax document.
                 TaxableSupplyDate = isVatPayer ? effectiveIssueDate : null,
-                RecipientName = $"{guardian.FirstName} {guardian.LastName}",
-                RecipientEmail = guardian.Email,
-                RecipientAddress = guardian.Address,
+                RecipientName = recipientName,
+                RecipientEmail = ApplicationContact.EmailOf(guardian, application) ?? string.Empty,
+                RecipientAddress = guardian?.Address,
                 ItemDescription = $"Účastnický poplatek - {application.Camp.Name}",
                 Amount = amount,
                 Currency = currency,

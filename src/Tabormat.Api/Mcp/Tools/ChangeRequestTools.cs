@@ -11,7 +11,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Api.Mcp.Tools;
 
 /// <summary>What the parent of an application may change now (D-143): the mode, the last day, why it is closed, and the custom questions marked "may be changed after sending".</summary>
-public sealed record ApplicationEditStateView(Guid ApplicationId, ApplicationEditMode Mode, DateTime Deadline, string? ClosedReason, IReadOnlyList<Guid> EditableCustomFieldIds, bool ChildIsMinor);
+public sealed record ApplicationEditStateView(Guid ApplicationId, ApplicationEditMode Mode, DateTime Deadline, string? ClosedReason, IReadOnlyList<Guid> EditableCustomFieldIds, bool? ChildIsMinor);
 
 /// <summary>One change of a sent application (D-144). A field the history keeps no value of (the birth number, the insurer, a health field, a sensitive answer) has <c>ValuesHidden</c> and no values.</summary>
 public sealed record ChangeLogItemView(Guid Id, DateTime ChangedAt, ChangeActor Actor, string FieldLabel, string? UntrustedOldValue, string? UntrustedNewValue, bool ValuesHidden);

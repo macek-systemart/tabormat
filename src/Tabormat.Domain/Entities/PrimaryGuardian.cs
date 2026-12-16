@@ -12,7 +12,7 @@ public class PrimaryGuardian
 
     public string LastName { get; set; } = string.Empty;
 
-    public Relationship Relationship { get; set; }
+    public Relationship? Relationship { get; set; }
 
     public string Email { get; set; } = string.Empty;
 

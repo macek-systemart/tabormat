@@ -157,6 +157,6 @@ public class DateTimeUtcNormalizationTests
         }
 
         Assert.That(child.DateOfBirth, Is.EqualTo(new DateTime(2015, 6, 15, 0, 0, 0, DateTimeKind.Utc)));
-        Assert.That(new[] { child.DateOfBirth.Kind, child.CreatedAt.Kind, child.UpdatedAt.Kind }, Is.All.EqualTo(DateTimeKind.Utc));
+        Assert.That(new[] { child.DateOfBirth!.Value.Kind, child.CreatedAt.Kind, child.UpdatedAt.Kind }, Is.All.EqualTo(DateTimeKind.Utc));
     }
 }

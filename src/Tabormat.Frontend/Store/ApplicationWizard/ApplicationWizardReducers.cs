@@ -275,7 +275,7 @@ public static class ApplicationWizardReducers
 
         var values = new Dictionary<Guid, ApplicationWizardCustomFieldValue>(state.CustomFieldValues);
         values.Remove(action.CustomFieldId);
-        return state with { CustomFieldValues = values };
+        return state with { CustomFieldValues = values, ClearedCustomFieldIds = [.. state.ClearedCustomFieldIds.Append(action.CustomFieldId).Distinct()] };
     }
 
     [ReducerMethod]

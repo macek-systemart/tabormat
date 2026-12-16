@@ -33,7 +33,6 @@ public class AccountDeletionService : IAccountDeletionService
     public const string ParentOfAnotherOrganizerError =
         "Rodič má přihlášku i u jiného pořadatele, proto jeho účet nelze smazat. Smazat si ho může rodič sám po přihlášení.";
 
-    private static readonly DateTime AnonymizedDateOfBirth = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private readonly TabormatDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
@@ -195,7 +194,7 @@ public class AccountDeletionService : IAccountDeletionService
         await _db.ChildInfos.Where(c => applicationIds.Contains(c.ApplicationId)).ExecuteUpdateAsync(s => s
             .SetProperty(c => c.FirstName, AnonymizedAccount.PlaceholderName)
             .SetProperty(c => c.LastName, string.Empty)
-            .SetProperty(c => c.DateOfBirth, AnonymizedDateOfBirth)
+            .SetProperty(c => c.DateOfBirth, (DateTime?)null)
             .SetProperty(c => c.Gender, (Gender?)null)
             .SetProperty(c => c.BirthNumber, (string?)null)
             .SetProperty(c => c.HealthInsuranceCompanyId, (Guid?)null)

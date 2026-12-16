@@ -219,7 +219,7 @@ public class McpPartialWriteBuildersTests
         },
         SecondaryGuardian = new SecondaryGuardianResponse
         {
-            FirstName = "Petr", LastName = "Novák", Relationship = Relationship.Father, Email = "druhy@example.test", Phone = "777333444",
+            FirstName = "Petr", LastName = "Novák", Relationship = Relationship.Father, Email = "druhy@example.test", Phone = "777333444", Address = "Ulice 2, Brno",
         },
     };
 
@@ -236,16 +236,17 @@ public class McpPartialWriteBuildersTests
         Assert.That(error, Is.Null);
         Assert.Multiple(() =>
         {
-            Assert.That(request!.PrimaryGuardian.FirstName, Is.EqualTo("Jana"));
-            Assert.That(request.PrimaryGuardian.LastName, Is.EqualTo("Nováková"));
-            Assert.That(request.PrimaryGuardian.Relationship, Is.EqualTo(Relationship.Mother));
-            Assert.That(request.PrimaryGuardian.Phone, Is.EqualTo("777111222"));
-            Assert.That(request.PrimaryGuardian.Address, Is.EqualTo("Ulice 1, Brno"), "the postal address on file is kept, the tool neither shows nor writes it");
-            Assert.That(request.PrimaryGuardian.Email, Is.EqualTo(AccountEmail), "the e-mail of the first guardian is the one of the account");
+            Assert.That(request!.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
+            Assert.That(request.PrimaryGuardian!.LastName, Is.EqualTo("Nováková"));
+            Assert.That(request.PrimaryGuardian!.Relationship, Is.EqualTo(Relationship.Mother));
+            Assert.That(request.PrimaryGuardian!.Phone, Is.EqualTo("777111222"));
+            Assert.That(request.PrimaryGuardian!.Address, Is.EqualTo("Ulice 1, Brno"), "the postal address on file is kept, the tool neither shows nor writes it");
+            Assert.That(request.PrimaryGuardian!.Email, Is.EqualTo(AccountEmail), "the e-mail of the first guardian is the one of the account");
             Assert.That(Values(request.SecondaryGuardian!), Is.EquivalentTo(new Dictionary<string, object?>
             {
                 ["FirstName"] = "Petr", ["LastName"] = "Novák", ["Relationship"] = Relationship.Father, ["Email"] = "druhy@example.test", ["Phone"] = "777333444",
-            }));
+                ["Address"] = "Ulice 2, Brno",
+            }), "the postal address of the second guardian is kept too");
         });
     }
 
@@ -257,7 +258,7 @@ public class McpPartialWriteBuildersTests
         var secondary = typeof(SecondaryGuardianRequest).GetProperties().Select(p => p.Name).ToList();
 
         Assert.That(primary, Is.EquivalentTo(new[] { "FirstName", "LastName", "Relationship", "Email", "Phone", "Address" }));
-        Assert.That(secondary, Is.EquivalentTo(new[] { "FirstName", "LastName", "Relationship", "Email", "Phone" }));
+        Assert.That(secondary, Is.EquivalentTo(new[] { "FirstName", "LastName", "Relationship", "Email", "Phone", "Address" }));
     }
 
     [Test]
@@ -267,8 +268,8 @@ public class McpPartialWriteBuildersTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(request!.PrimaryGuardian.Phone, Is.EqualTo("777999888"));
-            Assert.That((request.PrimaryGuardian.FirstName, request.PrimaryGuardian.LastName, request.PrimaryGuardian.Relationship), Is.EqualTo(("Jana", "Nováková", Relationship.Mother)));
+            Assert.That(request!.PrimaryGuardian!.Phone, Is.EqualTo("777999888"));
+            Assert.That((request.PrimaryGuardian!.FirstName, request.PrimaryGuardian!.LastName, request.PrimaryGuardian!.Relationship), Is.EqualTo(("Jana", "Nováková", Relationship.Mother)));
             Assert.That(request.SecondaryGuardian!.FirstName, Is.EqualTo("Petr"), "the second guardian is untouched");
         });
     }
@@ -283,7 +284,7 @@ public class McpPartialWriteBuildersTests
             Assert.That(request!.SecondaryGuardian!.Phone, Is.EqualTo("777555666"));
             Assert.That((request.SecondaryGuardian.FirstName, request.SecondaryGuardian.LastName, request.SecondaryGuardian.Relationship, request.SecondaryGuardian.Email),
                 Is.EqualTo(("Petr", "Novák", Relationship.Father, "druhy@example.test")));
-            Assert.That(request.PrimaryGuardian.Phone, Is.EqualTo("777111222"));
+            Assert.That(request.PrimaryGuardian!.Phone, Is.EqualTo("777111222"));
         });
     }
 
@@ -294,7 +295,7 @@ public class McpPartialWriteBuildersTests
 
         Assert.That(error, Is.Null);
         Assert.That(request!.SecondaryGuardian, Is.Null);
-        Assert.That(request.PrimaryGuardian.FirstName, Is.EqualTo("Jana"));
+        Assert.That(request.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
     }
 
     [Test]
@@ -318,11 +319,20 @@ public class McpPartialWriteBuildersTests
     }
 
     [Test]
-    public void BuildGuardians_TheFirstSave_NeedsTheNameTheRelationshipAndThePhone()
+    public void BuildGuardians_TheFirstSave_SendsWhatIsThere_AndInventsNothing()
     {
+        // What the event requires of a guardian is the rule of the service (the modes of the fields); the builder only must not make up what the call did not say.
         var (request, error) = Guardians(new GetGuardiansResponse(), firstName: "Jana");
 
-        Assert.That(request, Is.Null);
-        Assert.That(error, Does.Contain("první uložení"));
+        Assert.That(error, Is.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(request!.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
+            Assert.That(request.PrimaryGuardian.LastName, Is.Empty);
+            Assert.That(request.PrimaryGuardian.Relationship, Is.Null);
+            Assert.That(request.PrimaryGuardian.Phone, Is.Empty);
+            Assert.That(request.PrimaryGuardian.Email, Is.EqualTo(AccountEmail));
+            Assert.That(request.SecondaryGuardian, Is.Null);
+        });
     }
 }

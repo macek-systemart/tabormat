@@ -278,7 +278,7 @@ public class ApplicationChangeRequestServiceTests
         {
             Assert.That(_child.FirstName, Is.EqualTo("Honza"));
             Assert.That(_child.BirthNumber, Is.EqualTo(newNumber));
-            Assert.That(_child.DateOfBirth.Date, Is.EqualTo(AnotherDay.Date));
+            Assert.That(_child.DateOfBirth!.Value.Date, Is.EqualTo(AnotherDay.Date));
             Assert.That(stored.Status, Is.EqualTo(ChangeRequestStatus.Approved));
             Assert.That(stored.DecidedByUserId, Is.EqualTo(_organizerUserId));
             Assert.That(stored.BirthNumber, Is.Null, "the number lives in the application now");

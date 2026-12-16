@@ -28,7 +28,7 @@ public static class ApplicationWizardRequests
             {
                 FirstName = state.PrimaryGuardianFirstName.Trim(),
                 LastName = state.PrimaryGuardianLastName.Trim(),
-                Relationship = state.PrimaryGuardianRelationship ?? Relationship.Other,
+                Relationship = state.PrimaryGuardianRelationship,
                 Email = state.PrimaryGuardianEmail.Trim(),
                 Phone = state.PrimaryGuardianPhone.Trim(),
                 Address = string.IsNullOrWhiteSpace(state.PrimaryGuardianAddress) ? null : state.PrimaryGuardianAddress.Trim()
@@ -40,7 +40,8 @@ public static class ApplicationWizardRequests
                     LastName = string.IsNullOrWhiteSpace(state.SecondaryGuardianLastName) ? null : state.SecondaryGuardianLastName.Trim(),
                     Relationship = state.SecondaryGuardianRelationship,
                     Email = string.IsNullOrWhiteSpace(state.SecondaryGuardianEmail) ? null : state.SecondaryGuardianEmail.Trim(),
-                    Phone = string.IsNullOrWhiteSpace(state.SecondaryGuardianPhone) ? null : state.SecondaryGuardianPhone.Trim()
+                    Phone = string.IsNullOrWhiteSpace(state.SecondaryGuardianPhone) ? null : state.SecondaryGuardianPhone.Trim(),
+                    Address = string.IsNullOrWhiteSpace(state.SecondaryGuardianAddress) ? null : state.SecondaryGuardianAddress.Trim()
                 }
                 : null
         };
@@ -58,7 +59,10 @@ public static class ApplicationWizardRequests
             ParentNote = string.IsNullOrWhiteSpace(state.ParentNote) ? null : state.ParentNote.Trim()
         };
 
-    /// <summary>The answers of the camp's fields; a File field is uploaded on its own and is not part of it.</summary>
+    /// <summary>
+    /// The answers of the camp's fields; a File field is uploaded on its own and is not part of it. An answer the parent took back goes as null: the server may hold the one from the draft,
+    /// and leaving it out would keep it. A field the parent never answered is not sent.
+    /// </summary>
     public static UpdateCustomFieldValuesRequest CustomFieldValues(
         ApplicationWizardState state,
         IEnumerable<CustomFieldResponse> customFields)
@@ -72,13 +76,10 @@ public static class ApplicationWizardRequests
                 continue;
             }
 
-            if (!state.CustomFieldValues.TryGetValue(customField.Id, out var fieldValue))
-            {
-                continue;
-            }
-
-            var value = ApplicationWizardCustomFields.RequestValue(fieldValue);
-            if (value is null)
+            var value = state.CustomFieldValues.TryGetValue(customField.Id, out var fieldValue)
+                ? ApplicationWizardCustomFields.RequestValue(fieldValue)
+                : null;
+            if (value is null && !state.ClearedCustomFieldIds.Contains(customField.Id))
             {
                 continue;
             }

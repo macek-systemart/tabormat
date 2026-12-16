@@ -113,14 +113,28 @@ public class ParentApplicationChangesTabTests
         var request = _apiClient.GuardianRequests.Single();
         Assert.Multiple(() =>
         {
-            Assert.That(request.PrimaryGuardian.Phone, Is.EqualTo("777888999"));
-            Assert.That(request.PrimaryGuardian.FirstName, Is.EqualTo("Jana"));
-            Assert.That(request.PrimaryGuardian.LastName, Is.EqualTo("Nováková"));
-            Assert.That(request.PrimaryGuardian.Email, Is.EqualTo("jana@example.test"));
+            Assert.That(request.PrimaryGuardian!.Phone, Is.EqualTo("777888999"));
+            Assert.That(request.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
+            Assert.That(request.PrimaryGuardian!.LastName, Is.EqualTo("Nováková"));
+            Assert.That(request.PrimaryGuardian!.Email, Is.EqualTo("jana@example.test"));
             Assert.That(_apiClient.ValueRequests, Is.Empty, "no answer changed, so no answer is sent");
             Assert.That(_notifications.SuccessMessages, Is.EqualTo(new[] { "Změny jsou uložené. Pořadatel se o nich dozví." }));
             Assert.That(_saved, Is.EqualTo(1), "the page is told, so it reloads what depends on the change");
         });
+    }
+
+    // The form does not offer the address of the second guardian, and the request replaces him whole: without it the save would wipe it.
+    [Test]
+    public void Saving_KeepsTheAddressOfTheSecondGuardian()
+    {
+        _apiClient.SecondaryGuardian = new SecondaryGuardianResponse { FirstName = "Petr", LastName = "Novák", Address = "Lipová 2, Tábor" };
+        var cut = Render();
+
+        Field(cut, "[data-primary-guardian]", "Telefon").Input("777888999");
+        cut.Find("[data-save-changes]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(_apiClient.GuardianRequests, Has.Count.EqualTo(1)));
+        Assert.That(_apiClient.GuardianRequests.Single().SecondaryGuardian!.Address, Is.EqualTo("Lipová 2, Tábor"));
     }
 
     [Test]
@@ -260,6 +274,7 @@ public class ParentApplicationChangesTabTests
         public Exception? GuardianException { get; set; }
         public List<ApplicationChangeLogItemResponse> History { get; set; } = [];
         public List<UpsertGuardiansRequest> GuardianRequests { get; } = new();
+        public SecondaryGuardianResponse? SecondaryGuardian { get; set; }
         public List<UpdateCustomFieldValuesRequest> ValueRequests { get; } = new();
         public int GuardianLoads { get; private set; }
         public int RequestedFieldDefinitions { get; private set; }
@@ -285,7 +300,8 @@ public class ParentApplicationChangesTabTests
                     Email = "jana@example.test",
                     Phone = "111222333",
                     Address = "Dlouhá 1, Praha"
-                }
+                },
+                SecondaryGuardian = SecondaryGuardian,
             });
         }
 

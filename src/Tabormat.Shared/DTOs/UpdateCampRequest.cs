@@ -54,7 +54,11 @@ public class UpdateCampRequest
 
     public DateTime? RegistrationOpenTo { get; set; }
 
+    /// <summary>The older switch of the birth number; without a mode of it in <see cref="FieldSettings"/> it counts when it differs from what the event has.</summary>
     public bool RequireBirthNumber { get; set; } = true;
+
+    /// <summary>The modes of the built-in fields of the application to change, by the keys of <see cref="ApplicationFieldCatalog"/>; a key that is missing, and everything without a value, stays.</summary>
+    public Dictionary<string, ApplicationFieldMode>? FieldSettings { get; set; }
 
     public bool ShowCapacity { get; set; } = false;
 

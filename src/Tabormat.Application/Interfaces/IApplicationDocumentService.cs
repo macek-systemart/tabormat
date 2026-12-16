@@ -41,7 +41,7 @@ public interface IApplicationDocumentService
         Guid? exceptApplicationId,
         string childFirstName,
         string childLastName,
-        DateTime childDateOfBirth,
+        DateTime? childDateOfBirth,
         CancellationToken cancellationToken = default);
 
     /// <summary>The same for an application that exists: the event, the account and the child are the application's own (D-140).</summary>

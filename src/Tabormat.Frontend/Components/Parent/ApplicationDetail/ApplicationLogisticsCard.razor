@@ -81,7 +81,7 @@
                 }
             </div>
 
-            @if (_logistics.ChildIsMinor)
+            @if (_logistics.ChildIsMinor == true)
             {
                 <div class="rounded-lg border border-border p-4 space-y-3" data-logistics-consent>
                     <h3 class="text-base font-semibold text-text-primary">@SelfDepartureRules.Title</h3>
@@ -140,7 +140,7 @@
                         <dd class="text-text-primary">@string.Join("; ", _logistics.AuthorizedPersons.Select(p => $"{p.Name} ({p.Relationship}, {p.Phone})"))</dd>
                     </div>
                 }
-                @if (_logistics.ChildIsMinor)
+                @if (_logistics.ChildIsMinor == true)
                 {
                     <div><dt class="text-text-muted">Samostatný odjezd dítěte</dt><dd class="text-text-primary">@(_logistics.SelfDepartureConsent ? "Souhlas udělen" : "Bez souhlasu")</dd></div>
                 }

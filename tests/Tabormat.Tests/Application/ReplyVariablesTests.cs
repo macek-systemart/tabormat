@@ -31,6 +31,20 @@ public class ReplyVariablesTests
     [TestCase("", "")]
     public void Render_FillsInTheKnownVariables(string text, string expected) => Assert.That(ReplyVariables.Render(text, Values), Is.EqualTo(expected));
 
+    // An event need not ask for the guardian: the greeting then goes without the name and without the comma that joined it.
+    [TestCase("Dobrý den, {{guardianName}},\n\nposíláme…", "Dobrý den,\n\nposíláme…")]
+    [TestCase("Dobrý den, {{ guardianName }}, {{childName}} jede.", "Dobrý den, Eliška jede.")]
+    [TestCase("Dobrý den {{guardianName}},", "Dobrý den,")]
+    [TestCase("Úvod.\n{{guardianName}}, posíláme…", "Úvod.\nposíláme…")]
+    [TestCase("Volá {{guardianName}}.", "Volá.")]
+    [TestCase("{{childName}}, {{campName}}", "Eliška, Tábor")]
+    public void Render_WithoutTheNameOfTheGuardian_LeavesNoHoleInTheSentence(string text, string expected)
+    {
+        var values = new Dictionary<string, string>(Values) { ["guardianName"] = "" };
+
+        Assert.That(ReplyVariables.Render(text, values), Is.EqualTo(expected));
+    }
+
     [Test]
     public void Render_LeavesAnUnknownVariable_AndEmptiesAKnownOneWithoutAValue()
     {

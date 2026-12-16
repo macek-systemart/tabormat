@@ -44,8 +44,8 @@ public class ApplicationEditService(
             Deadline = ParentEditWindow.DeadlineDay(application.Camp),
             ClosedReason = mode == ApplicationEditMode.Closed ? ParentEditWindow.ClosedReason(application, application.Camp, now) : null,
             EditableCustomFieldIds = fields.Where(f => f.EditableAfterSubmit).OrderBy(f => f.SortOrder).Select(f => f.Id).ToList(),
-            // A child whose date of birth is not known yet counts as a minor: the consent is offered, the safer way round.
-            ChildIsMinor = child is null || SelfDepartureRules.IsMinorOn(child.DateOfBirth, application.Camp.EndDate),
+            // Without the data of the child yet (a draft) the consent is offered, the safer way round; a child without a date of birth is an unknown age (null) and it is not.
+            ChildIsMinor = child is null ? true : SelfDepartureRules.IsMinorOn(child.DateOfBirth, application.Camp.EndDate),
         }, null, 200);
     }
 

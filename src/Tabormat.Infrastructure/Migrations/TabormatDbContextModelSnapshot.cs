@@ -670,6 +670,9 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Camp");
 
+                    b.Property<string>("FieldSettings")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("InvoiceEventCode")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -933,7 +936,7 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("DateOfBirth")
+                    b.Property<DateTime?>("DateOfBirth")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("FirstName")
@@ -3529,7 +3532,6 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.Property<string>("Relationship")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
@@ -3592,6 +3594,10 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("ApplicationId")
                         .HasColumnType("uuid");

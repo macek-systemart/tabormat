@@ -107,8 +107,8 @@ public class ApplicationLogisticsResponse
     /// <summary>The version of <see cref="SelfDepartureText"/>; a new consent names it.</summary>
     public int SelfDepartureCurrentVersion { get; set; }
 
-    /// <summary>The child is a minor at the end of the event (only then the consent can be given); false while the child is not filled in.</summary>
-    public bool ChildIsMinor { get; set; }
+    /// <summary>The child is a minor at the end of the event (only then the consent can be given); also true while the child is not filled in. Null when the application has no date of birth.</summary>
+    public bool? ChildIsMinor { get; set; }
 
     /// <summary>The parent may change it now (a draft, a completion, or a sent application before the deadline of the event).</summary>
     public bool CanEdit { get; set; }

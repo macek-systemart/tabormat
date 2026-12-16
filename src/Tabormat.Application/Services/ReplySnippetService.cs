@@ -262,17 +262,18 @@ public class ReplySnippetService(
             : [];
         var values = ReplyVariableValues.For(
             application.Camp,
-            [new ReplyRecipient(application.Id, FullName(child?.FirstName, child?.LastName), FullName(guardian?.FirstName, guardian?.LastName), items, ApplicationReadinessCalculator.Applies(application))],
+            [new ReplyRecipient(application.Id, FullName(child?.FirstName, child?.LastName), ApplicationContact.NameOf(guardian), items, ApplicationReadinessCalculator.Applies(application))],
             urls.BuildParentApplicationUrl(application.Id),
             urls.BuildParentApplicationsUrl());
 
-        // A name the application does not have (no guardian filled in yet) stays in the text for the person to fill in, instead of leaving a hole in the greeting.
+        // A name the application does not have (no guardian filled in yet) stays in the text for the person to fill in, instead of leaving a hole in the greeting. At an event that does not ask
+        // for the name of the guardian there is nobody to fill it in, so the greeting goes without it.
         if (child is null)
         {
             values.Remove(ReplyVariables.ChildName);
         }
 
-        if (guardian is null)
+        if (ApplicationContact.NameOf(guardian) is null && !application.Camp.FieldModes().IsHidden(ApplicationFieldCatalog.PrimaryGuardianName))
         {
             values.Remove(ReplyVariables.GuardianName);
         }

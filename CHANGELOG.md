@@ -6,8 +6,22 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Upozornění
+
+- Aktualizace přidá do databáze nastavení polí přihlášky a adresu druhého zástupce a povolí přihlášku bez data narození
+  a bez vztahu zástupce. Data se nemění a akce z dřívějška se chovají stejně. Kdo čte API přímo, najde v odpovědích
+  přihlášky nově prázdné hodnoty tam, kde dřív byly vždy (`dateOfBirth`, `primaryGuardian`, `relationship`, věk dítěte).
+
 ### Přidáno
 
+- Pole přihlášky podle akce (server a API): povinné zůstává jen jméno a příjmení dítěte a e-mail účtu rodiče, všechna
+  ostatní vestavěná pole včetně data narození a celé části o zákonných zástupcích jdou u akce skrýt, nechat nepovinná
+  nebo vyžadovat (`fieldSettings` při založení a úpravě akce). Skryté pole zmizí z přihlášky, exportů, PDF i nástupní
+  kontroly; co je vyplněné z dřívějška, pořadatel vidí dál.
+- Přihláška bez zákonného zástupce: e-maily chodí na účet rodiče, faktura a PDF jsou na jméno dítěte a e-mail účtu.
+- API založí akci rovnou s vlastními otázkami (`customFields`); chyba v jedné otázce nezaloží nic.
+- Adresa druhého zákonného zástupce se ukládá a je v detailu přihlášky, v exportu i v PDF. Průvodce ji sbíral, ale
+  server ji zahazoval.
 - Demo nabízí ukázkové účty na všech místech s přihlášením, nejen na přihlašovací stránce: v průvodci přihláškou, na
   registraci, u zapomenutého hesla, na zavřeném prvním nastavení i na stránce „Přístup odepřen“, kde účet přepne.
   Úvod a detail akce v demu zvou vyzkoušet aplikaci jako pořadatel nebo rodič.
@@ -17,6 +31,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ### Změněno
 
+- Odeslání přihlášky kontroluje i rodné číslo českého dítěte a zdravotní pojišťovnu, když je akce vyžaduje. Dřív je
+  hlídal jen formulář, takže neúplná přihláška uložená po částech (například přes AI asistenta) prošla.
+- AI asistent vidí, která pole akce vyžaduje, a při prvním uložení zástupce už nechce vztah ani telefon, když je
+  nevyžaduje akce; nastavení polí měnit ani navrhovat neumí.
+- Export účastníků má nový sloupec „Druhý zástupce - adresa“ za telefonem druhého zástupce.
 - Schválení připojení AI aplikace výslovně vyzývá zamítnout připojení, na které odkaz poslal někdo jiný, i u ověřené
   aplikace (Claude, ChatGPT).
 
@@ -27,6 +46,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - „Zpět na přihlášení“ na stránce zapomenutého hesla si pamatuje, kam jste před přihlášením šli (třeba do průvodce
   přihláškou), a po přihlášení se tam vrátíte.
 - První nastavení: logo, které je moc velké nebo není JPG ani PNG, už z formuláře nezmizí beze slova, pole řekne proč.
+- Vymazaná nepovinná odpověď na vlastní otázku v průvodci se smaže i na serveru; dřív zůstala ta z konceptu.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
   úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje
   proměnnou `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` doplnit ručně.

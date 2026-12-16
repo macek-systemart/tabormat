@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Tabormat.Api.IntegrationTests.Infrastructure;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -11,8 +12,8 @@ namespace Tabormat.Api.IntegrationTests.Mcp;
 /// <summary>
 /// The checklist of <c>submit_application</c> against the submission of the application (D-120, T7): the tool lists what is missing from a second copy of the rules, so a rule that
 /// the submission gains or loses must show up here and not as an assistant that tells a parent that all is well and then fails, or that holds back an application the form would send.
-/// Every state is built twice, one application is sent through the REST submission and the other through the tool; the checklist may be stricter than the submission only in the two
-/// gaps that the forms demand and an assistant never fills (the birth number of a Czech child and the health insurance company), and in nothing else.
+/// Every state is built twice, one application is sent through the REST submission and the other through the tool; neither may be
+/// stricter than the other: what the event requires is one list for both (<see cref="ApplicationFieldCatalog"/>).
 /// </summary>
 [TestFixture]
 public class McpSubmissionChecklistParityTests
@@ -42,8 +43,12 @@ public class McpSubmissionChecklistParityTests
     private static string CodeOf(string error) => error switch
     {
         _ when error.Contains("souhlasy", StringComparison.Ordinal) => "consents",
-        _ when error.Contains("údaje o dítěti", StringComparison.Ordinal) => "child",
+        _ when error.Contains("rodné číslo", StringComparison.Ordinal) => BirthNumberGap,
+        _ when error.Contains("pojišťovna", StringComparison.Ordinal) => InsuranceGap,
+        _ when error.Contains("údaje o dítěti", StringComparison.Ordinal) || error.Contains("dítěte", StringComparison.Ordinal) => "child",
+        _ when error.Contains("druhého zákonného zástupce", StringComparison.Ordinal) => "second_guardian",
         _ when error.Contains("zákonného zástupce", StringComparison.Ordinal) => "guardian",
+        _ when error.Contains("Poznámka rodiče", StringComparison.Ordinal) => "parent_note",
         _ when error.Contains("povinná pole", StringComparison.Ordinal) => "custom_fields",
         _ when error.Contains("povinné dokumenty", StringComparison.Ordinal) => "documents",
         _ when error.Contains("již byla odeslána", StringComparison.Ordinal) => "already_submitted",
@@ -227,36 +232,77 @@ public class McpSubmissionChecklistParityTests
         await AssertAgreeAsync(() => _parent.SubmitNewApplicationAsync(campId), "already_submitted");
     }
 
-    // The two gaps only the forms demand: the submission sends a child without the birth number and the insurer (the row exists), the checklist holds the call back.
-    [Test]
-    public async Task TheBirthNumberOfACzechChildAndTheInsurer_AreGapsOfTheChecklistOnly()
+    // An assistant writes neither the birth number nor the insurer of a child, so its child lacks them: the event requires them by default and the submission used to let such a child through.
+    [TestCase("CZ", new[] { BirthNumberGap, InsuranceGap })]
+    [TestCase("SK", new[] { InsuranceGap }, Description = "a Slovak child has no birth number to demand")]
+    public async Task TheBirthNumberOfACzechChildAndTheInsurer_AreRefusedByBoth(string nationality, string[] expectedGaps)
     {
         var campId = await _organizer.CreateOpenCampAsync();
 
-        async Task<Guid> ChildWrittenByTheToolAsync(string nationality)
-        {
-            var applicationId = await _parent.CreateDraftAsync(campId);
-            var child = await CallAsync("update_application_child", new { applicationId, firstName = "Anežka", lastName = "Testovací", dateOfBirth = "2014-05-10", gender = "Female", nationality });
-            Assert.That(McpReadWorld.IsError(child), Is.False, child.Body);
-            await _parent.PutGuardianAsync(applicationId);
-            await _parent.PutConsentsAsync(applicationId);
-            return applicationId;
-        }
-
-        var (czechStatus, czechError, czech, czechId) = await BothAsync(() => ChildWrittenByTheToolAsync("CZ"));
-        var (slovakStatus, slovakError, slovak, slovakId) = await BothAsync(() => ChildWrittenByTheToolAsync("SK"));
+        var (status, error, tool, toolId) = await BothAsync(() => ChildWrittenByTheToolAsync(campId, nationality));
 
         Assert.Multiple(() =>
         {
-            Assert.That(czechStatus, Is.EqualTo(HttpStatusCode.OK), czechError);
-            Assert.That(czech["submitted"]!.GetValue<bool>(), Is.False);
-            Assert.That(CodesOf(czech), Is.EquivalentTo(new[] { BirthNumberGap, InsuranceGap }));
-            Assert.That(slovakStatus, Is.EqualTo(HttpStatusCode.OK), slovakError);
-            Assert.That(slovak["submitted"]!.GetValue<bool>(), Is.False);
-            Assert.That(CodesOf(slovak), Is.EquivalentTo(new[] { InsuranceGap }), "a Slovak child has no birth number to demand");
+            Assert.That(status, Is.EqualTo(HttpStatusCode.BadRequest), error);
+            Assert.That(CodeOf(error!), Is.EqualTo(expectedGaps[0]));
+            Assert.That(tool["submitted"]!.GetValue<bool>(), Is.False);
+            Assert.That(CodesOf(tool), Is.EquivalentTo(expectedGaps));
         });
-        Assert.That(await WasSentAsync(czechId), Is.False);
-        Assert.That(await WasSentAsync(slovakId), Is.False);
+        Assert.That(await WasSentAsync(toolId), Is.False);
+    }
+
+    [Test]
+    public async Task AnEventThatDoesNotAskForThem_LetsTheSameChildThroughBoth()
+    {
+        var campId = await _organizer.CreateOpenCampAsync(c => c.FieldSettings = new()
+        {
+            [ApplicationFieldCatalog.ChildBirthNumber] = ApplicationFieldMode.Hidden, [ApplicationFieldCatalog.ChildInsurance] = ApplicationFieldMode.Optional,
+        });
+
+        await AssertAgreeAsync(() => ChildWrittenByTheToolAsync(campId, "CZ"), restRefusal: null);
+    }
+
+    // A field the event starts to require while a draft is open: both look at the saved application, not at the form.
+    [TestCase(ApplicationFieldCatalog.SecondaryGuardian, "second_guardian")]
+    [TestCase(ApplicationFieldCatalog.ParentNote, "parent_note")]
+    [TestCase(ApplicationFieldCatalog.ChildHealthRestrictions, "child_health_restrictions")]
+    public async Task AFieldTheEventRequires_IsRefusedByBoth(string key, string expectedGap)
+    {
+        var campId = await _organizer.CreateOpenCampAsync();
+
+        var (status, error, tool, _) = await BothAsync(() => _parent.CreateFilledDraftAsync(campId), change: () => _host.Factory.WithDbAsync(async db =>
+        {
+            (await db.Camps.SingleAsync(c => c.Id == campId)).FieldSettings = new() { [key] = nameof(ApplicationFieldMode.Required) };
+            await db.SaveChangesAsync();
+        }));
+
+        Assert.That((status, error), Is.EqualTo((HttpStatusCode.BadRequest, (string?)ApplicationFieldRules.MissingMessage(key))));
+        Assert.That(CodesOf(tool), Is.EqualTo(new[] { expectedGap }));
+    }
+
+    [Test]
+    public async Task AnEventThatHidesEverything_LetsAChildWithOnlyANameThroughBoth()
+    {
+        var campId = await _organizer.CreateOpenCampAsync(c => c.FieldSettings = ApplicationFieldCatalog.All.Where(f => !f.IsLocked).ToDictionary(f => f.Key, _ => ApplicationFieldMode.Hidden));
+
+        await AssertAgreeAsync(async () =>
+        {
+            var applicationId = await _parent.CreateDraftAsync(campId);
+            var child = await CallAsync("update_application_child", new { applicationId, firstName = "Anežka", lastName = "Testovací" });
+            Assert.That(McpReadWorld.IsError(child), Is.False, child.Body);
+            await _parent.PutConsentsAsync(applicationId);
+            return applicationId;
+        }, restRefusal: null);
+    }
+
+    private async Task<Guid> ChildWrittenByTheToolAsync(Guid campId, string nationality)
+    {
+        var applicationId = await _parent.CreateDraftAsync(campId);
+        var child = await CallAsync("update_application_child", new { applicationId, firstName = "Anežka", lastName = "Testovací", dateOfBirth = "2014-05-10", gender = "Female", nationality });
+        Assert.That(McpReadWorld.IsError(child), Is.False, child.Body);
+        await _parent.PutGuardianAsync(applicationId);
+        await _parent.PutConsentsAsync(applicationId);
+        return applicationId;
     }
 
     // An application returned for completion goes the other way round: it is sent again even after the registration closed, and the link of the tool opens the completion, not the draft.

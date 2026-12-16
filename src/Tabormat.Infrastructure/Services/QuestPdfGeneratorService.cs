@@ -83,7 +83,8 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
                 {
                     col.Item().Text("Odběratel:").Bold();
                     col.Item().Text(data.RecipientName);
-                    col.Item().Text(data.RecipientEmail);
+                    if (!string.IsNullOrEmpty(data.RecipientEmail))
+                        col.Item().Text(data.RecipientEmail);
                     if (!string.IsNullOrEmpty(data.RecipientAddress))
                         col.Item().Text(data.RecipientAddress);
                 });
@@ -382,42 +383,56 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
             ComposePrintFormSection(column, "Dítě", col =>
             {
                 col.Item().Text($"{data.ChildFirstName} {data.ChildLastName}").Bold();
-                col.Item().Text($"Datum narození: {data.ChildDateOfBirth:dd.MM.yyyy}");
+                if (data.ChildDateOfBirth is { } dateOfBirth)
+                    col.Item().Text($"Datum narození: {dateOfBirth:dd.MM.yyyy}");
                 if (!string.IsNullOrWhiteSpace(data.ChildGender))
                     col.Item().Text($"Pohlaví: {data.ChildGender}");
                 if (!string.IsNullOrWhiteSpace(data.ChildBirthNumber))
                     col.Item().Text($"Rodné číslo: {data.ChildBirthNumber}");
-                col.Item().Text($"Státní občanství: {Countries.NameOf(data.ChildNationality) ?? data.ChildNationality}");
+                if (!string.IsNullOrWhiteSpace(data.ChildNationality))
+                    col.Item().Text($"Státní občanství: {Countries.NameOf(data.ChildNationality) ?? data.ChildNationality}");
                 if (!string.IsNullOrWhiteSpace(data.ChildHealthInsuranceCompanyName))
                     col.Item().Text($"Zdravotní pojišťovna: {data.ChildHealthInsuranceCompanyName}");
                 if (!string.IsNullOrWhiteSpace(data.ChildHealthRestrictions))
                     col.Item().Text($"Zdravotní omezení: {data.ChildHealthRestrictions}");
             });
 
-            // Primary guardian section
-            ComposePrintFormSection(column, "Zákonný zástupce", col =>
+            // Primary guardian section; of an application without a guardian only the e-mail of the account, as a contact
+            var guardianName = ApplicationContact.FullName(data.PrimaryGuardianFirstName, data.PrimaryGuardianLastName);
+            var hasGuardian = guardianName is not null || !string.IsNullOrWhiteSpace(data.PrimaryGuardianRelationship)
+                || !string.IsNullOrWhiteSpace(data.PrimaryGuardianPhone) || !string.IsNullOrWhiteSpace(data.PrimaryGuardianAddress);
+            if (hasGuardian || !string.IsNullOrWhiteSpace(data.PrimaryGuardianEmail))
             {
-                col.Item().Text($"{data.PrimaryGuardianFirstName} {data.PrimaryGuardianLastName}").Bold();
-                if (!string.IsNullOrWhiteSpace(data.PrimaryGuardianRelationship))
-                    col.Item().Text($"Vztah: {data.PrimaryGuardianRelationship}");
-                col.Item().Text($"E-mail: {data.PrimaryGuardianEmail}");
-                col.Item().Text($"Telefon: {data.PrimaryGuardianPhone}");
-                if (!string.IsNullOrWhiteSpace(data.PrimaryGuardianAddress))
-                    col.Item().Text($"Adresa: {data.PrimaryGuardianAddress}");
-            });
+                ComposePrintFormSection(column, hasGuardian ? "Zákonný zástupce" : "Kontakt", col =>
+                {
+                    if (guardianName is not null)
+                        col.Item().Text(guardianName).Bold();
+                    if (!string.IsNullOrWhiteSpace(data.PrimaryGuardianRelationship))
+                        col.Item().Text($"Vztah: {data.PrimaryGuardianRelationship}");
+                    if (!string.IsNullOrWhiteSpace(data.PrimaryGuardianEmail))
+                        col.Item().Text($"E-mail: {data.PrimaryGuardianEmail}");
+                    if (!string.IsNullOrWhiteSpace(data.PrimaryGuardianPhone))
+                        col.Item().Text($"Telefon: {data.PrimaryGuardianPhone}");
+                    if (!string.IsNullOrWhiteSpace(data.PrimaryGuardianAddress))
+                        col.Item().Text($"Adresa: {data.PrimaryGuardianAddress}");
+                });
+            }
 
             // Secondary guardian section
             if (data.HasSecondaryGuardian)
             {
                 ComposePrintFormSection(column, "Druhý zákonný zástupce", col =>
                 {
-                    col.Item().Text($"{data.SecondaryGuardianFirstName} {data.SecondaryGuardianLastName}").Bold();
+                    if (ApplicationContact.FullName(data.SecondaryGuardianFirstName, data.SecondaryGuardianLastName) is { } secondaryName)
+                        col.Item().Text(secondaryName).Bold();
                     if (!string.IsNullOrWhiteSpace(data.SecondaryGuardianRelationship))
                         col.Item().Text($"Vztah: {data.SecondaryGuardianRelationship}");
                     if (!string.IsNullOrWhiteSpace(data.SecondaryGuardianEmail))
                         col.Item().Text($"E-mail: {data.SecondaryGuardianEmail}");
                     if (!string.IsNullOrWhiteSpace(data.SecondaryGuardianPhone))
                         col.Item().Text($"Telefon: {data.SecondaryGuardianPhone}");
+                    if (!string.IsNullOrWhiteSpace(data.SecondaryGuardianAddress))
+                        col.Item().Text($"Adresa: {data.SecondaryGuardianAddress}");
                 });
             }
 
@@ -480,7 +495,7 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
                     row.RelativeItem().Column(col =>
                     {
                         col.Item().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(40).Text("");
-                        col.Item().PaddingTop(3).Text("Podpis zákonného zástupce").FontSize(9);
+                        col.Item().PaddingTop(3).Text(hasGuardian ? "Podpis zákonného zástupce" : "Podpis").FontSize(9);
                     });
 
                     row.ConstantItem(40);

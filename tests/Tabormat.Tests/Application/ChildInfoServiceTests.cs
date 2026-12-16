@@ -319,9 +319,9 @@ public class ChildInfoServiceTests
         yield return Case("unknown insurance company", r => r.HealthInsuranceCompanyId = Guid.NewGuid(),
             "Zadaná zdravotní pojišťovna nebyla nalezena.");
         yield return Case("no insurance at all", r => { r.HealthInsuranceCompanyId = null; r.HealthInsuranceCompanyOther = null; },
-            "Musí být zadáno buď HealthInsuranceCompanyId nebo HealthInsuranceCompanyOther.");
+            "Zdravotní pojišťovna dítěte je povinná.");
         yield return Case("blank other insurance", r => { r.HealthInsuranceCompanyId = null; r.HealthInsuranceCompanyOther = "   "; },
-            "Musí být zadáno buď HealthInsuranceCompanyId nebo HealthInsuranceCompanyOther.");
+            "Zdravotní pojišťovna dítěte je povinná.");
         yield return Case("other insurance over 100 characters", r => { r.HealthInsuranceCompanyId = null; r.HealthInsuranceCompanyOther = new string('A', 101); },
             "Pole 'HealthInsuranceCompanyOther' může mít maximálně 100 znaků.");
         yield return Case("health restrictions over 1000 characters", r => r.HealthRestrictions = new string('A', 1001),
@@ -448,8 +448,7 @@ public class ChildInfoServiceTests
 
     [TestCase("SK", true, "140510/1005", Description = "gdpr-email#17: SK keeps the entered date of birth")]
     [TestCase("DE", true, "some-foreign-id-123", Description = "a foreign id is free text")]
-    [TestCase("CZ", false, "invalid", Description = "a camp without the requirement neither validates nor decodes it")]
-    public async Task UpsertChildInfoAsync_OptionalBirthNumber_IsStoredAsEnteredWithoutValidation(string nationality, bool campRequiresBirthNumber, string birthNumber)
+    public async Task UpsertChildInfoAsync_BirthNumberOfAForeignChild_IsStoredAsEnteredWithoutValidation(string nationality, bool campRequiresBirthNumber, string birthNumber)
     {
         _validApplication.Camp.RequireBirthNumber = campRequiresBirthNumber;
         _validRequest.Nationality = nationality;
@@ -461,6 +460,22 @@ public class ChildInfoServiceTests
 
         Assert.That(statusCode, Is.EqualTo(200), error);
         Assert.That(response!.BirthNumber, Is.EqualTo(birthNumber));
+        Assert.That(response.DateOfBirth, Is.EqualTo(entered));
+    }
+
+    [Test]
+    public async Task UpsertChildInfoAsync_AnEventThatDoesNotAskForTheBirthNumber_NeitherValidatesNorStoresIt()
+    {
+        _validApplication.Camp.RequireBirthNumber = false;
+        _validRequest.Nationality = "CZ";
+        _validRequest.BirthNumber = "invalid";
+        var entered = TenYearsAgo.AddDays(-3);
+        _validRequest.DateOfBirth = entered;
+
+        var (response, error, statusCode) = await UpsertAsync();
+
+        Assert.That(statusCode, Is.EqualTo(200), error);
+        Assert.That(response!.BirthNumber, Is.Null);
         Assert.That(response.DateOfBirth, Is.EqualTo(entered));
     }
 
@@ -578,10 +593,10 @@ public class ChildInfoServiceTests
         Assert.That(statusCode, Is.EqualTo(200), error);
         Assert.Multiple(() =>
         {
-            Assert.That(added!.DateOfBirth.Kind, Is.EqualTo(DateTimeKind.Utc));
+            Assert.That(added!.DateOfBirth!.Value.Kind, Is.EqualTo(DateTimeKind.Utc));
             Assert.That(added.DateOfBirth, Is.EqualTo(new DateTime(2015, 6, 15)));
-            Assert.That(response!.DateOfBirth.Kind, Is.EqualTo(DateTimeKind.Utc));
-            Assert.That(response.DateOfBirth.Date, Is.EqualTo(new DateTime(2015, 6, 15)));
+            Assert.That(response!.DateOfBirth!.Value.Kind, Is.EqualTo(DateTimeKind.Utc));
+            Assert.That(response.DateOfBirth!.Value.Date, Is.EqualTo(new DateTime(2015, 6, 15)));
         });
     }
 

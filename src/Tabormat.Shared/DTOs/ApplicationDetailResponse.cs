@@ -55,7 +55,8 @@ public class ApplicationDetailChildSummary
 {
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
-    public int Age { get; set; }
+    /// <summary>The age at the start of the event; null without a date of birth.</summary>
+    public int? Age { get; set; }
 }
 
 public class ApplicationDetailInvoiceSummary

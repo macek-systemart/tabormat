@@ -635,7 +635,7 @@ public class ApplicationPrintFormServiceTests
         var (_, secondData) = result[1];
         Assert.That(secondData.ChildFirstName, Is.EqualTo("Eva"));
         Assert.That(secondData.ChildHealthInsuranceCompanyName, Is.EqualTo("Jiná pojišťovna"));
-        Assert.That(secondData.PrimaryGuardianEmail, Is.EqualTo(string.Empty));
+        Assert.That(secondData.PrimaryGuardianEmail, Is.EqualTo(second.Parent.Email), "without a guardian the family is reached at the e-mail of the account");
         Assert.That(secondData.CustomFields.Select(f => (f.Label, f.Value)), Is.EqualTo(new[] { ("Plavec", "Ano") }));
 
         _mockChildInfoRepo.Verify(r => r.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Once);

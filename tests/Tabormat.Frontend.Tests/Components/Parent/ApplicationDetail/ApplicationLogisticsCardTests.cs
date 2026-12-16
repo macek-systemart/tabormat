@@ -256,11 +256,12 @@ public class ApplicationLogisticsCardTests
         Assert.That(cut.Find("[data-logistics-consent-given]").TextContent.Contains("dřívějšímu znění"), Is.EqualTo(older));
     }
 
-    [Test]
-    public void ForAnAdultChild_NoConsentIsOffered()
+    [TestCase(false, Description = "an adult child")]
+    [TestCase(null, Description = "the application has no date of birth")]
+    public void ForAnAdultChild_OrOneOfUnknownAge_NoConsentIsOffered(bool? isMinor)
     {
         _apiClient.Logistics = Logistics();
-        _apiClient.Logistics.ChildIsMinor = false;
+        _apiClient.Logistics.ChildIsMinor = isMinor;
 
         var cut = Render();
 

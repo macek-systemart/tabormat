@@ -20,6 +20,10 @@ public static class ApplicationFieldRules
     public static bool IsCzech(string? nationality) =>
         string.IsNullOrWhiteSpace(nationality) || string.Equals(nationality.Trim(), DefaultNationality, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The nationality a reader sees: at an event that does not ask for it the Czech one says nothing (it is the default), another one is an answer from the time it was asked for.</summary>
+    public static string? ShownNationality(ApplicationFieldModes modes, string? nationality) =>
+        modes.IsHidden(ApplicationFieldCatalog.ChildNationality) && IsCzech(nationality) ? null : nationality;
+
     /// <summary>A required birth number is required of Czech children only.</summary>
     public static bool RequiresBirthNumber(ApplicationFieldModes modes, string? nationality) =>
         modes.IsRequired(ApplicationFieldCatalog.ChildBirthNumber) && IsCzech(nationality);

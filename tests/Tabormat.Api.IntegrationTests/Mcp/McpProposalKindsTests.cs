@@ -252,6 +252,39 @@ public class McpProposalKindsTests
         });
     }
 
+    // The fields of the application (how much of a child the organizer asks for) are no part of a proposal: a change of something else repeats the event without them, and that must not reset them.
+    [Test]
+    public async Task AChangeOfAnEvent_KeepsTheSettingsOfItsFields_AndCannotCarryThem()
+    {
+        var campId = await MadeEventAsync(new { name = $"Akce {Marker()}", startDate = "2031-09-11", endDate = "2031-09-20", capacity = 25, price = 2500m });
+        var camp = await CampAsync(campId);
+        var set = await Organizer.PutAsJsonAsync($"/api/camps/{campId}", new UpdateCampRequest
+        {
+            Name = camp.Name, StartDate = camp.StartDate, EndDate = camp.EndDate, Capacity = camp.Capacity, Price = camp.Price, Currency = camp.Currency,
+            FieldSettings = new() { ["child.birthNumber"] = ApplicationFieldMode.Optional, ["guardian1"] = ApplicationFieldMode.Hidden },
+        });
+        Assert.That(set.IsSuccessStatusCode, Is.True);
+        var before = await CampAsync(campId);
+
+        await ApplyAsync(await ProposeAsync("propose_event_change", new { campId, description = $"Popis {Marker()}" }));
+        var smuggled = await _world.CallAsync(Actor.OrganizerA, "propose_event_change", new { campId, location = "Lipno", fieldSettings = new Dictionary<string, string> { ["guardian1"] = "Required" } });
+        if (!McpReadWorld.IsError(smuggled))
+        {
+            await ApplyAsync(McpReadWorld.StructuredOf(smuggled)!["proposalId"]!.GetValue<Guid>());
+        }
+
+        var after = await CampAsync(campId);
+        var read = McpReadWorld.StructuredOf(await _world.CallAsync(Actor.OrganizerA, "get_camp", new { campId }))!["applicationFields"]!.AsArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.ToDictionary(f => f!["key"]!.GetValue<string>(), f => f!["mode"]!.GetValue<string>()), Is.EquivalentTo(before.FieldSettings.ToDictionary(f => f.Key, f => f.Value.ToString())),
+                "the assistant reads what the event asks for");
+            Assert.That(before.FieldSettings["child.birthNumber"], Is.EqualTo(ApplicationFieldMode.Optional));
+            Assert.That(after.FieldSettings, Is.EquivalentTo(before.FieldSettings));
+            Assert.That(after.RequireBirthNumber, Is.False);
+        });
+    }
+
     [Test]
     public async Task TheTermsText_IsJudgedByTheGuardOfTheTexts_AsTheDescriptionIs()
     {

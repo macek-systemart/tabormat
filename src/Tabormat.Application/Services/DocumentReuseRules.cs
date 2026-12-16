@@ -16,11 +16,13 @@ namespace Tabormat.Application.Services;
 /// </summary>
 public static class DocumentReuseRules
 {
-    /// <summary>The same child by the data the parent gave: the names compare without regard to case and to spaces, the date of birth as a Prague calendar day.</summary>
-    public static bool SameChild(string firstName, string lastName, DateTime dateOfBirth, ChildInfo other) =>
-        SameName(firstName, other.FirstName)
+    /// <summary>The same child by the data the parent gave: the names compare without regard to case and to spaces, the date of birth as a Prague calendar day. Without a date of birth on either side nobody knows, so it is not the same child.</summary>
+    public static bool SameChild(string firstName, string lastName, DateTime? dateOfBirth, ChildInfo other) =>
+        dateOfBirth is { } born
+        && other.DateOfBirth is { } otherBorn
+        && SameName(firstName, other.FirstName)
         && SameName(lastName, other.LastName)
-        && PragueTime.ToPragueDate(dateOfBirth) == PragueTime.ToPragueDate(other.DateOfBirth);
+        && PragueTime.ToPragueDate(born) == PragueTime.ToPragueDate(otherBorn);
 
     /// <summary>The same type of document: the same kind, and for the generic kind also the same name.</summary>
     public static bool SameType(CampRequiredDocument source, CampRequiredDocument target) =>

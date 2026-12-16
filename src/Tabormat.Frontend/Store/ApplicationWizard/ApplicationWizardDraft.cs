@@ -51,7 +51,7 @@ public static class ApplicationWizardDraft
         // The server keeps an empty secondary guardian row (all fields null) once the guardians step was saved without one,
         // and returns it: only a guardian with some data counts, otherwise the restored step would demand an empty one.
         var secondary = draft.Guardians.SecondaryGuardian is { } saved
-            && new[] { saved.FirstName, saved.LastName, saved.Email, saved.Phone }.Any(v => !string.IsNullOrWhiteSpace(v))
+            && new[] { saved.FirstName, saved.LastName, saved.Email, saved.Phone, saved.Address }.Any(v => !string.IsNullOrWhiteSpace(v))
                 ? saved
                 : null;
         var fieldTypes = customFields.ToDictionary(f => f.Id, f => f.FieldType);
@@ -85,6 +85,7 @@ public static class ApplicationWizardDraft
             SecondaryGuardianRelationship = secondary?.Relationship,
             SecondaryGuardianEmail = secondary?.Email,
             SecondaryGuardianPhone = secondary?.Phone,
+            SecondaryGuardianAddress = secondary?.Address,
 
             ParentNote = draft.Consents.ParentNote,
             OrganizerPrivacyPolicyContent = current.OrganizerPrivacyPolicyContent,

@@ -84,7 +84,8 @@ public sealed class ParentWriteTools(
         UseStructuredContent = true, OutputSchemaType = typeof(ChildProfile))]
     [Description("Writes the name, the date of birth, the gender and the nationality of the child of an application that is not sent yet (or was returned for completion). Send only what "
         + "changes. The birth number, the health insurance company and the health restrictions are never written, read or deleted by this tool: the parent fills them in in the "
-        + "application. The first save of a child needs the first name, the last name and the date of birth (yyyy-MM-dd)." + McpUntrusted.UserData)]
+        + "application. The first save of a child needs the first name, the last name and, where the event requires it, the date of birth (yyyy-MM-dd). Which fields the event asks for is in "
+        + "applicationFields of get_camp; a field it hides is ignored." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Write)]
     [Authorize(Policy = McpPolicies.Parent)]
     public Task<CallToolResult> UpdateApplicationChild(
@@ -111,22 +112,18 @@ public sealed class ParentWriteTools(
 
     /// <summary>
     /// The request of a guardians update: the guardians on file with what the call sends laid over them. The e-mail of the primary guardian is always the one of the account (the service
-    /// requires it) and the postal address on file is kept (the tool neither shows nor writes it). <c>removeSecondary</c> drops the second guardian.
+    /// requires it) and the postal addresses on file are kept (the tool neither shows nor writes them). <c>removeSecondary</c> drops the second guardian. What the event requires of a guardian
+    /// the service decides, as for the form.
     /// </summary>
     internal static (UpsertGuardiansRequest? Request, string? Error) BuildGuardians(
         GetGuardiansResponse current, string accountEmail, string? firstName, string? lastName, Relationship? relationship, string? phone, string? secondFirstName, string? secondLastName,
         Relationship? secondRelationship, string? secondEmail, string? secondPhone, bool removeSecondary)
     {
-        if (current.PrimaryGuardian is null && (firstName is null || lastName is null || relationship is null || phone is null))
-        {
-            return (null, "Pro první uložení zákonného zástupce je potřeba jméno, příjmení, vztah k dítěti a telefon.");
-        }
-
         var primary = new PrimaryGuardianRequest
         {
             FirstName = firstName ?? current.PrimaryGuardian?.FirstName ?? string.Empty,
             LastName = lastName ?? current.PrimaryGuardian?.LastName ?? string.Empty,
-            Relationship = relationship ?? current.PrimaryGuardian?.Relationship ?? Relationship.Guardian,
+            Relationship = relationship ?? current.PrimaryGuardian?.Relationship,
             Email = accountEmail,
             Phone = phone ?? current.PrimaryGuardian?.Phone ?? string.Empty,
             Address = current.PrimaryGuardian?.Address,
@@ -149,6 +146,7 @@ public sealed class ParentWriteTools(
                 Relationship = secondRelationship ?? existing?.Relationship,
                 Email = secondEmail ?? existing?.Email,
                 Phone = secondPhone ?? existing?.Phone,
+                Address = existing?.Address,
             };
         }
 
@@ -158,8 +156,9 @@ public sealed class ParentWriteTools(
     [McpServerTool(Name = "update_application_guardians", Title = "Zákonní zástupci", ReadOnly = false, Idempotent = true, Destructive = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(GuardiansOverview))]
     [Description("Writes the guardians of an application that is not sent yet (or was returned for completion). Send only what changes: what you leave out stays. The e-mail of the "
-        + "first guardian is always the parent's own sign-in e-mail and the postal address is kept as it is. The first save needs the first name, the last name, the relationship "
-        + "(Mother, Father, Guardian, Other) and the phone. removeSecondary=true drops the second guardian." + McpUntrusted.UserData)]
+        + "first guardian is always the parent's own sign-in e-mail and the postal addresses are kept as they are. Ask the parent for the first name, the last name, the relationship "
+        + "(Mother, Father, Guardian, Other) and the phone; which of them the event requires, and whether it asks for guardians at all, is in applicationFields of get_camp (a field it hides is "
+        + "ignored). removeSecondary=true drops the second guardian." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Write)]
     [Authorize(Policy = McpPolicies.Parent)]
     public Task<CallToolResult> UpdateApplicationGuardians(
@@ -270,8 +269,8 @@ public sealed class ParentWriteTools(
 
     [McpServerTool(Name = "submit_application", Title = "Odeslat přihlášku", ReadOnly = false, Idempotent = false, Destructive = false, OpenWorld = true, UseStructuredContent = true,
         OutputSchemaType = typeof(SubmitApplicationResult))]
-    [Description("Sends an application to the organizer (a confirmation e-mail goes to the parent). It checks first what is missing: the child, the guardian, the consents, the birth number of a "
-        + "Czech child, the health insurance company, the required questions and documents. When anything is missing nothing is sent and the answer lists it with a link to the application, "
+    [Description("Sends an application to the organizer (a confirmation e-mail goes to the parent). It checks first what is missing: the fields the event requires of the child and "
+        + "the guardians, the consents, the required questions and documents. When anything is missing nothing is sent and the answer lists it with a link to the application, "
         + "where the parent finishes what an assistant cannot do (consents, birth number, health data, documents). Ask the parent before sending." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Write)]
     [Authorize(Policy = McpPolicies.Parent)]

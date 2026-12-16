@@ -28,6 +28,10 @@ public static partial class ReplyVariables
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Whitespace();
 
+    // The name of the guardian with the comma that joins it to the sentence: the one before it, or the one after it at the beginning of a line.
+    [GeneratedRegex(@"^[ \t]*\{\{\s*guardianName\s*\}\}[ \t]*,?[ \t]*|,?[ \t]*\{\{\s*guardianName\s*\}\}", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex JoinedGuardianName();
+
     /// <summary>Whether <paramref name="text"/> uses at least one of <see cref="Names"/>; a text that does not is the same for every recipient.</summary>
     public static bool Uses(string? text) =>
         !string.IsNullOrEmpty(text) && Placeholder().Matches(text).Any(m => Names.Contains(m.Groups[1].Value, StringComparer.Ordinal));
@@ -51,13 +55,20 @@ public static partial class ReplyVariables
             : [.. Placeholder().Matches(text).Select(m => m.Groups[1].Value).Where(n => !Names.Contains(n, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
+    /// The text without the name of the guardian where the application has none (an event need not ask for it): the greeting „Dobrý den, {{guardianName}},“ then reads „Dobrý den,“ and
+    /// not „Dobrý den, ,“. A text whose values have a name, or do not say anything about it, stays as it is.
+    /// </summary>
+    public static string DropEmptyGuardianName(string text, IReadOnlyDictionary<string, string> values) =>
+        values.TryGetValue(GuardianName, out var name) && string.IsNullOrWhiteSpace(name) ? JoinedGuardianName().Replace(text, string.Empty) : text;
+
+    /// <summary>
     /// The text with every known variable replaced by its value; a known variable without a value is replaced by nothing (or, with <paramref name="keepUnfilled"/>, stays), an unknown one
     /// stays. A value that itself contains a variable is not filled in again (the values are text of parents).
     /// </summary>
     public static string Render(string? text, IReadOnlyDictionary<string, string> values, bool keepUnfilled = false) =>
         string.IsNullOrEmpty(text)
             ? string.Empty
-            : Placeholder().Replace(text, m =>
+            : Placeholder().Replace(DropEmptyGuardianName(text, values), m =>
             {
                 var name = m.Groups[1].Value;
                 if (!Names.Contains(name, StringComparer.Ordinal))

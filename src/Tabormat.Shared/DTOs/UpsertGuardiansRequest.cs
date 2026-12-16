@@ -4,7 +4,8 @@ namespace Tabormat.Shared.DTOs;
 
 public class UpsertGuardiansRequest
 {
-    public PrimaryGuardianRequest PrimaryGuardian { get; set; } = null!;
+    /// <summary>The first guardian; may be left out when the event does not require one.</summary>
+    public PrimaryGuardianRequest? PrimaryGuardian { get; set; }
 
     public SecondaryGuardianRequest? SecondaryGuardian { get; set; }
 }
@@ -15,7 +16,7 @@ public class PrimaryGuardianRequest
 
     public string LastName { get; set; } = string.Empty;
 
-    public Relationship Relationship { get; set; }
+    public Relationship? Relationship { get; set; }
 
     public string Email { get; set; } = string.Empty;
 
@@ -35,4 +36,6 @@ public class SecondaryGuardianRequest
     public string? Email { get; set; }
 
     public string? Phone { get; set; }
+
+    public string? Address { get; set; }
 }

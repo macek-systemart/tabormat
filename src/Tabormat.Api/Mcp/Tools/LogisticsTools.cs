@@ -20,7 +20,7 @@ public sealed record EarlyPickupView(EarlyPickupStatus Status, DateTime? Date, s
 /// says only that the parent wrote a note: like the health text and the note to the consents it is never returned, because the form invites personal details into it (D-114).
 /// </summary>
 public sealed record ApplicationLogisticsView(Guid ApplicationId, bool CampOffersTransport, Guid? OutboundOptionId, bool OutboundOwnTransport, Guid? ReturnOptionId, bool ReturnOwnTransport, bool HasNote,
-    IReadOnlyList<AuthorizedPersonView> AuthorizedPersons, bool ChildIsMinor, bool SelfDepartureConsent, DateTime? SelfDepartureConsentAt, EarlyPickupView? EarlyPickup, bool CanEdit);
+    IReadOnlyList<AuthorizedPersonView> AuthorizedPersons, bool? ChildIsMinor, bool SelfDepartureConsent, DateTime? SelfDepartureConsentAt, EarlyPickupView? EarlyPickup, bool CanEdit);
 
 /// <summary>An adult who may collect the child, as a parent enters it: the name, the relationship (grandmother, uncle) and the phone.</summary>
 public sealed record AuthorizedPersonInput(

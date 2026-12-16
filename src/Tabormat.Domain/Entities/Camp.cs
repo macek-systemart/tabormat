@@ -1,3 +1,4 @@
+using Tabormat.Shared;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Domain.Entities;
@@ -46,7 +47,14 @@ public class Camp
 
     public DateTime? RegistrationOpenTo { get; set; }
 
+    /// <summary>True exactly when the birth number is a required field of the application; the older half of <see cref="FieldSettings"/>, kept for the contract.</summary>
     public bool RequireBirthNumber { get; set; } = true;
+
+    /// <summary>
+    /// The modes of the built-in fields of the application the organizer set (key of <see cref="ApplicationFieldCatalog"/> → name of <see cref="ApplicationFieldMode"/>, as text), or null when he
+    /// set none. Read it through <see cref="ApplicationFieldModes.Resolve"/>, write it through <see cref="ApplicationFieldModes.Apply"/>.
+    /// </summary>
+    public Dictionary<string, string>? FieldSettings { get; set; }
 
     public bool TermsEnabled { get; set; } = false;
 

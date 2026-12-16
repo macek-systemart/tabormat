@@ -14,12 +14,15 @@ public class ApplicationSubmissionValidatorTests
 {
     private Mock<IChildInfoRepository> _childInfoRepository = null!;
     private Mock<IPrimaryGuardianRepository> _primaryGuardianRepository = null!;
+    private Mock<ISecondaryGuardianRepository> _secondaryGuardianRepository = null!;
+    private Mock<IApplicationConsentsRepository> _consentsRepository = null!;
     private Mock<ICustomFieldRepository> _customFieldRepository = null!;
     private Mock<ICustomFieldValueRepository> _customFieldValueRepository = null!;
     private Mock<ICampRequiredDocumentRepository> _requiredDocumentRepository = null!;
     private Mock<IApplicationDocumentRepository> _applicationDocumentRepository = null!;
     private ApplicationSubmissionValidator _validator = null!;
     private CampApplication _application = null!;
+    private ChildInfo _child = null!;
 
     [SetUp]
     public void SetUp()
@@ -28,10 +31,16 @@ public class ApplicationSubmissionValidatorTests
 
         _childInfoRepository = new Mock<IChildInfoRepository>();
         _childInfoRepository.Setup(x => x.GetByApplicationIdAsync(_application.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ChildInfo { ApplicationId = _application.Id, FirstName = "Tomáš", LastName = "Novák" });
+            .ReturnsAsync(_child = new ChildInfo
+            {
+                ApplicationId = _application.Id, FirstName = "Tomáš", LastName = "Novák", Nationality = "CZ", BirthNumber = "150615/0006",
+                DateOfBirth = new DateTime(2015, 6, 15, 0, 0, 0, DateTimeKind.Utc), HealthInsuranceCompanyOther = "Zahraniční pojišťovna",
+            });
         _primaryGuardianRepository = new Mock<IPrimaryGuardianRepository>();
         _primaryGuardianRepository.Setup(x => x.GetByApplicationIdAsync(_application.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PrimaryGuardian { ApplicationId = _application.Id, FirstName = "Jana", LastName = "Nováková" });
+        _secondaryGuardianRepository = new Mock<ISecondaryGuardianRepository>();
+        _consentsRepository = new Mock<IApplicationConsentsRepository>();
         _customFieldRepository = new Mock<ICustomFieldRepository>();
         _customFieldRepository.Setup(x => x.GetByCampIdAsync(_application.CampId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<CustomField>());
@@ -48,6 +57,8 @@ public class ApplicationSubmissionValidatorTests
         _validator = new ApplicationSubmissionValidator(
             _childInfoRepository.Object,
             _primaryGuardianRepository.Object,
+            _secondaryGuardianRepository.Object,
+            _consentsRepository.Object,
             _customFieldRepository.Object,
             _customFieldValueRepository.Object,
             _requiredDocumentRepository.Object,

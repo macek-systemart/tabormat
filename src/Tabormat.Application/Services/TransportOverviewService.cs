@@ -68,7 +68,7 @@ public class TransportOverviewService(
                 FirstName = child?.FirstName,
                 LastName = child?.LastName,
                 Age = child is null ? null : ParticipantLookups.CalculateAge(child.DateOfBirth, camp.StartDate),
-                ParentPhone = guardian?.Phone,
+                ParentPhone = ApplicationContact.PhoneOf(guardian),
             };
         }
 

@@ -74,7 +74,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             healthInsuranceCompanyName = childInfo.HealthInsuranceCompanyOther;
         }
 
-        var data = BuildPrintFormData(application.Camp, application.SubmittedAt, isAdmin,
+        var data = BuildPrintFormData(application.Camp, application, isAdmin,
             childInfo, healthInsuranceCompanyName, primaryGuardian, secondaryGuardian, consents, customFieldValues);
 
         return (data, null, 200);
@@ -115,7 +115,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
                 healthInsuranceCompanyName = childInfo.HealthInsuranceCompanyOther;
             }
 
-            var data = BuildPrintFormData(camp, application.SubmittedAt, isAdmin, childInfo, healthInsuranceCompanyName,
+            var data = BuildPrintFormData(camp, application, isAdmin, childInfo, healthInsuranceCompanyName,
                 primaryGuardian, secondaryGuardian, applicationConsents, customFieldValues[application.Id].ToList());
             return (application.Id, data);
         }).ToList();
@@ -126,7 +126,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
 
     private static PrintFormPdfData BuildPrintFormData(
         Camp camp,
-        DateTime? submittedAt,
+        CampApplication application,
         bool isAdmin,
         ChildInfo? childInfo,
         string? healthInsuranceCompanyName,
@@ -148,7 +148,10 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             OrganizerContactPhone = camp.Organizer.ContactPhone,
 
             // Application metadata
-            SubmittedAt = submittedAt,
+            SubmittedAt = application.SubmittedAt,
+
+            // Without a guardian (the event may not ask for one) the family is reached at the e-mail of the account
+            PrimaryGuardianEmail = ApplicationContact.EmailOf(primaryGuardian, application) ?? string.Empty,
         };
 
         // Child info
@@ -158,7 +161,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             data.ChildLastName = childInfo.LastName;
             data.ChildDateOfBirth = childInfo.DateOfBirth;
             data.ChildGender = CzechLabels.ForGender(childInfo.Gender);
-            data.ChildNationality = childInfo.Nationality;
+            data.ChildNationality = ApplicationFieldRules.ShownNationality(camp.FieldModes(), childInfo.Nationality);
             data.ChildBirthNumber = isAdmin || BirthNumberPolicy.IsVisibleToOrganizer(camp)
                 ? childInfo.BirthNumber
                 : null;
@@ -172,14 +175,12 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             data.PrimaryGuardianFirstName = primaryGuardian.FirstName;
             data.PrimaryGuardianLastName = primaryGuardian.LastName;
             data.PrimaryGuardianRelationship = CzechLabels.ForRelationship(primaryGuardian.Relationship);
-            data.PrimaryGuardianEmail = primaryGuardian.Email;
             data.PrimaryGuardianPhone = primaryGuardian.Phone;
             data.PrimaryGuardianAddress = primaryGuardian.Address;
         }
 
         // Secondary guardian
-        if (secondaryGuardian is not null
-            && !string.IsNullOrWhiteSpace(secondaryGuardian.FirstName))
+        if (secondaryGuardian is not null && ApplicationContact.HasValue(secondaryGuardian))
         {
             data.HasSecondaryGuardian = true;
             data.SecondaryGuardianFirstName = secondaryGuardian.FirstName;
@@ -187,6 +188,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             data.SecondaryGuardianRelationship = CzechLabels.ForRelationship(secondaryGuardian.Relationship);
             data.SecondaryGuardianEmail = secondaryGuardian.Email;
             data.SecondaryGuardianPhone = secondaryGuardian.Phone;
+            data.SecondaryGuardianAddress = secondaryGuardian.Address;
         }
 
         // Consents

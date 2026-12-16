@@ -72,7 +72,7 @@ public class ApplicationRepository : IApplicationRepository
         string sortBy,
         CancellationToken cancellationToken = default)
     {
-        var query = _context.Applications.Where(a => a.CampId == campId).Submitted();
+        var query = _context.Applications.Include(a => a.Parent).Where(a => a.CampId == campId).Submitted();
 
         if (status.HasValue)
         {
@@ -111,8 +111,9 @@ public class ApplicationRepository : IApplicationRepository
                 ("childfirstname", true) => joinedQuery.OrderByDescending(x => x.Child!.FirstName),
                 ("childlastname", false) => joinedQuery.OrderBy(x => x.Child!.LastName),
                 ("childlastname", true) => joinedQuery.OrderByDescending(x => x.Child!.LastName),
-                ("age", false) => joinedQuery.OrderByDescending(x => x.Child!.DateOfBirth),
-                ("age", true) => joinedQuery.OrderBy(x => x.Child!.DateOfBirth),
+                // A child without a date of birth has no age to sort by: last in both directions.
+                ("age", false) => joinedQuery.OrderBy(x => x.Child!.DateOfBirth == null).ThenByDescending(x => x.Child!.DateOfBirth),
+                ("age", true) => joinedQuery.OrderBy(x => x.Child!.DateOfBirth == null).ThenBy(x => x.Child!.DateOfBirth),
                 ("gender", false) => joinedQuery.OrderBy(x => x.Child!.Gender),
                 ("gender", true) => joinedQuery.OrderByDescending(x => x.Child!.Gender),
                 _ => joinedQuery.OrderByDescending(x => x.Application.CreatedAt)
@@ -199,8 +200,9 @@ public class ApplicationRepository : IApplicationRepository
                 ("childfirstname", true) => joinedQuery.OrderByDescending(x => x.Child!.FirstName),
                 ("childlastname", false) => joinedQuery.OrderBy(x => x.Child!.LastName),
                 ("childlastname", true) => joinedQuery.OrderByDescending(x => x.Child!.LastName),
-                ("age", false) => joinedQuery.OrderByDescending(x => x.Child!.DateOfBirth),
-                ("age", true) => joinedQuery.OrderBy(x => x.Child!.DateOfBirth),
+                // A child without a date of birth has no age to sort by: last in both directions.
+                ("age", false) => joinedQuery.OrderBy(x => x.Child!.DateOfBirth == null).ThenByDescending(x => x.Child!.DateOfBirth),
+                ("age", true) => joinedQuery.OrderBy(x => x.Child!.DateOfBirth == null).ThenBy(x => x.Child!.DateOfBirth),
                 ("gender", false) => joinedQuery.OrderBy(x => x.Child!.Gender),
                 ("gender", true) => joinedQuery.OrderByDescending(x => x.Child!.Gender),
                 _ => joinedQuery.OrderByDescending(x => x.Application.CreatedAt)

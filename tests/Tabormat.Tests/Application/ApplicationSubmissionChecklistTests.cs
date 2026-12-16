@@ -24,6 +24,7 @@ public class ApplicationSubmissionChecklistTests
     private Mock<IApplicationRepository> _applications = null!;
     private Mock<IChildInfoRepository> _children = null!;
     private Mock<IPrimaryGuardianRepository> _guardians = null!;
+    private Mock<ISecondaryGuardianRepository> _secondGuardians = null!;
     private Mock<IApplicationConsentsRepository> _consents = null!;
     private Mock<IOrganizerPrivacyPolicyRepository> _policies = null!;
     private Mock<IOrganizerConsentTextsRepository> _texts = null!;
@@ -43,6 +44,7 @@ public class ApplicationSubmissionChecklistTests
         _applications = new Mock<IApplicationRepository>();
         _children = new Mock<IChildInfoRepository>();
         _guardians = new Mock<IPrimaryGuardianRepository>();
+        _secondGuardians = new Mock<ISecondaryGuardianRepository>();
         _consents = new Mock<IApplicationConsentsRepository>();
         _policies = new Mock<IOrganizerPrivacyPolicyRepository>();
         _texts = new Mock<IOrganizerConsentTextsRepository>();
@@ -58,7 +60,7 @@ public class ApplicationSubmissionChecklistTests
         _requiredDocuments.Setup(r => r.GetByCampIdAsync(_camp.Id, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _documents.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
-        _checklist = new ApplicationSubmissionChecklist(_applications.Object, _children.Object, _guardians.Object, _consents.Object, _policies.Object, _texts.Object, _fields.Object, _values.Object,
+        _checklist = new ApplicationSubmissionChecklist(_applications.Object, _children.Object, _guardians.Object, _secondGuardians.Object, _consents.Object, _policies.Object, _texts.Object, _fields.Object, _values.Object,
             _requiredDocuments.Object, _documents.Object);
     }
 
@@ -69,11 +71,12 @@ public class ApplicationSubmissionChecklistTests
             ApplicationId = _applicationId,
             FirstName = "Tomáš",
             LastName = "Testovací",
+            DateOfBirth = new DateTime(2014, 5, 10, 0, 0, 0, DateTimeKind.Utc),
             Nationality = "CZ",
             BirthNumber = "1405101005",
             HealthInsuranceCompanyId = Guid.NewGuid(),
         });
-        _guardians.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new PrimaryGuardian { ApplicationId = _applicationId });
+        _guardians.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new PrimaryGuardian { ApplicationId = _applicationId, FirstName = "Jana", LastName = "Testovací" });
         _policies.Setup(r => r.GetByOrganizerIdAsync(_camp.OrganizerId, It.IsAny<CancellationToken>())).ReturnsAsync(new OrganizerPrivacyPolicy { OrganizerId = _camp.OrganizerId, Version = 3 });
         _consents.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new ApplicationConsents
         {
@@ -119,6 +122,7 @@ public class ApplicationSubmissionChecklistTests
             ApplicationId = _applicationId,
             FirstName = "Tomáš",
             LastName = "Testovací",
+            DateOfBirth = new DateTime(2014, 5, 10, 0, 0, 0, DateTimeKind.Utc),
             Nationality = "CZ",
         });
 
@@ -138,6 +142,7 @@ public class ApplicationSubmissionChecklistTests
             FirstName = "Jan",
             LastName = "Novak",
             Nationality = "SK",
+            DateOfBirth = new DateTime(2014, 5, 10, 0, 0, 0, DateTimeKind.Utc),
             HealthInsuranceCompanyOther = "Union",
         });
 

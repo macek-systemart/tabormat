@@ -18,8 +18,8 @@ public class ApplicationEditStateResponse
     /// <summary>The questions the organizer marked "měnit po odeslání": the parent changes only these answers while <see cref="Mode"/> is <see cref="ApplicationEditMode.AfterSubmit"/>.</summary>
     public List<Guid> EditableCustomFieldIds { get; set; } = [];
 
-    /// <summary>The application belongs to a minor child: the consent to a departure without an adult (D-146) makes sense.</summary>
-    public bool ChildIsMinor { get; set; }
+    /// <summary>The application belongs to a minor child: the consent to a departure without an adult (D-146) makes sense. Null when the application has no date of birth.</summary>
+    public bool? ChildIsMinor { get; set; }
 }
 
 /// <summary>One change in the history of an application (D-144): who, when and which field; the values only where the field is not sensitive.</summary>

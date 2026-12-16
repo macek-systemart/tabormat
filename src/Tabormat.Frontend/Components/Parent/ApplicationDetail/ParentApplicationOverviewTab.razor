@@ -18,7 +18,11 @@
         <h2 class="text-xl font-bold text-text-primary">Údaje přihlášky</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <ParentInfoRow Label="@($"Termín {EventTypeLabelService.GetName(EventType, CzechCase.Genitive)}")" Value="@GetCampDateRange(Application.Camp)" />
-            <ParentInfoRow Label="Věk dítěte" Value="@(Application.ChildSummary is { } child ? CzechPlural.Years(child.Age) : null)" />
+            @* Without a date of birth (the event does not ask for it) there is no age to show. *@
+            @if (Application.ChildSummary is null or { Age: not null })
+            {
+                <ParentInfoRow Label="Věk dítěte" Value="@(Application.ChildSummary?.Age is { } age ? CzechPlural.Years(age) : null)" />
+            }
         </div>
     </div>
 

@@ -48,42 +48,6 @@ public class CustomFieldService : ICustomFieldService
             return (null, access.Error, access.StatusCode);
         }
 
-        // The request's [Required] and [EnumDataType] have already refused a missing type and a number outside the enum;
-        // the check stays for direct callers.
-        if (request.FieldType is not { } fieldType || !Enum.IsDefined(fieldType))
-        {
-            return (null, "Neplatný typ pole.", 400);
-        }
-
-        var patternError = CustomFieldPattern.Validate(request.ValidationRegex);
-        if (patternError is not null)
-        {
-            return (null, patternError, 400);
-        }
-
-        // Validate options for Select/MultiSelect
-        if (fieldType == CustomFieldType.Select || fieldType == CustomFieldType.MultiSelect)
-        {
-            if (request.Options is null || request.Options.Count == 0)
-            {
-                return (null, "Možnosti jsou povinné pro typy polí Select/MultiSelect.", 400);
-            }
-        }
-
-        if (request.EditableAfterSubmit && fieldType == CustomFieldType.File)
-        {
-            return (null, FileNotEditableAfterSubmitError, 400);
-        }
-
-        var limitsError = ValidateLimits(
-            request.ValidationMinLength, request.ValidationMaxLength, request.ValidationMinValue, request.ValidationMaxValue,
-            request.ValidationMinDate, request.ValidationMaxDate,
-            fieldType is CustomFieldType.Select or CustomFieldType.MultiSelect ? request.Options : null);
-        if (limitsError is not null)
-        {
-            return (null, limitsError, 400);
-        }
-
         // Auto-calculate SortOrder if not explicitly set (default 0)
         var sortOrder = request.SortOrder;
         if (sortOrder <= 0)
@@ -94,7 +58,58 @@ public class CustomFieldService : ICustomFieldService
                 : 1;
         }
 
-        var now = UtcNow;
+        var (customField, error) = Build(campId, request, sortOrder, UtcNow);
+        if (customField is null)
+        {
+            return (null, error, 400);
+        }
+
+        await _customFieldRepository.AddAsync(customField, cancellationToken);
+        await _customFieldRepository.SaveChangesAsync(cancellationToken);
+
+        var response = MapToResponse(customField);
+        return (response, null, 201);
+    }
+
+    /// <summary>The question a request describes, or why it cannot exist. One check for a question added to an event and for the ones made together with a new event (<see cref="CampService.CreateCampAsync"/>).</summary>
+    internal static (CustomField? Field, string? Error) Build(Guid campId, CreateCustomFieldRequest request, int sortOrder, DateTime now)
+    {
+        // The request's [Required] and [EnumDataType] have already refused a missing type and a number outside the enum;
+        // the check stays for direct callers.
+        if (request.FieldType is not { } fieldType || !Enum.IsDefined(fieldType))
+        {
+            return (null, "Neplatný typ pole.");
+        }
+
+        var patternError = CustomFieldPattern.Validate(request.ValidationRegex);
+        if (patternError is not null)
+        {
+            return (null, patternError);
+        }
+
+        // Validate options for Select/MultiSelect
+        if (fieldType == CustomFieldType.Select || fieldType == CustomFieldType.MultiSelect)
+        {
+            if (request.Options is null || request.Options.Count == 0)
+            {
+                return (null, "Možnosti jsou povinné pro typy polí Select/MultiSelect.");
+            }
+        }
+
+        if (request.EditableAfterSubmit && fieldType == CustomFieldType.File)
+        {
+            return (null, FileNotEditableAfterSubmitError);
+        }
+
+        var limitsError = ValidateLimits(
+            request.ValidationMinLength, request.ValidationMaxLength, request.ValidationMinValue, request.ValidationMaxValue,
+            request.ValidationMinDate, request.ValidationMaxDate,
+            fieldType is CustomFieldType.Select or CustomFieldType.MultiSelect ? request.Options : null);
+        if (limitsError is not null)
+        {
+            return (null, limitsError);
+        }
+
         var customField = new CustomField
         {
             Id = Guid.NewGuid(),
@@ -138,11 +153,7 @@ public class CustomFieldService : ICustomFieldService
             }
         }
 
-        await _customFieldRepository.AddAsync(customField, cancellationToken);
-        await _customFieldRepository.SaveChangesAsync(cancellationToken);
-
-        var response = MapToResponse(customField);
-        return (response, null, 201);
+        return (customField, null);
     }
 
     public async Task<(List<CustomFieldResponse>? Response, string? Error, int StatusCode)> GetByCampIdAsync(

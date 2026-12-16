@@ -53,7 +53,8 @@ public class ApplicationGuardiansTabTests : ApplicationDetailTestBase
                 LastName = "Novák",
                 Relationship = Relationship.Father,
                 Email = "petr@example.com",
-                Phone = "+420 777 333 444"
+                Phone = "+420 777 333 444",
+                Address = "Lipová 2, Tábor"
             });
         var cut = Render();
 
@@ -62,6 +63,7 @@ public class ApplicationGuardiansTabTests : ApplicationDetailTestBase
 
         Assert.That(cut.Markup, Does.Contain("Zákonný zástupce 2"));
         Assert.That(cut.Markup, Does.Contain("Petr"));
+        Assert.That(cut.Markup, Does.Contain("Lipová 2, Tábor"));
     }
 
     // The server keeps a secondary guardian row with all fields null once the guardians step was saved without one and

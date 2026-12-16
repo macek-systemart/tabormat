@@ -54,7 +54,14 @@ public class CreateCampRequest
 
     public DateTime? RegistrationOpenTo { get; set; }
 
+    /// <summary>The older switch of the birth number; used when <see cref="FieldSettings"/> says nothing about it.</summary>
     public bool RequireBirthNumber { get; set; } = true;
+
+    /// <summary>The modes of the built-in fields of the application by the keys of <see cref="ApplicationFieldCatalog"/>; a key that is missing has its default.</summary>
+    public Dictionary<string, ApplicationFieldMode>? FieldSettings { get; set; }
+
+    /// <summary>The organizer's own questions, made together with the event; the order is the one of the list unless a question sets its own.</summary>
+    public List<CreateCustomFieldRequest>? CustomFields { get; set; }
 
     public bool ShowCapacity { get; set; } = false;
 

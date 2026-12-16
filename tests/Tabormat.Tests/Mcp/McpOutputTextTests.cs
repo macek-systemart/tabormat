@@ -109,6 +109,7 @@ public class McpOutputTextTests
         "InvoiceNumberingView.Scope", "InvoiceNumberingView.NextInvoiceNumberError",
         "InboxTriageItem.Intents", "InboxTriageItem.Priority",
         // The write tools (D-120): messages, codes and notes written by the server (a rejected item has its problem normalised to server wording).
+        "ApplicationFieldSetting.Key",
         "ActionDone.Message", "BulkActionResult.Note", "BulkItemOutcome.Result", "BulkItemOutcome.Problem",
         "InvoiceCancelled.Currency", "PaymentChange.Currency", "InboxReplyDrafted.Note", "ProposalSaved.Note",
         // The page of the app where the target of a proposal is (a path the server builds from ids), for the automatic use of proposals.

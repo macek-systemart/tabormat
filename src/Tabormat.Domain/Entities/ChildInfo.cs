@@ -12,7 +12,8 @@ public class ChildInfo
 
     public string LastName { get; set; } = string.Empty;
 
-    public DateTime DateOfBirth { get; set; }
+    /// <summary>Null when the event does not ask for it or the parent left it out.</summary>
+    public DateTime? DateOfBirth { get; set; }
 
     public Gender? Gender { get; set; }
 

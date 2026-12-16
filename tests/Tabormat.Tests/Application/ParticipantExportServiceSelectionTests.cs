@@ -242,9 +242,9 @@ public class ParticipantExportServiceSelectionTests
     }
 
     [TestCase(true, false, "1603151234")]
-    [TestCase(false, false, "")]
+    [TestCase(false, false, null)]
     [TestCase(false, true, "1603151234")]
-    public async Task ExportParticipantsCsvAsync_BirthNumberFollowsCampPolicy(bool requireBirthNumber, bool isAdmin, string expected)
+    public async Task ExportParticipantsCsvAsync_BirthNumberFollowsCampPolicy(bool requireBirthNumber, bool isAdmin, string? expected)
     {
         // Regression (domain#25, gdpr-email#6, security#9): one birth-number policy for API, exports and PDF
         _camp.RequireBirthNumber = requireBirthNumber;
@@ -267,6 +267,13 @@ public class ParticipantExportServiceSelectionTests
             _campId, _userId, isAdmin, null, null, null, "createdAt", null);
 
         var csvText = System.Text.Encoding.UTF8.GetString(csvData!);
+        if (expected is null)
+        {
+            // An event that does not ask for the number has no column of it, and the number kept from before is nowhere in the file.
+            Assert.That(csvText, Does.Not.Contain("Rodné číslo").And.Not.Contain("1603151234"));
+            return;
+        }
+
         Assert.That(ExportRowFor(csvText, "Rodné číslo")[0], Is.EqualTo(expected));
     }
 
@@ -301,9 +308,9 @@ public class ParticipantExportServiceSelectionTests
     }
 
     [TestCase(true, false, "1603151234")]
-    [TestCase(false, false, "")]
+    [TestCase(false, false, null)]
     [TestCase(false, true, "1603151234")]
-    public async Task ExportParticipantsExcelAsync_BirthNumberFollowsCampPolicy(bool requireBirthNumber, bool isAdmin, string expected)
+    public async Task ExportParticipantsExcelAsync_BirthNumberFollowsCampPolicy(bool requireBirthNumber, bool isAdmin, string? expected)
     {
         // Same birth-number policy as the CSV export, the API and the print form (domain#25, gdpr-email#6, security#9)
         _camp.RequireBirthNumber = requireBirthNumber;
@@ -326,7 +333,9 @@ public class ParticipantExportServiceSelectionTests
             _campId, _userId, isAdmin, null, null, null, "createdAt", null);
 
         Assert.That(statusCode, Is.EqualTo(200), error);
-        Assert.That(ExcelRows(excelData!).Single()["Rodné číslo"], Is.EqualTo(expected));
+        var row = ExcelRows(excelData!).Single();
+        Assert.That(row.GetValueOrDefault("Rodné číslo"), Is.EqualTo(expected));
+        Assert.That(row.Values.Contains("1603151234"), Is.EqualTo(expected is not null));
     }
 
     // === PDF ZIP Export ===

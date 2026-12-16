@@ -299,5 +299,5 @@ public class InboxRepository : IInboxRepository
             a.Parent.Email,
             _context.PrimaryGuardians.Where(g => g.ApplicationId == a.Id).Select(g => g.Email).FirstOrDefault(),
             _context.SecondaryGuardians.Where(g => g.ApplicationId == a.Id).Select(g => g.Email).FirstOrDefault(),
-            _context.PrimaryGuardians.Where(g => g.ApplicationId == a.Id).Select(g => g.FirstName + " " + g.LastName).FirstOrDefault()));
+            _context.PrimaryGuardians.Where(g => g.ApplicationId == a.Id).Select(g => (g.FirstName + " " + g.LastName).Trim()).FirstOrDefault()));
 }

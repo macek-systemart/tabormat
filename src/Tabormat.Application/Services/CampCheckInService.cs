@@ -141,7 +141,7 @@ public class CampCheckInService(
                 ApplicationId = application.Id,
                 ChildFirstName = child?.FirstName,
                 ChildLastName = child?.LastName,
-                GuardianName = guardian is null ? null : $"{guardian.FirstName} {guardian.LastName}".Trim(),
+                GuardianName = ApplicationContact.NameOf(guardian),
                 Payment = payment,
                 AmountDue = amountDue,
                 Currency = currency,

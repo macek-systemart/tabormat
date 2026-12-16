@@ -130,22 +130,22 @@ public class GuardianServiceTests
         Assert.That(statusCode, Is.EqualTo(200), error);
         Assert.Multiple(() =>
         {
-            Assert.That(response!.PrimaryGuardian.FirstName, Is.EqualTo("Jana"));
-            Assert.That(response.PrimaryGuardian.LastName, Is.EqualTo("Nováková"));
-            Assert.That(response.PrimaryGuardian.Relationship, Is.EqualTo(Relationship.Mother));
-            Assert.That(response.PrimaryGuardian.Email, Is.EqualTo("jana@example.com"));
-            Assert.That(response.PrimaryGuardian.Phone, Is.EqualTo("+420123456789"));
-            Assert.That(response.PrimaryGuardian.Address, Is.EqualTo("Hlavní 123, Praha"));
-            Assert.That(response.PrimaryGuardian.ApplicationId, Is.EqualTo(_applicationId));
+            Assert.That(response!.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
+            Assert.That(response.PrimaryGuardian!.LastName, Is.EqualTo("Nováková"));
+            Assert.That(response.PrimaryGuardian!.Relationship, Is.EqualTo(Relationship.Mother));
+            Assert.That(response.PrimaryGuardian!.Email, Is.EqualTo("jana@example.com"));
+            Assert.That(response.PrimaryGuardian!.Phone, Is.EqualTo("+420123456789"));
+            Assert.That(response.PrimaryGuardian!.Address, Is.EqualTo("Hlavní 123, Praha"));
+            Assert.That(response.PrimaryGuardian!.ApplicationId, Is.EqualTo(_applicationId));
             Assert.That(response.SecondaryGuardian!.FirstName, Is.EqualTo("Petr"));
             Assert.That(response.SecondaryGuardian.LastName, Is.EqualTo("Novák"));
             Assert.That(response.SecondaryGuardian.Relationship, Is.EqualTo(Relationship.Father));
             Assert.That(response.SecondaryGuardian.Phone, Is.EqualTo("+420987654321"));
             Assert.That(response.SecondaryGuardian.ApplicationId, Is.EqualTo(_applicationId));
-            Assert.That(response.PrimaryGuardian.UpdatedAt, Is.EqualTo(Now));
+            Assert.That(response.PrimaryGuardian!.UpdatedAt, Is.EqualTo(Now));
             Assert.That(response.SecondaryGuardian.UpdatedAt, Is.EqualTo(Now));
         });
-        _primaryGuardianRepositoryMock.Verify(r => r.AddAsync(It.Is<PrimaryGuardian>(g => g.Id == response!.PrimaryGuardian.Id && g.CreatedAt == Now), It.IsAny<CancellationToken>()), Times.Once);
+        _primaryGuardianRepositoryMock.Verify(r => r.AddAsync(It.Is<PrimaryGuardian>(g => g.Id == response!.PrimaryGuardian!.Id && g.CreatedAt == Now), It.IsAny<CancellationToken>()), Times.Once);
         _secondaryGuardianRepositoryMock.Verify(r => r.AddAsync(It.Is<SecondaryGuardian>(g => g.Id == response!.SecondaryGuardian!.Id && g.CreatedAt == Now), It.IsAny<CancellationToken>()), Times.Once);
         _primaryGuardianRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -158,7 +158,7 @@ public class GuardianServiceTests
         var (response, error, statusCode) = await UpsertAsync();
 
         Assert.That(statusCode, Is.EqualTo(200), error);
-        Assert.That(response!.PrimaryGuardian.Id, Is.EqualTo(primary.Id));
+        Assert.That(response!.PrimaryGuardian!.Id, Is.EqualTo(primary.Id));
         Assert.That(primary.FirstName, Is.EqualTo("Jana"));
         Assert.That(primary.Email, Is.EqualTo("jana@example.com"));
         Assert.That(secondary.FirstName, Is.EqualTo("Petr"));
@@ -295,10 +295,10 @@ public class GuardianServiceTests
         _validApplication.SubmittedAt = Now.AddDays(-1);
         var (primary, secondary) = SetupExistingGuardians();
         // Everything the request sends is what is on file, but the phone of the first guardian and the surname of the second.
-        primary.FirstName = _validRequest.PrimaryGuardian.FirstName;
-        primary.LastName = _validRequest.PrimaryGuardian.LastName;
-        primary.Relationship = _validRequest.PrimaryGuardian.Relationship;
-        primary.Address = _validRequest.PrimaryGuardian.Address;
+        primary.FirstName = _validRequest.PrimaryGuardian!.FirstName;
+        primary.LastName = _validRequest.PrimaryGuardian!.LastName;
+        primary.Relationship = _validRequest.PrimaryGuardian!.Relationship;
+        primary.Address = _validRequest.PrimaryGuardian!.Address;
         primary.Phone = "+420111222333";
         secondary.FirstName = _validRequest.SecondaryGuardian!.FirstName;
         secondary.LastName = "Starý";
@@ -322,11 +322,11 @@ public class GuardianServiceTests
         _validApplication.Status = ApplicationStatus.New;
         _validApplication.SubmittedAt = Now.AddDays(-1);
         var (primary, _) = SetupExistingGuardians();
-        primary.FirstName = _validRequest.PrimaryGuardian.FirstName;
-        primary.LastName = _validRequest.PrimaryGuardian.LastName;
-        primary.Relationship = _validRequest.PrimaryGuardian.Relationship;
-        primary.Phone = _validRequest.PrimaryGuardian.Phone;
-        primary.Address = _validRequest.PrimaryGuardian.Address;
+        primary.FirstName = _validRequest.PrimaryGuardian!.FirstName;
+        primary.LastName = _validRequest.PrimaryGuardian!.LastName;
+        primary.Relationship = _validRequest.PrimaryGuardian!.Relationship;
+        primary.Phone = _validRequest.PrimaryGuardian!.Phone;
+        primary.Address = _validRequest.PrimaryGuardian!.Address;
         _validRequest.SecondaryGuardian = null;
 
         var (_, error, statusCode) = await UpsertAsync();
@@ -343,21 +343,21 @@ public class GuardianServiceTests
         TestCaseData Case(string name, Action<UpsertGuardiansRequest> change, string expectedError) =>
             new TestCaseData(change, expectedError).SetName($"UpsertGuardiansAsync_InvalidData_Returns400AndSavesNothing({name})");
 
-        yield return Case("empty primary first name", r => r.PrimaryGuardian.FirstName = "",
-            "Pole 'PrimaryGuardian.FirstName' je povinné. Pole 'PrimaryGuardian.FirstName' musí mít alespoň 2 znaky.");
-        yield return Case("one-letter primary first name", r => r.PrimaryGuardian.FirstName = "J",
+        yield return Case("empty primary first name", r => r.PrimaryGuardian!.FirstName = "",
+            "Jméno a příjmení zákonného zástupce je povinné.");
+        yield return Case("one-letter primary first name", r => r.PrimaryGuardian!.FirstName = "J",
             "Pole 'PrimaryGuardian.FirstName' musí mít alespoň 2 znaky.");
-        yield return Case("empty primary last name", r => r.PrimaryGuardian.LastName = " ",
-            "Pole 'PrimaryGuardian.LastName' je povinné. Pole 'PrimaryGuardian.LastName' musí mít alespoň 2 znaky.");
-        yield return Case("malformed primary e-mail", r => r.PrimaryGuardian.Email = "invalid-email",
+        yield return Case("empty primary last name", r => r.PrimaryGuardian!.LastName = " ",
+            "Jméno a příjmení zákonného zástupce je povinné.");
+        yield return Case("malformed primary e-mail", r => r.PrimaryGuardian!.Email = "invalid-email",
             "E-mail nemá platný formát. E-mail primárního zákonného zástupce musí odpovídat e-mailu přihlášeného uživatele.");
-        yield return Case("primary e-mail of someone else", r => r.PrimaryGuardian.Email = "different@example.com",
+        yield return Case("primary e-mail of someone else", r => r.PrimaryGuardian!.Email = "different@example.com",
             "E-mail primárního zákonného zástupce musí odpovídat e-mailu přihlášeného uživatele.");
-        yield return Case("primary phone with letters", r => r.PrimaryGuardian.Phone = "+420abc456789",
+        yield return Case("primary phone with letters", r => r.PrimaryGuardian!.Phone = "+420abc456789",
             "Telefonní číslo obsahuje neplatné znaky.");
-        yield return Case("primary phone too short", r => r.PrimaryGuardian.Phone = "12345",
+        yield return Case("primary phone too short", r => r.PrimaryGuardian!.Phone = "12345",
             "Telefonní číslo je příliš krátké.");
-        yield return Case("primary address over 200 characters", r => r.PrimaryGuardian.Address = new string('A', 201),
+        yield return Case("primary address over 200 characters", r => r.PrimaryGuardian!.Address = new string('A', 201),
             "Pole 'PrimaryGuardian.Address' může mít maximálně 200 znaků.");
         yield return Case("one-letter secondary first name", r => r.SecondaryGuardian!.FirstName = "P",
             "Pole 'SecondaryGuardian.FirstName' musí mít alespoň 2 znaky.");
@@ -369,13 +369,11 @@ public class GuardianServiceTests
             "Telefonní číslo bez předvolby musí mít 9 číslic.");
         yield return Case("several errors at once", r =>
             {
-                r.PrimaryGuardian.FirstName = "";
-                r.PrimaryGuardian.LastName = "";
-                r.PrimaryGuardian.Phone = "12345";
+                r.PrimaryGuardian!.FirstName = "";
+                r.PrimaryGuardian!.LastName = "";
+                r.PrimaryGuardian!.Phone = "12345";
             },
-            "Pole 'PrimaryGuardian.FirstName' je povinné. Pole 'PrimaryGuardian.FirstName' musí mít alespoň 2 znaky. " +
-            "Pole 'PrimaryGuardian.LastName' je povinné. Pole 'PrimaryGuardian.LastName' musí mít alespoň 2 znaky. " +
-            "Telefonní číslo je příliš krátké.");
+            "Telefonní číslo je příliš krátké. Jméno a příjmení zákonného zástupce je povinné.");
     }
 
     [TestCaseSource(nameof(InvalidGuardians))]
@@ -395,12 +393,12 @@ public class GuardianServiceTests
     [TestCase("Jana@Example.COM", "jana@example.com", Description = "case-insensitive")]
     public async Task UpsertGuardiansAsync_PrimaryEmailOfSignedInParent_IsAcceptedAndStoredTrimmed(string guardianEmail, string userEmail)
     {
-        _validRequest.PrimaryGuardian.Email = guardianEmail;
+        _validRequest.PrimaryGuardian!.Email = guardianEmail;
 
         var (response, error, statusCode) = await UpsertAsync(userEmail: userEmail);
 
         Assert.That(statusCode, Is.EqualTo(200), error);
-        Assert.That(response!.PrimaryGuardian.Email, Is.EqualTo(guardianEmail.Trim()));
+        Assert.That(response!.PrimaryGuardian!.Email, Is.EqualTo(guardianEmail.Trim()));
     }
 
     [TestCase(Relationship.Mother)]
@@ -409,13 +407,13 @@ public class GuardianServiceTests
     [TestCase(Relationship.Other)]
     public async Task UpsertGuardiansAsync_MapsEveryRelationship(Relationship relationship)
     {
-        _validRequest.PrimaryGuardian.Relationship = relationship;
+        _validRequest.PrimaryGuardian!.Relationship = relationship;
         _validRequest.SecondaryGuardian!.Relationship = relationship;
 
         var (response, error, statusCode) = await UpsertAsync();
 
         Assert.That(statusCode, Is.EqualTo(200), error);
-        Assert.That(response!.PrimaryGuardian.Relationship, Is.EqualTo(relationship));
+        Assert.That(response!.PrimaryGuardian!.Relationship, Is.EqualTo(relationship));
         Assert.That(response.SecondaryGuardian!.Relationship, Is.EqualTo(relationship));
     }
 
@@ -442,20 +440,20 @@ public class GuardianServiceTests
     [TestCase(200, 200, Description = "the maximum length")]
     public async Task UpsertGuardiansAsync_PrimaryAddressUpToTwoHundredCharacters_IsAccepted(int? length, int? expectedLength)
     {
-        _validRequest.PrimaryGuardian.Address = length is null ? null : new string('A', length.Value);
+        _validRequest.PrimaryGuardian!.Address = length is null ? null : new string('A', length.Value);
 
         var (response, error, statusCode) = await UpsertAsync();
 
         Assert.That(statusCode, Is.EqualTo(200), error);
-        Assert.That(response!.PrimaryGuardian.Address?.Length, Is.EqualTo(expectedLength));
+        Assert.That(response!.PrimaryGuardian!.Address?.Length, Is.EqualTo(expectedLength));
     }
 
     [Test]
     public async Task UpsertGuardiansAsync_TrimsFieldValues()
     {
-        _validRequest.PrimaryGuardian.FirstName = "  Jana  ";
-        _validRequest.PrimaryGuardian.LastName = "  Nováková  ";
-        _validRequest.PrimaryGuardian.Address = "  Hlavní 123  ";
+        _validRequest.PrimaryGuardian!.FirstName = "  Jana  ";
+        _validRequest.PrimaryGuardian!.LastName = "  Nováková  ";
+        _validRequest.PrimaryGuardian!.Address = "  Hlavní 123  ";
         _validRequest.SecondaryGuardian!.FirstName = "  Petr  ";
 
         var (response, error, statusCode) = await UpsertAsync();
@@ -463,9 +461,9 @@ public class GuardianServiceTests
         Assert.That(statusCode, Is.EqualTo(200), error);
         Assert.Multiple(() =>
         {
-            Assert.That(response!.PrimaryGuardian.FirstName, Is.EqualTo("Jana"));
-            Assert.That(response.PrimaryGuardian.LastName, Is.EqualTo("Nováková"));
-            Assert.That(response.PrimaryGuardian.Address, Is.EqualTo("Hlavní 123"));
+            Assert.That(response!.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
+            Assert.That(response.PrimaryGuardian!.LastName, Is.EqualTo("Nováková"));
+            Assert.That(response.PrimaryGuardian!.Address, Is.EqualTo("Hlavní 123"));
             Assert.That(response.SecondaryGuardian!.FirstName, Is.EqualTo("Petr"));
         });
     }
@@ -525,11 +523,11 @@ public class GuardianServiceTests
         Assert.That(response, Is.Not.Null);
         Assert.That(response!.PrimaryGuardian, Is.Not.Null);
         Assert.That(response.PrimaryGuardian!.FirstName, Is.EqualTo("Jana"));
-        Assert.That(response.PrimaryGuardian.LastName, Is.EqualTo("Nováková"));
-        Assert.That(response.PrimaryGuardian.Relationship, Is.EqualTo(Relationship.Mother));
-        Assert.That(response.PrimaryGuardian.Email, Is.EqualTo("jana@example.com"));
-        Assert.That(response.PrimaryGuardian.Phone, Is.EqualTo("+420123456789"));
-        Assert.That(response.PrimaryGuardian.Address, Is.EqualTo("Hlavní 123, Praha"));
+        Assert.That(response.PrimaryGuardian!.LastName, Is.EqualTo("Nováková"));
+        Assert.That(response.PrimaryGuardian!.Relationship, Is.EqualTo(Relationship.Mother));
+        Assert.That(response.PrimaryGuardian!.Email, Is.EqualTo("jana@example.com"));
+        Assert.That(response.PrimaryGuardian!.Phone, Is.EqualTo("+420123456789"));
+        Assert.That(response.PrimaryGuardian!.Address, Is.EqualTo("Hlavní 123, Praha"));
         Assert.That(response.SecondaryGuardian, Is.Not.Null);
         Assert.That(response.SecondaryGuardian!.FirstName, Is.EqualTo("Petr"));
         Assert.That(response.SecondaryGuardian.LastName, Is.EqualTo("Novák"));

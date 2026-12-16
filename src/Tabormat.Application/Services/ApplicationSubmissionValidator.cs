@@ -1,5 +1,6 @@
 using Tabormat.Application.Interfaces;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared;
 using Tabormat.Shared.Enums;
 
 using CampApplication = Tabormat.Domain.Entities.Application;
@@ -10,6 +11,8 @@ public class ApplicationSubmissionValidator : IApplicationSubmissionValidator
 {
     private readonly IChildInfoRepository _childInfoRepository;
     private readonly IPrimaryGuardianRepository _primaryGuardianRepository;
+    private readonly ISecondaryGuardianRepository _secondaryGuardianRepository;
+    private readonly IApplicationConsentsRepository _consentsRepository;
     private readonly ICustomFieldRepository _customFieldRepository;
     private readonly ICustomFieldValueRepository _customFieldValueRepository;
     private readonly ICampRequiredDocumentRepository _requiredDocumentRepository;
@@ -18,6 +21,8 @@ public class ApplicationSubmissionValidator : IApplicationSubmissionValidator
     public ApplicationSubmissionValidator(
         IChildInfoRepository childInfoRepository,
         IPrimaryGuardianRepository primaryGuardianRepository,
+        ISecondaryGuardianRepository secondaryGuardianRepository,
+        IApplicationConsentsRepository consentsRepository,
         ICustomFieldRepository customFieldRepository,
         ICustomFieldValueRepository customFieldValueRepository,
         ICampRequiredDocumentRepository requiredDocumentRepository,
@@ -25,6 +30,8 @@ public class ApplicationSubmissionValidator : IApplicationSubmissionValidator
     {
         _childInfoRepository = childInfoRepository;
         _primaryGuardianRepository = primaryGuardianRepository;
+        _secondaryGuardianRepository = secondaryGuardianRepository;
+        _consentsRepository = consentsRepository;
         _customFieldRepository = customFieldRepository;
         _customFieldValueRepository = customFieldValueRepository;
         _requiredDocumentRepository = requiredDocumentRepository;
@@ -33,14 +40,27 @@ public class ApplicationSubmissionValidator : IApplicationSubmissionValidator
 
     public async Task<string?> ValidateAsync(CampApplication application, CancellationToken cancellationToken = default)
     {
-        if (await _childInfoRepository.GetByApplicationIdAsync(application.Id, cancellationToken) is null)
+        if (await _childInfoRepository.GetByApplicationIdAsync(application.Id, cancellationToken) is not { } child)
         {
             return "Před odesláním vyplňte údaje o dítěti.";
         }
 
-        if (await _primaryGuardianRepository.GetByApplicationIdAsync(application.Id, cancellationToken) is null)
+        var primaryGuardian = await _primaryGuardianRepository.GetByApplicationIdAsync(application.Id, cancellationToken);
+        if (primaryGuardian is null && application.FieldModes().IsRequired(ApplicationFieldCatalog.PrimaryGuardian))
         {
             return "Před odesláním vyplňte údaje zákonného zástupce.";
+        }
+
+        // A draft can be saved in parts and the event can start to ask for more meanwhile, so what is required is checked once more over what is saved.
+        var missing = RequiredApplicationFields.MissingIn(
+            application,
+            child,
+            primaryGuardian,
+            await _secondaryGuardianRepository.GetByApplicationIdAsync(application.Id, cancellationToken),
+            (await _consentsRepository.GetByApplicationIdAsync(application.Id, cancellationToken))?.ParentNote);
+        if (missing.Count > 0)
+        {
+            return string.Join(" ", missing.Select(ApplicationFieldRules.MissingMessage));
         }
 
         var requiredFields = (await _customFieldRepository.GetByCampIdAsync(application.CampId, cancellationToken))

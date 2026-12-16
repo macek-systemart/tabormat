@@ -18,10 +18,11 @@ public class CampService : ICampService
     private readonly IPdfGeneratorService _pdfGeneratorService;
     private readonly IFileStorageService _fileStorageService;
     private readonly IWaitlistService _waitlistService;
+    private readonly ICustomFieldRepository _customFieldRepository;
     private readonly TimeProvider _timeProvider;
     private readonly IDemoMode _demo;
 
-    public CampService(ICampRepository campRepository, IOrganizerRepository organizerRepository, IRegistrationOpeningGuard registrationOpeningGuard, IApplicationRepository applicationRepository, IPdfGeneratorService pdfGeneratorService, IFileStorageService fileStorageService, IWaitlistService waitlistService, TimeProvider timeProvider, IDemoMode demo)
+    public CampService(ICampRepository campRepository, IOrganizerRepository organizerRepository, IRegistrationOpeningGuard registrationOpeningGuard, IApplicationRepository applicationRepository, IPdfGeneratorService pdfGeneratorService, IFileStorageService fileStorageService, IWaitlistService waitlistService, ICustomFieldRepository customFieldRepository, TimeProvider timeProvider, IDemoMode demo)
     {
         _campRepository = campRepository;
         _organizerRepository = organizerRepository;
@@ -30,6 +31,7 @@ public class CampService : ICampService
         _pdfGeneratorService = pdfGeneratorService;
         _fileStorageService = fileStorageService;
         _waitlistService = waitlistService;
+        _customFieldRepository = customFieldRepository;
         _timeProvider = timeProvider;
         _demo = demo;
     }
@@ -67,7 +69,7 @@ public class CampService : ICampService
         {
             var campStats = stats.GetValueOrDefault(camp.Id) ?? CampApplicationStats.Empty;
             var applicationCount = campStats.OccupiedPlaces;
-            var genderBreakdown = camp.ShowCapacity ? campStats.GenderBreakdown : null;
+            var genderBreakdown = camp.ShowCapacity && CountsGenders(camp) ? campStats.GenderBreakdown : null;
             items.Add(new PublicCampListItemResponse
             {
                 Id = camp.Id,
@@ -136,7 +138,7 @@ public class CampService : ICampService
             var campStats = stats.GetValueOrDefault(c.Id) ?? CampApplicationStats.Empty;
             var applicationCount = campStats.OccupiedPlaces;
             var pendingCount = campStats.PendingApplications;
-            var genderBreakdown = campStats.GenderBreakdown;
+            var genderBreakdown = CountsGenders(c) ? campStats.GenderBreakdown : null;
             items.Add(new CampListItemResponse
             {
                 Id = c.Id,
@@ -214,6 +216,13 @@ public class CampService : ICampService
             return (null, scheduleError, 400);
         }
 
+        var (fieldSettings, requireBirthNumber, fieldSettingsError) = ApplicationFieldModes.Apply(
+            stored: null, requireBirthNumber: request.RequireBirthNumber, request.FieldSettings, request.RequireBirthNumber);
+        if (fieldSettingsError is not null)
+        {
+            return (null, fieldSettingsError, 400);
+        }
+
         var camp = new Camp
         {
             Id = Guid.NewGuid(),
@@ -230,7 +239,8 @@ public class CampService : ICampService
             Location = request.Location,
             MinAge = request.MinAge,
             MaxAge = request.MaxAge,
-            RequireBirthNumber = request.RequireBirthNumber,
+            RequireBirthNumber = requireBirthNumber,
+            FieldSettings = fieldSettings,
             ShowCapacity = request.ShowCapacity,
             AllowWaitlist = request.AllowWaitlist,
             WaitlistOfferDays = request.WaitlistOfferDays,
@@ -243,7 +253,31 @@ public class CampService : ICampService
             UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime
         };
 
+        // The questions made with the event: the same check as adding them one by one, and one save with the event, so a wrong question leaves no event behind.
+        var customFields = new List<CustomField>();
+        foreach (var question in request.CustomFields ?? [])
+        {
+            if (question is null)
+            {
+                return (null, "Vlastní pole je prázdné.", 400);
+            }
+
+            var sortOrder = question.SortOrder > 0 ? question.SortOrder : customFields.Select(f => f.SortOrder).DefaultIfEmpty().Max() + 1;
+            var (field, fieldError) = CustomFieldService.Build(camp.Id, question, sortOrder, camp.CreatedAt);
+            if (field is null)
+            {
+                return (null, $"Vlastní pole „{question.Label}“: {fieldError}", 400);
+            }
+
+            customFields.Add(field);
+        }
+
         await _campRepository.AddAsync(camp, cancellationToken);
+        foreach (var field in customFields)
+        {
+            await _customFieldRepository.AddAsync(field, cancellationToken);
+        }
+
         await _campRepository.SaveChangesAsync(cancellationToken);
 
         var response = new CreateCampResponse
@@ -254,7 +288,8 @@ public class CampService : ICampService
             EndDate = camp.EndDate,
             Capacity = camp.Capacity,
             Price = camp.Price,
-            Currency = camp.Currency
+            Currency = camp.Currency,
+            FieldSettings = camp.FieldModes().ToDictionary()
         };
 
         return (response, null, 201);
@@ -301,6 +336,14 @@ public class CampService : ICampService
             return (null, scheduleError, 400);
         }
 
+        // Allowed also with applications already sent: what they hold stays, and only a completion asks for what is required now.
+        var (fieldSettings, requireBirthNumber, fieldSettingsError) = ApplicationFieldModes.Apply(
+            camp.FieldSettings, camp.RequireBirthNumber, request.FieldSettings, request.RequireBirthNumber);
+        if (fieldSettingsError is not null)
+        {
+            return (null, fieldSettingsError, 400);
+        }
+
         // Update camp fields
         var previousCapacity = camp.Capacity;
         camp.Name = request.Name;
@@ -315,7 +358,8 @@ public class CampService : ICampService
         camp.Location = request.Location;
         camp.MinAge = request.MinAge;
         camp.MaxAge = request.MaxAge;
-        camp.RequireBirthNumber = request.RequireBirthNumber;
+        camp.RequireBirthNumber = requireBirthNumber;
+        camp.FieldSettings = fieldSettings;
         camp.ShowCapacity = request.ShowCapacity;
         // The waitlist settings stay as stored when a client does not send them (an older form, a client of the REST API that only changes other fields; the MCP has no tool
         // that updates an event as a whole since D-121, the proposal of a change from W7 will carry them, B-450).
@@ -351,6 +395,7 @@ public class CampService : ICampService
             MinAge = camp.MinAge,
             MaxAge = camp.MaxAge,
             RequireBirthNumber = camp.RequireBirthNumber,
+            FieldSettings = camp.FieldModes().ToDictionary(),
             ShowCapacity = camp.ShowCapacity,
             AllowWaitlist = camp.AllowWaitlist,
             WaitlistOfferDays = camp.WaitlistOfferDays,
@@ -408,6 +453,7 @@ public class CampService : ICampService
             AllowWaitlist = camp.AllowWaitlist,
             WaitlistOfferDays = camp.WaitlistOfferDays,
             RequireBirthNumber = camp.RequireBirthNumber,
+            FieldSettings = camp.FieldModes().ToDictionary(),
             HasCustomFields = hasCustomFields,
             HasRequiredDocuments = hasRequiredDocuments,
             HasTransportOptions = hasTransportOptions,
@@ -435,7 +481,7 @@ public class CampService : ICampService
             response.PendingApplicationCount = await _applicationRepository.CountByCampIdAndStatusAsync(campId, ApplicationStatus.New, cancellationToken);
             response.WaitlistCount = await _applicationRepository.CountByCampIdAndStatusAsync(campId, ApplicationStatus.Waitlisted, cancellationToken);
             response.WaitlistWithoutOfferCount = waitingWithoutOffer;
-            response.GenderBreakdown = await _campRepository.GetGenderBreakdownByCampIdAsync(campId, cancellationToken);
+            response.GenderBreakdown = CountsGenders(camp) ? await _campRepository.GetGenderBreakdownByCampIdAsync(campId, cancellationToken) : null;
         }
 
         return (response, null, 200);
@@ -582,6 +628,9 @@ public class CampService : ICampService
 
         return (pdfBytes, fileName, null, 200);
     }
+
+    // An event that does not ask for the gender has nothing to count: the few applications from the time it did would pass for the whole.
+    private static bool CountsGenders(Camp camp) => !camp.FieldModes().IsHidden(ApplicationFieldCatalog.ChildGender);
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

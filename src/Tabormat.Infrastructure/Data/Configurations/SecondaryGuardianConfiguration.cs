@@ -28,6 +28,9 @@ public class SecondaryGuardianConfiguration : IEntityTypeConfiguration<Secondary
         builder.Property(s => s.Phone)
             .HasMaxLength(50);
 
+        builder.Property(s => s.Address)
+            .HasMaxLength(200);
+
         builder.Property(s => s.CreatedAt)
             .IsRequired();
 

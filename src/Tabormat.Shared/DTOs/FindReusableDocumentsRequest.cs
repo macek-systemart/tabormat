@@ -16,6 +16,6 @@ public class FindReusableDocumentsRequest
 
     public string ChildLastName { get; set; } = string.Empty;
 
-    /// <summary>The date of birth as a calendar day.</summary>
-    public DateTime ChildDateOfBirth { get; set; }
+    /// <summary>The date of birth as a calendar day; without one nothing is offered (the name alone does not tell two children apart).</summary>
+    public DateTime? ChildDateOfBirth { get; set; }
 }

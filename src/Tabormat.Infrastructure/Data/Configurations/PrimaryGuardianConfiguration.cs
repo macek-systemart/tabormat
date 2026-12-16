@@ -21,7 +21,7 @@ public class PrimaryGuardianConfiguration : IEntityTypeConfiguration<PrimaryGuar
             .HasMaxLength(50);
 
         builder.Property(p => p.Relationship)
-            .IsRequired()
+            .IsRequired(false)
             .HasConversion<string>()
             .HasMaxLength(50);
 

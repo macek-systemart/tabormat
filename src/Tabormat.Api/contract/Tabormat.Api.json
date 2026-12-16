@@ -22844,6 +22844,7 @@
           "age": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
+              "null",
               "integer",
               "string"
             ],
@@ -23197,7 +23198,10 @@
             }
           },
           "childIsMinor": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -23243,6 +23247,13 @@
           "System",
           "Invoice",
           "Custom"
+        ]
+      },
+      "ApplicationFieldMode": {
+        "enum": [
+          "Hidden",
+          "Optional",
+          "Required"
         ]
       },
       "ApplicationFileResponse": {
@@ -23403,7 +23414,10 @@
             "format": "int32"
           },
           "childIsMinor": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "canEdit": {
             "type": "boolean"
@@ -24326,6 +24340,12 @@
           },
           "requireBirthNumber": {
             "type": "boolean"
+          },
+          "fieldSettings": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApplicationFieldMode"
+            }
           },
           "hasCustomFields": {
             "type": "boolean"
@@ -25375,6 +25395,24 @@
           "requireBirthNumber": {
             "type": "boolean"
           },
+          "fieldSettings": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApplicationFieldMode"
+            }
+          },
+          "customFields": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CreateCustomFieldRequest"
+            }
+          },
           "showCapacity": {
             "type": "boolean"
           },
@@ -25440,6 +25478,12 @@
           },
           "currency": {
             "type": "string"
+          },
+          "fieldSettings": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApplicationFieldMode"
+            }
           }
         }
       },
@@ -26391,7 +26435,10 @@
             "type": "string"
           },
           "childDateOfBirth": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
@@ -29739,7 +29786,14 @@
             "type": "string"
           },
           "relationship": {
-            "$ref": "#/components/schemas/Relationship"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relationship"
+              }
+            ]
           },
           "email": {
             "type": "string"
@@ -29773,7 +29827,14 @@
             "type": "string"
           },
           "relationship": {
-            "$ref": "#/components/schemas/Relationship"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relationship"
+              }
+            ]
           },
           "email": {
             "type": "string"
@@ -30456,7 +30517,8 @@
           "Mother",
           "Father",
           "Guardian",
-          "Other"
+          "Other",
+          null
         ]
       },
       "RenderedEmailResponse": {
@@ -30935,6 +30997,12 @@
               "null",
               "string"
             ]
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -30978,6 +31046,12 @@
             ]
           },
           "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
             "type": [
               "null",
               "string"
@@ -31815,6 +31889,15 @@
           "requireBirthNumber": {
             "type": "boolean"
           },
+          "fieldSettings": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApplicationFieldMode"
+            }
+          },
           "showCapacity": {
             "type": "boolean"
           },
@@ -31940,6 +32023,12 @@
           },
           "requireBirthNumber": {
             "type": "boolean"
+          },
+          "fieldSettings": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApplicationFieldMode"
+            }
           },
           "showCapacity": {
             "type": "boolean"
@@ -32838,7 +32927,10 @@
             "type": "string"
           },
           "dateOfBirth": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "gender": {
@@ -33022,7 +33114,14 @@
         "type": "object",
         "properties": {
           "primaryGuardian": {
-            "$ref": "#/components/schemas/PrimaryGuardianRequest"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PrimaryGuardianRequest"
+              }
+            ]
           },
           "secondaryGuardian": {
             "oneOf": [
@@ -33040,7 +33139,14 @@
         "type": "object",
         "properties": {
           "primaryGuardian": {
-            "$ref": "#/components/schemas/PrimaryGuardianResponse"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PrimaryGuardianResponse"
+              }
+            ]
           },
           "secondaryGuardian": {
             "oneOf": [

@@ -32,7 +32,7 @@ public class MyChildrenTests
 
     private IRenderedComponent<MyChildren> Render() => _ctx.Render<MyChildren>();
 
-    private void AddApplication(string firstName, string lastName, string campName, DateTime start, int age,
+    private void AddApplication(string firstName, string lastName, string campName, DateTime start, int? age,
         ApplicationStatus status = ApplicationStatus.Approved, DateTime? submittedAt = null, bool withChild = true)
     {
         var id = Guid.NewGuid();
@@ -109,6 +109,14 @@ public class MyChildrenTests
         var cut = Render();
 
         Assert.That(cut.Find("[data-camp-term]").TextContent.Trim(), Does.EndWith($"věk na začátku akce {expected}"));
+    }
+
+    [Test]
+    public void WithoutADateOfBirth_TheTermStandsAlone()
+    {
+        AddApplication("Jan", "Novák", "Letní tábor", new DateTime(2026, 7, 1), age: null, submittedAt: Submitted);
+
+        Assert.That(Render().Find("[data-camp-term]").TextContent.Trim(), Is.EqualTo("01.07.2026 – 14.07.2026"));
     }
 
     [Test]

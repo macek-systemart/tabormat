@@ -37,6 +37,7 @@ public class ApplicationLogisticsService(
     public const string OptionNotOfCampError = "Zvolená možnost dopravy k této akci nepatří nebo je pro opačný směr.";
     public const string ConsentVersionError = "Text souhlasu se mezitím změnil. Přečtěte si ho znovu a potvrďte ho.";
     public const string ConsentAdultError = "Souhlas se samostatným odjezdem se dává jen u nezletilého dítěte.";
+    public const string ConsentUnknownAgeError = "V přihlášce není datum narození dítěte, souhlas se samostatným odjezdem proto nejde udělit.";
     public const string ConsentTextMissingError = "Pořadatel zatím nevyplnil text souhlasu se samostatným odjezdem, souhlas proto zatím nejde udělit.";
     public const string TooManyPersonsError = "K vyzvednutí lze uvést nejvýš 6 osob.";
     public const string EarlyPickupClosedError = "Dřívější vyzvednutí lze žádat jen u odeslané přihlášky, která čeká nebo je schválená, a nejpozději v poslední den akce.";
@@ -409,10 +410,14 @@ public class ApplicationLogisticsService(
         }
 
         var child = await children.GetByApplicationIdAsync(application.Id, cancellationToken);
-        // A child whose date of birth is not known yet counts as a minor, the safer way round (as the offer of the consent does).
-        return child is not null && !SelfDepartureRules.IsMinorOn(child.DateOfBirth, application.Camp.EndDate)
-            ? (ConsentAdultError, 400, null)
-            : (null, 200, text);
+        // The same answer as the offer of the consent: a minor, or an application without the data of the child yet.
+        var isMinor = child is null ? true : SelfDepartureRules.IsMinorOn(child.DateOfBirth, application.Camp.EndDate);
+        return isMinor switch
+        {
+            true => (null, 200, text),
+            false => (ConsentAdultError, 400, null),
+            null => (ConsentUnknownAgeError, 400, null),
+        };
     }
 
     /// <summary>The organizer's present text of the consent and its version; null while it has written none.</summary>
@@ -473,8 +478,8 @@ public class ApplicationLogisticsService(
         {
             ApplicationId = application.Id,
             CampOffersTransport = await logistics.HasOptionsAsync(application.CampId, cancellationToken),
-            // A child whose date of birth is not known yet counts as a minor: the consent is offered, the safer way round.
-            ChildIsMinor = child is null || SelfDepartureRules.IsMinorOn(child.DateOfBirth, application.Camp.EndDate),
+            // Without the data of the child yet (a draft) the consent is offered, the safer way round; a child without a date of birth is an unknown age (null) and it is not.
+            ChildIsMinor = child is null ? true : SelfDepartureRules.IsMinorOn(child.DateOfBirth, application.Camp.EndDate),
             CanEdit = isParent ? mode != ApplicationEditMode.Closed : OrganizerMayChange(application),
             CanRequestEarlyPickup = isParent && CanRequestEarlyPickup(application, PragueTime.ToPragueDate(nowUtc)),
         };

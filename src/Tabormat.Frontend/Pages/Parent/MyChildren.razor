@@ -94,7 +94,7 @@
     private List<ChildGroup> _children = new();
 
     private sealed record ChildApplication(
-        Guid ApplicationId, string CampName, DateTime StartDate, DateTime EndDate, int Age,
+        Guid ApplicationId, string CampName, DateTime StartDate, DateTime EndDate, int? Age,
         ApplicationStatus Status, bool IsDraft);
 
     private sealed record ChildGroup(string FullName, string Initials, List<ChildApplication> Applications);
@@ -165,7 +165,8 @@
             .Select(p => char.ToUpper(p![0], Czech)));
 
     private static string FormatTerm(ChildApplication application) =>
-        $"{CzechFormat.Term(application.StartDate, application.EndDate)} · věk na začátku akce {CzechPlural.Format(application.Age, "rok", "roky", "let")}";
+        CzechFormat.Term(application.StartDate, application.EndDate)
+        + (application.Age is { } age ? $" · věk na začátku akce {CzechPlural.Format(age, "rok", "roky", "let")}" : string.Empty);
 
     private static string FormatApplicationCount(int count) =>
         CzechPlural.Format(count, "přihláška", "přihlášky", "přihlášek");

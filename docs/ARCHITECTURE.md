@@ -359,11 +359,11 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `OrganizerConsentTexts` | 1:1 Organizer, vzniká až prvním uložením: texty souhlasů, které rodič potvrzuje (zpracování osobních údajů, potvrzení zásad, samostatný odjezd), každý s vlastní verzí |
 | | `OrganizerMailSettings`, `OrganizerMailbox`, `OrganizerMailboxSeenUid` | odesílání a odpovědi, podpis, upozornění, volba upozornění na změny přihlášek (`ChangeNotification`); vlastní IMAP/POP3 schránka (kurzor, zámek kola); hesla jen šifrotext |
 | | `OrganizerReplySnippet` | rychlé odpovědi s proměnnými |
-| Akce | `Camp` | N:1 Organizer; termín, kapacita, cena, plán registrace, `RequireBirthNumber`, řada faktur, `ParentInfoHtml`, čekací listina, `ParentEditDeadline`, `DeletedAt` |
+| Akce | `Camp` | N:1 Organizer; termín, kapacita, cena, plán registrace, `FieldSettings` (jsonb klíč → režim pole přihlášky jako text, null = výchozí) a `RequireBirthNumber` (= režim „povinné“ rodného čísla), řada faktur, `ParentInfoHtml`, čekací listina, `ParentEditDeadline`, `DeletedAt` |
 | | `CampRequiredDocument`, `CustomField` (`IsSensitive`, `EditableAfterSubmit`), `CustomFieldOption`, `CampEmailTemplate` | konfigurace přihlášky a e-mailů |
 | | `CampTransportOption` | možnost dopravy akce: N:1 Camp (kaskáda), `Direction` (tam, zpět; po vzniku se nemění), název, místo, hodina; nejvýš 30 na akci |
 | Přihláška | `Application` | N:1 Camp a rodič; `Status`, `SubmittedAt` (null = draft), zamítnutí a doplnění, `RejectedFromWaitlist`, `Version` |
-| | `ChildInfo`, `PrimaryGuardian`, `SecondaryGuardian`, `ApplicationConsents` | 1:1; souhlasy s verzemi zásad, snímkem podmínek a verzí i zněním textů souhlasů pořadatele |
+| | `ChildInfo`, `PrimaryGuardian`, `SecondaryGuardian`, `ApplicationConsents` | 1:1; řádek zástupce nemusí být a datum narození i vztah mohou chybět (podle `FieldSettings`); souhlasy s verzemi zásad, snímkem podmínek a verzí i zněním textů souhlasů pořadatele |
 | | `ApplicationDocument`, `CustomFieldValue`, `ApplicationEmailLog`, `ApplicationFile`, `WaitlistOffer` | dokumenty, odpovědi, odeslané e-maily (`EmailMessageId`, `DeliveryStatus`), „Další soubory“, nabídka místa (nejvýš jedna otevřená) |
 | | `ApplicationChangeLog`, `ApplicationChangeRequest` | historie změn odeslané přihlášky (aktér, čas, pole, staré a nové hodnoty, u citlivých polí bez hodnot, `NotifiedAt` = upozornění čeká) a žádost rodiče o opravu jádra dítěte (`Status`, nejvýš jedna čekající; rodné číslo jen na čekajícím řádku, rozhodnutí ho vymaže) |
 | | `ApplicationLogistics`, `AuthorizedPickupPerson` | 1:1 doprava a předání: volba tam a zpět (`NoAction` na `CampTransportOption`, aby smazání akce neselhalo na dvou cestách kaskády) nebo vlastní doprava, poznámka, dřívější vyzvednutí a souhlas se samostatným odjezdem s verzí a zněním textu pořadatele; nejvýš 6 osob k vyzvednutí (osobní údaje dospělých, čte je jen pořadatel akce a rodič) |
@@ -421,8 +421,12 @@ aby chyba nebyla uloženým souborem) a dokončení či přerušení zapíše do
 1. Katalog a detail akce (anonymně) → průvodce `Pages/Parent/ApplicationWizard.razor` (§7) → `POST …/applications` = draft (`New`,
    `SubmittedAt = null`, kapacitu nedrží). Průvodce pokračuje v neodeslaném draftu; „Začít znovu“ ho smaže i se soubory.
 2. Kroky `PUT …/child` (`BirthNumberValidator`, `BirthNumberPolicy`), `guardians`, `consents` (verze zásad, snímek podmínek),
-   `custom-fields`, nahrání souborů. Zápis jen vlastník a podle `ParentEditWindow` (krok 5).
-3. `submit` → `ApplicationLifecycleService`: povinná data (`IApplicationSubmissionValidator`), kapacita pod zámkem akce
+   `custom-fields`, nahrání souborů. Zápis jen vlastník a podle `ParentEditWindow` (krok 5). Která vestavěná pole akce chce, řekne
+   `camp.FieldModes()` (`EventFieldModes`; `ApplicationFieldModes` ze `Shared`: uložené nastavení přes výchozí z `ApplicationFieldCatalog`, skrytá sekce skryje
+   svá pole); služby zápisů skryté pole ignorují a povinné vynucují přes `ApplicationFieldRules`. Odpovědi akce nesou `fieldSettings` se všemi
+   klíči, klient z nich složí totéž přes `ApplicationFieldModes.FromResponse`. Nové pole = klíč v katalogu, pravidlo a text v `ApplicationFieldRules`
+   a řádek v `ApplicationFieldEnforcementTests`.
+3. `submit` → `ApplicationLifecycleService`: povinná data (`IApplicationSubmissionValidator`, seznam chybějících polí `RequiredApplicationFields` sdílí s checklistem MCP), kapacita pod zámkem akce
    (`ExecuteWithCampLockAsync`; místo drží odeslané `New|PendingCompletion|Approved` a živé nabídky). Plná akce s čekací listinou →
    `Waitlisted`; nový zájemce nepředběhne náhradníky (`WaitlistRules`). Znovuodeslání z `PendingCompletion` vrátí přihlášku do `New`.
 4. Doplnění: průvodce `?completion={id}` pracuje nad odeslanou přihláškou; odeslaný dokument jde nahradit jen po zamítnutí.
@@ -500,7 +504,7 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
 ### 6.8 GDPR
 - Aplikace nedodává žádné právní znění: zásady OÚ (`OrganizerPrivacyPolicy`, verze revizemi) a tři texty souhlasů (`OrganizerConsentTexts`, každý s vlastní verzí) vkládá pořadatel
   a bez nich nejde otevřít registrace (`RegistrationOpeningGuard`); souhlas rodiče drží časy, verze a znění (zpracování, podmínky akce, zásady pořadatele, samostatný odjezd).
-- **Rodné číslo a zdravotní údaje nikdy do logu, URL ani přes MCP**; rodné číslo vidí pořadatel jen u `RequireBirthNumber`.
+- **Rodné číslo a zdravotní údaje nikdy do logu, URL ani přes MCP**; rodné číslo vidí pořadatel jen u akce, která se na něj ptá (`BirthNumberPolicy`).
 - Výmaz (`AccountDeletionService`): rodič `DELETE api/account` (heslo; 409 při odeslané přihlášce na neskončenou akci); pořadatel
   `POST api/organizers/{id}/parent-erasure` (bez hesla, rodič musí mít u něj odeslanou přihlášku a žádnou u jiného pořadatele, 409;
   vlastnictví hlídá služba; jádro výmazu je s `DELETE api/account` společné, odlišné jsou jen hlášky; `EraseApplicationData` navíc ve stejné transakci

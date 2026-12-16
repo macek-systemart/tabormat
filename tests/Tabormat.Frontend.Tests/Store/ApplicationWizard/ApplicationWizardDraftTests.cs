@@ -88,12 +88,12 @@ public class ApplicationWizardDraftTests
             {
                 PrimaryGuardian = new PrimaryGuardianResponse
                 {
-                    FirstName = guardians.PrimaryGuardian.FirstName,
-                    LastName = guardians.PrimaryGuardian.LastName,
-                    Relationship = guardians.PrimaryGuardian.Relationship,
-                    Email = guardians.PrimaryGuardian.Email,
-                    Phone = guardians.PrimaryGuardian.Phone,
-                    Address = guardians.PrimaryGuardian.Address,
+                    FirstName = guardians.PrimaryGuardian!.FirstName,
+                    LastName = guardians.PrimaryGuardian!.LastName,
+                    Relationship = guardians.PrimaryGuardian!.Relationship,
+                    Email = guardians.PrimaryGuardian!.Email,
+                    Phone = guardians.PrimaryGuardian!.Phone,
+                    Address = guardians.PrimaryGuardian!.Address,
                 },
                 SecondaryGuardian = guardians.SecondaryGuardian is { } secondary
                     ? new SecondaryGuardianResponse
@@ -103,6 +103,7 @@ public class ApplicationWizardDraftTests
                         Relationship = secondary.Relationship,
                         Email = secondary.Email,
                         Phone = secondary.Phone,
+                        Address = secondary.Address,
                     }
                     : null,
             },
@@ -142,7 +143,7 @@ public class ApplicationWizardDraftTests
     [Test]
     public void Restore_GivesBackWhatTheWizardSent_AtTheFirstStep()
     {
-        var sent = CreateReviewReadyState() with { SecondaryGuardianAddress = null };
+        var sent = CreateReviewReadyState() with { SecondaryGuardianAddress = "Lipová 2, Tábor" };
         var loaded = new ApplicationWizardState
         {
             PrimaryGuardianEmail = sent.PrimaryGuardianEmail,
@@ -291,7 +292,7 @@ public class ApplicationWizardDraftTests
     [Test]
     public void Restore_ThenTheRequests_SendBackWhatTheServerHolds_WithoutTheStoredFile()
     {
-        var sent = CreateReviewReadyState() with { SecondaryGuardianAddress = null };
+        var sent = CreateReviewReadyState() with { SecondaryGuardianAddress = "Lipová 2, Tábor" };
         var loaded = new ApplicationWizardState { PrimaryGuardianEmail = sent.PrimaryGuardianEmail };
 
         var restored = ApplicationWizardDraft.Restore(loaded, SavedFrom(sent), CustomFields());

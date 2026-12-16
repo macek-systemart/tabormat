@@ -104,8 +104,14 @@ internal static class ParticipantLookups
     public static bool? IsPaid(Invoice? currentInvoice) =>
         currentInvoice is null ? null : currentInvoice.Status == InvoiceStatus.Paid;
 
-    public static int CalculateAge(DateTime dateOfBirth, DateTime referenceDate)
+    /// <summary>The age in whole years on a day; null without a date of birth (the event does not ask for it, or the parent left it out).</summary>
+    public static int? CalculateAge(DateTime? birth, DateTime referenceDate)
     {
+        if (birth is not { } dateOfBirth)
+        {
+            return null;
+        }
+
         var age = referenceDate.Year - dateOfBirth.Year;
         if (dateOfBirth.Date > referenceDate.AddYears(-age))
         {

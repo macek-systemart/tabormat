@@ -56,7 +56,11 @@ public class CampDetailResponse
     /// only when the organizer shows the capacity (<see cref="ShowCapacity"/>), else null (B-020).
     /// </summary>
     public int? FreePlaces { get; set; }
+    /// <summary>Whether the birth number is required; the same as its mode Required in <see cref="FieldSettings"/>.</summary>
     public bool RequireBirthNumber { get; set; }
+
+    /// <summary>Every built-in field of the application with the mode that applies (<see cref="ApplicationFieldCatalog"/>).</summary>
+    public Dictionary<string, ApplicationFieldMode> FieldSettings { get; set; } = [];
 
     /// <summary>
     /// B-081: the camp asks for custom fields ("Doplňující údaje") — public, so the wizard shows all its steps before the

@@ -212,6 +212,7 @@
     private string? _secondaryRelationship;
     private string? _secondaryEmail;
     private string? _secondaryPhone;
+    private string? _secondaryAddress;
     private string? _phoneError;
 
     private bool _isLoading = true;
@@ -265,12 +266,13 @@
         _primaryPhone = _primary?.Phone;
         _primaryAddress = _primary?.Address;
         var secondary = guardians.SecondaryGuardian;
-        _hasSecondary = secondary is { FirstName: not null } or { LastName: not null } or { Email: not null } or { Phone: not null };
+        _hasSecondary = secondary is { FirstName: not null } or { LastName: not null } or { Email: not null } or { Phone: not null } or { Address: not null };
         _secondaryFirstName = secondary?.FirstName;
         _secondaryLastName = secondary?.LastName;
         _secondaryRelationship = secondary?.Relationship?.ToString();
         _secondaryEmail = secondary?.Email;
         _secondaryPhone = secondary?.Phone;
+        _secondaryAddress = secondary?.Address;
 
         _drafts.Clear();
         _originals.Clear();
@@ -359,6 +361,7 @@
                         Relationship = Enum.TryParse<Relationship>(_secondaryRelationship, ignoreCase: true, out var relationship) ? relationship : null,
                         Email = _secondaryEmail?.Trim(),
                         Phone = _secondaryPhone?.Trim(),
+                        Address = string.IsNullOrWhiteSpace(_secondaryAddress) ? null : _secondaryAddress.Trim(),
                     }
                     : null,
             });

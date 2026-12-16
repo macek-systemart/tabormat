@@ -4,8 +4,8 @@ namespace Tabormat.Application.Interfaces;
 
 /// <summary>
 /// The completeness of an application before it is sent (D-120), for the parent who owns it: what is still missing, in the words the form uses. It is what the MCP tool
-/// <c>submit_application</c> checks before it sends, because the submission itself only needs the child row to exist, while the forms also demand the birth number of a Czech child and a health
-/// insurance company, which an assistant never writes.
+/// <c>submit_application</c> checks before it sends, because the submission itself stops at the first thing it refuses, while the assistant tells the parent everything at once, and who
+/// fills it in: some of it (the birth number, the insurer, the health text, the note) an assistant never writes.
 /// </summary>
 public interface IApplicationSubmissionChecklist
 {

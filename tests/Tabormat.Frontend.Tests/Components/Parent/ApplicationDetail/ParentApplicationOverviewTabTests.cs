@@ -35,6 +35,14 @@ public class ParentApplicationOverviewTabTests : ParentApplicationDetailTestBase
         Assert.That(labels, Has.None.EqualTo("Stav přihlášky").And.None.EqualTo("Datum podání").And.None.EqualTo("Dítě"));
     }
 
+    [Test]
+    public void WithoutADateOfBirth_TheAgeHasNoRow()
+    {
+        _apiClient.ApplicationResult.ChildSummary!.Age = null;
+
+        Assert.That(Render().Find("[data-tab-content='overview']").TextContent, Does.Contain("Údaje přihlášky").And.Not.Contain("Věk dítěte"));
+    }
+
     // D-051/D-068: a one-day event that is not a camp reads "Termín akce: 14.01.2027", not "Termín tábora: D – D".
     [Test]
     public void Overview_OneDayEventOfAnotherType_ShowsOneDateUnderItsOwnLabel()

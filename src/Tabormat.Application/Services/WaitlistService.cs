@@ -114,9 +114,9 @@ public class WaitlistService : IWaitlistService
                 ChildFirstName = child?.FirstName,
                 ChildLastName = child?.LastName,
                 Age = child is null ? null : ParticipantLookups.CalculateAge(child.DateOfBirth, camp.StartDate),
-                GuardianName = guardian is null ? null : $"{guardian.FirstName} {guardian.LastName}".Trim(),
-                ParentEmail = guardian?.Email,
-                ParentPhone = guardian?.Phone,
+                GuardianName = ApplicationContact.NameOf(guardian),
+                ParentEmail = ApplicationContact.EmailOf(guardian, a),
+                ParentPhone = ApplicationContact.PhoneOf(guardian),
                 SubmittedAt = a.SubmittedAt!.Value,
                 Offer = offer is null ? null : ToResponse(offer, camp.Id)
             };

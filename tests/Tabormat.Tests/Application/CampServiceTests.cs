@@ -22,6 +22,7 @@ public class CampServiceTests
     private Mock<IFileStorageService> _fileStorageServiceMock = null!;
     private Mock<IWaitlistService> _waitlistServiceMock = null!;
     private Mock<IDemoMode> _demoMock = null!;
+    private Mock<ICustomFieldRepository> _customFieldRepositoryMock = null!;
     private CampService _campService = null!;
 
     // Manual registration toggle reads this clock; a past instant, so a service that read the real clock instead
@@ -42,6 +43,7 @@ public class CampServiceTests
         _fileStorageServiceMock = new Mock<IFileStorageService>();
         _waitlistServiceMock = new Mock<IWaitlistService>();
         _demoMock = new Mock<IDemoMode>();
+        _customFieldRepositoryMock = new Mock<ICustomFieldRepository>();
         // Batch stats delegate to the per-camp setups of each test (batch = union of single lookups)
         _campRepositoryMock.Setup(x => x.GetApplicationStatsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .Returns(async (List<Guid> ids, CancellationToken ct) =>
@@ -57,7 +59,7 @@ public class CampServiceTests
                 }
                 return result;
             });
-        _campService = new CampService(_campRepositoryMock.Object, _organizerRepositoryMock.Object, new RegistrationOpeningGuard(_organizerRepositoryMock.Object), _applicationRepositoryMock.Object, _pdfGeneratorServiceMock.Object, _fileStorageServiceMock.Object, _waitlistServiceMock.Object, _clock, _demoMock.Object);
+        _campService = new CampService(_campRepositoryMock.Object, _organizerRepositoryMock.Object, new RegistrationOpeningGuard(_organizerRepositoryMock.Object), _applicationRepositoryMock.Object, _pdfGeneratorServiceMock.Object, _fileStorageServiceMock.Object, _waitlistServiceMock.Object, _customFieldRepositoryMock.Object, _clock, _demoMock.Object);
 
         _organizerRepositoryMock.Setup(x => x.GetByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Organizer { Id = _organizerId, UserId = _userId, OrganizationName = "Test Org", ContactEmail = "org@test.com" });

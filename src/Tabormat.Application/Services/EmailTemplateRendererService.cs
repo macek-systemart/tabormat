@@ -112,6 +112,9 @@ public partial class EmailTemplateRendererService : IEmailTemplateRenderer
             return (null, $"Chybějící proměnné: {string.Join(", ", allUnreplaced)}", 400);
         }
 
+        // An application without the name of the guardian (the event does not ask for it) leaves no hole in the greeting.
+        (subject, body) = (ReplyVariables.DropEmptyGuardianName(subject, variables), ReplyVariables.DropEmptyGuardianName(body, variables));
+
         // B-002: the subject is a plain-text header line; in the HTML body every value is encoded, except the ones
         // that are HTML by contract, which are sanitized. The signature and the information for parents are HTML and have no place in a header line.
         subject = ToSingleLine(ReplaceVariables(subject,

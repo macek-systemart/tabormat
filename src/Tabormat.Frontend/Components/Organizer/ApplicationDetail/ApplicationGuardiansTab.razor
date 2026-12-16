@@ -29,6 +29,7 @@ else if (_guardians is not null)
                     <ApplicationInfoRow Label="Vztah" Value="@CzechLabels.ForRelationship(_guardians.PrimaryGuardian.Relationship)" />
                     <ApplicationInfoRow Label="E-mail" Value="@_guardians.PrimaryGuardian.Email" />
                     <ApplicationInfoRow Label="Telefon" Value="@_guardians.PrimaryGuardian.Phone" />
+                    <ApplicationInfoRow Label="Adresa" Value="@_guardians.PrimaryGuardian.Address" />
                 </div>
             </div>
         }
@@ -44,6 +45,7 @@ else if (_guardians is not null)
                     <ApplicationInfoRow Label="Vztah" Value="@CzechLabels.ForRelationship(secondary.Relationship)" />
                     <ApplicationInfoRow Label="E-mail" Value="@secondary.Email" />
                     <ApplicationInfoRow Label="Telefon" Value="@secondary.Phone" />
+                    <ApplicationInfoRow Label="Adresa" Value="@secondary.Address" />
                 </div>
             </div>
         }
@@ -65,7 +67,7 @@ else
     private GetGuardiansResponse? _guardians;
 
     private SecondaryGuardianResponse? Secondary => _guardians?.SecondaryGuardian is { } saved
-        && new[] { saved.FirstName, saved.LastName, saved.Email, saved.Phone }.Any(v => !string.IsNullOrWhiteSpace(v))
+        && new[] { saved.FirstName, saved.LastName, saved.Email, saved.Phone, saved.Address }.Any(v => !string.IsNullOrWhiteSpace(v))
             ? saved
             : null;
 

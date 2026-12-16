@@ -1,6 +1,8 @@
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
+using Tabormat.Domain.Entities;
+using Tabormat.Shared;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Application.Services;
@@ -13,6 +15,7 @@ public class ApplicationSubmissionChecklist(
     IApplicationRepository applications,
     IChildInfoRepository children,
     IPrimaryGuardianRepository guardians,
+    ISecondaryGuardianRepository secondGuardians,
     IApplicationConsentsRepository consents,
     IOrganizerPrivacyPolicyRepository privacyPolicies,
     IOrganizerConsentTextsRepository consentTexts,
@@ -56,30 +59,21 @@ public class ApplicationSubmissionChecklist(
             gaps.Add(new("registration_closed", "Přihlašování na tuto akci není otevřeno.", []));
         }
 
+        var modes = application.FieldModes();
         var child = await children.GetByApplicationIdAsync(applicationId, cancellationToken);
+        var guardian = await guardians.GetByApplicationIdAsync(applicationId, cancellationToken);
+        var given = await consents.GetByApplicationIdAsync(applicationId, cancellationToken);
         if (child is null)
         {
-            gaps.Add(new("child", "Chybí údaje o dítěti (jméno, příjmení, datum narození).", []));
-        }
-        else
-        {
-            if (camp.RequireBirthNumber && string.Equals(child.Nationality, "CZ", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(child.BirthNumber))
-            {
-                gaps.Add(new("child_birth_number", "U českého dítěte je potřeba rodné číslo. Doplní ho rodič v aplikaci.", []));
-            }
-
-            if (child.HealthInsuranceCompanyId is null && string.IsNullOrWhiteSpace(child.HealthInsuranceCompanyOther))
-            {
-                gaps.Add(new("child_health_insurance", "Chybí zdravotní pojišťovna dítěte. Doplní ji rodič v aplikaci.", []));
-            }
+            gaps.Add(new("child", modes.IsRequired(ApplicationFieldCatalog.ChildDateOfBirth)
+                ? "Chybí údaje o dítěti (jméno, příjmení, datum narození)."
+                : "Chybí údaje o dítěti (jméno, příjmení).", []));
         }
 
-        if (await guardians.GetByApplicationIdAsync(applicationId, cancellationToken) is null)
-        {
-            gaps.Add(new("guardian", "Chybí údaje zákonného zástupce.", []));
-        }
+        var missingKeys = RequiredApplicationFields.MissingIn(
+            application, child ?? new ChildInfo(), guardian, await secondGuardians.GetByApplicationIdAsync(applicationId, cancellationToken), given?.ParentNote);
+        AddFieldGaps(gaps, child is null ? [.. missingKeys.Where(k => !IsOfChild(k))] : missingKeys);
 
-        var given = await consents.GetByApplicationIdAsync(applicationId, cancellationToken);
         var policy = await privacyPolicies.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
         var texts = await consentTexts.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
         // Without the organizer's policy or consent texts the parent cannot give the consents: say whose step it is, not the parent's.
@@ -125,4 +119,42 @@ public class ApplicationSubmissionChecklist(
 
         return (new SubmissionChecklist(applicationId, application.CampId, gaps, isResubmission), null, 200);
     }
+
+    // The fields an assistant writes are gaps of their part of the form with the names of what is missing; the ones only the parent writes say so one by one.
+    private static void AddFieldGaps(List<SubmissionGap> gaps, IReadOnlyList<string> missing)
+    {
+        AddPart("child", "Chybí údaje o dítěti.", k => IsOfChild(k) && !WrittenByParentOnly.ContainsKey(k));
+        foreach (var (key, gap) in WrittenByParentOnly.Where(g => IsOfChild(g.Key) && missing.Contains(g.Key)))
+        {
+            gaps.Add(gap);
+        }
+
+        AddPart("guardian", "Chybí údaje zákonného zástupce.", k => GroupOf(k) == ApplicationFieldGroup.PrimaryGuardian);
+        AddPart("second_guardian", "Chybí údaje druhého zákonného zástupce.", k => GroupOf(k) == ApplicationFieldGroup.SecondaryGuardian);
+        if (missing.Contains(ApplicationFieldCatalog.ParentNote))
+        {
+            gaps.Add(WrittenByParentOnly[ApplicationFieldCatalog.ParentNote]);
+        }
+
+        void AddPart(string code, string summary, Func<string, bool> belongs)
+        {
+            var keys = missing.Where(belongs).ToList();
+            if (keys.Count > 0)
+            {
+                gaps.Add(new(code, summary, [.. keys.Select(k => ApplicationFieldCatalog.Find(k)!.Label)]));
+            }
+        }
+    }
+
+    private static readonly Dictionary<string, SubmissionGap> WrittenByParentOnly = new()
+    {
+        [ApplicationFieldCatalog.ChildBirthNumber] = new("child_birth_number", "U českého dítěte je potřeba rodné číslo. Doplní ho rodič v aplikaci.", []),
+        [ApplicationFieldCatalog.ChildInsurance] = new("child_health_insurance", "Chybí zdravotní pojišťovna dítěte. Doplní ji rodič v aplikaci.", []),
+        [ApplicationFieldCatalog.ChildHealthRestrictions] = new("child_health_restrictions", "Chybí zdravotní omezení dítěte. Doplní ho rodič v aplikaci.", []),
+        [ApplicationFieldCatalog.ParentNote] = new("parent_note", "Chybí poznámka rodiče. Doplní ji rodič v aplikaci.", []),
+    };
+
+    private static ApplicationFieldGroup GroupOf(string key) => ApplicationFieldCatalog.Find(key)!.Group;
+
+    private static bool IsOfChild(string key) => GroupOf(key) == ApplicationFieldGroup.Child;
 }

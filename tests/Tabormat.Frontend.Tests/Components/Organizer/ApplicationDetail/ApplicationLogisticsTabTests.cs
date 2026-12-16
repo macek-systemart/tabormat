@@ -162,6 +162,17 @@ public class ApplicationLogisticsTabTests
     }
 
     [Test]
+    public void AChildWithoutADateOfBirth_HasNoConsent_AndTheReasonIsSaid()
+    {
+        _apiClient.Logistics = Logistics();
+        _apiClient.Logistics.ChildIsMinor = null;
+
+        var cut = Render();
+
+        Assert.That(cut.Find("[data-logistics-handover]").TextContent, Does.Contain("V přihlášce není datum narození, souhlas se nedává."));
+    }
+
+    [Test]
     public void AWaitingEarlyPickup_CanBeConfirmedWithOneClick()
     {
         _apiClient.Logistics = Logistics();

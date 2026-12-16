@@ -1,3 +1,4 @@
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
@@ -128,10 +129,17 @@ public class ConsentsService : IConsentsService
             return (null, "Souhlasy lze upravovat pouze u rozepsané přihlášky nebo u přihlášky, kterou pořadatel vrátil k doplnění.", 400);
         }
 
-        // Validate ParentNote length
-        if (request.ParentNote != null && request.ParentNote.Trim().Length > 1000)
+        // The note of the parent: where the event does not ask for it, the one in the request is ignored and one from before stays.
+        var modes = application.FieldModes();
+        var asksForNote = !modes.IsHidden(ApplicationFieldCatalog.ParentNote);
+        if (asksForNote && request.ParentNote != null && request.ParentNote.Trim().Length > 1000)
         {
             return (null, "Pole 'ParentNote' může mít maximálně 1000 znaků.", 400);
+        }
+
+        if (modes.IsRequired(ApplicationFieldCatalog.ParentNote) && string.IsNullOrWhiteSpace(request.ParentNote))
+        {
+            return (null, ApplicationFieldRules.MissingMessage(ApplicationFieldCatalog.ParentNote), 400);
         }
 
         // The consented policy version comes from the server, never from the client. The client's value only
@@ -236,7 +244,11 @@ public class ConsentsService : IConsentsService
         consents.DataProcessingConsent = request.DataProcessingConsent;
         consents.CampTermsConsent = request.CampTermsConsent;
         consents.OrganizerPrivacyPolicyConsent = request.OrganizerPrivacyPolicyConsent;
-        consents.ParentNote = request.ParentNote?.Trim();
+        if (asksForNote)
+        {
+            consents.ParentNote = request.ParentNote?.Trim();
+        }
+
         consents.UpdatedAt = now;
 
         await _consentsRepository.SaveChangesAsync(cancellationToken);

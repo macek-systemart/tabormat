@@ -2,6 +2,7 @@ using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -124,7 +125,7 @@ public class ApplicationChangeRequestService(
 
         var rows = await requests.GetRequestsByApplicationIdAsync(applicationId, cancellationToken);
         var child = await children.GetByApplicationIdAsync(applicationId, cancellationToken);
-        var seesBirthNumber = IsOrganizerOf(application, userId);
+        var seesBirthNumber = IsOrganizerOf(application, userId) && BirthNumberPolicy.IsVisibleToOrganizer(application.Camp);
         var names = await InsurerNamesAsync(cancellationToken);
         return (rows.Select(r => Map(r, application, child, names, seesBirthNumber)).ToList(), null, 200);
     }
@@ -308,19 +309,20 @@ public class ApplicationChangeRequestService(
             entity.LastName = lastName;
         }
 
+        // What the event does not ask for is not asked to be corrected either: the value is left out without an error.
         var camp = application.Camp;
-        var isCzech = string.Equals(child.Nationality, "CZ", StringComparison.OrdinalIgnoreCase);
-        var requiresBirthNumber = camp.RequireBirthNumber && isCzech;
+        var modes = camp.FieldModes();
+        var takesDateOfBirth = !modes.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth);
 
-        DateTime? newDateOfBirth = request.DateOfBirth is { } posted ? PragueTime.ToStoredCalendarDate(posted) : null;
-        var birthNumber = request.BirthNumber?.Trim();
+        DateTime? newDateOfBirth = takesDateOfBirth && request.DateOfBirth is { } posted ? PragueTime.ToStoredCalendarDate(posted) : null;
+        var birthNumber = modes.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) ? null : request.BirthNumber?.Trim();
         if (!string.IsNullOrEmpty(birthNumber) && birthNumber != child.BirthNumber?.Trim())
         {
-            if (requiresBirthNumber)
+            if (ApplicationFieldRules.DerivesDateOfBirth(modes, child.Nationality, birthNumber))
             {
                 var validation = birthNumberValidator.ValidateBirthNumber(birthNumber);
                 errors.Merge(validation);
-                if (validation.IsValid && birthNumberValidator.ExtractDateOfBirth(birthNumber) is { } derived)
+                if (takesDateOfBirth && validation.IsValid && birthNumberValidator.ExtractDateOfBirth(birthNumber) is { } derived)
                 {
                     // The date of birth of a Czech child is the one the number gives, whatever else the request says.
                     newDateOfBirth = DateTime.SpecifyKind(derived.Date, DateTimeKind.Utc);
@@ -334,13 +336,13 @@ public class ApplicationChangeRequestService(
             entity.BirthNumber = birthNumber;
             entity.BirthNumberRequested = true;
         }
-        else if (newDateOfBirth is not null && requiresBirthNumber && !string.IsNullOrWhiteSpace(child.BirthNumber))
+        else if (newDateOfBirth is not null && ApplicationFieldRules.DerivesDateOfBirth(modes, child.Nationality, child.BirthNumber))
         {
             errors.AddError(DateFromBirthNumberError);
             newDateOfBirth = null;
         }
 
-        if (newDateOfBirth is { } dateOfBirth && dateOfBirth.Date != child.DateOfBirth.Date)
+        if (newDateOfBirth is { } dateOfBirth && dateOfBirth.Date != child.DateOfBirth?.Date)
         {
             var dobResult = dateOfBirthValidator.ValidateDateOfBirth(dateOfBirth);
             errors.Merge(dobResult);
@@ -352,7 +354,11 @@ public class ApplicationChangeRequestService(
             entity.DateOfBirth = dateOfBirth;
         }
 
-        if (request.HealthInsuranceCompanyId is { } companyId)
+        if (modes.IsHidden(ApplicationFieldCatalog.ChildInsurance))
+        {
+            // Not asked for, see above.
+        }
+        else if (request.HealthInsuranceCompanyId is { } companyId)
         {
             if (companyId != child.HealthInsuranceCompanyId)
             {
@@ -415,7 +421,7 @@ public class ApplicationChangeRequestService(
 
         if (request.DateOfBirth is { } dateOfBirth)
         {
-            changes.Add(new FieldChange(KeyDateOfBirth, "Datum narození", child.DateOfBirth.ToString("d. M. yyyy"), dateOfBirth.ToString("d. M. yyyy")));
+            changes.Add(new FieldChange(KeyDateOfBirth, "Datum narození", child.DateOfBirth?.ToString("d. M. yyyy"), dateOfBirth.ToString("d. M. yyyy")));
             child.DateOfBirth = dateOfBirth;
         }
 
@@ -546,7 +552,7 @@ public class ApplicationChangeRequestService(
             fields.Add(new ChangeRequestFieldResponse
             {
                 Key = KeyDateOfBirth, Label = "Datum narození",
-                CurrentValue = pending ? child?.DateOfBirth.ToString("d. M. yyyy") : null, RequestedValue = dateOfBirth.ToString("d. M. yyyy"),
+                CurrentValue = pending ? child?.DateOfBirth?.ToString("d. M. yyyy") : null, RequestedValue = dateOfBirth.ToString("d. M. yyyy"),
             });
         }
 

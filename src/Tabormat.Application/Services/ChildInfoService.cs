@@ -80,66 +80,57 @@ public class ChildInfoService : IChildInfoService
         validationResult.Merge(_textFieldValidator.ValidateRequired(lastName, "LastName"));
         validationResult.Merge(_textFieldValidator.ValidateLength(lastName, 2, 50, "LastName"));
 
-        // Validate Nationality (required, ISO 3166-1 alpha-2)
-        var nationality = request.Nationality?.Trim().ToUpperInvariant() ?? "CZ";
-        if (nationality.Length != 2 || !nationality.All(char.IsLetter))
+        // A field the event hides: what the request carries in it is ignored without an error, and what the application holds from the time the field was asked for stays.
+        var modes = application.FieldModes();
+        var childInfo = await _childInfoRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
+
+        // Nationality (ISO 3166-1 alpha-2); a child nobody asked about is Czech, and so is one whose request leaves it out
+        var nationality = modes.IsHidden(ApplicationFieldCatalog.ChildNationality)
+            ? childInfo?.Nationality ?? ApplicationFieldRules.DefaultNationality
+            : request.Nationality?.Trim().ToUpperInvariant() ?? ApplicationFieldRules.DefaultNationality;
+        if (nationality.Length == 0)
+        {
+            if (!modes.IsRequired(ApplicationFieldCatalog.ChildNationality))
+            {
+                nationality = ApplicationFieldRules.DefaultNationality;
+            }
+        }
+        else if (nationality.Length != 2 || !nationality.All(char.IsLetter))
         {
             validationResult.AddError("Státní občanství musí být platný ISO 3166-1 alpha-2 kód (např. CZ, SK, DE).");
         }
 
         // Stejné pravidlo jako průvodce přihláškou (TASK-021): povinné a validované RČ i výpočet data narození jen pro
-        // českou národnost; ostatní (včetně SK) mají RČ nepovinné a datum narození zadávají ručně.
-        var isCzechNationality = nationality == "CZ";
-        var requireBirthNumber = application.Camp?.RequireBirthNumber ?? true;
-
-        // Conditional BirthNumber validation based on camp setting and nationality
-        if (requireBirthNumber && isCzechNationality)
+        // českou národnost; ostatní (včetně SK) mají RČ nepovinné, bez kontroly formátu, a datum narození zadávají ručně.
+        var birthNumber = modes.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) ? childInfo?.BirthNumber : request.BirthNumber?.Trim();
+        var derivesDateOfBirth = ApplicationFieldRules.DerivesDateOfBirth(modes, nationality, birthNumber);
+        if (derivesDateOfBirth)
         {
-            // CZ: BirthNumber is required and must be valid
-            if (string.IsNullOrWhiteSpace(request.BirthNumber))
-            {
-                validationResult.AddError("Pro české státní občanství je rodné číslo povinné.");
-            }
-            else
-            {
-                validationResult.Merge(_birthNumberValidator.ValidateBirthNumber(request.BirthNumber));
-            }
-        }
-        // When RequireBirthNumber=false or non-CZ: BirthNumber is optional, no format validation
-
-        // Determine DateOfBirth
-        DateTime? effectiveDateOfBirth = request.DateOfBirth;
-        if (requireBirthNumber && isCzechNationality && !string.IsNullOrWhiteSpace(request.BirthNumber))
-        {
-            // Extract DOB from birth number for CZ
-            var extractedDob = _birthNumberValidator.ExtractDateOfBirth(request.BirthNumber);
-            if (extractedDob.HasValue)
-            {
-                effectiveDateOfBirth = extractedDob.Value;
-            }
+            validationResult.Merge(_birthNumberValidator.ValidateBirthNumber(birthNumber!));
         }
 
-        // Validate DateOfBirth
-        var dateOfBirthResult = _dateOfBirthValidator.ValidateDateOfBirth(effectiveDateOfBirth);
-        validationResult.Merge(dateOfBirthResult);
-
-        // Validate age range against camp if date of birth is valid. The validator decides "in the past" by the Prague
-        // calendar day; a second check against the UTC date skipped the age range for a child born yesterday in Prague
-        // between 00:00 and 01:00/02:00 Prague time.
-        if (dateOfBirthResult.IsValid && effectiveDateOfBirth is { } dateOfBirth && application.Camp != null)
+        DateTime? dateOfBirth;
+        if (modes.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
         {
-            validationResult.Merge(_dateOfBirthValidator.ValidateAgeRange(
-                dateOfBirth,
-                application.Camp.MinAge,
-                application.Camp.MaxAge,
-                application.Camp.StartDate));
+            dateOfBirth = childInfo?.DateOfBirth;
+        }
+        else
+        {
+            dateOfBirth = derivesDateOfBirth ? _birthNumberValidator.ExtractDateOfBirth(birthNumber!) ?? request.DateOfBirth : request.DateOfBirth;
+            ValidateDateOfBirth(validationResult, dateOfBirth, application.Camp);
         }
 
-        // Validate HealthInsuranceCompany
-        if (request.HealthInsuranceCompanyId.HasValue)
+        // HealthInsuranceCompany: one of the list, or a text of its own
+        var insuranceId = request.HealthInsuranceCompanyId;
+        var insuranceOther = insuranceId.HasValue ? null : request.HealthInsuranceCompanyOther?.Trim();
+        if (modes.IsHidden(ApplicationFieldCatalog.ChildInsurance))
         {
-            var company = await _healthInsuranceCompanyRepository.GetByIdAsync(
-                request.HealthInsuranceCompanyId.Value, cancellationToken);
+            insuranceId = childInfo?.HealthInsuranceCompanyId;
+            insuranceOther = childInfo?.HealthInsuranceCompanyOther;
+        }
+        else if (insuranceId.HasValue)
+        {
+            var company = await _healthInsuranceCompanyRepository.GetByIdAsync(insuranceId.Value, cancellationToken);
             if (company is null)
             {
                 validationResult.AddError("Zadaná zdravotní pojišťovna nebyla nalezena.");
@@ -149,23 +140,25 @@ public class ChildInfoService : IChildInfoService
                 validationResult.AddError("Zadaná zdravotní pojišťovna není aktivní.");
             }
         }
-        else
+        else if (insuranceOther?.Length > 100)
         {
-            // If no company ID, HealthInsuranceCompanyOther is required
-            if (string.IsNullOrWhiteSpace(request.HealthInsuranceCompanyOther))
-            {
-                validationResult.AddError("Musí být zadáno buď HealthInsuranceCompanyId nebo HealthInsuranceCompanyOther.");
-            }
-            else if (request.HealthInsuranceCompanyOther.Trim().Length > 100)
-            {
-                validationResult.AddError("Pole 'HealthInsuranceCompanyOther' může mít maximálně 100 znaků.");
-            }
+            validationResult.AddError("Pole 'HealthInsuranceCompanyOther' může mít maximálně 100 znaků.");
         }
 
         // Validate HealthRestrictions length
-        if (request.HealthRestrictions != null && request.HealthRestrictions.Length > 1000)
+        var healthRestrictions = modes.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions) ? childInfo?.HealthRestrictions : request.HealthRestrictions?.Trim();
+        if (!modes.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions) && request.HealthRestrictions?.Length > 1000)
         {
             validationResult.AddError("Pole 'HealthRestrictions' může mít maximálně 1000 znaků.");
+        }
+
+        var gender = modes.IsHidden(ApplicationFieldCatalog.ChildGender) ? childInfo?.Gender : request.Gender;
+
+        var missing = ApplicationFieldRules.MissingOfChild(
+            modes, new ChildFieldValues(dateOfBirth, gender, nationality, birthNumber, insuranceId.HasValue || !string.IsNullOrWhiteSpace(insuranceOther), healthRestrictions));
+        foreach (var key in missing)
+        {
+            validationResult.AddError(ApplicationFieldRules.MissingMessage(key));
         }
 
         if (!validationResult.IsValid)
@@ -174,7 +167,6 @@ public class ChildInfoService : IChildInfoService
         }
 
         // Get or create ChildInfo
-        var childInfo = await _childInfoRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         if (childInfo is null)
@@ -191,21 +183,18 @@ public class ChildInfoService : IChildInfoService
         // What the history says changed (an application the organizer returned for completion): the values before, read now (ToList) because the fields are overwritten below.
         var changes = application.SubmittedAt is null
             ? []
-            : ChildChanges(childInfo, firstName, lastName, ToUtc(effectiveDateOfBirth!.Value), request.Gender, nationality, request.BirthNumber?.Trim(),
-                request.HealthInsuranceCompanyId, request.HealthInsuranceCompanyId.HasValue ? null : request.HealthInsuranceCompanyOther?.Trim(), request.HealthRestrictions?.Trim()).ToList();
+            : ChildChanges(childInfo, firstName, lastName, ToUtc(dateOfBirth), gender, nationality, birthNumber, insuranceId, insuranceOther, healthRestrictions).ToList();
 
         // Update fields
         childInfo.FirstName = firstName;
         childInfo.LastName = lastName;
-        childInfo.DateOfBirth = ToUtc(effectiveDateOfBirth!.Value);
-        childInfo.Gender = request.Gender;
+        childInfo.DateOfBirth = ToUtc(dateOfBirth);
+        childInfo.Gender = gender;
         childInfo.Nationality = nationality;
-        childInfo.BirthNumber = request.BirthNumber?.Trim();
-        childInfo.HealthInsuranceCompanyId = request.HealthInsuranceCompanyId;
-        childInfo.HealthInsuranceCompanyOther = request.HealthInsuranceCompanyId.HasValue
-            ? null
-            : request.HealthInsuranceCompanyOther?.Trim();
-        childInfo.HealthRestrictions = request.HealthRestrictions?.Trim();
+        childInfo.BirthNumber = birthNumber;
+        childInfo.HealthInsuranceCompanyId = insuranceId;
+        childInfo.HealthInsuranceCompanyOther = insuranceOther;
+        childInfo.HealthRestrictions = healthRestrictions;
         childInfo.UpdatedAt = now;
 
         var batch = await _changeLog.RecordAsync(application, parentUserId, ChangeActor.Parent, changes, cancellationToken: cancellationToken);
@@ -255,6 +244,15 @@ public class ChildInfoService : IChildInfoService
             return (null, refusal, 400);
         }
 
+        // A hidden field of the event is as if the call did not carry it: nothing is stored and nothing is refused.
+        var modes = application.FieldModes();
+        update = update with
+        {
+            DateOfBirth = modes.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) ? null : update.DateOfBirth,
+            Gender = modes.IsHidden(ApplicationFieldCatalog.ChildGender) ? null : update.Gender,
+            Nationality = modes.IsHidden(ApplicationFieldCatalog.ChildNationality) ? null : update.Nationality,
+        };
+
         var childInfo = await _childInfoRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
         var validationResult = new Models.ValidationResult();
 
@@ -279,13 +277,12 @@ public class ChildInfoService : IChildInfoService
             validationResult.AddError("Státní občanství musí být platný ISO 3166-1 alpha-2 kód (např. CZ, SK, DE).");
         }
 
-        var requireBirthNumber = application.Camp?.RequireBirthNumber ?? true;
-        DateTime? dateOfBirth = update.DateOfBirth ?? childInfo?.DateOfBirth;
+        var dateOfBirth = update.DateOfBirth ?? childInfo?.DateOfBirth;
         // The first save of a child has nothing on file to change: its nationality is whatever the call says (CZ without it).
         var nationalityChanges = childInfo is not null && update.Nationality is not null && nationality != storedNationality;
         // The date of birth of a Czech child is the one the birth number gives (the form computes it), and the number is not ours to read. Whether the child is Czech is decided by the
         // nationality on file, never by the one the call brings: a call that turns the nationality away from CZ and the date in one go, or in two, would otherwise lift the lock (A6).
-        var derivedFromBirthNumber = childInfo is { BirthNumber: { } birthNumber } && !string.IsNullOrWhiteSpace(birthNumber) && requireBirthNumber && storedNationality == "CZ";
+        var derivedFromBirthNumber = ApplicationFieldRules.DerivesDateOfBirth(modes, storedNationality, childInfo?.BirthNumber);
         if (derivedFromBirthNumber && update.DateOfBirth is not null)
         {
             validationResult.AddError("Datum narození českého dítěte vychází z jeho rodného čísla, které asistent nemění. Upravte údaje v aplikaci.");
@@ -299,19 +296,16 @@ public class ChildInfoService : IChildInfoService
             validationResult.AddError("Státní občanství a datum narození měňte každé zvlášť, jedno po druhém.");
         }
 
-        if (childInfo is null && (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName) || dateOfBirth is null))
+        // This call writes a part of the child, so the other required fields are not asked for here; the checklist and the submission are the ones that refuse what is missing.
+        var needsDateOfBirth = modes.IsRequired(ApplicationFieldCatalog.ChildDateOfBirth);
+        if (childInfo is null && (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName) || (needsDateOfBirth && dateOfBirth is null)))
         {
-            validationResult.AddError("Pro první uložení údajů o dítěti je potřeba jméno, příjmení a datum narození.");
+            validationResult.AddError($"Pro první uložení údajů o dítěti je potřeba {(needsDateOfBirth ? "jméno, příjmení a datum narození" : "jméno a příjmení")}.");
         }
 
         if (update.DateOfBirth is not null)
         {
-            var dateOfBirthResult = _dateOfBirthValidator.ValidateDateOfBirth(dateOfBirth);
-            validationResult.Merge(dateOfBirthResult);
-            if (dateOfBirthResult.IsValid && dateOfBirth is { } valid && application.Camp != null)
-            {
-                validationResult.Merge(_dateOfBirthValidator.ValidateAgeRange(valid, application.Camp.MinAge, application.Camp.MaxAge, application.Camp.StartDate));
-            }
+            ValidateDateOfBirth(validationResult, dateOfBirth, application.Camp);
         }
 
         if (!validationResult.IsValid)
@@ -328,13 +322,13 @@ public class ChildInfoService : IChildInfoService
 
         var basicsChanges = application.SubmittedAt is null
             ? []
-            : ChildChanges(childInfo, firstName!, lastName!, ToUtc(dateOfBirth!.Value), update.Gender ?? childInfo.Gender, nationality, childInfo.BirthNumber,
+            : ChildChanges(childInfo, firstName!, lastName!, ToUtc(dateOfBirth), update.Gender ?? childInfo.Gender, nationality, childInfo.BirthNumber,
                 childInfo.HealthInsuranceCompanyId, childInfo.HealthInsuranceCompanyOther, childInfo.HealthRestrictions).ToList();
 
         // Only these columns are assigned: the birth number, the insurer and the health text stay exactly as they are.
         childInfo.FirstName = firstName!;
         childInfo.LastName = lastName!;
-        childInfo.DateOfBirth = ToUtc(dateOfBirth!.Value);
+        childInfo.DateOfBirth = ToUtc(dateOfBirth);
         if (update.Gender is not null)
         {
             childInfo.Gender = update.Gender;
@@ -368,7 +362,7 @@ public class ChildInfoService : IChildInfoService
 
     /// <summary>The fields of the child that the history of a sent application watches; the birth number, the insurer and the health text are watched but their values never kept.</summary>
     internal static IEnumerable<FieldChange> ChildChanges(
-        ChildInfo current, string firstName, string lastName, DateTime dateOfBirth, Gender? gender, string nationality, string? birthNumber,
+        ChildInfo current, string firstName, string lastName, DateTime? dateOfBirth, Gender? gender, string nationality, string? birthNumber,
         Guid? insuranceId, string? insuranceOther, string? health)
     {
         yield return new FieldChange("child.firstName", "Jméno dítěte", current.FirstName, firstName);
@@ -381,10 +375,27 @@ public class ChildInfoService : IChildInfoService
         yield return new FieldChange("child.healthRestrictions", "Zdravotní omezení", current.HealthRestrictions, health, HideValues: true);
     }
 
-    private static string FormatDate(DateTime date) => date.ToString("d. M. yyyy", System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"));
+    // A date that is given: in the past and within the ages of the event. The validator decides "in the past" by the Prague calendar day; a second check against the UTC date skipped
+    // the age range for a child born yesterday in Prague between 00:00 and 01:00/02:00 Prague time. Without a date there is no age to check.
+    private void ValidateDateOfBirth(Models.ValidationResult validationResult, DateTime? dateOfBirth, Camp? camp)
+    {
+        if (dateOfBirth is not { } date)
+        {
+            return;
+        }
 
-    private static DateTime ToUtc(DateTime dt) =>
-        dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+        var result = _dateOfBirthValidator.ValidateDateOfBirth(date);
+        validationResult.Merge(result);
+        if (result.IsValid && camp is not null)
+        {
+            validationResult.Merge(_dateOfBirthValidator.ValidateAgeRange(date, camp.MinAge, camp.MaxAge, camp.StartDate));
+        }
+    }
+
+    private static string? FormatDate(DateTime? date) => date?.ToString("d. M. yyyy", System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"));
+
+    private static DateTime? ToUtc(DateTime? date) =>
+        date is not { } dt ? null : dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
 
     public async Task<(GetChildInfoResponse? Response, string? Error, int StatusCode)> GetChildInfoAsync(
         Guid applicationId,
@@ -434,18 +445,8 @@ public class ChildInfoService : IChildInfoService
             }
         }
 
-        // Calculate age at camp start date
-        int? age = null;
-        if (application.Camp is not null)
-        {
-            var campStartDate = application.Camp.StartDate;
-            var ageYears = campStartDate.Year - childInfo.DateOfBirth.Year;
-            if (childInfo.DateOfBirth.Date > campStartDate.AddYears(-ageYears).Date)
-            {
-                ageYears--;
-            }
-            age = ageYears;
-        }
+        // Age at camp start date
+        var age = application.Camp is null ? null : ParticipantLookups.CalculateAge(childInfo.DateOfBirth, application.Camp.StartDate);
 
         // GDPR: jedno pravidlo pro API, exporty i PDF — pořadatel vidí RČ jen u tábora, který ho vyžaduje
         var showBirthNumber = application.Camp is not null
@@ -459,7 +460,7 @@ public class ChildInfoService : IChildInfoService
             DateOfBirth = childInfo.DateOfBirth,
             Age = age,
             Gender = childInfo.Gender,
-            Nationality = childInfo.Nationality,
+            Nationality = ApplicationFieldRules.ShownNationality(application.FieldModes(), childInfo.Nationality),
             BirthNumber = showBirthNumber ? childInfo.BirthNumber : null,
             HealthInsuranceCompany = healthInsuranceCompanyInfo,
             HealthInsuranceCompanyOther = childInfo.HealthInsuranceCompanyOther,

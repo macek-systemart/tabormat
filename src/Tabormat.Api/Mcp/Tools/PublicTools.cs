@@ -16,13 +16,16 @@ public sealed record GenderCounts(int Male, int Female, int Other);
 public sealed record PublicCampSummary(Guid Id, string Name, DateTime StartDate, DateTime EndDate, string? Location, int? MinAge, int? MaxAge, decimal Price,
     string Currency, bool IsRegistrationOpen, int? Capacity, int? CurrentApplicationCount, string OrganizerName, GenderCounts? GenderBreakdown);
 
+/// <summary>One built-in field of the application of an event and whether the event asks for it: Hidden, Optional or Required.</summary>
+public sealed record ApplicationFieldSetting(string Key, ApplicationFieldMode Mode);
+
 /// <summary>
 /// One event. The fields that only the organizer of the event is shown (<c>TotalApplications</c>, <c>PendingApplicationCount</c>, <c>GenderBreakdown</c>)
 /// are null for everyone else; the long texts (<c>Description</c>, <c>TermsText</c>, the contacts) only with <c>detail=full</c>.
 /// </summary>
 public sealed record CampDetail(Guid Id, string Name, EventType EventType, DateTime StartDate, DateTime EndDate, string? Location, int? MinAge, int? MaxAge,
     decimal Price, string Currency, int Capacity, int? FreePlaces, bool IsFull, bool IsRegistrationOpen, DateTime? RegistrationOpenFrom, DateTime? RegistrationOpenTo,
-    Guid OrganizerId, string OrganizerName, bool RequireBirthNumber, bool HasCustomFields, bool HasRequiredDocuments, bool TermsEnabled, int? TotalApplications,
+    Guid OrganizerId, string OrganizerName, bool RequireBirthNumber, IReadOnlyList<ApplicationFieldSetting> ApplicationFields, bool HasCustomFields, bool HasRequiredDocuments, bool TermsEnabled, int? TotalApplications,
     int? PendingApplicationCount, GenderCounts? GenderBreakdown, string? Description, string? WebsiteUrl, string? OrganizerContactEmail, string? OrganizerWebsite,
     string? TermsText);
 
@@ -90,7 +93,7 @@ public sealed class PublicTools(
             var answer = await campService.GetCampDetailAsync(campId, caller.UserId, caller.IsAdmin, cancellationToken);
             return McpToolResult.From(answer, c => new CampDetail(c.Id, c.Name, c.EventType, c.StartDate, c.EndDate, c.Location, c.MinAge, c.MaxAge, c.Price,
                 c.Currency, c.Capacity, c.FreePlaces, c.IsFull, c.IsRegistrationOpen, c.RegistrationOpenFrom, c.RegistrationOpenTo, c.OrganizerId, c.OrganizerName,
-                c.RequireBirthNumber, c.HasCustomFields, c.HasRequiredDocuments, c.TermsEnabled, c.TotalApplications, c.PendingApplicationCount,
+                c.RequireBirthNumber, [.. c.FieldSettings.Select(f => new ApplicationFieldSetting(f.Key, f.Value))], c.HasCustomFields, c.HasRequiredDocuments, c.TermsEnabled, c.TotalApplications, c.PendingApplicationCount,
                 Map(c.GenderBreakdown), full ? c.Description : null, full ? c.WebsiteUrl : null, full ? c.OrganizerContactEmail : null,
                 full ? c.OrganizerWebsite : null, full ? c.TermsText : null));
         });

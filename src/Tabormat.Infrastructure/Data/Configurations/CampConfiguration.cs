@@ -1,5 +1,7 @@
 using Tabormat.Domain.Entities;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Tabormat.Infrastructure.Data.Configurations;
@@ -52,6 +54,18 @@ public class CampConfiguration : IEntityTypeConfiguration<Camp>
         builder.Property(c => c.RequireBirthNumber)
             .IsRequired()
             .HasDefaultValue(true);
+
+        // Text to text as JSON; the converter keeps the provider from mapping the dictionary to hstore, and the comparer sees a change inside it.
+        builder.Property(c => c.FieldSettings)
+            .IsRequired(false)
+            .HasColumnType("jsonb")
+            .HasConversion(
+                settings => JsonSerializer.Serialize(settings, JsonSerializerOptions.Default),
+                json => JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonSerializerOptions.Default),
+                new ValueComparer<Dictionary<string, string>?>(
+                    (a, b) => a == b || (a != null && b != null && a.Count == b.Count && !a.Except(b).Any()),
+                    settings => settings == null ? 0 : settings.Aggregate(0, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value)),
+                    settings => settings == null ? null : new Dictionary<string, string>(settings)));
 
         builder.Property(c => c.TermsEnabled)
             .IsRequired()

@@ -3,6 +3,7 @@ using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared;
 using Tabormat.Shared.Enums;
 using Moq;
 using Tabormat.Tests.TestDoubles;
@@ -143,8 +144,61 @@ public class ParticipantExportServiceTests
             "Stav přihlášky;Datum odeslání;Datum vytvoření;Stav platby;Uhrazeno (Kč);Zbývá (Kč);" +
             "Zákonný zástupce - jméno;Zákonný zástupce - příjmení;Zákonný zástupce - vztah;Zákonný zástupce - email;" +
             "Zákonný zástupce - telefon;Zákonný zástupce - adresa;" +
-            "Druhý zástupce - jméno;Druhý zástupce - příjmení;Druhý zástupce - vztah;Druhý zástupce - email;Druhý zástupce - telefon" +
+            "Druhý zástupce - jméno;Druhý zástupce - příjmení;Druhý zástupce - vztah;Druhý zástupce - email;Druhý zástupce - telefon;Druhý zástupce - adresa" +
             Environment.NewLine));
+    }
+
+    private static readonly string[] SystemHeadersOfNoFields =
+    [
+        "Jméno", "Příjmení", "Stav přihlášky", "Datum odeslání", "Datum vytvoření", "Stav platby", "Uhrazeno (Kč)", "Zbývá (Kč)", "E-mail účtu",
+    ];
+
+    /// <summary>One application of an event with everything hidden.</summary>
+    private Guid ApplicationOfAnEventThatHidesEverything(ChildInfo child)
+    {
+        var camp = CreateCampWithOrganizer();
+        camp.RequireBirthNumber = false;
+        camp.FieldSettings = ApplicationFieldCatalog.All.Where(f => !f.IsLocked && f.Key != ApplicationFieldCatalog.ChildBirthNumber).ToDictionary(f => f.Key, _ => nameof(ApplicationFieldMode.Hidden));
+        _campRepositoryMock.Setup(x => x.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync(camp);
+        var application = TestEntities.Application(Guid.NewGuid(), camp, _parentUserId, ApplicationStatus.Approved, withParent: true);
+        application.Parent.Email = "ucet@example.com";
+        child.ApplicationId = application.Id;
+        _applicationRepositoryMock.Setup(x => x.GetAllByCampIdAsync(_campId, null, null, null, "createdAt", It.IsAny<CancellationToken>())).ReturnsAsync([application]);
+        _childInfoRepositoryMock.Setup(x => x.GetByApplicationIdAsync(application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(child);
+        return application.Id;
+    }
+
+    [Test]
+    public async Task ExportParticipantsCsvAsync_HiddenFields_HaveNoColumn_AndTheEmailIsTheOneOfTheAccount()
+    {
+        ApplicationOfAnEventThatHidesEverything(new ChildInfo { FirstName = "Jan", LastName = "Novák", Nationality = "CZ" });
+
+        var (csvData, error, _) = await _applicationService.ExportParticipantsCsvAsync(_campId, _organizerUserId, false, null, null, null, "createdAt");
+
+        Assert.That(error, Is.Null);
+        var row = CsvRows(csvData!).Single();
+        Assert.That(row.Keys, Is.EqualTo(SystemHeadersOfNoFields));
+        Assert.That(row["E-mail účtu"], Is.EqualTo("ucet@example.com"));
+    }
+
+    [Test]
+    public async Task ExportParticipantsCsvAsync_AHiddenFieldWithAValueFromBefore_KeepsItsColumn()
+    {
+        var id = ApplicationOfAnEventThatHidesEverything(new ChildInfo { FirstName = "Jan", LastName = "Novák", Gender = Gender.Male, BirthNumber = "1505101234" });
+        _primaryGuardianRepositoryMock.Setup(x => x.GetByApplicationIdAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PrimaryGuardian { FirstName = "Karel", LastName = "Novák", Email = "karel@example.com", ApplicationId = id });
+
+        var (csvData, error, _) = await _applicationService.ExportParticipantsCsvAsync(_campId, _organizerUserId, false, null, null, null, "createdAt");
+
+        Assert.That(error, Is.Null);
+        var row = CsvRows(csvData!).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(row["Pohlaví"], Is.EqualTo("Chlapec"));
+            Assert.That((row["Zákonný zástupce - jméno"], row["Zákonný zástupce - email"]), Is.EqualTo(("Karel", "karel@example.com")));
+            Assert.That(row.Keys, Has.None.EqualTo("Rodné číslo"), "a birth number the event does not ask for is nothing the organizer may read, not even an older one");
+            Assert.That(row.Keys, Has.None.EqualTo("Datum narození").And.None.EqualTo("Věk").And.None.EqualTo("Druhý zástupce - jméno"));
+        });
     }
 
     /// <summary>Data rows of a CSV export (BOM skipped) as "column header → value"; the test data contain no quoted semicolons.</summary>
@@ -1043,8 +1097,8 @@ public class ParticipantExportServiceTests
         using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
         var ws = workbook.Worksheets.First();
         // Custom field should be column 24 (23 system columns + 1 custom)
-        Assert.That(ws.Cell(1, 26).GetString(), Is.EqualTo("Alergie"));
-        Assert.That(ws.Cell(2, 26).GetString(), Is.EqualTo("Pyl"));
+        Assert.That(ws.Cell(1, 27).GetString(), Is.EqualTo("Alergie"));
+        Assert.That(ws.Cell(2, 27).GetString(), Is.EqualTo("Pyl"));
     }
 
     // The stored value of a Select / MultiSelect answer is the option value ("vegetariánská"), the export shows the label.
@@ -1117,8 +1171,8 @@ public class ParticipantExportServiceTests
         using var stream = new MemoryStream(excelData!);
         using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
         var ws = workbook.Worksheets.First();
-        Assert.That(ws.Cell(2, 26).GetString(), Is.EqualTo("Vegetariánská"));
-        Assert.That(ws.Cell(2, 27).GetString(), Is.EqualTo("Kanoistika; smazaná; Horolezectví"));
+        Assert.That(ws.Cell(2, 27).GetString(), Is.EqualTo("Vegetariánská"));
+        Assert.That(ws.Cell(2, 28).GetString(), Is.EqualTo("Kanoistika; smazaná; Horolezectví"));
     }
 
     [Test]

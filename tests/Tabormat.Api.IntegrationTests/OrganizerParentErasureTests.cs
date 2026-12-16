@@ -224,7 +224,7 @@ public class OrganizerParentErasureTests
             {
                 Assert.That(child.FirstName, Is.EqualTo(AnonymizedAccount.PlaceholderName));
                 Assert.That(child.LastName, Is.Empty);
-                Assert.That(child.DateOfBirth.Year, Is.EqualTo(1900));
+                Assert.That(child.DateOfBirth, Is.Null);
                 Assert.That(child.Gender, Is.Null);
                 Assert.That(child.BirthNumber, Is.Null);
                 Assert.That(child.HealthInsuranceCompanyOther, Is.Null);

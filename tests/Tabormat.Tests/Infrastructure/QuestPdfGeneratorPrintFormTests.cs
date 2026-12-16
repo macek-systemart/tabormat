@@ -172,6 +172,30 @@ public class QuestPdfGeneratorPrintFormTests
             .And.Not.Contain("Poznámka rodiče"));
     }
 
+    // Akce, která se neptá na nic navíc: jméno dítěte a e-mail účtu, bez prázdných řádků a popisků.
+    [Test]
+    public void FormOfAnEventThatAsksForNothing_HasTheChildAndTheContact_AndNoEmptyLabels()
+    {
+        var data = MinimalForm();
+        (data.ChildDateOfBirth, data.ChildNationality) = (null, null);
+        (data.PrimaryGuardianFirstName, data.PrimaryGuardianLastName, data.PrimaryGuardianPhone) = ("", "", "");
+
+        var text = Text(data);
+
+        Assert.That(text, Does.Contain("Dítě Eliška Malá Kontakt E-mail: jana@example.com"));
+        Assert.That(text, Does.Not.Contain("Datum narození").And.Not.Contain("Státní občanství").And.Not.Contain("ákonný zástupce").And.Not.Contain("ákonného zástupce")
+            .And.Not.Contain("Telefon").And.Not.Contain("0001").And.Not.Contain("—").And.Not.Contain(": :"));
+    }
+
+    [Test]
+    public void SecondaryGuardian_HasHisAddress()
+    {
+        var data = FullForm();
+        data.SecondaryGuardianAddress = "Lipová 2, Tábor";
+
+        Assert.That(Text(data), Does.Contain("Lipová 2, Tábor"));
+    }
+
     // Regrese: časy souhlasů a odeslání (v DB v UTC) se tiskly v UTC, tedy o 1–2 hodiny jinak, než je rodič
     // viděl a odeslal. Tiskne se pražský čas (zimní i letní offset).
     [Test]

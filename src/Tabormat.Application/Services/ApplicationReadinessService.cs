@@ -115,7 +115,7 @@ public class ApplicationReadinessService(
                     Status = x.Application.Status,
                     ChildFirstName = child?.FirstName,
                     ChildLastName = child?.LastName,
-                    GuardianName = guardian is null ? null : $"{guardian.FirstName} {guardian.LastName}".Trim(),
+                    GuardianName = ApplicationContact.NameOf(guardian),
                     MissingCount = ApplicationReadinessCalculator.Count(x.Items, ReadinessSeverity.Missing),
                     WaitingCount = ApplicationReadinessCalculator.Count(x.Items, ReadinessSeverity.Waiting),
                     Items = x.Items,

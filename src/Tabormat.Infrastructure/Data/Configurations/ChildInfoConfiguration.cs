@@ -21,7 +21,7 @@ public class ChildInfoConfiguration : IEntityTypeConfiguration<ChildInfo>
             .HasMaxLength(50);
 
         builder.Property(c => c.DateOfBirth)
-            .IsRequired();
+            .IsRequired(false);
 
         builder.Property(c => c.Gender)
             .HasConversion<string>()

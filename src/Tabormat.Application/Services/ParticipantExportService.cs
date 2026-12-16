@@ -67,6 +67,7 @@ public class ParticipantExportService : IParticipantExportService
     private record ExportData(
         DateTime CampStartDate,
         bool IncludeBirthNumber,
+        ApplicationFieldModes Modes,
         List<CampApplication> Applications,
         Dictionary<Guid, ChildInfo> ChildInfos,
         Dictionary<Guid, PrimaryGuardian> PrimaryGuardians,
@@ -170,7 +171,7 @@ public class ParticipantExportService : IParticipantExportService
             ? null
             : new ExportTransport(ParticipantTransport.ById(campOptions), await _logisticsRepository.GetByApplicationIdsAsync(appIds, cancellationToken));
 
-        return (new ExportData(camp.StartDate, isAdmin || BirthNumberPolicy.IsVisibleToOrganizer(camp),
+        return (new ExportData(camp.StartDate, isAdmin || BirthNumberPolicy.IsVisibleToOrganizer(camp), camp.FieldModes(),
             applications, childInfos, primaryGuardians, secondaryGuardians,
             invoicesByAppId, customFields, customFieldValues, insuranceLookup, transport), null, 200);
     }
@@ -194,9 +195,7 @@ public class ParticipantExportService : IParticipantExportService
             return (null, error, statusCode);
         }
 
-        var csv = GenerateCsv(data.CampStartDate, data.IncludeBirthNumber,
-            data.Applications, data.ChildInfos, data.PrimaryGuardians, data.SecondaryGuardians,
-            data.InvoicesByAppId, data.CustomFields, data.CustomFieldValues, data.InsuranceLookup, data.Transport);
+        var csv = GenerateCsv(data);
         return (csv, null, 200);
     }
 
@@ -219,9 +218,7 @@ public class ParticipantExportService : IParticipantExportService
             return (null, error, statusCode);
         }
 
-        var excel = GenerateExcel(data.CampStartDate, data.IncludeBirthNumber,
-            data.Applications, data.ChildInfos, data.PrimaryGuardians, data.SecondaryGuardians,
-            data.InvoicesByAppId, data.CustomFields, data.CustomFieldValues, data.InsuranceLookup, data.Transport);
+        var excel = GenerateExcel(data);
         return (excel, null, 200);
     }
 
@@ -279,107 +276,114 @@ public class ParticipantExportService : IParticipantExportService
         return (memoryStream.ToArray(), null, 200);
     }
 
-    private static byte[] GenerateCsv(
-        DateTime campStartDate,
-        bool includeBirthNumber,
-        List<CampApplication> applications,
-        Dictionary<Guid, ChildInfo> childInfos,
-        Dictionary<Guid, PrimaryGuardian> primaryGuardians,
-        Dictionary<Guid, SecondaryGuardian> secondaryGuardians,
-        Dictionary<Guid, Invoice> invoicesByAppId,
-        List<CustomField> customFields,
-        Dictionary<Guid, List<CustomFieldValue>> customFieldValues,
-        Dictionary<Guid, string> insuranceLookup,
-        ExportTransport? transport)
+    /// <summary>One column of the table: the CSV and the workbook are the same table written in two ways, so they take the columns from one list.</summary>
+    private sealed record ExportColumn(string Header, Func<ExportRow, object?> Value, string? Format = null);
+
+    private sealed record ExportRow(CampApplication Application, ChildInfo? Child, PrimaryGuardian? Primary, SecondaryGuardian? Secondary, Invoice? Invoice);
+
+    private const string DateFormat = "dd.MM.yyyy";
+    private const string DateTimeFormat = "dd.MM.yyyy HH:mm";
+
+    /// <summary>
+    /// The system columns. A field the event does not ask for has no column, unless an exported application has a value from the time it was asked for; a birth number the caller
+    /// must not see has an empty column, and none at an event that does not ask for it.
+    /// </summary>
+    private static List<ExportColumn> SystemColumns(ExportData data, List<ExportRow> rows)
     {
-        var sb = new StringBuilder();
-        var csCulture = new CultureInfo("cs-CZ");
+        var columns = new List<ExportColumn>();
 
-        // System columns header
-        var headers = new List<string>
+        void Add(string header, Func<ExportRow, object?> value, string? field = null, string? format = null)
         {
-            "Jméno", "Příjmení", "Datum narození", "Věk", "Pohlaví", "Rodné číslo",
-            "Zdravotní pojišťovna", "Zdravotní omezení",
-            "Stav přihlášky", "Datum odeslání", "Datum vytvoření", "Stav platby", "Uhrazeno (Kč)", "Zbývá (Kč)",
-            "Zákonný zástupce - jméno", "Zákonný zástupce - příjmení",
-            "Zákonný zástupce - vztah", "Zákonný zástupce - email", "Zákonný zástupce - telefon",
-            "Zákonný zástupce - adresa",
-            "Druhý zástupce - jméno", "Druhý zástupce - příjmení",
-            "Druhý zástupce - vztah", "Druhý zástupce - email", "Druhý zástupce - telefon"
-        };
+            if (field is null || data.Modes.IsShown(field, rows.Any(r => value(r) is not (null or ""))))
+            {
+                columns.Add(new ExportColumn(header, value, format));
+            }
+        }
 
-        if (transport is not null)
+        Add("Jméno", r => r.Child?.FirstName);
+        Add("Příjmení", r => r.Child?.LastName);
+        Add("Datum narození", r => r.Child?.DateOfBirth, ApplicationFieldCatalog.ChildDateOfBirth, DateFormat);
+        // Věk k začátku tábora — stejně jako seznam účastníků a filtr věku
+        Add("Věk", r => ParticipantLookups.CalculateAge(r.Child?.DateOfBirth, data.CampStartDate), ApplicationFieldCatalog.ChildDateOfBirth);
+        Add("Pohlaví", r => CzechLabels.ForGender(r.Child?.Gender), ApplicationFieldCatalog.ChildGender);
+        Add("Rodné číslo", r => data.IncludeBirthNumber ? r.Child?.BirthNumber : null, ApplicationFieldCatalog.ChildBirthNumber);
+        Add("Zdravotní pojišťovna", r => InsuranceOf(r.Child, data.InsuranceLookup), ApplicationFieldCatalog.ChildInsurance);
+        Add("Zdravotní omezení", r => r.Child?.HealthRestrictions, ApplicationFieldCatalog.ChildHealthRestrictions);
+        Add("Stav přihlášky", r => CzechLabels.ForApplicationStatus(r.Application.Status) ?? r.Application.Status.ToString());
+        Add("Datum odeslání", r => r.Application.SubmittedAt, format: DateTimeFormat);
+        Add("Datum vytvoření", r => r.Application.CreatedAt, format: DateTimeFormat);
+        Add("Stav platby", r => r.Invoice is { } invoice ? CzechLabels.ForInvoiceStatus(invoice.Status) ?? invoice.Status.ToString() : null);
+        // D-053: what is paid and what is still due on the current invoice (partial payments).
+        Add("Uhrazeno (Kč)", r => r.Invoice?.PaidAmount);
+        Add("Zbývá (Kč)", r => r.Invoice is { } invoice ? InvoicePaymentState.AmountDue(invoice) : null);
+        Add("Zákonný zástupce - jméno", r => r.Primary?.FirstName, ApplicationFieldCatalog.PrimaryGuardianName);
+        Add("Zákonný zástupce - příjmení", r => r.Primary?.LastName, ApplicationFieldCatalog.PrimaryGuardianName);
+        Add("Zákonný zástupce - vztah", r => CzechLabels.ForRelationship(r.Primary?.Relationship), ApplicationFieldCatalog.PrimaryGuardianRelationship);
+        // Every application has an address: without a guardian it is the one of the account.
+        Add(data.Modes.IsShown(ApplicationFieldCatalog.PrimaryGuardian, rows.Any(r => r.Primary is not null)) ? "Zákonný zástupce - email" : "E-mail účtu",
+            r => ApplicationContact.EmailOf(r.Primary, r.Application));
+        Add("Zákonný zástupce - telefon", r => r.Primary?.Phone, ApplicationFieldCatalog.PrimaryGuardianPhone);
+        Add("Zákonný zástupce - adresa", r => r.Primary?.Address, ApplicationFieldCatalog.PrimaryGuardianAddress);
+        Add("Druhý zástupce - jméno", r => r.Secondary?.FirstName, ApplicationFieldCatalog.SecondaryGuardian);
+        Add("Druhý zástupce - příjmení", r => r.Secondary?.LastName, ApplicationFieldCatalog.SecondaryGuardian);
+        Add("Druhý zástupce - vztah", r => CzechLabels.ForRelationship(r.Secondary?.Relationship), ApplicationFieldCatalog.SecondaryGuardian);
+        Add("Druhý zástupce - email", r => r.Secondary?.Email, ApplicationFieldCatalog.SecondaryGuardianEmail);
+        Add("Druhý zástupce - telefon", r => r.Secondary?.Phone, ApplicationFieldCatalog.SecondaryGuardianPhone);
+        Add("Druhý zástupce - adresa", r => r.Secondary?.Address, ApplicationFieldCatalog.SecondaryGuardianAddress);
+        return columns;
+    }
+
+    private static string? InsuranceOf(ChildInfo? child, Dictionary<Guid, string> insuranceLookup) =>
+        child?.HealthInsuranceCompanyId is { } id && insuranceLookup.TryGetValue(id, out var name) ? name : child?.HealthInsuranceCompanyOther;
+
+    private static List<ExportRow> RowsOf(ExportData data) =>
+        [.. data.Applications.Select(a => new ExportRow(
+            a,
+            data.ChildInfos.GetValueOrDefault(a.Id),
+            data.PrimaryGuardians.GetValueOrDefault(a.Id),
+            data.SecondaryGuardians.GetValueOrDefault(a.Id),
+            data.InvoicesByAppId.GetValueOrDefault(a.Id)))];
+
+    private static List<string> HeadersOf(ExportData data, List<ExportColumn> columns)
+    {
+        var headers = columns.Select(c => c.Header).ToList();
+        if (data.Transport is not null)
         {
             headers.AddRange(ExportTransport.Headers);
         }
 
-        // Add custom field columns
-        foreach (var cf in customFields)
+        headers.AddRange(data.CustomFields.Select(cf => cf.Label));
+        return headers;
+    }
+
+    private static byte[] GenerateCsv(ExportData data)
+    {
+        var sb = new StringBuilder();
+        var csCulture = new CultureInfo("cs-CZ");
+        var rows = RowsOf(data);
+        var columns = SystemColumns(data, rows);
+        sb.AppendLine(CsvField.Row(HeadersOf(data, columns)));
+
+        foreach (var row in rows)
         {
-            headers.Add(cf.Label);
-        }
-
-        sb.AppendLine(CsvField.Row(headers));
-
-        // Data rows
-        foreach (var app in applications)
-        {
-            childInfos.TryGetValue(app.Id, out var child);
-            primaryGuardians.TryGetValue(app.Id, out var primary);
-            secondaryGuardians.TryGetValue(app.Id, out var secondary);
-            invoicesByAppId.TryGetValue(app.Id, out var invoice);
-
-            // Věk k začátku tábora — stejně jako seznam účastníků a filtr věku
-            var age = child is not null
-                ? ParticipantLookups.CalculateAge(child.DateOfBirth, campStartDate)
-                : (int?)null;
-
-            var insuranceName = "";
-            if (child?.HealthInsuranceCompanyId is not null && insuranceLookup.TryGetValue(child.HealthInsuranceCompanyId.Value, out var name))
-                insuranceName = name;
-            else if (!string.IsNullOrEmpty(child?.HealthInsuranceCompanyOther))
-                insuranceName = child.HealthInsuranceCompanyOther;
-
-            var fields = new List<string>
+            var fields = columns.Select(c => c.Value(row) switch
             {
-                child?.FirstName ?? "",
-                child?.LastName ?? "",
-                child is not null ? child.DateOfBirth.ToString("dd.MM.yyyy", csCulture) : "",
-                age?.ToString() ?? "",
-                CzechLabels.ForGender(child?.Gender) ?? "",
-                includeBirthNumber ? child?.BirthNumber ?? "" : "",
-                insuranceName,
-                child?.HealthRestrictions ?? "",
-                CzechLabels.ForApplicationStatus(app.Status) ?? app.Status.ToString(),
-                app.SubmittedAt?.ToString("dd.MM.yyyy HH:mm", csCulture) ?? "",
-                app.CreatedAt.ToString("dd.MM.yyyy HH:mm", csCulture),
-                invoice is not null ? CzechLabels.ForInvoiceStatus(invoice.Status) ?? invoice.Status.ToString() : "",
-                // D-053: what is paid and what is still due on the current invoice (partial payments).
-                invoice is not null ? invoice.PaidAmount.ToString("0.00", csCulture) : "",
-                invoice is not null ? InvoicePaymentState.AmountDue(invoice).ToString("0.00", csCulture) : "",
-                primary?.FirstName ?? "",
-                primary?.LastName ?? "",
-                CzechLabels.ForRelationship(primary?.Relationship) ?? "",
-                primary?.Email ?? "",
-                primary?.Phone ?? "",
-                primary?.Address ?? "",
-                secondary?.FirstName ?? "",
-                secondary?.LastName ?? "",
-                CzechLabels.ForRelationship(secondary?.Relationship) ?? "",
-                secondary?.Email ?? "",
-                secondary?.Phone ?? ""
-            };
+                null => "",
+                DateTime date => date.ToString(c.Format, csCulture),
+                decimal amount => amount.ToString("0.00", csCulture),
+                var value => value.ToString() ?? "",
+            }).ToList();
 
-            if (transport is not null)
+            if (data.Transport is not null)
             {
-                fields.AddRange(transport.Cells(app.Id));
+                fields.AddRange(data.Transport.Cells(row.Application.Id));
             }
 
             // Add custom field values
-            customFieldValues.TryGetValue(app.Id, out var cfValues);
+            data.CustomFieldValues.TryGetValue(row.Application.Id, out var cfValues);
             var cfValueLookup = cfValues?.ToDictionary(v => v.CustomFieldId) ?? new Dictionary<Guid, CustomFieldValue>();
 
-            foreach (var cf in customFields)
+            foreach (var cf in data.CustomFields)
             {
                 cfValueLookup.TryGetValue(cf.Id, out var cfv);
                 fields.Add(FormatCustomFieldValue(cf, cfv));
@@ -397,45 +401,14 @@ public class ParticipantExportService : IParticipantExportService
         return result;
     }
 
-    private static byte[] GenerateExcel(
-        DateTime campStartDate,
-        bool includeBirthNumber,
-        List<CampApplication> applications,
-        Dictionary<Guid, ChildInfo> childInfos,
-        Dictionary<Guid, PrimaryGuardian> primaryGuardians,
-        Dictionary<Guid, SecondaryGuardian> secondaryGuardians,
-        Dictionary<Guid, Invoice> invoicesByAppId,
-        List<CustomField> customFields,
-        Dictionary<Guid, List<CustomFieldValue>> customFieldValues,
-        Dictionary<Guid, string> insuranceLookup,
-        ExportTransport? transport)
+    private static byte[] GenerateExcel(ExportData data)
     {
         using var workbook = new XLWorkbook();
         var worksheet = workbook.Worksheets.Add("Účastníci");
         var csCulture = new CultureInfo("cs-CZ");
-
-        // System columns header
-        var headers = new List<string>
-        {
-            "Jméno", "Příjmení", "Datum narození", "Věk", "Pohlaví", "Rodné číslo",
-            "Zdravotní pojišťovna", "Zdravotní omezení",
-            "Stav přihlášky", "Datum odeslání", "Datum vytvoření", "Stav platby", "Uhrazeno (Kč)", "Zbývá (Kč)",
-            "Zákonný zástupce - jméno", "Zákonný zástupce - příjmení",
-            "Zákonný zástupce - vztah", "Zákonný zástupce - email", "Zákonný zástupce - telefon",
-            "Zákonný zástupce - adresa",
-            "Druhý zástupce - jméno", "Druhý zástupce - příjmení",
-            "Druhý zástupce - vztah", "Druhý zástupce - email", "Druhý zástupce - telefon"
-        };
-
-        if (transport is not null)
-        {
-            headers.AddRange(ExportTransport.Headers);
-        }
-
-        foreach (var cf in customFields)
-        {
-            headers.Add(cf.Label);
-        }
+        var rows = RowsOf(data);
+        var columns = SystemColumns(data, rows);
+        var headers = HeadersOf(data, columns);
 
         // Write headers (row 1)
         for (var col = 0; col < headers.Count; col++)
@@ -448,88 +421,27 @@ public class ParticipantExportService : IParticipantExportService
 
         // Data rows (starting at row 2)
         var row = 2;
-        foreach (var app in applications)
+        foreach (var exported in rows)
         {
-            childInfos.TryGetValue(app.Id, out var child);
-            primaryGuardians.TryGetValue(app.Id, out var primary);
-            secondaryGuardians.TryGetValue(app.Id, out var secondary);
-            invoicesByAppId.TryGetValue(app.Id, out var invoice);
-
-            // Věk k začátku tábora — stejně jako seznam účastníků a filtr věku
-            var age = child is not null
-                ? ParticipantLookups.CalculateAge(child.DateOfBirth, campStartDate)
-                : (int?)null;
-
-            var insuranceName = "";
-            if (child?.HealthInsuranceCompanyId is not null && insuranceLookup.TryGetValue(child.HealthInsuranceCompanyId.Value, out var name))
-                insuranceName = name;
-            else if (!string.IsNullOrEmpty(child?.HealthInsuranceCompanyOther))
-                insuranceName = child.HealthInsuranceCompanyOther;
-
             var col = 1;
-            worksheet.Cell(row, col++).Value = child?.FirstName ?? "";
-            worksheet.Cell(row, col++).Value = child?.LastName ?? "";
-            if (child is not null)
+            foreach (var column in columns)
             {
-                var dateCell = worksheet.Cell(row, col);
-                dateCell.Value = child.DateOfBirth;
-                dateCell.Style.DateFormat.Format = "dd.MM.yyyy";
+                SetExcelValue(worksheet.Cell(row, col++), column.Value(exported), column.Format);
             }
-            col++;
-            if (age is not null)
-                worksheet.Cell(row, col).Value = age.Value;
-            col++;
-            worksheet.Cell(row, col++).Value = CzechLabels.ForGender(child?.Gender) ?? "";
-            worksheet.Cell(row, col++).Value = includeBirthNumber ? child?.BirthNumber ?? "" : "";
-            worksheet.Cell(row, col++).Value = insuranceName;
-            worksheet.Cell(row, col++).Value = child?.HealthRestrictions ?? "";
-            worksheet.Cell(row, col++).Value = CzechLabels.ForApplicationStatus(app.Status) ?? app.Status.ToString();
-            if (app.SubmittedAt is not null)
+
+            if (data.Transport is not null)
             {
-                var dateCell = worksheet.Cell(row, col);
-                dateCell.Value = app.SubmittedAt.Value;
-                dateCell.Style.DateFormat.Format = "dd.MM.yyyy HH:mm";
-            }
-            col++;
-            var createdCell = worksheet.Cell(row, col++);
-            createdCell.Value = app.CreatedAt;
-            createdCell.Style.DateFormat.Format = "dd.MM.yyyy HH:mm";
-            worksheet.Cell(row, col++).Value = invoice is not null ? CzechLabels.ForInvoiceStatus(invoice.Status) ?? invoice.Status.ToString() : "";
-            // D-053: what is paid and what is still due on the current invoice (partial payments).
-            if (invoice is not null)
-            {
-                var paidCell = worksheet.Cell(row, col);
-                paidCell.Value = invoice.PaidAmount;
-                paidCell.Style.NumberFormat.Format = "#,##0.00";
-                var dueCell = worksheet.Cell(row, col + 1);
-                dueCell.Value = InvoicePaymentState.AmountDue(invoice);
-                dueCell.Style.NumberFormat.Format = "#,##0.00";
-            }
-            col += 2;
-            worksheet.Cell(row, col++).Value = primary?.FirstName ?? "";
-            worksheet.Cell(row, col++).Value = primary?.LastName ?? "";
-            worksheet.Cell(row, col++).Value = CzechLabels.ForRelationship(primary?.Relationship) ?? "";
-            worksheet.Cell(row, col++).Value = primary?.Email ?? "";
-            worksheet.Cell(row, col++).Value = primary?.Phone ?? "";
-            worksheet.Cell(row, col++).Value = primary?.Address ?? "";
-            worksheet.Cell(row, col++).Value = secondary?.FirstName ?? "";
-            worksheet.Cell(row, col++).Value = secondary?.LastName ?? "";
-            worksheet.Cell(row, col++).Value = CzechLabels.ForRelationship(secondary?.Relationship) ?? "";
-            worksheet.Cell(row, col++).Value = secondary?.Email ?? "";
-            worksheet.Cell(row, col++).Value = secondary?.Phone ?? "";
-            if (transport is not null)
-            {
-                foreach (var cell in transport.Cells(app.Id))
+                foreach (var cell in data.Transport.Cells(exported.Application.Id))
                 {
                     worksheet.Cell(row, col++).Value = cell;
                 }
             }
 
             // Custom field values
-            customFieldValues.TryGetValue(app.Id, out var cfValues);
+            data.CustomFieldValues.TryGetValue(exported.Application.Id, out var cfValues);
             var cfValueLookup = cfValues?.ToDictionary(v => v.CustomFieldId) ?? new Dictionary<Guid, CustomFieldValue>();
 
-            foreach (var cf in customFields)
+            foreach (var cf in data.CustomFields)
             {
                 cfValueLookup.TryGetValue(cf.Id, out var cfv);
                 SetExcelCustomFieldValue(worksheet, row, col, cf, cfv, csCulture);
@@ -545,6 +457,29 @@ public class ParticipantExportService : IParticipantExportService
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    private static void SetExcelValue(IXLCell cell, object? value, string? format)
+    {
+        switch (value)
+        {
+            case null:
+                break;
+            case DateTime date:
+                cell.Value = date;
+                cell.Style.DateFormat.Format = format;
+                break;
+            case decimal amount:
+                cell.Value = amount;
+                cell.Style.NumberFormat.Format = "#,##0.00";
+                break;
+            case int number:
+                cell.Value = number;
+                break;
+            default:
+                cell.Value = value.ToString() ?? "";
+                break;
+        }
     }
 
     private static void SetExcelCustomFieldValue(IXLWorksheet worksheet, int row, int col,

@@ -42,8 +42,8 @@ public class CampServicePosterTests
             _pdfGeneratorServiceMock.Object,
             _fileStorageServiceMock.Object,
             Mock.Of<IWaitlistService>(),
-            new FakeTimeProvider(new DateTimeOffset(Now)),
-            Mock.Of<IDemoMode>());
+            Mock.Of<ICustomFieldRepository>(),
+            new FakeTimeProvider(new DateTimeOffset(Now)), Mock.Of<IDemoMode>());
     }
 
     private Camp CreateCamp(Guid? ownerId = null, string? photoPath = null) => new()

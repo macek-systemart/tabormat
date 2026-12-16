@@ -295,7 +295,7 @@ public partial class BulkEmailService : IBulkEmailService
     private static ReplyRecipient RecipientOf(CampApplication application, ReplyContext context) => new(
         application.Id,
         context.Children.TryGetValue(application.Id, out var child) ? $"{child.FirstName} {child.LastName}".Trim() : null,
-        context.Guardians.TryGetValue(application.Id, out var guardian) ? $"{guardian.FirstName} {guardian.LastName}".Trim() : null,
+        ApplicationContact.NameOf(context.Guardians.GetValueOrDefault(application.Id)),
         context.Items.TryGetValue(application.Id, out var items) ? items : [],
         ApplicationReadinessCalculator.Applies(application));
 

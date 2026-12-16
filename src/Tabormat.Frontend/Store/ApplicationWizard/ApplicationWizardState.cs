@@ -85,5 +85,8 @@ public record ApplicationWizardState
     // Step 5: Custom fields
     public Dictionary<Guid, ApplicationWizardCustomFieldValue> CustomFieldValues { get; init; } = new();
 
+    /// <summary>The questions whose answer the parent took back: the server may hold one from the draft, so the submit has to say it is gone.</summary>
+    public IReadOnlyCollection<Guid> ClearedCustomFieldIds { get; init; } = [];
+
     public Dictionary<string, string> ValidationErrors { get; init; } = new();
 }

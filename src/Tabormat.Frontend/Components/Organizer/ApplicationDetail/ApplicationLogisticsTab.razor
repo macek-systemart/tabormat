@@ -66,7 +66,7 @@ else if (_logistics is not null)
                 <ApplicationInfoRow Label="Poznámka rodiče" Value="@(string.IsNullOrWhiteSpace(_logistics.Note) ? "—" : _logistics.Note)" />
                 <ApplicationInfoRow Label="Samostatný odjezd dítěte" Value="@ConsentText()" />
             </div>
-            @if (_logistics.ChildIsMinor && _logistics.SelfDepartureConsent && _logistics.SelfDepartureConsentGivenText is { } givenText)
+            @if (_logistics.ChildIsMinor != false && _logistics.SelfDepartureConsent && _logistics.SelfDepartureConsentGivenText is { } givenText)
             {
                 <div class="text-sm text-text-secondary space-y-1" data-logistics-consent-given-text>
                     <p class="text-xs text-text-muted">Odsouhlasené znění</p>
@@ -201,10 +201,11 @@ else if (_logistics is not null)
         : "Nezvoleno";
 
     private string ConsentText() =>
-        !_logistics!.ChildIsMinor ? "Dítě je zletilé, souhlas se nedává."
+        _logistics!.ChildIsMinor == false ? "Dítě je zletilé, souhlas se nedává."
         : _logistics.SelfDepartureConsent
             ? $"Souhlas udělen {PragueTime.FormatDateTime(_logistics.SelfDepartureConsentAt)} (verze textu {_logistics.SelfDepartureConsentVersion}"
               + (_logistics.SelfDepartureConsentGivenText is null ? ", dřívější znění)" : ")")
+            : _logistics.ChildIsMinor is null ? "V přihlášce není datum narození, souhlas se nedává."
             : "Bez souhlasu, dítě odchází jen s dospělým";
 
     private async Task SaveChoiceAsync()

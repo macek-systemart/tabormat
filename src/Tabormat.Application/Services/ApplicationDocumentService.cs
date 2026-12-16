@@ -939,7 +939,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
         Guid? exceptApplicationId,
         string childFirstName,
         string childLastName,
-        DateTime childDateOfBirth,
+        DateTime? childDateOfBirth,
         CancellationToken cancellationToken = default)
     {
         var caller = new Caller(parentUserId, isAdmin);
@@ -1004,7 +1004,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
         Guid? exceptApplicationId,
         string childFirstName,
         string childLastName,
-        DateTime childDateOfBirth,
+        DateTime? childDateOfBirth,
         CancellationToken cancellationToken)
     {
         var targets = await _requiredDocumentRepository.GetByCampIdAsync(camp.Id, cancellationToken);
