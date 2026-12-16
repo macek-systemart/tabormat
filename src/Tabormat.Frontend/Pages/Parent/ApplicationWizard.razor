@@ -743,7 +743,8 @@ else
                 Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(applicationId));
             }
 
-            await ApiClient.UpsertChildInfoAsync(applicationId, ApplicationWizardRequests.ChildInfo(WizardState.Value, _wizard.Fields));
+            var child = await ApiClient.UpsertChildInfoAsync(applicationId, ApplicationWizardRequests.ChildInfo(WizardState.Value, _wizard.Fields));
+            Dispatcher.Dispatch(new SetChildSavedNationalityAction(child.Nationality));
             await ApiClient.UpsertGuardiansAsync(applicationId, ApplicationWizardRequests.Guardians(WizardState.Value, _wizard.Fields));
             await ApiClient.UpsertConsentsAsync(applicationId, ApplicationWizardRequests.Consents(WizardState.Value, _wizard.Camp));
 

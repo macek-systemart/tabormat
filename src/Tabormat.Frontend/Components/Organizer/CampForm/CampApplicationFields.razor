@@ -110,13 +110,11 @@
         (ApplicationFieldCatalog.ChildHealthRestrictions, ApplicationFieldMode.Required) => "Rodič musí něco napsat, i když dítě žádné omezení nemá.",
         (ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Hidden) =>
             "Přihláška pak patří účtu rodiče: zprávy chodí na e-mail účtu a faktura je na jméno dítěte.",
-        (ApplicationFieldCatalog.PrimaryGuardian, _) when HasNoFieldOnPage(ApplicationFieldCatalog.PrimaryGuardian) =>
+        (ApplicationFieldCatalog.PrimaryGuardian, _) when !Form.Fields.HasPrimaryGuardian =>
             "Všechny jeho údaje jsou skryté, přihláška se proto na zástupce nezeptá.",
         (ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Optional) => "Rodič ho může vynechat. Když ho začne vyplňovat, musí doplnit údaje, které jsou níže povinné.",
         (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Optional) => "Rodič ho může přidat, pak vždy vyplní jméno, příjmení a vztah k dítěti.",
         (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Required) => "Rodič vždy vyplní jeho jméno, příjmení a vztah k dítěti.",
         _ => null
     };
-
-    private bool HasNoFieldOnPage(string section) => ApplicationFieldCatalog.All.Where(f => f.Section == section).All(f => IsHidden(f.Key));
 }

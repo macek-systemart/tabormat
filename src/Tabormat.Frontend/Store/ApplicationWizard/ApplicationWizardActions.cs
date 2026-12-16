@@ -13,6 +13,7 @@ public record SetChildLastNameAction(string LastName);
 public record SetChildDateOfBirthAction(DateOnly? DateOfBirth);
 public record SetChildGenderAction(Gender? Gender);
 public record SetChildNationalityAction(string Nationality);
+public record SetChildSavedNationalityAction(string? Nationality);
 public record SetChildBirthNumberAction(string? BirthNumber);
 public record SetChildHealthInsuranceCompanyAction(Guid? HealthInsuranceCompanyId);
 public record SetChildHealthRestrictionsAction(string? HealthRestrictions);

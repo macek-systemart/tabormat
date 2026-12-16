@@ -211,6 +211,29 @@ public class WizardFieldModesTests : ApplicationWizardTestBase
         Assert.That(_notificationService.LastErrorMessage, Is.Null, "the page says it, a toast would only repeat it");
     }
 
+    // The organizer hid the citizenship between the save of the child and the submission: the child on the server is foreign, so the wizard must not start to ask for a Czech birth number.
+    [Test]
+    public void ARefusedSubmission_AfterTheCampHidTheCitizenship_GoesByTheOneJustSaved()
+    {
+        _apiClient.CampDetailResult = CreateCamp();
+        _apiClient.ChildPutResult.Nationality = "DE";
+        _wizardState.SetState(CreateReviewReadyState(s => s with { Nationality = "DE", BirthNumber = null }));
+        _dispatcher.Reduce = action => _wizardState.SetStateWithoutNotify(action switch
+        {
+            SetApplicationWizardStepAction a => ApplicationWizardReducers.ReduceSetApplicationWizardStepAction(_wizardState.Value, a),
+            SetChildSavedNationalityAction a => ApplicationWizardReducers.ReduceSetChildSavedNationalityAction(_wizardState.Value, a),
+            _ => _wizardState.Value
+        });
+        var cut = Render();
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildNationality, ApplicationFieldMode.Hidden)));
+        _apiClient.SubmitException = Refused("Přihlášku teď nejde odeslat.");
+
+        Submit(cut);
+
+        cut.WaitForAssertion(() => Assert.That(_notificationService.LastErrorMessage, Is.EqualTo("Přihlášku teď nejde odeslat.")));
+        Assert.That(_wizardState.Value.CurrentStep, Is.EqualTo(ApplicationWizardSteps.Review));
+    }
+
     // A question the organizer added meanwhile, the same way; what the parent picked and wrote stays.
     [Test]
     public void ARefusedSubmission_AfterTheCampAddedAQuestion_OpensTheQuestions()

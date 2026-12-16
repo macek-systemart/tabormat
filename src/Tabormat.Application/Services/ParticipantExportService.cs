@@ -320,7 +320,7 @@ public class ParticipantExportService : IParticipantExportService
         Add("Zákonný zástupce - příjmení", r => r.Primary?.LastName, ApplicationFieldCatalog.PrimaryGuardianName);
         Add("Zákonný zástupce - vztah", r => CzechLabels.ForRelationship(r.Primary?.Relationship), ApplicationFieldCatalog.PrimaryGuardianRelationship);
         // Every application has an address: without a guardian it is the one of the account.
-        Add(data.Modes.IsShown(ApplicationFieldCatalog.PrimaryGuardian, rows.Any(r => r.Primary is not null)) ? "Zákonný zástupce - email" : "E-mail účtu",
+        Add(data.Modes.HasPrimaryGuardian || rows.Any(r => r.Primary is not null) ? "Zákonný zástupce - email" : "E-mail účtu",
             r => ApplicationContact.EmailOf(r.Primary, r.Application));
         Add("Zákonný zástupce - telefon", r => r.Primary?.Phone, ApplicationFieldCatalog.PrimaryGuardianPhone);
         Add("Zákonný zástupce - adresa", r => r.Primary?.Address, ApplicationFieldCatalog.PrimaryGuardianAddress);

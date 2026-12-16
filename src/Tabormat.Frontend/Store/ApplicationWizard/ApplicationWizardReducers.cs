@@ -63,6 +63,12 @@ public static class ApplicationWizardReducers
         => state with { Nationality = action.Nationality };
 
     [ReducerMethod]
+    public static ApplicationWizardState ReduceSetChildSavedNationalityAction(
+        ApplicationWizardState state,
+        SetChildSavedNationalityAction action)
+        => state with { SavedNationality = action.Nationality };
+
+    [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildBirthNumberAction(
         ApplicationWizardState state,
         SetChildBirthNumberAction action)

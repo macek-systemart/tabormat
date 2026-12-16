@@ -83,7 +83,7 @@ else
     [Parameter]
     public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
 
-    private string NoGuardians => Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian) && Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardian)
+    private string NoGuardians => !Fields.HasPrimaryGuardian && Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardian)
         ? "Přihláška se na zákonné zástupce neptá."
         : "Údaje o zákonných zástupcích nebyly vyplněny.";
 

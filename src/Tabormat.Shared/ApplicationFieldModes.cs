@@ -39,6 +39,12 @@ public sealed class ApplicationFieldModes
 
     public bool IsRequired(string key) => _modes[key] == ApplicationFieldMode.Required;
 
+    /// <summary>
+    /// Whether the application asks for anything about the first guardian: with every field hidden one by one it does not, whatever the mode of the section (his e-mail is the one of the
+    /// account). The second guardian always has a name and a relationship to fill in.
+    /// </summary>
+    public bool HasPrimaryGuardian => ApplicationFieldCatalog.All.Any(f => f.Section == ApplicationFieldCatalog.PrimaryGuardian && !IsHidden(f.Key));
+
     /// <summary>Whether a reader of the application sees the field: it is asked for, or the application has a value from the time it was.</summary>
     public bool IsShown(string key, bool hasValue) => hasValue || !IsHidden(key);
 

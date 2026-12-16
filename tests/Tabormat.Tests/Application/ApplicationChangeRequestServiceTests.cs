@@ -4,6 +4,7 @@ using Moq;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Tabormat.Tests.TestDoubles;
@@ -309,6 +310,47 @@ public class ApplicationChangeRequestServiceTests
             Assert.That(row.OldValue, Is.Null);
             Assert.That(row.NewValue, Is.Null);
         });
+    }
+
+    // The event stopped asking for a field while the request waited: what is hidden is not written any more, and neither the history nor the e-mail says it was.
+    [Test]
+    public async Task Approve_FieldsHiddenMeanwhile_StayAsTheyWere_AndOnlyTheRestIsCorrected()
+    {
+        var created = await AskAsync(new CreateChangeRequestRequest { FirstName = "Honza", BirthNumber = BirthNumberFor(AnotherDay), HealthInsuranceCompanyId = _otpId });
+        var (number, born) = (_child.BirthNumber, _child.DateOfBirth);
+        Hide(ApplicationFieldCatalog.ChildDateOfBirth, ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldCatalog.ChildInsurance);
+
+        var (_, error, statusCode) = await _service.ApproveAsync(created.Id, _organizerUserId, false);
+
+        Assert.That(statusCode, Is.EqualTo(200), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That((_child.FirstName, _child.BirthNumber, _child.DateOfBirth, _child.HealthInsuranceCompanyId), Is.EqualTo(("Honza", number, born, (Guid?)_vzpId)));
+            Assert.That(_changeLog.Rows.Where(r => r.Actor == ChangeActor.Correction).Select(r => r.FieldKey), Is.EqualTo(new[] { "firstName" }));
+            Assert.That(_mails.Single().Text, Does.Contain("Opraveno: jméno."));
+            Assert.That(_stored.Single().BirthNumber, Is.Null, "a decided request keeps no number");
+        });
+    }
+
+    [Test]
+    public async Task Approve_NothingButFieldsHiddenMeanwhile_IsRefused_ButCanStillBeRejected()
+    {
+        var created = await AskAsync(new CreateChangeRequestRequest { HealthInsuranceCompanyId = _otpId });
+        Hide(ApplicationFieldCatalog.ChildInsurance);
+
+        var (_, error, statusCode) = await _service.ApproveAsync(created.Id, _organizerUserId, false);
+
+        Assert.That((statusCode, error), Is.EqualTo((400, ApplicationChangeRequestService.NotAskedForError)));
+        Assert.That((_child.HealthInsuranceCompanyId, _stored.Single().Status), Is.EqualTo(((Guid?)_vzpId, ChangeRequestStatus.Pending)));
+        Assert.That(_mails, Is.Empty);
+        Assert.That((await _service.RejectAsync(created.Id, _organizerUserId, false, new RejectChangeRequestRequest())).StatusCode, Is.EqualTo(200));
+    }
+
+    private void Hide(params string[] keys)
+    {
+        var camp = _application.Camp;
+        (camp.FieldSettings, camp.RequireBirthNumber, _) = ApplicationFieldModes.Apply(
+            camp.FieldSettings, camp.RequireBirthNumber, keys.ToDictionary(k => k, _ => ApplicationFieldMode.Hidden), camp.RequireBirthNumber);
     }
 
     [Test]

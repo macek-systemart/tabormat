@@ -21,7 +21,7 @@ public class ApplicationWizardFieldsTests
         {
             Assert.That(ApplicationWizardFields.HasGuardians(Defaults), Is.True);
             Assert.That(ApplicationWizardFields.HasGuardians(bothHidden), Is.False);
-            Assert.That(ApplicationWizardFields.HasPrimaryGuardian(onlyTheSecond), Is.False);
+            Assert.That(onlyTheSecond.HasPrimaryGuardian, Is.False);
             Assert.That(ApplicationWizardFields.HasGuardians(onlyTheSecond), Is.True);
         });
     }
@@ -38,5 +38,6 @@ public class ApplicationWizardFieldsTests
             (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Hidden));
 
         Assert.That(ApplicationWizardFields.HasGuardians(fields), Is.False);
+        Assert.That(ApplicationWizardRequests.Guardians(CreateReviewReadyState(), fields).PrimaryGuardian, Is.Null);
     }
 }

@@ -70,7 +70,7 @@ public class GuardianService : IGuardianService
 
         // A field the event hides: what the request carries in it is ignored without an error, and what the application holds from the time the field was asked for stays.
         var modes = application.FieldModes();
-        var takesPrimary = !modes.IsHidden(ApplicationFieldCatalog.PrimaryGuardian);
+        var takesPrimary = modes.HasPrimaryGuardian;
         var takesSecondary = !modes.IsHidden(ApplicationFieldCatalog.SecondaryGuardian);
         var primaryGuardian = await _primaryGuardianRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
         var secondaryGuardian = await _secondaryGuardianRepository.GetByApplicationIdAsync(applicationId, cancellationToken);

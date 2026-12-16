@@ -83,7 +83,7 @@
                                 {
                                     <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Věk</th>
                                 }
-                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@(Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian) ? "Účet rodiče" : "Zákonný zástupce")</th>
+                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@(Fields.HasPrimaryGuardian ? "Zákonný zástupce" : "Účet rodiče")</th>
                                 <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Odesláno</th>
                                 <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Nabídka místa</th>
                                 <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Akce</th>

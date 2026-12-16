@@ -39,6 +39,7 @@ public class ApplicationChangeRequestService(
     public const string NothingChangesError = "V žádosti není žádná změna proti tomu, co je v přihlášce.";
     public const string RequestNotFound = "Žádost o opravu nenalezena.";
     public const string DecidedError = "Žádost už byla vyřízená.";
+    public const string NotAskedForError = "Akce se na údaje z této žádosti už neptá, takže v přihlášce není co opravit. Žádost zamítněte.";
     public const string DateFromBirthNumberError = "Datum narození českého dítěte vychází z jeho rodného čísla. Požádejte o změnu rodného čísla.";
     public const string PendingStatusText = "čeká na rozhodnutí pořadatele";
 
@@ -191,8 +192,16 @@ public class ApplicationChangeRequestService(
             return (null, "Údaje dítěte v přihlášce chybí.", 400);
         }
 
+        // The event may have stopped asking for a field while the request waited: a hidden field keeps the value it has, as in every other write.
+        var modes = application.Camp.FieldModes();
+        var corrected = RequestedLabels(request, modes).ToList();
+        if (corrected.Count == 0)
+        {
+            return (null, NotAskedForError, 400);
+        }
+
         var names = await InsurerNamesAsync(cancellationToken);
-        var changes = Apply(request, child, names);
+        var changes = Apply(request, child, modes, names);
         child.UpdatedAt = time.GetUtcNow().UtcDateTime;
 
         request.Status = ChangeRequestStatus.Approved;
@@ -206,7 +215,7 @@ public class ApplicationChangeRequestService(
 
         await notices.SendAsync(
             application, "application_change_request_approved", $"Oprava údajů schválena – {application.Camp.Name}",
-            ApprovedText(application, child, request), request.Id, userId, cancellationToken);
+            ApprovedText(application, child, corrected), request.Id, userId, cancellationToken);
         return (Map(request, application, child, names, seesBirthNumber: false), null, 200);
     }
 
@@ -403,8 +412,11 @@ public class ApplicationChangeRequestService(
         return (entity, null);
     }
 
-    /// <summary>Writes the requested values into the child and returns what changed for the history; the birth number and the insurance company are reported without values.</summary>
-    private static List<FieldChange> Apply(ApplicationChangeRequest request, ChildInfo child, IReadOnlyDictionary<Guid, string> insurerNames)
+    /// <summary>
+    /// Writes the requested values into the child, except the fields the event hides, and returns what changed for the history; the birth number and the insurance company are reported
+    /// without values.
+    /// </summary>
+    private static List<FieldChange> Apply(ApplicationChangeRequest request, ChildInfo child, ApplicationFieldModes modes, IReadOnlyDictionary<Guid, string> insurerNames)
     {
         var changes = new List<FieldChange>();
         if (request.FirstName is { } firstName)
@@ -419,13 +431,13 @@ public class ApplicationChangeRequestService(
             child.LastName = lastName;
         }
 
-        if (request.DateOfBirth is { } dateOfBirth)
+        if (request.DateOfBirth is { } dateOfBirth && !modes.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
         {
             changes.Add(new FieldChange(KeyDateOfBirth, "Datum narození", child.DateOfBirth?.ToString("d. M. yyyy"), dateOfBirth.ToString("d. M. yyyy")));
             child.DateOfBirth = dateOfBirth;
         }
 
-        if (request.BirthNumberRequested)
+        if (request.BirthNumberRequested && !modes.IsHidden(ApplicationFieldCatalog.ChildBirthNumber))
         {
             // Hidden: the history says only that the number changed. A request that lost its number (a row decided before) leaves the one on file.
             if (!string.IsNullOrWhiteSpace(request.BirthNumber))
@@ -435,7 +447,7 @@ public class ApplicationChangeRequestService(
             }
         }
 
-        if (request.HealthInsuranceRequested)
+        if (request.HealthInsuranceRequested && !modes.IsHidden(ApplicationFieldCatalog.ChildInsurance))
         {
             var before = InsurerName(child.HealthInsuranceCompanyId, child.HealthInsuranceCompanyOther, insurerNames);
             child.HealthInsuranceCompanyId = request.HealthInsuranceCompanyId;
@@ -447,7 +459,8 @@ public class ApplicationChangeRequestService(
         return changes;
     }
 
-    private static IEnumerable<string> RequestedLabels(ApplicationChangeRequest request)
+    /// <summary>What the request asks to correct; with <paramref name="modes"/> only what the event still asks for.</summary>
+    private static IEnumerable<string> RequestedLabels(ApplicationChangeRequest request, ApplicationFieldModes? modes = null)
     {
         if (request.FirstName is not null)
         {
@@ -459,17 +472,17 @@ public class ApplicationChangeRequestService(
             yield return "příjmení";
         }
 
-        if (request.DateOfBirth is not null)
+        if (request.DateOfBirth is not null && modes?.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) != true)
         {
             yield return "datum narození";
         }
 
-        if (request.BirthNumberRequested)
+        if (request.BirthNumberRequested && modes?.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) != true)
         {
             yield return "rodné číslo";
         }
 
-        if (request.HealthInsuranceRequested)
+        if (request.HealthInsuranceRequested && modes?.IsHidden(ApplicationFieldCatalog.ChildInsurance) != true)
         {
             yield return "zdravotní pojišťovna";
         }
@@ -593,9 +606,9 @@ public class ApplicationChangeRequestService(
     }
 
     // The e-mail names the fields, never a value (the birth number least of all): the parent sees the values in the application.
-    private string ApprovedText(CampApplication application, ChildInfo? child, ApplicationChangeRequest request) =>
+    private string ApprovedText(CampApplication application, ChildInfo? child, IReadOnlyList<string> corrected) =>
         $"Dobrý den,\n\npořadatel schválil vaši žádost o opravu údajů dítěte{ChildSuffix(child)} v přihlášce na {application.Camp.Name}. " +
-        $"Opraveno: {string.Join(", ", RequestedLabels(request))}. Údaje v přihlášce jsou už nové.\n\n" +
+        $"Opraveno: {string.Join(", ", corrected)}. Údaje v přihlášce jsou už nové.\n\n" +
         $"Přihláška: {renderer.BuildParentApplicationUrl(application.Id)}";
 
     private string RejectedText(CampApplication application, ChildInfo? child, ApplicationChangeRequest request) =>

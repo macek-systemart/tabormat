@@ -55,7 +55,7 @@ public static class ApplicationFieldRules
     /// </summary>
     public static IReadOnlyList<string> MissingOfPrimaryGuardian(ApplicationFieldModes modes, GuardianFieldValues? guardian)
     {
-        if (modes.IsHidden(ApplicationFieldCatalog.PrimaryGuardian))
+        if (!modes.HasPrimaryGuardian)
         {
             return [];
         }
@@ -71,7 +71,7 @@ public static class ApplicationFieldRules
         Add(missing, modes, ApplicationFieldCatalog.PrimaryGuardianRelationship, guardian?.Relationship is not null);
         Add(missing, modes, ApplicationFieldCatalog.PrimaryGuardianPhone, !string.IsNullOrWhiteSpace(guardian?.Phone));
         Add(missing, modes, ApplicationFieldCatalog.PrimaryGuardianAddress, !string.IsNullOrWhiteSpace(guardian?.Address));
-        if (!isFilled && missing.Count == 0 && ApplicationFieldCatalog.All.Any(f => f.Section == ApplicationFieldCatalog.PrimaryGuardian && !modes.IsHidden(f.Key)))
+        if (!isFilled && missing.Count == 0)
         {
             missing.Add(ApplicationFieldCatalog.PrimaryGuardian);
         }

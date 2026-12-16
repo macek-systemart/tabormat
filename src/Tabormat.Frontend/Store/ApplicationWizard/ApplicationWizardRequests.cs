@@ -24,7 +24,7 @@ public static class ApplicationWizardRequests
 
     public static UpsertGuardiansRequest Guardians(ApplicationWizardState state, ApplicationFieldModes fields) => new()
     {
-        PrimaryGuardian = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian)
+        PrimaryGuardian = !fields.HasPrimaryGuardian
             ? null
             : new PrimaryGuardianRequest
             {

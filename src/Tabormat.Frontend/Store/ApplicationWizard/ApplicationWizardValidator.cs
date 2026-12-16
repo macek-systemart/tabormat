@@ -142,7 +142,7 @@ public static class ApplicationWizardValidator
     {
         var errors = new Dictionary<string, string>();
 
-        if (ApplicationWizardFields.HasPrimaryGuardian(fields))
+        if (fields.HasPrimaryGuardian)
         {
             var missing = ApplicationFieldRules.MissingOfPrimaryGuardian(fields, ApplicationWizardFields.PrimaryGuardian(state));
             var hasName = !fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianName);

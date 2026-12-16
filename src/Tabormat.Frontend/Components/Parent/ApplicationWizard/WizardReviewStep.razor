@@ -288,7 +288,7 @@
 
     private bool Shows(string key) => !Wizard.Fields.IsHidden(key);
 
-    private bool HasPrimaryGuardian => ApplicationWizardFields.HasPrimaryGuardian(Wizard.Fields);
+    private bool HasPrimaryGuardian => Wizard.Fields.HasPrimaryGuardian;
 
     private bool HasSecondaryGuardian => ApplicationWizardFields.HasSecondaryGuardian(Wizard.Fields);
 

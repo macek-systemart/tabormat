@@ -178,7 +178,7 @@
 
     private ApplicationFieldModes Fields => Wizard.Fields;
 
-    private bool HasPrimaryGuardian => ApplicationWizardFields.HasPrimaryGuardian(Fields);
+    private bool HasPrimaryGuardian => Fields.HasPrimaryGuardian;
 
     private bool IsRequired(string key) => Fields.IsRequired(key);
 

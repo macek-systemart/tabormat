@@ -396,6 +396,22 @@ public class ApplicationFieldEnforcementTests
         Assert.That(_child?.Nationality, Is.EqualTo(stored));
     }
 
+    // An answer from the time the event asked for the nationality stays and counts: a foreign child is not asked for a Czech birth number it does not have.
+    [TestCase("DE", null)]
+    [TestCase("CZ", "Pro české státní občanství je rodné číslo povinné.")]
+    public async Task HiddenNationality_OnFile_StillDecidesAboutTheBirthNumber(string onFile, string? expectedError)
+    {
+        SavedApplication();
+        _child!.Nationality = onFile;
+        SetModes((ApplicationFieldCatalog.ChildNationality, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required));
+        var requests = new Requests();
+        requests.Child.Nationality = "CZ";
+
+        Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ChildNationality)).Error, Is.EqualTo(expectedError));
+        Assert.That(await SubmissionRefusalAsync(), Is.EqualTo(expectedError));
+        Assert.That(_child.Nationality, Is.EqualTo(onFile));
+    }
+
     // ===== The guardians as a whole =====
 
     [Test]
@@ -405,6 +421,29 @@ public class ApplicationFieldEnforcementTests
 
         Assert.That(await SaveAsync(new Requests(), ApplicationFieldCatalog.PrimaryGuardian), Is.EqualTo(((string?)null, 200)));
         Assert.That((_primary, _secondary), Is.EqualTo(((PrimaryGuardian?)null, (SecondaryGuardian?)null)));
+
+        _child = new ChildInfo { ApplicationId = _applicationId, FirstName = "Tomáš", LastName = "Novák", Nationality = "SK" };
+        Assert.That(await SubmissionRefusalAsync(), Is.Null);
+        Assert.That(await ChecklistGapsAsync(), Is.Empty);
+    }
+
+    // Every field of a required guardian can be hidden one by one: the parent is then asked for nothing about him, so nothing may be missing either.
+    [TestCase(ApplicationFieldMode.Optional)]
+    [TestCase(ApplicationFieldMode.Required)]
+    public async Task AFirstGuardianWithEveryFieldHidden_MakesNoRow_AndTheApplicationCanBeSent(ApplicationFieldMode mode)
+    {
+        SetModes(
+            (ApplicationFieldCatalog.PrimaryGuardian, mode), (ApplicationFieldCatalog.PrimaryGuardianName, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.PrimaryGuardianRelationship, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.PrimaryGuardianAddress, ApplicationFieldMode.Hidden));
+        foreach (var sent in new PrimaryGuardianRequest?[] { null, new(), new() { Email = ParentEmail } })
+        {
+            var requests = new Requests();
+            (requests.Guardians.PrimaryGuardian, requests.Guardians.SecondaryGuardian) = (sent, null);
+
+            Assert.That(await SaveAsync(requests, ApplicationFieldCatalog.PrimaryGuardian), Is.EqualTo(((string?)null, 200)));
+            Assert.That(_primary, Is.Null);
+        }
 
         _child = new ChildInfo { ApplicationId = _applicationId, FirstName = "Tomáš", LastName = "Novák", Nationality = "SK" };
         Assert.That(await SubmissionRefusalAsync(), Is.Null);

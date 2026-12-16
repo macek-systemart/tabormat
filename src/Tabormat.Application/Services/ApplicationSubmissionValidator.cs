@@ -46,7 +46,7 @@ public class ApplicationSubmissionValidator : IApplicationSubmissionValidator
         }
 
         var primaryGuardian = await _primaryGuardianRepository.GetByApplicationIdAsync(application.Id, cancellationToken);
-        if (primaryGuardian is null && application.FieldModes().IsRequired(ApplicationFieldCatalog.PrimaryGuardian))
+        if (primaryGuardian is null && ApplicationFieldRules.MissingOfPrimaryGuardian(application.FieldModes(), null).Count > 0)
         {
             return "Před odesláním vyplňte údaje zákonného zástupce.";
         }

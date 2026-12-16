@@ -73,6 +73,7 @@ public class ApplicationWizardReducersTests
         yield return Set("date of birth", s => R.ReduceSetChildDateOfBirthAction(s, new(new DateOnly(2015, 3, 14))), Empty with { DateOfBirth = new DateOnly(2015, 3, 14) });
         yield return Set("gender", s => R.ReduceSetChildGenderAction(s, new(Gender.Female)), Empty with { Gender = Gender.Female });
         yield return Set("nationality", s => R.ReduceSetChildNationalityAction(s, new("SK")), Empty with { Nationality = "SK" });
+        yield return Set("saved nationality", s => R.ReduceSetChildSavedNationalityAction(s, new("SK")), Empty with { SavedNationality = "SK" });
         yield return Set("birth number", s => R.ReduceSetChildBirthNumberAction(s, new("150314/1234")), Empty with { BirthNumber = "150314/1234" });
         yield return Set("health insurer", s => R.ReduceSetChildHealthInsuranceCompanyAction(s, new(insurer)), Empty with { HealthInsuranceCompanyId = insurer });
         yield return Set("health restrictions", s => R.ReduceSetChildHealthRestrictionsAction(s, new("Alergie na ořechy")), Empty with { HealthRestrictions = "Alergie na ořechy" });

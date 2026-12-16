@@ -60,7 +60,7 @@
                             }
                         </div>
                     }
-                    else if (_primary is null && !Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian))
+                    else if (_primary is null && Fields.HasPrimaryGuardian)
                     {
                         <p class="text-sm text-text-secondary" data-no-primary-guardian>Prvního zákonného zástupce v přihlášce nemáte. Když ho chcete doplnit, napište pořadateli.</p>
                     }

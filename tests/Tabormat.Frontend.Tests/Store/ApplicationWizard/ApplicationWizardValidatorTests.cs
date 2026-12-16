@@ -271,6 +271,16 @@ public class ApplicationWizardValidatorTests
         Assert.That(Child(CreateValidState(s => s with { Nationality = "SK", BirthNumber = null }), camp).Keys, Is.EquivalentTo(new[] { "BirthNumber" }));
     }
 
+    // The answer the server holds from the time the camp asked counts here as it does there: a foreign child must not get stuck on a Czech birth number it does not have.
+    [TestCase("DE", new string[0])]
+    [TestCase("CZ", new[] { "BirthNumber" })]
+    public void Child_HiddenCitizenship_GoesByTheOneTheServerHolds(string saved, string[] expectedErrors)
+    {
+        var camp = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildNationality, ApplicationFieldMode.Hidden)));
+
+        Assert.That(Child(CreateValidState(s => s with { SavedNationality = saved, BirthNumber = null }), camp).Keys, Is.EquivalentTo(expectedErrors));
+    }
+
     [TestCase("140510/1234", "Rodné číslo nemá platný kontrolní součet (není dělitelné 11)")]
     [TestCase("140510 / 1005", null, Description = "spaces are ignored")]
     [TestCase("1405101005", null, Description = "without the slash")]

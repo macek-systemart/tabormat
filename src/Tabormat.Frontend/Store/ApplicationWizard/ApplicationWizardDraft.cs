@@ -66,6 +66,7 @@ public static class ApplicationWizardDraft
             DateOfBirth = child.DateOfBirth is { } dateOfBirth ? DateOnly.FromDateTime(dateOfBirth) : null,
             Gender = child.Gender,
             Nationality = string.IsNullOrWhiteSpace(child.Nationality) ? current.Nationality : child.Nationality,
+            SavedNationality = child.Nationality,
             BirthNumber = child.BirthNumber,
             HealthInsuranceCompanyId = child.HealthInsuranceCompany?.Id,
             HealthRestrictions = child.HealthRestrictions,

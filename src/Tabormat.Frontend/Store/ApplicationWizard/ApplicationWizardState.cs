@@ -44,6 +44,8 @@ public record ApplicationWizardState
     public DateOnly? DateOfBirth { get; init; }
     public Gender? Gender { get; init; }
     public string Nationality { get; init; } = "CZ";
+    /// <summary>The nationality the server holds of the child; null before the first save. It counts where the camp stopped asking for it.</summary>
+    public string? SavedNationality { get; init; }
     public string? BirthNumber { get; init; }
     public Guid? HealthInsuranceCompanyId { get; init; }
     public string? HealthRestrictions { get; init; }

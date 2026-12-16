@@ -161,6 +161,7 @@ public class ApplicationWizardDraftTests
         {
             CurrentStep = 0,
             DraftApplicationId = DraftId,
+            SavedNationality = sent.Nationality,
             // Consents are given at the submission, to the texts valid then (D-024): ticked again by the parent.
             DataProcessingConsent = false,
             CampTermsConsent = false,

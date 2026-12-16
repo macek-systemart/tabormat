@@ -297,6 +297,26 @@ public class McpSubmissionChecklistParityTests
         }, restRefusal: null);
     }
 
+    // The section of the guardian stays required, only each of its fields is hidden: the form then asks for nothing about him and sends only the e-mail of the account.
+    [TestCase(true)]
+    [TestCase(false, Description = "an API client leaves the guardian out")]
+    public async Task AnEventThatHidesEveryFieldOfTheRequiredGuardian_LetsTheApplicationThroughBoth(bool sendsTheEmail)
+    {
+        var campId = await _organizer.CreateOpenCampAsync(c => c.FieldSettings = ApplicationFieldCatalog.All
+            .Where(f => f.Section == ApplicationFieldCatalog.PrimaryGuardian).ToDictionary(f => f.Key, _ => ApplicationFieldMode.Hidden));
+
+        await AssertAgreeAsync(async () =>
+        {
+            var applicationId = await _parent.CreateDraftAsync(campId);
+            await _parent.PutChildAsync(applicationId);
+            var guardians = await _parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/guardians",
+                new UpsertGuardiansRequest { PrimaryGuardian = sendsTheEmail ? new PrimaryGuardianRequest { Email = _parent.Email } : null });
+            await CampFlow.EnsureAsync(guardians, HttpStatusCode.OK, "guardians without a field to fill in");
+            await _parent.PutConsentsAsync(applicationId);
+            return applicationId;
+        }, restRefusal: null);
+    }
+
     private async Task<Guid> ChildWrittenByTheToolAsync(Guid campId, string nationality)
     {
         var applicationId = await _parent.CreateDraftAsync(campId);
