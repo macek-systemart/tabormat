@@ -36,6 +36,21 @@ public class CzechLabelsTests
         });
     }
 
+    // The organizer picks the type by this word and reads the same one in the list of the questions.
+    [Test]
+    public void ForCustomFieldType_HasItsOwnWordForEveryType()
+    {
+        var words = Enum.GetValues<CustomFieldType>().Select(type => CzechLabels.ForCustomFieldType(type)).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(words, Has.None.Null);
+            Assert.That(words, Is.Unique);
+            Assert.That(CzechLabels.ForCustomFieldType(CustomFieldType.MultiSelect), Is.EqualTo("Výběr (více)"));
+            Assert.That(CzechLabels.ForCustomFieldType(null), Is.Null);
+        });
+    }
+
     [TestCase(ApplicationStatus.New, "Nová")]
     [TestCase(ApplicationStatus.PendingCompletion, "Čeká na doplnění")]
     [TestCase(ApplicationStatus.Approved, "Schváleno")]

@@ -26,6 +26,20 @@ public static class CzechLabels
         _ => null
     };
 
+    /// <summary>The type of a custom question, as the organizer picks and reads it.</summary>
+    public static string? ForCustomFieldType(CustomFieldType? fieldType) => fieldType switch
+    {
+        CustomFieldType.ShortText => "Krátký text",
+        CustomFieldType.LongText => "Dlouhý text",
+        CustomFieldType.Number => "Číslo",
+        CustomFieldType.Date => "Datum",
+        CustomFieldType.Select => "Výběr (jeden)",
+        CustomFieldType.MultiSelect => "Výběr (více)",
+        CustomFieldType.Checkbox => "Zaškrtávací pole",
+        CustomFieldType.File => "Soubor",
+        _ => null
+    };
+
     /// <summary>The word of the application status badge, the status filters, the parent's detail, exports and messages.</summary>
     public static string? ForApplicationStatus(ApplicationStatus? status) => status switch
     {

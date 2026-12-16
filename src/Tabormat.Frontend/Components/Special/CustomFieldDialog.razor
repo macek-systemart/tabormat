@@ -1,0 +1,633 @@
+@using Tabormat.Frontend.Components.Forms
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Tabormat.Shared.Enums
+
+@inject IJSRuntime JS
+
+@* The form of one custom question of the application, all eight types with their limits. It keeps and checks what the
+   organizer writes and hands the whole question over (OnSave); where it goes is the parent's: CustomFieldPanel saves it
+   to the event at once, the form of a new event (CampCustomFieldDrafts) keeps it until the event is created. The parent
+   renders it only while it is open, so every opening starts from Field. *@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="field-modal-title" data-field-modal="true">
+    <div class="bg-bg-card rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col" @ref="_dialogRef">
+        @* Header *@
+        <div class="p-6 border-b border-border flex items-center justify-between">
+            <h3 id="field-modal-title" class="text-lg font-bold text-text-primary">@(IsNew ? "Přidat pole" : "Upravit pole")</h3>
+            <button type="button"
+                    aria-label="Zavřít"
+                    class="h-11 w-11 -my-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors"
+                    @onclick="OnClose">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+        </div>
+        @* Body *@
+        <div class="p-6 space-y-4 overflow-y-auto">
+            @* Field type: chosen once, the answers are stored by it *@
+            @if (IsNew)
+            {
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary" for="field-type">Typ pole <span class="text-status-error-text">*</span></label>
+                    <select id="field-type"
+                            class="w-full h-12 pl-4 pr-10 rounded-lg bg-bg-input border @(_formTypeError is null ? "border-border-input" : "border-status-error-text") text-text-primary appearance-none focus:ring-2 focus:ring-primary focus:outline-none"
+                            aria-label="Typ pole"
+                            aria-invalid="@(_formTypeError is null ? null : "true")"
+                            aria-describedby="@(_formTypeError is null ? null : "field-type-error")"
+                            value="@(_formFieldType?.ToString() ?? string.Empty)"
+                            data-field-type-select="true"
+                            @onchange="OnFieldTypeChanged">
+                        <option value="" disabled selected="@(_formFieldType is null)">Vyberte typ...</option>
+                        @foreach (var fieldType in FieldTypes)
+                        {
+                            <option value="@fieldType">@CzechLabels.ForCustomFieldType(fieldType)</option>
+                        }
+                    </select>
+                    @if (_formTypeError is not null)
+                    {
+                        <p id="field-type-error" class="text-xs text-status-error-text font-medium" data-type-error>@_formTypeError</p>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary">Typ pole</label>
+                    <div class="h-12 px-4 rounded-lg bg-bg-input border border-border-input flex items-center text-text-muted">
+                        @CzechLabels.ForCustomFieldType(_formFieldType)
+                    </div>
+                </div>
+            }
+
+            @* Label *@
+            <div class="space-y-1.5">
+                <label class="block text-sm font-semibold text-text-primary" for="field-label">Název pole <span class="text-status-error-text">*</span></label>
+                <input type="text"
+                       id="field-label"
+                       class="w-full h-12 px-4 rounded-lg bg-bg-input border @(_formLabelError is null ? "border-border-input" : "border-status-error-text") text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                       placeholder="Název pole..."
+                       maxlength="100"
+                       aria-invalid="@(_formLabelError is null ? null : "true")"
+                       aria-describedby="@(_formLabelError is null ? null : "field-label-error")"
+                       value="@_formLabel"
+                       @oninput="OnLabelInput" />
+                @if (!string.IsNullOrEmpty(_formLabelError))
+                {
+                    <p id="field-label-error" class="text-xs text-status-error-text font-medium" data-label-error>@_formLabelError</p>
+                }
+            </div>
+
+            @* Description *@
+            <div class="space-y-1.5">
+                <label class="block text-sm font-semibold text-text-primary" for="field-description">Nápověda</label>
+                <input type="text"
+                       id="field-description"
+                       class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                       placeholder="Krátká nápověda pro vyplňujícího..."
+                       maxlength="500"
+                       value="@_formDescription"
+                       @oninput="e => _formDescription = e.Value?.ToString() ?? string.Empty" />
+            </div>
+
+            @* Required toggle *@
+            <div class="flex items-center gap-3">
+                <label class="inline-flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox"
+                           class="sr-only peer"
+                           checked="@_formIsRequired"
+                           @onchange="e => _formIsRequired = (bool)(e.Value ?? false)"
+                           data-required-toggle="true" />
+                    <div class="@ToggleTrackClass"></div>
+                    <span class="text-sm font-medium text-text-primary">Povinné pole</span>
+                </label>
+            </div>
+
+            @* After the application is sent the parent changes only the answers the organizer allows, until the deadline of the event (D-143); a file is uploaded by its own call, so a file question is never offered. *@
+            @if (_formFieldType != CustomFieldType.File)
+            {
+                <div>
+                    <label class="inline-flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox"
+                               class="sr-only peer"
+                               checked="@_formEditableAfterSubmit"
+                               @onchange="e => _formEditableAfterSubmit = (bool)(e.Value ?? false)"
+                               aria-describedby="field-editable-after-submit-help"
+                               data-editable-after-submit-toggle="true" />
+                        <div class="@ToggleTrackClass"></div>
+                        <span class="text-sm font-medium text-text-primary">Rodič může odpověď měnit i po odeslání přihlášky</span>
+                    </label>
+                    <p id="field-editable-after-submit-help" class="mt-1.5 pl-14 text-xs text-text-muted" data-editable-after-submit-help>
+                        Rodič ji změní sám do uzávěrky změn akce; vy se o změně dozvíte a vidíte ji v historii přihlášky.
+                    </p>
+                </div>
+            }
+
+            @* Sensitive: the answer is never given to the AI assistants (D-108); the help sits under the label, not under the switch. *@
+            <div>
+                <label class="inline-flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox"
+                           class="sr-only peer"
+                           checked="@_formIsSensitive"
+                           @onchange="OnSensitiveChanged"
+                           aria-describedby="field-sensitive-help"
+                           data-sensitive-toggle="true" />
+                    <div class="@ToggleTrackClass"></div>
+                    <span class="text-sm font-medium text-text-primary">Citlivý údaj – skrýt odpověď před AI asistenty</span>
+                </label>
+                @* Right under the label: why the switch turned on by itself. Always rendered, so a screen reader hears it while the name is typed. *@
+                <p role="status" class="@(SensitivePresetShown ? "mt-1 pl-14 text-xs font-medium text-text-primary" : null)" data-sensitive-preset>
+                    @if (SensitivePresetShown)
+                    {
+                        <text>Zapnuto podle názvu pole – můžete vypnout.</text>
+                    }
+                </p>
+                <p id="field-sensitive-help" class="mt-1.5 pl-14 text-xs text-text-muted" data-sensitive-help>
+                    AI asistent je aplikace jako Claude nebo ChatGPT, kterou si k Tabormatu připojíte vy nebo rodič. Uvidí jen otázku, ne odpověď; vy i rodič ji v Tabormatu vidíte dál. Hodí se pro alergie, léky a zdravotní údaje.
+                </p>
+            </div>
+
+            @* Sort order: a list that has its own way to put the questions in order leaves it out. *@
+            @if (ShowSortOrder)
+            {
+                <div class="space-y-1.5">
+                    <label class="block text-sm font-semibold text-text-primary" for="field-sort-order">Pořadí</label>
+                    <input type="number"
+                           id="field-sort-order"
+                           class="w-full h-12 px-4 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                           min="1"
+                           value="@_formSortOrder"
+                           @onchange="e => _formSortOrder = int.TryParse(e.Value?.ToString(), out var v) && v >= 1 ? v : 1" />
+                </div>
+            }
+
+            @* Type-specific validation fields *@
+            @if (_formFieldType == CustomFieldType.ShortText || _formFieldType == CustomFieldType.LongText)
+            {
+                <fieldset class="space-y-3 border border-border rounded-lg p-4" data-validation="text">
+                    <legend class="text-xs font-semibold text-text-secondary px-2">Validace textu</legend>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-min-length">Min. délka</label>
+                            <input id="field-min-length" type="number" min="0" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Min. délka"
+                                   aria-invalid="@LimitInvalid("field-min-length")"
+                                   aria-describedby="@LimitDescribedBy("field-min-length")"
+                                   value="@_formMinLength"
+                                   @onchange="e => _formMinLength = int.TryParse(e.Value?.ToString(), out var v) ? v : null" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-max-length">Max. délka</label>
+                            <input id="field-max-length" type="number" min="0" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Max. délka"
+                                   value="@_formMaxLength"
+                                   @onchange="e => _formMaxLength = int.TryParse(e.Value?.ToString(), out var v) ? v : null" />
+                        </div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-medium text-text-secondary" for="field-regex">Regex vzor</label>
+                        <input id="field-regex" type="text" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm font-mono focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               placeholder="^[a-zA-Z]+$"
+                               value="@_formRegex"
+                               @oninput="e => _formRegex = e.Value?.ToString()" />
+                    </div>
+                </fieldset>
+            }
+            else if (_formFieldType == CustomFieldType.Number)
+            {
+                <fieldset class="space-y-3 border border-border rounded-lg p-4" data-validation="number">
+                    <legend class="text-xs font-semibold text-text-secondary px-2">Validace čísla</legend>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-min-value">Min. hodnota</label>
+                            <input id="field-min-value" type="number" step="any" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Min. hodnota"
+                                   aria-invalid="@LimitInvalid("field-min-value")"
+                                   aria-describedby="@LimitDescribedBy("field-min-value")"
+                                   value="@DecimalInput.Format(_formMinValue)"
+                                   @onchange="e => _formMinValue = DecimalInput.ParseOrNull(e.Value?.ToString())" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-max-value">Max. hodnota</label>
+                            <input id="field-max-value" type="number" step="any" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Max. hodnota"
+                                   value="@DecimalInput.Format(_formMaxValue)"
+                                   @onchange="e => _formMaxValue = DecimalInput.ParseOrNull(e.Value?.ToString())" />
+                        </div>
+                    </div>
+                </fieldset>
+            }
+            else if (_formFieldType == CustomFieldType.Date)
+            {
+                <fieldset class="space-y-3 border border-border rounded-lg p-4" data-validation="date">
+                    <legend class="text-xs font-semibold text-text-secondary px-2">Validace data</legend>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-min-date">Od</label>
+                            <input id="field-min-date" type="date" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Od"
+                                   aria-invalid="@LimitInvalid("field-min-date")"
+                                   aria-describedby="@LimitDescribedBy("field-min-date")"
+                                   value="@(_formMinDate?.ToString("yyyy-MM-dd"))"
+                                   @onchange="e => _formMinDate = DateTime.TryParse(e.Value?.ToString(), out var v) ? v : null" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-max-date">Do</label>
+                            <input id="field-max-date" type="date" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Do"
+                                   value="@(_formMaxDate?.ToString("yyyy-MM-dd"))"
+                                   @onchange="e => _formMaxDate = DateTime.TryParse(e.Value?.ToString(), out var v) ? v : null" />
+                        </div>
+                    </div>
+                </fieldset>
+            }
+            else if (_formFieldType == CustomFieldType.Select || _formFieldType == CustomFieldType.MultiSelect)
+            {
+                <fieldset class="space-y-3 border border-border rounded-lg p-4" data-validation="select">
+                    <legend class="text-xs font-semibold text-text-secondary px-2">Možnosti výběru</legend>
+                    @if (_formOptions.Count > 0)
+                    {
+                        <div class="space-y-2" data-options-list="true">
+                            @for (var i = 0; i < _formOptions.Count; i++)
+                            {
+                                var idx = i;
+                                <div class="flex items-center gap-2">
+                                    <input type="text"
+                                           class="flex-1 h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                           placeholder="Hodnota..."
+                                           aria-label="@($"Možnost {idx + 1}")"
+                                           aria-invalid="@(IsRepeatedOption(idx) ? "true" : null)"
+                                           aria-describedby="@(IsRepeatedOption(idx) ? "field-limit-error" : null)"
+                                           value="@_formOptions[idx].Label"
+                                           @oninput="e => UpdateOption(idx, e.Value?.ToString() ?? string.Empty)" />
+                                    <button type="button"
+                                            class="h-11 w-11 shrink-0 rounded-lg hover:bg-status-error-bg flex items-center justify-center text-text-muted hover:text-status-error-text transition-colors"
+                                            title="Odebrat"
+                                            aria-label="@($"Odebrat možnost {idx + 1}")"
+                                            @onclick="() => RemoveOption(idx)">
+                                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <button type="button"
+                            class="inline-flex items-center gap-1 text-sm text-link font-medium hover:underline"
+                            data-add-option="true"
+                            @onclick="AddOption">
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                        Přidat možnost
+                    </button>
+                    @if (_formFieldType == CustomFieldType.MultiSelect)
+                    {
+                        <div class="space-y-1.5 pt-2 border-t border-border">
+                            <label class="block text-xs font-medium text-text-secondary" for="field-max-select">Max. počet výběrů</label>
+                            <input id="field-max-select" type="number" min="1" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                                   aria-label="Max. počet výběrů"
+                                   value="@_formMaxSelectCount"
+                                   @onchange="e => _formMaxSelectCount = int.TryParse(e.Value?.ToString(), out var v) ? v : null" />
+                        </div>
+                    }
+                </fieldset>
+            }
+            else if (_formFieldType == CustomFieldType.File)
+            {
+                <fieldset class="space-y-3 border border-border rounded-lg p-4" data-validation="file">
+                    <legend class="text-xs font-semibold text-text-secondary px-2">Validace souboru</legend>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-medium text-text-secondary" for="field-file-types">Povolené typy (oddělené čárkou)</label>
+                        <input id="field-file-types" type="text" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               placeholder=".pdf, .jpg, .png"
+                               value="@(_formAllowedFileTypes != null ? string.Join(", ", _formAllowedFileTypes) : "")"
+                               @oninput="e => _formAllowedFileTypes = ParseFileTypes(e.Value?.ToString())" />
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-medium text-text-secondary" for="field-max-size">Max. velikost (MB)</label>
+                        <input id="field-max-size" type="number" min="1" class="w-full h-10 px-3 rounded-lg bg-bg-input border border-border-input text-text-primary text-sm focus:ring-2 focus:ring-primary focus:border-primary-strong focus:outline-none"
+                               aria-label="Max. velikost (MB)"
+                               value="@_formMaxFileSizeMB"
+                               @onchange="e => _formMaxFileSizeMB = int.TryParse(e.Value?.ToString(), out var v) ? v : null" />
+                    </div>
+                </fieldset>
+            }
+
+            @* Limits no answer could satisfy, or options that cannot be told apart (checked before saving). *@
+            @if (_formLimitError is not null)
+            {
+                <p id="field-limit-error" class="text-xs text-status-error-text font-medium" role="alert" data-limit-error>@_formLimitError</p>
+            }
+        </div>
+        @* Footer *@
+        <div class="p-6 border-t border-border flex justify-end gap-3">
+            <button type="button"
+                    class="px-5 py-2.5 rounded-lg border border-border text-text-primary font-semibold text-sm hover:bg-bg-input transition-all"
+                    @onclick="OnClose">
+                Zrušit
+            </button>
+            <button type="button"
+                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled="@IsSaving"
+                    data-save-field="true"
+                    @onclick="HandleSave">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                @(IsSaving ? "Ukládám..." : "Uložit")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>The question to change; <c>null</c> for a new one.</summary>
+    [Parameter]
+    public CreateCustomFieldRequest? Field { get; set; }
+
+    /// <summary>The place a new question gets.</summary>
+    [Parameter]
+    public int NewSortOrder { get; set; } = 1;
+
+    /// <summary>Whether the place in the order is typed here.</summary>
+    [Parameter]
+    public bool ShowSortOrder { get; set; } = true;
+
+    [Parameter]
+    public bool IsSaving { get; set; }
+
+    /// <summary>The question as it passed the checks of the form.</summary>
+    [Parameter]
+    public EventCallback<CreateCustomFieldRequest> OnSave { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private bool IsNew => Field is null;
+
+    private static readonly CustomFieldType[] FieldTypes =
+    [
+        CustomFieldType.ShortText, CustomFieldType.LongText, CustomFieldType.Number, CustomFieldType.Date,
+        CustomFieldType.Select, CustomFieldType.MultiSelect, CustomFieldType.Checkbox, CustomFieldType.File
+    ];
+
+    // Form fields
+    private CustomFieldType? _formFieldType;
+    private string _formLabel = string.Empty;
+    private string? _formDescription;
+    private bool _formIsRequired;
+    private bool _formIsSensitive;
+    private bool _formEditableAfterSubmit;
+
+    // Set once the organizer ticks or unticks the box: from then on the name of the field no longer presets it (SensitiveFieldHint).
+    private bool _sensitiveTouched;
+
+    // The switch turned itself on from the name of a new field; says why until the organizer decides.
+    private bool SensitivePresetShown => IsNew && !_sensitiveTouched && _formIsSensitive;
+
+    // Both switches of the dialog. shrink-0: a long label wrapping on a phone must not squeeze the track under the knob. The focus ring has a gap
+    // in the colour of the card and the strong green, so it shows on the green track of a ticked switch too.
+    private const string ToggleTrackClass =
+        "w-11 h-6 shrink-0 bg-gray-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-primary-strong peer-focus:ring-offset-2 peer-focus:ring-offset-bg-card peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-700 relative";
+
+    private int _formSortOrder;
+    private string? _formLabelError;
+    private string? _formTypeError;
+    private string? _formLimitError;
+
+    // Text validation
+    private int? _formMinLength;
+    private int? _formMaxLength;
+    private string? _formRegex;
+
+    // Number validation
+    private decimal? _formMinValue;
+    private decimal? _formMaxValue;
+
+    // Date validation
+    private DateTime? _formMinDate;
+    private DateTime? _formMaxDate;
+
+    // Select/MultiSelect
+    private List<OptionItem> _formOptions = new();
+    private int? _formMaxSelectCount;
+
+    // File validation
+    private string[]? _formAllowedFileTypes;
+    private int? _formMaxFileSizeMB;
+
+    private class OptionItem
+    {
+        public string Label { get; set; } = string.Empty;
+    }
+
+    protected override void OnInitialized()
+    {
+        if (Field is not { } field)
+        {
+            _formSortOrder = NewSortOrder;
+            return;
+        }
+
+        _formFieldType = field.FieldType;
+        _formLabel = field.Label;
+        _formDescription = field.Description;
+        _formIsRequired = field.IsRequired;
+        _formIsSensitive = field.IsSensitive;
+        _formEditableAfterSubmit = field.EditableAfterSubmit;
+        _sensitiveTouched = true;
+        _formSortOrder = field.SortOrder;
+
+        // Text
+        _formMinLength = field.ValidationMinLength;
+        _formMaxLength = field.ValidationMaxLength;
+        _formRegex = field.ValidationRegex;
+
+        // Number
+        _formMinValue = field.ValidationMinValue;
+        _formMaxValue = field.ValidationMaxValue;
+
+        // Date
+        _formMinDate = field.ValidationMinDate;
+        _formMaxDate = field.ValidationMaxDate;
+
+        // Select
+        _formMaxSelectCount = field.ValidationMaxSelectCount;
+        _formOptions = field.Options?.Select(o => new OptionItem { Label = o.Label }).ToList() ?? new();
+
+        // File
+        _formAllowedFileTypes = field.ValidationAllowedFileTypes;
+        _formMaxFileSizeMB = field.ValidationMaxFileSizeMB;
+    }
+
+    private void OnLabelInput(ChangeEventArgs e)
+    {
+        _formLabel = e.Value?.ToString() ?? string.Empty;
+
+        // A new field named like an allergy or a diagnosis starts as sensitive, until the organizer decides (D-113).
+        if (IsNew && !_sensitiveTouched)
+        {
+            _formIsSensitive = SensitiveFieldHint.LooksSensitive(_formLabel);
+        }
+    }
+
+    private void OnSensitiveChanged(ChangeEventArgs e)
+    {
+        _formIsSensitive = (bool)(e.Value ?? false);
+        _sensitiveTouched = true;
+    }
+
+    private bool ValidateForm()
+    {
+        _formLabelError = null;
+        _formTypeError = null;
+        _formLimitError = null;
+        _limitFieldId = null;
+        _repeatedOptionValue = null;
+
+        if (string.IsNullOrWhiteSpace(_formLabel))
+        {
+            _formLabelError = "Název pole je povinný.";
+        }
+
+        // Without a type "Uložit" did nothing and said nothing.
+        if (_formFieldType is null)
+        {
+            _formTypeError = "Vyberte typ pole.";
+        }
+
+        if (_formLabelError is not null || _formTypeError is not null)
+        {
+            _focusInvalidPending = true;
+            return false;
+        }
+
+        _formLimitError = LimitError();
+        _focusInvalidPending = _formLimitError is not null;
+        return _formLimitError is null;
+    }
+
+    // The field a limit error is about (B-094): the minimum of the pair that no answer could satisfy, or the repeated
+    // options; they are marked aria-invalid and tied to the message, and the first takes the focus.
+    private string? _limitFieldId;
+    private string? _repeatedOptionValue;
+    private ElementReference _dialogRef;
+    private bool _focusInvalidPending;
+
+    private string? LimitInvalid(string id) => _formLimitError is not null && _limitFieldId == id ? "true" : null;
+
+    private string? LimitDescribedBy(string id) => LimitInvalid(id) is null ? null : "field-limit-error";
+
+    private bool IsRepeatedOption(int index) =>
+        _formLimitError is not null && _repeatedOptionValue is not null && index < _formOptions.Count
+        && !string.IsNullOrWhiteSpace(_formOptions[index].Label)
+        && string.Equals(OptionValue(_formOptions[index].Label), _repeatedOptionValue, StringComparison.OrdinalIgnoreCase);
+
+    private static string OptionValue(string label) => label.Trim().ToLowerInvariant().Replace(" ", "_");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInvalidPending)
+        {
+            _focusInvalidPending = false;
+            await JS.InvokeVoidAsync("Tabormat.focusFirstInvalid", _dialogRef);
+        }
+    }
+
+    // The same rules as the server (CustomFieldService): limits no answer could satisfy would make a required field
+    // impossible to fill in, and options that differ only in case would get the same stored value ("M" and "m").
+    private string? LimitError()
+    {
+        switch (_formFieldType)
+        {
+            case CustomFieldType.ShortText or CustomFieldType.LongText when _formMinLength > _formMaxLength:
+                _limitFieldId = "field-min-length";
+                return "Minimální délka nesmí být větší než maximální.";
+            case CustomFieldType.Number when _formMinValue > _formMaxValue:
+                _limitFieldId = "field-min-value";
+                return "Minimální hodnota nesmí být větší než maximální.";
+            case CustomFieldType.Date when _formMinDate > _formMaxDate:
+                _limitFieldId = "field-min-date";
+                return "Datum „Od“ nesmí být po datu „Do“.";
+            case CustomFieldType.Select or CustomFieldType.MultiSelect:
+                var repeated = BuildOptions()?
+                    .GroupBy(option => option.Value, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault(group => group.Count() > 1);
+                _repeatedOptionValue = repeated?.Key;
+                return repeated is null
+                    ? null
+                    : $"Možnost „{repeated.First().Label}“ se opakuje (velká a malá písmena se nerozlišují).";
+            default:
+                return null;
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        if (!ValidateForm()) return;
+
+        await OnSave.InvokeAsync(new CreateCustomFieldRequest
+        {
+            FieldType = _formFieldType,
+            Label = _formLabel,
+            Description = _formDescription,
+            IsRequired = _formIsRequired,
+            IsSensitive = _formIsSensitive,
+            EditableAfterSubmit = _formFieldType != CustomFieldType.File && _formEditableAfterSubmit,
+            SortOrder = _formSortOrder,
+            ValidationMinLength = _formMinLength,
+            ValidationMaxLength = _formMaxLength,
+            ValidationRegex = _formRegex,
+            ValidationMinValue = _formMinValue,
+            ValidationMaxValue = _formMaxValue,
+            ValidationMinDate = _formMinDate,
+            ValidationMaxDate = _formMaxDate,
+            ValidationMaxSelectCount = _formMaxSelectCount,
+            ValidationAllowedFileTypes = _formAllowedFileTypes,
+            ValidationMaxFileSizeMB = _formMaxFileSizeMB,
+            Options = BuildOptions()
+        });
+    }
+
+    private List<CustomFieldOptionDto>? BuildOptions()
+    {
+        if (_formFieldType is not (CustomFieldType.Select or CustomFieldType.MultiSelect)) return null;
+        if (_formOptions.Count == 0) return null;
+
+        return _formOptions
+            .Where(o => !string.IsNullOrWhiteSpace(o.Label))
+            .Select((o, i) => new CustomFieldOptionDto
+            {
+                Value = OptionValue(o.Label),
+                Label = o.Label.Trim(),
+                SortOrder = i
+            })
+            .ToList();
+    }
+
+    private void AddOption()
+    {
+        _formOptions.Add(new OptionItem());
+    }
+
+    private void RemoveOption(int index)
+    {
+        if (index >= 0 && index < _formOptions.Count)
+            _formOptions.RemoveAt(index);
+    }
+
+    private void UpdateOption(int index, string value)
+    {
+        if (index >= 0 && index < _formOptions.Count)
+            _formOptions[index].Label = value;
+    }
+
+    private void OnFieldTypeChanged(ChangeEventArgs e)
+    {
+        // The select offers only the names of the enum; "" (the placeholder) is none.
+        _formFieldType = Enum.TryParse<CustomFieldType>(e.Value?.ToString(), out var fieldType) ? fieldType : null;
+        _formTypeError = null;
+        _formLimitError = null;
+    }
+
+    private static string[]? ParseFileTypes(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+}
