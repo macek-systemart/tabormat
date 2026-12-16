@@ -241,7 +241,7 @@ public class DemoDataTests
     [Test]
     public void Minimal_pdf_is_a_pdf_document()
     {
-        var pdf = DemoSeeder.MinimalPdf("Test");
+        var pdf = DemoSteps.MinimalPdf("Test");
 
         using var document = UglyToad.PdfPig.PdfDocument.Open(pdf);
         Assert.That(document.NumberOfPages, Is.EqualTo(1));
