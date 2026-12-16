@@ -142,7 +142,8 @@ public class McpTextChannelSweepTests
             Regex pattern;
             if (kind == McpValueKind.Date)
             {
-                var date = new DateTime(2031, 2, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(DateRank(leaf) * 29 + index);
+                // Years of their own: the other classes of the shard write dates of 2031 into events the public reads (McpProposalKindsTests), and the sweep reads the events of the whole database.
+                var date = new DateTime(2061, 2, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(DateRank(leaf) * 29 + index);
                 value = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 pattern = DatePattern(date);
             }
