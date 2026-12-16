@@ -1,5 +1,6 @@
 # Render Blueprint: Tabormat z hotového image, Render Postgres a disk pro /data.
-# Specifikace: https://render.com/docs/blueprint-spec (ověřeno 2026-12-11). Postup a limity: docs/HOSTING.md.
+# Specifikace: https://render.com/docs/blueprint-spec (ověřeno 2026-12-11, zkušební nasazení 1.0.0 2026-12-16). Postup a
+# limity: docs/HOSTING.md.
 #
 # Co to stojí (ceník https://render.com/pricing, 2026-12-11): služba 0.5c-512mb 7 USD, disk 0,25 USD za GB a měsíc (10 GB = 2,50 USD),
 # Postgres 0.1c-256mb 6 USD a jeho úložiště 0,30 USD za GB (5 GB = 1,50 USD), dohromady zhruba 17 USD měsíčně. Plán free nejde:
@@ -22,8 +23,7 @@ services:
     healthCheckPath: /health
     # Datová složka instance: nahrané soubory, vygenerované klíče (secrets.json), setup token a zálohy. Disk je jen na placeném plánu,
     # služba s diskem jde nasadit jen s krátkým výpadkem a nejde škálovat na víc instancí. Render jednou denně dělá snímek disku a drží
-    # ho 7 dní. Image běží jako uživatel bez rootu (uid 1654); komu Render disk přidělí, dokumentace neuvádí (neověřeno, ověřit
-    # nahráním souboru při zkušebním nasazení).
+    # ho 7 dní. Image běží jako uživatel bez rootu (uid 1654); Render mu na disk dává zápis přes skupinu.
     disk:
       name: tabormat-data
       mountPath: /data

@@ -45,8 +45,8 @@ hostingu, takže data dětí a rodičů zůstávají u ní.
   aktualizací databáze se databáze sama zálohuje. Obnova příkazem image nebo skriptem `restore.sh`.
 - **Verze a aktualizace:** patička „Tabormat {verze} · MIT · Podpořit projekt“ (odkaz na podporu jde vypnout) a stránka
   O aplikaci s verzí a licencí. Server dvakrát denně zjistí, jestli vyšla nová verze (bez telemetrie, jde vypnout),
-  a pořadateli ukáže upozornění s návodem k aktualizaci podle platformy; rozpoznání Railway a Render na těchto
-  platformách zatím ověřené není.
+  a pořadateli ukáže upozornění s návodem k aktualizaci podle platformy; na Railway
+  rozpoznání zatím ověřené není.
 - **Demo režim:** ukázková instance se smyšlenými daty, která jde příkazem image `demo-reset` kdykoli založit znovu (veřejné demo to dělá každou noc); e-maily neodcházejí, ale
   zachytí se na stránce „Odeslaná pošta (ukázka)“, a účty ani nastavení pošty nejdou měnit.
 - **Provoz:** jeden image pro `linux/amd64` i `linux/arm64` a PostgreSQL 17, průvodce prvním spuštěním `/setup`,
@@ -98,11 +98,10 @@ verzi a ověří je proti `SHA256SUMS` vydání.
 <!-- deploy:end -->
 
 Na Renderu blueprint [render.yaml](render.yaml) založí službu z hotového image, databázi Render Postgres a disk pro `/data`.
-Potřebuje placené plány: plán Free nemá disk, bez provozu usne a blokuje odchozí porty 465 a 587. Podle ceníku
-Renderu (ověřeno 11. 12. 2026) vyjde nejmenší použitelná sestava zhruba na 15,50 USD měsíčně.
+Potřebuje placené plány: plán Free nemá disk, bez provozu usne a blokuje odchozí porty 465 a 587. Nejmenší
+použitelná sestava vyjde zhruba na 17 USD měsíčně (odhad Renderu při zkušebním nasazení 16. 12. 2026).
 
-Šablonu pro Railway doplníme, až bude zveřejněná; tlačítko „Deploy on Railway“ přibude nad tlačítko Renderu. Do té doby jde Tabormat
-na Railway nasadit ručně podle [deploy/railway/README.md](deploy/railway/README.md). Railway má odchozí SMTP jen od
+Na Railway jde Tabormat nasadit ručně podle [deploy/railway/README.md](deploy/railway/README.md). Railway má odchozí SMTP jen od
 plánu Pro (20 USD měsíčně podle ceníku ověřeného 11. 12. 2026), na nižších plánech Tabormat e-maily neodešle.
 
 ### Po instalaci

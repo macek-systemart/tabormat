@@ -9,7 +9,7 @@ import InstallButtons from '../../../components/InstallButtons.astro';
 [Render](https://render.com/) nasadí Tabormat podle souboru
 [`render.yaml`](https://github.com/macek-systemart/tabormat/blob/main/render.yaml) v kořeni repozitáře (Blueprint): službu
 z image `ghcr.io/macek-systemart/tabormat`, disk pro `/data` a databázi Render Postgres 17 v regionu Frankfurt. Údaje
-o Renderu pocházejí z jeho dokumentace ověřené 11. 12. 2026.
+o Renderu pocházejí z jeho dokumentace ověřené 11. 12. 2026 a ze zkušebního nasazení verze 1.0.0 16. 12. 2026.
 
 <InstallButtons targets={['render']} />
 
@@ -21,9 +21,12 @@ o Renderu pocházejí z jeho dokumentace ověřené 11. 12. 2026.
 ## Co to stojí
 
 Blueprint nastavuje nejlevnější použitelnou sestavu ([Pricing](https://render.com/pricing)): služba `0.5c-512mb`
-7 USD, disk 10 GB za 2,50 USD (0,25 USD za GB a měsíc) a databáze `0.1c-256mb` 6 USD, zhruba **15,50 USD měsíčně**.
-Jestli Tabormatu stačí 512 MB paměti při běžném provozu, ověřené není; když ho Render ukončí pro nedostatek paměti,
-zvyšte plán služby na `1c-2g`.
+7 USD, disk 10 GB za 2,50 USD (0,25 USD za GB a měsíc), databáze `0.1c-256mb` 6 USD a její úložiště 5 GB za 1,50 USD
+(0,30 USD za GB a měsíc), zhruba **17 USD měsíčně**. Úložiště databáze jde později zvětšit, zmenšit ne.
+
+Při zkušebním nasazení bez dat zabrala aplikace zhruba 250 MB z 512 MB paměti a přihlášení trvalo 2 až 4 sekundy
+(půl procesoru). Provoz s daty a více lidmi najednou ověřený není; když je aplikace pomalá nebo ji Render ukončí pro
+nedostatek paměti, zvyšte plán služby na `1c-2g`.
 
 ## Po nasazení
 

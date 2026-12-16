@@ -31,7 +31,7 @@ Zeptej se, kde má Tabormat běžet, a shrň rozdíly:
 |---|---|---|
 | Vlastní server (VPS) s Dockerem | nejlevnější provoz, plná kontrola | doména s DNS na server, porty 80 a 443, poskytovatel nesmí blokovat odchozí SMTP |
 | Railway | bez správy serveru | jen plán Pro (nižší plány mají SMTP vypnuté) |
-| Render | bez správy serveru | jen placené plány (Free usíná, nemá disk a blokuje porty 465 a 587), zhruba 15,50 USD měsíčně |
+| Render | bez správy serveru | jen placené plány (Free usíná, nemá disk a blokuje porty 465 a 587), zhruba 17 USD měsíčně |
 
 Zjisti také, přes jakou poštu bude organizace posílat (SMTP server a port). Microsoft 365 a Outlook.com nefungují
 (přihlášení heslem), Gmail jen s heslem aplikace, Seznam podle své nápovědy nabízí SMTP jen na portu 465. Podrobně: https://tabormat.cz/dokumentace/posta/
@@ -128,7 +128,7 @@ Ze serveru nic neinstaluješ, uživatele provedeš dashboardem.
 
 ## 6. Render
 
-1. Ověř, že počítá s placenými plány (služba `0.5c-512mb`, disk, databáze `0.1c-256mb`, zhruba 15,50 USD měsíčně).
+1. Ověř, že počítá s placenými plány (služba `0.5c-512mb`, disk, databáze `0.1c-256mb`, zhruba 17 USD měsíčně).
 2. Nasazení z Blueprintu: https://render.com/deploy?repo=https://github.com/macek-systemart/tabormat (soubor `render.yaml`
    v kořeni repozitáře).
 3. Po nasazení zkontroluj `curl -fsS https://JMÉNO.onrender.com/health`. Token je v proměnné `Setup__Token` služby

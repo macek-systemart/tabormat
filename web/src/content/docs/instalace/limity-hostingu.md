@@ -52,8 +52,13 @@ Co primární zdroj nepotvrdil, je označené „neověřeno“.
   trvalý disk a odchozí porty 25, 465 a 587 jsou zablokované. Databáze Free vyprší 30 dní po vytvoření a nemá zálohy.
   Port 25 je zablokovaný u všech služeb, i placených. Jestli je na Free otevřený port 2525: neověřeno.
 - **Nejlevnější použitelná sestava** ([Pricing](https://render.com/pricing)): služba `0.5c-512mb` 7 USD, disk 0,25 USD
-  za GB a měsíc (10 GB = 2,50 USD) a databáze `0.1c-256mb` 6 USD, zhruba 15,50 USD měsíčně (součet z ceníku). Jestli
-  Tabormatu stačí 512 MB paměti při běžném provozu: neověřeno.
+  za GB a měsíc (10 GB = 2,50 USD) a databáze `0.1c-256mb` 6 USD s úložištěm 0,30 USD za GB (5 GB = 1,50 USD), zhruba
+  17 USD měsíčně (stejně to odhadl Render při nasazení 16. 12. 2026). Bez `diskSizeGB` založí Render databázi s 15 GB.
+  Prázdná instance zabrala zhruba 250 MB z 512 MB paměti, přihlášení trvalo 2 až 4 sekundy; běžný provoz: neověřeno.
+- **Adresa návštěvníka:** před službou stojí Cloudflare, poslední adresa v `X-Forwarded-For` patří jemu a adresa
+  návštěvníka je předposlední. Blueprint proto nastavuje `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; bez toho by limit
+  přihlášení sdíleli všichni za stejným uzlem Cloudflare (ověřeno nasazením 16. 12. 2026).
+- **Odchozí pošta:** z placené služby jsou otevřené porty 465, 587 a 993 (ověřeno nasazením 16. 12. 2026).
 - **Disk** ([Disks](https://render.com/docs/disks)): jen pro placené služby; služba s diskem nejde škálovat na víc
   instancí a nasazuje se s krátkým výpadkem; disk nejde zmenšit; snímek vzniká jednou za 24 hodin a drží se 7 dní.
 - **Aktualizace:** služba z image se po vydání nové verze sama nenasadí. Nasazení spustí „Manual Deploy“ nebo

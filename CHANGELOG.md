@@ -6,6 +6,12 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Opraveno
+
+- Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
+  úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje
+  proměnnou `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` doplnit ručně.
+
 ## [1.0.0] - 2026-12-14
 
 První vydání Tabormatu jako samostatně hostované aplikace: jedna instalace patří jedné organizaci, která pořádá dětské
