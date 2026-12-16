@@ -211,10 +211,11 @@ async function expectFitsLaptopAndPhone(page: Page, what: string) {
     // (i těch, které se rozběhnou až po prvních: vyplněné pole jinak axe měří uprostřed přechodu).
     await page.evaluate(async (dark) => {
       document.documentElement.classList.toggle('dark', dark);
+      const running = () => document.getAnimations().filter((animation) => animation.playState === 'running');
       do {
-        await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+        await Promise.all(running().map((animation) => animation.finished.catch(() => undefined)));
         await new Promise((resolve) => requestAnimationFrame(resolve));
-      } while (document.getAnimations().length > 0);
+      } while (running().length > 0);
     }, colorScheme === 'dark');
     expect(await seriousA11yViolations(page), `axe (${colorScheme}): ${what}`).toEqual([]);
   }
@@ -415,6 +416,7 @@ test('vlastní pořadatel: průvodce z úvodu, vlastní značka v celé aplikaci
   const signIn = page.locator('[data-demo-organizer-sign-in]');
   let email = '';
   let password = '';
+  let campPath = '';
   await test.step('hotovo: údaje k návratu, vlastní značka bez nového načtení', async () => {
     await page.getByRole('button', { name: 'Založit organizaci' }).click();
     await expect(page.getByRole('heading', { level: 2, name: `Organizace ${NAME} je založená` })).toBeVisible();
@@ -422,6 +424,8 @@ test('vlastní pořadatel: průvodce z úvodu, vlastní značka v celé aplikaci
     [email, password] = await signIn.locator('[data-copy-text]').allTextContents();
     expect(email).toMatch(/^zkouska-[a-z0-9]{8}@tabormat\.test$/);
     expect(password).toMatch(/^[a-z0-9]{4}(-[a-z0-9]{4}){2}$/);
+    campPath = (await page.getByRole('link', { name: 'Stránka tábora pro rodiče' }).getAttribute('href')) ?? '';
+    expect(campPath).toMatch(/^\/parent\/camps\/[0-9a-f-]{36}$/);
     await expect(brandName).toHaveText(NAME);
     await expect(page.locator('[data-brand-logo]').first()).toBeVisible();
     await expect(page).toHaveTitle('Vlastní pořadatel – Skauti');
@@ -452,6 +456,15 @@ test('vlastní pořadatel: průvodce z úvodu, vlastní značka v celé aplikaci
     await logoutViaMenu(page);
     await expect(brandName).toHaveText(ORGANIZATION);
     await expect.poll(primary).toBe(sampleColor);
+  });
+
+  await test.step('tábor, který v katalogu není, otevře na odkaz i nepřihlášený', async () => {
+    await page.goto(campPath);
+    await waitForAppReady(page);
+    await expect(page.getByRole('heading', { level: 1, name: SUMMER_CAMP })).toBeVisible();
+    await expect(page.locator('[data-camp-organizer]')).toHaveText(NAME);
+    await page.goto('/auth/login');
+    await waitForAppReady(page);
   });
 
   await test.step('návrat s údaji: zase jeho organizace', async () => {

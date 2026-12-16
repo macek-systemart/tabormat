@@ -235,6 +235,18 @@ public class SetupTests
         });
     }
 
+    // The accounts card carries the way to a trial organization for a visitor; a signed-in user has no card, so the closed door shows it itself.
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public void TheClosedDoor_ForASignedInUser_LeadsToATrialOrganization_OnlyOnTheDemo(bool demo, int links)
+    {
+        _availability.Open = false;
+        _features.Demo = demo ? DemoTestAccounts.Info() : null;
+        _authState.SetStateWithoutNotify(new AuthState { IsAuthenticated = true, Role = "Organizer", UserId = Guid.NewGuid() });
+
+        Assert.That(Render().FindAll("[data-setup-closed] a[href='/ukazka/novy-poradatel']"), Has.Count.EqualTo(links));
+    }
+
     [Test]
     public void AFailedStatusRead_IsAnErrorWithARetry_NotAClosedDoor()
     {

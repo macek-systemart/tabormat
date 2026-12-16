@@ -81,6 +81,20 @@ public class FileUploadServiceTests
         });
     }
 
+    // The trial organization of the demo: the logo is read before the organization exists and goes up after it does.
+    [Test]
+    public async Task UploadLogoAsync_OfReadBytes_SendsThemToTheOrganizer()
+    {
+        var result = await _sut.UploadLogoAsync(OrganizerId, new byte[2048], "logo.png", "image/png");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Success, Is.True);
+            Assert.That(_api.Uploads, Is.EqualTo(new[] { ("logo", OrganizerId, "logo.png", "image/png") }));
+            Assert.That(_api.LastBytes, Is.EqualTo(2048));
+        });
+    }
+
     [Test]
     public async Task UploadCampPhotoAsync_ValidFile_SendsItToTheCamp()
     {
