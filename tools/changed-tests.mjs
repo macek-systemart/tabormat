@@ -363,8 +363,12 @@ function select({ files, base = null, it = null, e2e = null }) {
   if (collapse) runs.push({ args: ['--project=desktop-light'], why: flags.e2eAll ? 'Shared → všechny e2e specy v desktop-light' : 'všechny specy vybrány → celý desktop-light' });
   else if (inDesktop.length > 0) runs.push({ args: ['--project=desktop-light', ...inDesktop.sort()], why: 'vybrané specy' });
   if (routeGrep && !collapse) {
-    const own = inDesktop.includes('specs/screens.spec.ts') ? ['specs/access-control.spec.ts'] : ['specs/screens.spec.ts', 'specs/access-control.spec.ts'];
-    runs.push({ args: ['--project=desktop-light', ...own, '--grep', routeGrep], why: `routy ${routeList.join(', ')} v matici obrazovek a přístupových právech` });
+    // Jen specy, které první běh nepouští celé. Veřejná routa v access-control žádný test nemá, proto prázdný běh není chyba.
+    const own = ['specs/screens.spec.ts', 'specs/access-control.spec.ts'].filter((s) => !inDesktop.includes(s));
+    if (own.length > 0) {
+      const args = ['--project=desktop-light', ...own, '--grep', routeGrep, ...(own.includes('specs/screens.spec.ts') ? [] : ['--pass-with-no-tests'])];
+      runs.push({ args, why: `routy ${routeList.join(', ')} v matici obrazovek a přístupových právech` });
+    }
   }
   if (routeGrep) runs.push({ args: ['--project=mobile-dark', '--grep', routeGrep], why: `routy ${routeList.join(', ')} v mobilním tmavém projektu` });
   if (mobileSpa.length > 0) runs.push({ args: ['--project=mobile-dark', ...mobileSpa], why: 'změněný spec matice SPA' });

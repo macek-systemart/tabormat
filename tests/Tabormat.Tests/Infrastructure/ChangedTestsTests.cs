@@ -308,6 +308,26 @@ public class ChangedTestsTests
         });
     }
 
+    // A spec the first run already takes whole does not run again by the route. The access spec has no test of a public route, so on its own
+    // it may select nothing; the gate used to end there with "No tests found".
+    [Test]
+    public void APublicPage_DoesNotRunTheWholeAccessSpecAgain_AndAnEmptySelectionIsNotAFailure()
+    {
+        var access = Select("src/Tabormat.Frontend/Pages/Auth/Login.razor");
+        var both = Select("src/Tabormat.Frontend/Pages/Auth/Login.razor", "tests/e2e/specs/screens.spec.ts");
+        var screens = Select("src/Tabormat.Frontend/Pages/Organizer/Backups.razor", "tests/e2e/specs/screens.spec.ts");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(access.RunOf("desktop-light"), Does.Contain("specs/access-control.spec.ts").And.Not.Contain("--grep"));
+            Assert.That(ByRoute(access).Single(), Does.Contain("specs/screens.spec.ts").And.Not.Contain("specs/access-control.spec.ts").And.Not.Contain("--pass-with-no-tests"));
+            Assert.That(ByRoute(both), Is.Empty);
+            Assert.That(ByRoute(screens).Single(), Does.Contain("specs/access-control.spec.ts").And.Contain("--pass-with-no-tests").And.Not.Contain("specs/screens.spec.ts"));
+        });
+
+        static List<string[]> ByRoute(Selection selection) => selection.E2eRuns.Where(run => run.Contains("--project=desktop-light") && run.Contains("--grep")).ToList();
+    }
+
     [Test]
     public void ARouteWithBracesAndAColon_IsEscapedForTheGrepRegularExpression()
     {
