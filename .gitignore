@@ -46,6 +46,7 @@ src/Tabormat.Frontend/wwwroot/css/app.css
 # Runtime, nástroje, testy
 uploads/
 screenshots/
+!web/src/assets/screenshots/
 artifacts/
 test-results/
 playwright-report/
