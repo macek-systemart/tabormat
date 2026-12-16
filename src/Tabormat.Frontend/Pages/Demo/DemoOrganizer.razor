@@ -106,14 +106,15 @@
 
                             <div class="space-y-1.5">
                                 <p id="demo-organizer-logo-label" class="block text-sm font-semibold text-text-primary">Logo organizace</p>
-                                @* A refused file is dropped and the field starts over (_logoFieldKey): its preview would look kept. *@
+                                @* A removed logo starts the field over (_logoFieldKey): its preview would look kept. A file the field refuses only drops the one
+                                   before: a new field would lose the reason. *@
                                 <FileUpload @key="_logoFieldKey"
                                             Label=""
                                             LabelledBy="demo-organizer-logo-label"
                                             AcceptedFileTypes="@(new[] { ".jpg", ".jpeg", ".png" })"
                                             MaxFileSizeMB="MaxLogoMB"
                                             OnFilesSelected="OnLogoSelectedAsync"
-                                            OnFilesRejected="DropLogo" />
+                                            OnFilesRejected="ClearLogo" />
                                 @if (_logoError is not null)
                                 {
                                     <p class="text-sm text-status-error-text" role="alert" data-demo-organizer-logo-error>@_logoError</p>
@@ -123,7 +124,7 @@
                             <BrandColorField Value="@_color" ValueChanged="@OnColorChangedAsync" ErrorMessage="@_colorError" />
 
                             <section aria-labelledby="demo-organizer-preview" class="rounded-lg border border-border bg-bg-page p-4 space-y-3" data-demo-organizer-preview>
-                                <h3 id="demo-organizer-preview" class="text-sm font-bold text-text-primary">Náhled</h3>
+                                <h3 id="demo-organizer-preview" tabindex="-1" class="text-sm font-bold text-text-primary outline-none" @ref="_previewHeading">Náhled</h3>
                                 <CascadingValue TValue="InstanceInfoResponse" Value="Preview">
                                     <div class="flex items-center gap-2 min-w-0 rounded-lg border border-border bg-bg-card px-4 py-3">
                                         <BrandMark />
@@ -136,13 +137,13 @@
                                     <span class="text-sm font-medium text-link">Zobrazit přihlášku</span>
                                 </div>
                                 <p class="text-sm text-text-secondary">
-                                    Titulek záložky: <span class="font-medium text-text-primary break-words" data-demo-organizer-title>Přehled – @AppPageTitle.Suffix(Preview)</span>.
-                                    Barva se ukazuje na celé stránce.
+                                    Barva se ukazuje na celé stránce. Titulek záložky:
+                                    <span class="font-medium text-text-primary break-words" data-demo-organizer-title>Přehled – @AppPageTitle.Suffix(Preview)</span>
                                 </p>
                                 @if (_logo is not null)
                                 {
                                     <button type="button" class="inline-flex items-center min-h-11 text-sm font-medium text-link hover:underline cursor-pointer" disabled="@_busy"
-                                            data-demo-organizer-remove-logo @onclick="DropLogo">
+                                            data-demo-organizer-remove-logo @onclick="RemoveLogoAsync">
                                         Odebrat logo
                                     </button>
                                 }
@@ -244,12 +245,14 @@
     private string? _error;
     private bool _busy;
     private bool _previewing;
+    private readonly CancellationTokenSource _left = new();
 
     // The organization that was made: from then on nothing here asks for another one, whatever happens to the sign-in or the logo.
     private CreateDemoOrganizerResponse? _created;
     private bool _finishing;
     private StateChangeListener? _authListener;
     private ElementReference _heading;
+    private ElementReference _previewHeading;
     private bool _focusHeading;
 
     private string Heading => _step == Step.Done ? $"Organizace {_created!.Session.FullName} je založená" : StepTitles[(int)_step];
@@ -323,6 +326,13 @@
         }
     }
 
+    private async Task RemoveLogoAsync()
+    {
+        DropLogo();
+        // The button goes with the logo, so the focus stays at the preview that just changed.
+        await _previewHeading.FocusAsync(preventScroll: true);
+    }
+
     private void DropLogo()
     {
         ClearLogo();
@@ -367,7 +377,11 @@
                 OrganizationName = _name.Trim(),
                 ShortName = string.IsNullOrWhiteSpace(_shortName) ? null : _shortName.Trim(),
                 BrandColor = color.Length == 0 ? null : color.ToUpperInvariant(),
-            });
+            }, _left.Token);
+        }
+        catch (Exception) when (_left.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception ex)
         {
@@ -375,6 +389,12 @@
             _busy = false;
             // The button was disabled for the call, so the focus fell to the page.
             _focusHeading = true;
+            return;
+        }
+
+        // The visitor left meanwhile and the answer came all the same: nothing here would show him the password, so he keeps the account he is signed in to.
+        if (_left.IsCancellationRequested)
+        {
             return;
         }
 
@@ -421,6 +441,8 @@
 
     public async ValueTask DisposeAsync()
     {
+        // An organization still being made is given up: the server rolls it back unless it is already made.
+        _left.Cancel();
         _authListener?.Dispose();
         if (_previewing)
         {

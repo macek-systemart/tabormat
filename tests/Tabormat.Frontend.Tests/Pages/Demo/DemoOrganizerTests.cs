@@ -36,6 +36,7 @@ public class DemoOrganizerTests
         public List<CreateDemoOrganizerRequest> Requests { get; } = [];
         public Exception? Failure { get; set; }
         public TaskCompletionSource? Gate { get; set; }
+        public CancellationToken LastToken { get; private set; }
 
         public static CreateDemoOrganizerResponse Answer { get; } = new()
         {
@@ -53,6 +54,7 @@ public class DemoOrganizerTests
         public override async Task<CreateDemoOrganizerResponse> CreateDemoOrganizerAsync(CreateDemoOrganizerRequest body, CancellationToken cancellationToken = default)
         {
             Requests.Add(body);
+            LastToken = cancellationToken;
             if (Gate is not null)
             {
                 await Gate.Task;
@@ -180,6 +182,33 @@ public class DemoOrganizerTests
         Assert.That(cut.FindAll("[data-demo-organizer-preview] [data-brand-logo]"), Is.Empty);
     }
 
+    [TestCase("logo.gif", "image/gif", 1024, "má nepodporovaný typ")]
+    [TestCase("logo.png", "image/png", 3 * 1024 * 1024, "překračuje maximální velikost 2 MB")]
+    public void ALogoThePageRefuses_IsSaidAtTheField_AndTheOneBeforeIsDropped(string name, string type, long size, string message)
+    {
+        var cut = AtTheBrand();
+        PickLogo(cut);
+
+        BrowserFiles.Select(cut, "[data-demo-organizer-form='brand']", new FakeBrowserFile(name, type, size));
+
+        Assert.That(cut.Find("[data-demo-organizer-form='brand']").TextContent, Does.Contain(message));
+        Assert.That(cut.FindAll("[data-upload-previews], [data-demo-organizer-preview] [data-brand-logo]"), Is.Empty);
+    }
+
+    // The button goes with the logo: without this the keyboard would start over at the top of the page.
+    [Test]
+    public void RemovingTheLogo_KeepsTheFocusAtThePreview()
+    {
+        var cut = AtTheBrand();
+        PickLogo(cut);
+        var focused = _ctx.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count;
+
+        cut.Find("[data-demo-organizer-remove-logo]").Click();
+
+        _ctx.JSInterop.VerifyFocusAsyncInvoke(focused + 1);
+        Assert.That(cut.FindAll("[data-demo-organizer-remove-logo]"), Is.Empty);
+    }
+
     [Test]
     public void AColourThatIsNotOne_IsSaidAtTheField_WithoutARequest()
     {
@@ -271,6 +300,35 @@ public class DemoOrganizerTests
 
         Assert.That(cut.Find("[data-demo-organizer-logo-failed]").TextContent, Does.Contain("Soubor není obrázek.").And.Contain("v jejím profilu"));
         Assert.That(_api.Requests, Has.Count.EqualTo(1));
+    }
+
+    // The answer may be on its way when the request is cancelled, so it comes here in spite of that: the visitor elsewhere keeps the account he is signed in to.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task LeavingWhileTheOrganizationIsBeingMade_CancelsIt_AndSignsNobodyInOrOut(bool aborted)
+    {
+        _authState.SetStateWithoutNotify(new AuthState
+        {
+            IsStoreInitialized = true, IsAuthenticated = true, UserId = Guid.NewGuid(), Email = DemoTestAccounts.PaidParent, Role = "Parent",
+        });
+        _api.Gate = new TaskCompletionSource();
+        _api.Failure = aborted ? new OperationCanceledException() : null;
+        var cut = AtTheBrand();
+        PickLogo(cut);
+        var submit = cut.Find("[data-demo-organizer-form='brand']").SubmitAsync();
+        Assert.That(_api.LastToken.IsCancellationRequested, Is.False);
+
+        await _ctx.DisposeComponentsAsync();
+        _api.Gate.SetResult();
+        await submit;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.LastToken.IsCancellationRequested, Is.True);
+            Assert.That(_dispatcher.Actions, Is.Empty);
+            Assert.That(_uploads.UploadLogoCount, Is.Zero);
+            Assert.That(_styles.AccountBrands, Is.Empty);
+        });
     }
 
     [Test]
