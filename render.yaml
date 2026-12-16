@@ -2,8 +2,9 @@
 # Specifikace: https://render.com/docs/blueprint-spec (ověřeno 2026-12-11). Postup a limity: docs/HOSTING.md.
 #
 # Co to stojí (ceník https://render.com/pricing, 2026-12-11): služba 0.5c-512mb 7 USD, disk 0,25 USD za GB a měsíc (10 GB = 2,50 USD),
-# Postgres 0.1c-256mb 6 USD, dohromady zhruba 15,50 USD měsíčně. Plán free nejde: nemá disk, po 15 minutách bez provozu usne (pošta
-# z fronty pak neodchází), blokuje odchozí porty 465 a 587 a databáze free po 30 dnech zanikne.
+# Postgres 0.1c-256mb 6 USD a jeho úložiště 0,30 USD za GB (5 GB = 1,50 USD), dohromady zhruba 17 USD měsíčně. Plán free nejde:
+# nemá disk, po 15 minutách bez provozu usne (pošta z fronty pak neodchází), blokuje odchozí porty 465 a 587 a databáze free
+# po 30 dnech zanikne.
 #
 # Aktualizace: služba z image se po vydání nové verze sama nenasadí (autoDeployTrigger na image nepůsobí). Novou verzi nasadí
 # „Manual Deploy“ v dashboardu nebo deploy hook (URL hooku je tajemství).
@@ -62,6 +63,8 @@ databases:
     # Hlavní verze 17: pg_dump v image je verze 17 a záloha musí mít stejnou nebo vyšší verzi než server. Verzi nejde později změnit.
     postgresMajorVersion: "17"
     plan: 0.1c-256mb
+    # Bez této hodnoty Render založí 15 GB (4,50 USD měsíčně). Povolené je 1 nebo násobek 5; zvětšit jde kdykoli, zmenšit ne.
+    diskSizeGB: 5
     region: frankfurt
     databaseName: tabormat
     user: tabormat
