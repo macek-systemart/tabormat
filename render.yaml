@@ -46,10 +46,12 @@ services:
       # Adresu instance (Frontend__BaseUrl, PublicUrls__Api) aplikace vezme z RENDER_EXTERNAL_URL (https://<jméno>.onrender.com).
       # Pro vlastní doménu nastavte obě na https://vase-domena.cz.
       #
-      # Veřejný provoz na službu přeposílá proxy Renderu (https://render.com/docs/web-services), proto aplikace věří hlavičkám
-      # X-Forwarded-For a X-Forwarded-Proto z jakékoli adresy; bez toho by všichni návštěvníci sdíleli adresu proxy a limit přihlášení by je
-      # brzdil společně. Služby téhož workspace vidí službu v soukromé síti a hlavičky by mohly podvrhnout. Kolik proxy je před službou,
-      # Render neuvádí (neověřeno); aplikace bere poslední adresu v X-Forwarded-For.
+      # Před službou stojí Cloudflare a proxy Renderu, v X-Forwarded-For je proto adresa návštěvníka předposlední a poslední patří
+      # Cloudflare. Aplikace bere jednu adresu od konce; ASPNETCORE_FORWARDEDHEADERS_ENABLED přidá krok navíc (poslední adresu zpracuje
+      # ASP.NET Core sám), takže limit přihlášení počítá návštěvníky, ne uzly Cloudflare. Hlavičkám se věří z jakékoli adresy: veřejný
+      # provoz jde vždy přes proxy, služby téhož workspace ale vidí službu v soukromé síti a hlavičky by mohly podvrhnout.
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: "true"
       - key: ForwardedHeaders__KnownNetworks__0
         value: "0.0.0.0/0"
       - key: ForwardedHeaders__KnownNetworks__1
