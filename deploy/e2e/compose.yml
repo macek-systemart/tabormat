@@ -120,7 +120,7 @@ services:
 
   # Veřejné demo (projekt `demo` v tests/e2e/playwright.config.ts): tentýž image jako `tabormat` (žádný druhý build ani tag; compose ho
   # postaví u služby `tabormat` dřív, než kontejnery založí), jen s Demo__Enabled. Nad prázdnou databází tabormat_demo (vytvoří ji migrace) se
-  # při startu naseeduje ukázkovými daty (DemoStartup), healthcheck tedy čeká i na seed. Jedna organizace, žádný SMTP ani schránka: pošta
+  # při startu naseeduje ukázkovými daty (DemoStartup), healthcheck tedy čeká i na seed. Žádný SMTP ani schránka: pošta
   # končí v tabulce ukázky (/ukazka/posta), ne v Mailpitu. Přestavba stacku založí databázi znovu (viz postgres), demo se pak naseeduje znovu.
   tabormat-demo:
     image: tabormat-e2e-tabormat
@@ -137,8 +137,11 @@ services:
       # Jen v prostředí E2E, viz služba tabormat (D-135).
       Security__PasswordHashWorkFactor: "4"
       Demo__Enabled: "true"
-      # Demo nejde spolu s více organizacemi (DemoSettingsValidator).
+      # Registrace dalších pořadatelů nejde spolu s demem (DemoSettingsValidator); zkušební organizace ji nepotřebují.
       Instance__AllowMultipleOrganizers: "false"
+      # Zkušební organizace testů zakládá jedna adresa a stack je mezi běhy drží; výchozích 5 za hodinu a 50 celkem by opakované běhy vyčerpaly.
+      Demo__TrialOrganizersPerHour: "1000"
+      Demo__MaxTrialOrganizers: "1000"
       # Všechna přihlášení testů jdou z jedné adresy (brána Dockeru); výchozích 10 za minutu by opakovaný běh projektu demo shodilo na 429.
       RateLimiting__AuthPermitLimit: "1000"
       Seq__Url: http://127.0.0.1:1

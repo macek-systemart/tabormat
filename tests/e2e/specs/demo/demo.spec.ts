@@ -8,7 +8,7 @@ import { watchForProblems } from '../../support/problems';
 import { expectNoHorizontalOverflow, seriousA11yViolations } from '../../support/quality';
 import { waitForAppReady } from '../../support/ready';
 import { allowSandboxFrameNotice } from '../../support/sandboxFrame';
-import { toast } from '../../support/ui';
+import { logoutViaMenu, toast } from '../../support/ui';
 
 // Veřejné demo (Demo__Enabled): projekt `demo` proti druhé instanci stacku (služba tabormat-demo, E2E.demoUrl) s daty DemoSeederu.
 // Účty, hesla a texty jsou ty, které demo zveřejňuje (DemoAccounts, DemoData, DemoTexts, DemoUploadSniff). Registrace je v demu zavřená a stack
@@ -207,10 +207,14 @@ async function expectFitsLaptopAndPhone(page: Page, what: string) {
     await expectNoHorizontalOverflow(page, `${what}, šířka ${viewport.width}`);
   }
   for (const colorScheme of ['dark', 'light'] as const) {
-    // Režim si aplikace čte jen při startu, proto se přepíná třídou na <html>, kterou sama nastavuje; axe počká na dojetí přechodů barev.
+    // Režim si aplikace čte jen při startu, proto se přepíná třídou na <html>, kterou sama nastavuje; axe počká na dojetí přechodů barev
+    // (i těch, které se rozběhnou až po prvních: vyplněné pole jinak axe měří uprostřed přechodu).
     await page.evaluate(async (dark) => {
       document.documentElement.classList.toggle('dark', dark);
-      await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+      do {
+        await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      } while (document.getAnimations().length > 0);
     }, colorScheme === 'dark');
     expect(await seriousA11yViolations(page), `axe (${colorScheme}): ${what}`).toEqual([]);
   }
@@ -237,6 +241,7 @@ for (const place of [
     await expect(page.getByRole('heading', { level: 1, name: place.heading })).toBeVisible();
     const accounts = page.locator('[data-demo-accounts]');
     await expect(accounts.locator('[data-demo-email]')).toHaveText([ORGANIZER, PARENT_PAID, PARENT_COMPLETION]);
+    await expect(accounts.locator('[data-demo-trial-link] a')).toHaveAttribute('href', '/ukazka/novy-poradatel');
     await expectFitsLaptopAndPhone(page, `demo ${place.path}`);
 
     await accounts.getByRole('link', { name: 'Použít účet Rodič s přihláškou k doplnění' }).click();
@@ -367,6 +372,105 @@ test('přístup odepřen: nabídne účty druhé role, odhlásí a po přihláš
   await page.reload();
   await waitForAppReady(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Moje přihlášky' }), 'relace přežije nové načtení').toBeVisible();
+  problems.assertClean();
+});
+
+// Zkušební organizace zůstává ve stacku do jeho přestavby (v ostrém demu ji smaže noční reset): test proto nepočítá organizace a bere jen tu svou.
+test('vlastní pořadatel: průvodce z úvodu, vlastní značka v celé aplikaci, po odhlášení ukázková a návrat s údaji', async ({ page, problems, request }) => {
+  allowSandboxFrameNotice(problems); // zachycená pošta se ukazuje v rámu se sandboxem
+  const NAME = 'Skauti od Řeky, z.s.';
+  const COLOR = '#b91c1c';
+  const brandName = page.locator('[data-brand-name]').first();
+  const primary = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim().toLowerCase());
+
+  await page.goto('/');
+  await waitForAppReady(page);
+  const sampleColor = await primary();
+  await page.getByRole('link', { name: 'nebo s vlastní organizací' }).click();
+  await expect(page).toHaveURL(/\/ukazka\/novy-poradatel$/);
+  await waitForAppReady(page);
+
+  await test.step('organizace: bez názvu to nejde', async () => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Vyzkoušejte si vlastního pořadatele' })).toBeVisible();
+    await page.getByRole('button', { name: 'Pokračovat' }).click();
+    await expect(page.locator('main')).toContainText('Název organizace je povinný.');
+    await page.getByLabel(/^Název organizace/).fill(NAME);
+    await page.getByLabel(/^Zkrácený název/).fill('Skauti');
+    await expectFitsLaptopAndPhone(page, 'vlastní pořadatel: organizace');
+    await page.getByLabel(/^Zkrácený název/).press('Enter');
+    await expect(page.getByRole('heading', { level: 2, name: 'Logo a barva' })).toBeFocused();
+  });
+
+  await test.step('logo a barva: náhled v rámečku i na celé stránce', async () => {
+    const preview = page.locator('[data-demo-organizer-preview]');
+    await expect(preview.locator('[data-brand-name]')).toHaveText(NAME);
+    await page.locator('[data-demo-organizer-form="brand"] input[type="file"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: api.tinyPng() });
+    await expect(preview.locator('[data-brand-logo]')).toBeVisible();
+    await page.getByLabel(/^Barva organizace/).fill(COLOR);
+    await expect.poll(primary).toBe(COLOR);
+    await expect(preview).toContainText('Přehled – Skauti');
+    await expectFitsLaptopAndPhone(page, 'vlastní pořadatel: logo a barva');
+  });
+
+  const signIn = page.locator('[data-demo-organizer-sign-in]');
+  let email = '';
+  let password = '';
+  await test.step('hotovo: údaje k návratu, vlastní značka bez nového načtení', async () => {
+    await page.getByRole('button', { name: 'Založit organizaci' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: `Organizace ${NAME} je založená` })).toBeVisible();
+    await expect(page.locator('[data-demo-organizer-logo-failed]')).toHaveCount(0);
+    [email, password] = await signIn.locator('[data-copy-text]').allTextContents();
+    expect(email).toMatch(/^zkouska-[a-z0-9]{8}@tabormat\.test$/);
+    expect(password).toMatch(/^[a-z0-9]{4}(-[a-z0-9]{4}){2}$/);
+    await expect(brandName).toHaveText(NAME);
+    await expect(page.locator('[data-brand-logo]').first()).toBeVisible();
+    await expect(page).toHaveTitle('Vlastní pořadatel – Skauti');
+    expect(await primary()).toBe(COLOR);
+    await expectFitsLaptopAndPhone(page, 'vlastní pořadatel: hotovo');
+  });
+
+  await test.step('aplikace nese jeho značku i po novém načtení a ukazuje jen jeho tábor, přihlášky a poštu', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('link', { name: 'Otevřít přehled pořadatele' }).click();
+    await expect(page).toHaveURL(/\/organizer\/dashboard$/);
+    await waitForAppReady(page);
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(brandName).toHaveText(NAME);
+    await expect(page).toHaveTitle(/ – Skauti$/);
+    await expect.poll(primary).toBe(COLOR);
+    await expect(page.locator('main')).toContainText(SUMMER_CAMP);
+    await expect(page.locator('main')).not.toContainText(FULL_TRIP);
+    await page.goto('/ukazka/posta');
+    await waitForAppReady(page);
+    const recipients = await page.locator('[data-demo-mail-recipients]').allTextContents();
+    expect(recipients.length, 'e-maily ze zakládání').toBeGreaterThan(0);
+    expect(recipients.filter((r) => !r.includes(email.split('@')[0])), 'jen pošta vlastní organizace').toEqual([]);
+  });
+
+  await test.step('po odhlášení je zpátky značka ukázky', async () => {
+    await logoutViaMenu(page);
+    await expect(brandName).toHaveText(ORGANIZATION);
+    await expect.poll(primary).toBe(sampleColor);
+  });
+
+  await test.step('návrat s údaji: zase jeho organizace', async () => {
+    await page.getByLabel(/^E-mail/).fill(email);
+    await page.getByLabel(/^Heslo/).fill(password);
+    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await expect(page).toHaveURL(/\/organizer\/dashboard$/);
+    await waitForAppReady(page);
+    await expect(brandName).toHaveText(NAME);
+    await expect.poll(primary).toBe(COLOR);
+  });
+
+  await test.step('katalog a pošta ukázkového pořadatele se nezměnily', async () => {
+    const camps = (await (await request.get(demoApi('/api/camps?page=1&pageSize=50'))).json()) as { items: Array<{ organizerName: string }> };
+    expect(camps.items.filter((c) => c.organizerName !== ORGANIZATION), 'katalog ukazuje jen akce ukázkové organizace').toEqual([]);
+    const sample = await getJson<DemoMailPage>(request, await demoLogin(request, ORGANIZER), '/api/demo/emails?page=1&pageSize=50');
+    expect(sample.items.filter((i) => i.recipients.includes('zkouska-')), 'cizí pošta').toEqual([]);
+  });
+
   problems.assertClean();
 });
 

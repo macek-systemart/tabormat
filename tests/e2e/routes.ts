@@ -38,6 +38,8 @@ export const ROUTES: RouteSpec[] = [
   // První nastavení instance (průvodce): e2e stack má `AllowMultipleOrganizers`, takže je otevřené a obrazovka ukazuje první krok;
   // celý průvodce projde flows/setup.
   { template: '/setup', role: 'anonymous', title: 'První nastavení instance' },
+  // Vlastní pořadatel veřejné ukázky: mimo demo jen hláška bez volání API; průvodce projde specs/demo.
+  { template: '/ukazka/novy-poradatel', role: 'anonymous', title: 'Vlastní pořadatel (ukázka; mimo demo hláška)' },
   { template: '/zasady-ochrany-osobnich-udaju', role: 'anonymous', title: 'Zásady ochrany osobních údajů' },
   // O aplikaci: verze, licence a podpora pro každého; sekci Aktualizace pořadatele a správce projde flows/about.
   { template: '/o-aplikaci', role: 'anonymous', title: 'O aplikaci' },

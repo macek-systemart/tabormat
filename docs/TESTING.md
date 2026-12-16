@@ -96,10 +96,10 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 - **Projekty** (`tests/e2e/playwright.config.ts`): `meta` (pokrytí rout), `desktop-light` (1440×900, všechny specy), `mobile-dark` (390×844,
   touch, tmavý režim: matice obrazovek a journeys `organizer-to-payment`, `parent-extras`), `platform-wide` (specy, které mění typy akcí celé
   platformy nebo nastavení AI asistenta instance, běží po ostatních), `demo` (`specs/demo`, 1440×900 světlý, `baseURL` = `E2E.demoUrl`: pruh
-  a `noindex`, ukázkové účty na všech místech s přihlášením a přihlášení z průvodce přihláškou, nastavení pošty a změna hesla zamčené, AI vypnuté, zachycená pošta po schválení přihlášky, odmítnuté
+  a `noindex`, ukázkové účty na všech místech s přihlášením a přihlášení z průvodce přihláškou, vlastní pořadatel (průvodce, značka, odhlášení a návrat s údaji), nastavení pošty a změna hesla zamčené, AI vypnuté, zachycená pošta po schválení přihlášky, odmítnuté
   nahrání, rodič vidí jen svou poštu; ostatní projekty ho vynechávají). Hlídač problémů bere v projektu s vlastní aplikací za vlastní jen její
   origin. Registrace je v demu zavřená a stack se mezi běhy se stejným otiskem nemaže, proto spec dema přihlašuje ukázkové účty, přihlášku, kterou
-  schvaluje, zakládá pokaždé novou a na konci ji zruší. Locale `cs-CZ`, zóna `Europe/Prague`. Laptop 1366 a světlý mobil kontroluje UX review (§4).
+  schvaluje, zakládá pokaždé novou a na konci ji zruší; zkušební organizace ve stacku zůstávají (limity má zvednuté `deploy/e2e/compose.yml`), takže je nic nesmí počítat. Locale `cs-CZ`, zóna `Europe/Prague`. Laptop 1366 a světlý mobil kontroluje UX review (§4).
 - **Matice obrazovek** (`specs/screens.spec.ts` v `desktop-light`, `specs/spa/screens.spec.ts` v `mobile-dark`): každá routa z `routes.ts`
   v roli, pro kterou je. Na každé stránce 0 chyb konzole, výjimek, neočekávaných HTTP ≥ 400 a cizích požadavků (`support/problems.ts`), axe
   (WCAG 2.1 A/AA) bez serious/critical, bez horizontálního přetečení, viditelný nadpis; screenshot do `artifacts/e2e/<projekt>/`. Plus kontrola
