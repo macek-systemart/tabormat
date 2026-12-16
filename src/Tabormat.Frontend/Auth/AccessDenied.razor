@@ -1,5 +1,6 @@
 @using System.Security.Claims
 @using Tabormat.Frontend.Components.Demo
+@using Tabormat.Frontend.Components.Layout
 @inject NavigationManager Navigation
 
 @* Signed-in user opened a page meant for another role. The API stays the real enforcement;
@@ -7,6 +8,9 @@
 @if (_homeUrl is not null)
 {
     <AppPageTitle Text="Přístup odepřen" />
+
+    @* MainLayout, which shows this page, has no strip of the demo. *@
+    <DemoBanner />
 
     <div class="flex items-center justify-center min-h-[60vh] px-4 py-8" data-access-denied>
         <div class="w-full max-w-md text-center">

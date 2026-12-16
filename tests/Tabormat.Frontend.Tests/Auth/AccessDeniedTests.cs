@@ -63,7 +63,7 @@ public class AccessDeniedTests
         var link = cut.Find("[data-access-denied] a");
         Assert.That(link.GetAttribute("href"), Is.EqualTo(homeUrl));
         Assert.That(link.TextContent.Trim(), Is.EqualTo("Přejít na můj přehled"));
-        Assert.That(cut.FindAll("[data-demo-accounts]"), Is.Empty, "an ordinary instance offers no accounts");
+        Assert.That(cut.FindAll("[data-demo-accounts], [data-demo-banner]"), Is.Empty, "an ordinary instance offers no accounts");
         // The user stays on the requested URL – no silent redirect.
         Assert.That(nav.Uri, Does.EndWith("/some/foreign/page"));
     }
@@ -88,6 +88,7 @@ public class AccessDeniedTests
         nav.NavigateTo(page);
 
         var cut = _ctx.Render<AccessDenied>(p => p.Add(c => c.AuthState, CreateAuthState(role)));
+        Assert.That(cut.FindAll("[data-demo-banner]"), Has.Count.EqualTo(1), "the layout of this page has no strip of the demo");
         Assert.That(cut.FindAll("[data-demo-email]").Select(e => e.TextContent), Is.EqualTo(offered));
 
         cut.FindAll("button[data-demo-switch]")[0].Click();
