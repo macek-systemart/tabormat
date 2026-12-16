@@ -853,6 +853,25 @@ public class CampCatalogTests
         Assert.That(_apiClient.LastDateFrom, Is.Not.Null);
     }
 
+    // Two filters changed in a row: the answer to the older question can come last and must not replace the newer one.
+    [Test]
+    public void AnOlderAnswerThatComesLast_DoesNotReplaceTheNewerOne()
+    {
+        _apiClient.CampsGETResult = CreateResponse();
+        var cut = Render();
+        var (older, newer) = (new TaskCompletionSource<PaginatedResponseOfPublicCampListItemResponse>(), new TaskCompletionSource<PaginatedResponseOfPublicCampListItemResponse>());
+        _apiClient.CampsGETAnswers = new([older, newer]);
+
+        cut.FindAll("input[type='date']")[0].Change("2026-07-01");
+        cut.FindAll("input[type='date']")[0].Change("2026-07-02");
+        newer.SetResult(CreateResponse(new PublicCampListItemResponse { Id = Guid.NewGuid(), Name = "Novější odpověď" }));
+        cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Novější odpověď")));
+        older.SetResult(CreateResponse(new PublicCampListItemResponse { Id = Guid.NewGuid(), Name = "Starší odpověď" }));
+        cut.Render();
+
+        Assert.That(cut.Markup, Does.Contain("Novější odpověď").And.Not.Contain("Starší odpověď"));
+    }
+
     [Test]
     public void DateToFilterCallsApi()
     {
@@ -1256,6 +1275,8 @@ public class CampCatalogTests
         public Exception? CampsGETException { get; set; }
         /// <summary>When set, the call completes only together with this task (the page keeps loading).</summary>
         public TaskCompletionSource? CampsGETGate { get; set; }
+        /// <summary>When set, each call waits for its own answer, so a test decides in which order they come.</summary>
+        public Queue<TaskCompletionSource<PaginatedResponseOfPublicCampListItemResponse>>? CampsGETAnswers { get; set; }
         public bool CampsGETCalled { get; set; }
         public string? LastSearch { get; private set; }
         public int? LastMinAge { get; private set; }
@@ -1282,6 +1303,7 @@ public class CampCatalogTests
             LastPage = page;
             LastPageSize = pageSize;
 
+            if (CampsGETAnswers != null) return await CampsGETAnswers.Dequeue().Task;
             if (CampsGETGate != null) await CampsGETGate.Task.WaitAsync(ct);
             if (CampsGETException != null) throw CampsGETException;
             return CampsGETResult;

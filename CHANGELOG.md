@@ -61,6 +61,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - První nastavení: logo, které je moc velké nebo není JPG ani PNG, už z formuláře nezmizí beze slova, pole řekne proč.
 - Vymazaná nepovinná odpověď na vlastní otázku v průvodci se smaže i na serveru; dřív zůstala ta z konceptu.
 - Adresu druhého zákonného zástupce jde po odeslání přihlášky opravit v záložce „Změny“.
+- Katalog akcí při rychlé změně filtrů občas ukázal výsledek předchozího filtru.
 - Pruh obsazenosti je dlouhý podle všech obsazených míst, i když část dětí nemá vyplněné pohlaví.
 - Oslovení v e-mailech a odpovědích bez jména zástupce nenechá prázdné místo s čárkou.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
