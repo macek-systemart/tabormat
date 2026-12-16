@@ -1,5 +1,9 @@
 using Bunit;
 using Tabormat.Frontend.Auth;
+using Fluxor;
+using Tabormat.Frontend.Services;
+using Tabormat.Frontend.Store.Auth;
+using Tabormat.Frontend.Tests.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +21,10 @@ public class NotAuthorizedViewTests
     public void SetUp()
     {
         _ctx = new BunitContext();
+        // The card of the demo accounts on the denied page (an ordinary instance here).
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
+        _ctx.Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>(new()));
+        _ctx.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
     }
 
     [TearDown]

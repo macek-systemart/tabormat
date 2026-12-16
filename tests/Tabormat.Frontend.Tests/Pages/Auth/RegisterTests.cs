@@ -736,7 +736,7 @@ public class RegisterTests
     public async Task Dispose_UnsubscribesFromAuthState()
     {
         _ctx.Render<Register>();
-        Assert.That(_authState.SubscriberCount, Is.EqualTo(1));
+        Assert.That(_authState.SubscriberCount, Is.EqualTo(2), "the page and the card of the demo accounts in it");
 
         await _ctx.DisposeComponentsAsync();
 
@@ -850,6 +850,23 @@ public class RegisterTests
         Assert.That(_dispatcher.DispatchedActions, Is.Empty);
     }
 
+    // The way out of the closed registration: an account of the demo, filled in on the login, and the sign-in still returns where the visitor was going.
+    [Test]
+    public void OnTheDemo_TheAccountsLeadToTheLogin_WithTheReturnUrl()
+    {
+        _features.Demo = DemoTestAccounts.Info();
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/auth/register?returnUrl=%2Fparent%2Fcamps%2F1%2Fapply");
+
+        var cut = _ctx.Render<Register>();
+
+        Assert.That(cut.FindAll("a[data-demo-use]").Select(a => a.GetAttribute("href")), Is.EqualTo(new[]
+        {
+            "/auth/login?demoAccount=poradatel%40tabormat.test&returnUrl=%2Fparent%2Fcamps%2F1%2Fapply",
+            "/auth/login?demoAccount=rodic1%40tabormat.test&returnUrl=%2Fparent%2Fcamps%2F1%2Fapply",
+            "/auth/login?demoAccount=rodic4%40tabormat.test&returnUrl=%2Fparent%2Fcamps%2F1%2Fapply",
+        }));
+    }
+
     [Test]
     public void AnOrdinaryInstance_HasNoDemoNotice_AndAnEnabledForm()
     {
@@ -857,7 +874,7 @@ public class RegisterTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.FindAll("[data-demo-notice]"), Is.Empty);
+            Assert.That(cut.FindAll("[data-demo-notice], [data-demo-accounts]"), Is.Empty);
             Assert.That(cut.Find("button[type='submit']").Closest("fieldset[disabled]"), Is.Null);
         });
     }

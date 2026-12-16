@@ -4,8 +4,9 @@ namespace Tabormat.Frontend.Services;
 
 /// <summary>
 /// What this instance offers (<c>GET api/system/features</c>): whether the AI assistant (MCP) is on and, on the public demo, its accounts. The layout,
-/// the login and the pages of the AI assistant read it, so the answer of the server is kept for the session. A failed read is no error of a page: it
-/// gives what an ordinary instance offers (MCP on, no demo) without a word, and the server is asked again next time.
+/// the places with a sign-in and the pages of the AI assistant read it, so the answer of the server is kept for the session. A failed read is repeated
+/// shortly; when the server does not answer even then, it is no error of a page: it gives what an ordinary instance offers (MCP on, no demo) without
+/// a word, and that is not kept, so the next page asks the server again.
 /// </summary>
 public interface IInstanceFeatures
 {

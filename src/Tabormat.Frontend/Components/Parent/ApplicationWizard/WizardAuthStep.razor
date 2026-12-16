@@ -1,3 +1,4 @@
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Store.Auth
 @using Fluxor
 
@@ -5,6 +6,8 @@
 
 @inject IState<AuthState> AuthState
 @inject IDispatcher Dispatcher
+@inject IInstanceFeatures Features
+@inject NavigationManager Navigation
 
 @* The sign-in step of the application wizard (Pages/Parent/ApplicationWizard.razor) for a visitor or a parent whose
    session ended: the login and registration forms. A registration asks for the code from the e-mail right here (D-059,
@@ -102,6 +105,14 @@
             </button>
         </div>
 
+        @* The public demo registers nobody: the registration says so above its disabled form, and the accounts of its parents stand above both
+           forms; a click fills in the login (and opens it from the registration). *@
+        @if (_isDemo && _showRegisterForm)
+        {
+            <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.Accounts" data-demo-notice />
+        }
+        <DemoAccountsCard Role="UserRole.Parent" OnFill="Fill" />
+
         @if (!_showRegisterForm)
         {
             <!-- LOGIN FORM -->
@@ -133,7 +144,8 @@
                     <button type="submit"
                             class="w-full h-12 rounded-lg bg-primary text-on-primary font-semibold text-base cursor-pointer hover:bg-primary/90 focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                             data-login-submit
-                            disabled="@AuthState.Value.IsLoading">
+                            disabled="@AuthState.Value.IsLoading"
+                            @ref="_loginSubmit">
                         @if (AuthState.Value.IsLoading)
                         {
                             <span class="inline-block size-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
@@ -148,7 +160,7 @@
             </EditForm>
 
             <div class="text-center text-sm">
-                <a href="/auth/forgot-password" class="text-link hover:underline font-medium">
+                <a href="@ForgotPasswordUrl" class="text-link hover:underline font-medium">
                     Zapomněli jste heslo?
                 </a>
             </div>
@@ -158,6 +170,7 @@
             <!-- REGISTER FORM -->
             <EditForm novalidate EditContext="@_authEditContext" OnValidSubmit="HandleRegisterSubmit" FormName="wizardRegisterForm">
                 <DataAnnotationsValidator />
+                <fieldset disabled="@_isDemo" class="min-w-0">
                 <div class="space-y-4">
                     <TextInput Label="E-mail"
                                Autocomplete="email"
@@ -210,6 +223,7 @@
                         }
                     </button>
                 </div>
+                </fieldset>
             </EditForm>
         }
     </div>
@@ -241,12 +255,22 @@
 
     private StateChangeListener? _authListener;
 
+    private bool _isDemo;
+    private ElementReference _loginSubmit;
+    private bool _focusLogin;
+
+    // The way back from the forgotten password leads to the login, which then returns to this application.
+    private string ForgotPasswordUrl =>
+        $"/auth/forgot-password?returnUrl={Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri))}";
+
     protected override void OnInitialized()
     {
         _loginModel = new LoginFormModel { Email = InitialEmail ?? string.Empty };
         InitAuthEditContext();
         _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthStateChangedAsync);
     }
+
+    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
 
     private async Task OnAuthStateChangedAsync()
     {
@@ -334,6 +358,24 @@
         InitAuthEditContext();
     }
 
+    // A demo account goes into the login form, as on the login page: the visitor presses „Přihlásit se“, which gets the focus.
+    private void Fill(DemoAccountResponse account)
+    {
+        if (_showRegisterForm) SwitchAuthTab(false);
+        OnLoginEmailChanged(account.Email);
+        OnLoginPasswordChanged(account.Password);
+        _focusLogin = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusLogin)
+        {
+            _focusLogin = false;
+            await _loginSubmit.FocusAsync();
+        }
+    }
+
     private void OnLoginEmailChanged(string? value)
     {
         _loginModel.Email = value ?? string.Empty;
@@ -381,6 +423,7 @@
 
     private void HandleRegisterSubmit()
     {
+        if (_isDemo) return;
         _authFormSubmitted = true;
         _registrationDispatched = true;
         Dispatcher.Dispatch(new RegisterAction(_registerModel.Email, _registerModel.Password, UserRole.Parent));

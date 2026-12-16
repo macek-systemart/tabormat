@@ -5,6 +5,7 @@
 @using Tabormat.Frontend.Services
 @using Tabormat.Frontend.Components.Layout
 @using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Components.Forms
 @using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Special
@@ -37,6 +38,8 @@
 <div class="space-y-6">
     @* A new instance has no organizer yet: the first-run setup creates it (the notice stands only while the setup is open, for a visitor). *@
     <SetupOpenNotice />
+
+    <DemoInvitation />
 
     @* Page heading *@
     <div>

@@ -207,6 +207,19 @@ public class SetupTests
         });
     }
 
+    // A demo is always set up: its closed door offers the accounts; an ordinary instance only the login.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheClosedDoor_OffersTheAccountsOnlyOnTheDemo(bool demo)
+    {
+        _availability.Open = false;
+        _features.Demo = demo ? DemoTestAccounts.Info() : null;
+
+        var links = Render().FindAll("[data-setup-closed] a[data-demo-use]").Select(a => a.GetAttribute("href"));
+
+        Assert.That(links, demo ? Does.Contain("/auth/login?demoAccount=poradatel%40tabormat.test") : Is.Empty);
+    }
+
     [Test]
     public void ASetUpInstance_ForASignedInUser_LinksIntoTheApplication()
     {

@@ -8,6 +8,7 @@ using Tabormat.Frontend.Pages.Auth;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.Auth;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 
 namespace Tabormat.Frontend.Tests.Pages.Auth;
 
@@ -22,6 +23,7 @@ public class VerifyEmailTests
     private RecordingDispatcher _dispatcher = null!;
     private FakeEmailVerificationApiClient _apiClient = null!;
     private FakeNotificationService _notifications = null!;
+    private FakeInstanceFeatures _features = null!;
 
     [SetUp]
     public void SetUp()
@@ -35,6 +37,8 @@ public class VerifyEmailTests
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
         _ctx.Services.AddSingleton<INotificationService>(_notifications);
+        _features = new FakeInstanceFeatures();
+        _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
     }
 
     [TearDown]
@@ -158,5 +162,28 @@ public class VerifyEmailTests
 
         Assert.That(Navigation.Uri, Is.EqualTo(Navigation.BaseUri + "organizer/dashboard"));
         Assert.That(_notifications.SuccessMessages, Is.Empty);
+    }
+
+    // A demo registers nobody, so the link of an e-mail cannot come from it: the reason and the accounts, no verification.
+    [TestCase("#email=jana.novak%40tabormat.test&code=004217")]
+    [TestCase("")]
+    public void OnTheDemo_ThePageGivesTheReason_AndTheAccountsLeadToTheLogin(string fragment)
+    {
+        _features.Demo = DemoTestAccounts.Info();
+
+        var cut = OpenLink(fragment);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-demo-notice]").TextContent, Does.Contain(DemoTexts.Accounts));
+            Assert.That(cut.FindAll("form, [data-verify-email-incomplete]"), Is.Empty);
+            Assert.That(cut.FindAll("a[data-demo-use]").Select(a => a.GetAttribute("href")), Does.Contain("/auth/login?demoAccount=rodic1%40tabormat.test"));
+        });
+    }
+
+    [Test]
+    public void AnOrdinaryInstance_HasNoDemoAccounts()
+    {
+        Assert.That(OpenLink("").FindAll("[data-demo-notice], [data-demo-accounts]"), Is.Empty);
     }
 }

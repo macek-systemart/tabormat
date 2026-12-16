@@ -2,6 +2,7 @@
 @implements IDisposable
 
 @using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Components.Setup
 @using Tabormat.Frontend.Store.Auth
 @using Tabormat.Frontend.Services
@@ -66,6 +67,7 @@ else
     {
         <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.Accounts" data-demo-notice />
     }
+    <DemoAccountsCard ReturnUrl="@ReturnUrl" />
 
     @if (!string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
     {

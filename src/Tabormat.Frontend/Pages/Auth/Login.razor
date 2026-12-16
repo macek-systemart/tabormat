@@ -3,6 +3,7 @@
 @implements IDisposable
 
 @using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Components.Setup
 @using Tabormat.Frontend.Store.Auth
 @using Fluxor
@@ -70,32 +71,7 @@ else
     }
 
     @* The public demo publishes its fictional accounts: a click fills the form, the visitor signs in. *@
-    @if (_demo is { Accounts.Count: > 0 } demo)
-    {
-        <section class="rounded-lg border border-border bg-bg-page p-4 space-y-3" aria-labelledby="demo-accounts-title" data-demo-accounts>
-            <h2 id="demo-accounts-title" class="text-sm font-bold text-text-primary">Ukázkové účty</h2>
-            <ul class="space-y-2">
-                @foreach (var account in demo.Accounts)
-                {
-                    <li class="flex items-center justify-between gap-3" data-demo-account>
-                        <div class="min-w-0 text-sm">
-                            <p class="font-medium text-text-primary">@account.Label</p>
-                            <p class="text-text-secondary break-all" data-demo-email>@account.Email</p>
-                            <p class="text-text-secondary">Heslo: <span class="font-mono text-text-primary" data-demo-password>@account.Password</span></p>
-                        </div>
-                        <button type="button"
-                                class="shrink-0 inline-flex items-center justify-center min-h-11 px-4 rounded-lg border border-border text-sm font-semibold text-text-primary hover:bg-primary-10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                aria-label="@($"Vyplnit účet {account.Label}")"
-                                disabled="@AuthState.Value.IsLoading"
-                                data-demo-fill
-                                @onclick="() => Fill(account)">
-                            Vyplnit
-                        </button>
-                    </li>
-                }
-            </ul>
-        </section>
-    }
+    <DemoAccountsCard OnFill="Fill" />
 
     <EditForm novalidate EditContext="@_editContext" OnValidSubmit="HandleValidSubmit" FormName="loginForm">
         <DataAnnotationsValidator />
@@ -141,7 +117,7 @@ else
     </EditForm>
 
     <div class="flex flex-col items-center gap-1 text-sm">
-        <a href="/auth/forgot-password" class="inline-flex items-center min-h-11 text-link hover:underline font-medium">
+        <a href="@GetForgotPasswordUrl()" class="inline-flex items-center min-h-11 text-link hover:underline font-medium">
             Zapomněli jste heslo?
         </a>
         <p class="text-text-secondary">
@@ -156,11 +132,15 @@ else
     private LoginRequest _model = new();
     private EditContext _editContext = null!;
     private bool _formSubmitted;
-    private DemoInfoResponse? _demo;
     private ElementReference _submit;
+    private bool _focusSubmit;
 
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
+
+    /// <summary>The demo account a page without a sign-in form sent the visitor with (<see cref="DemoLogin"/>).</summary>
+    [SupplyParameterFromQuery(Name = DemoLogin.AccountParameter)]
+    public string? DemoAccount { get; set; }
 
     private string SubmitButtonCssClass =>
         "w-full h-12 rounded-lg bg-primary text-on-primary font-semibold text-base cursor-pointer hover:bg-primary/90 " +
@@ -179,15 +159,33 @@ else
             Navigation.NavigateTo(target, forceLoad: false);
     }
 
-    protected override async Task OnInitializedAsync() => _demo = (await Features.GetAsync()).Demo;
+    // The address names the account only: the password comes from the accounts the demo publishes, so any other e-mail, and any e-mail outside a demo,
+    // fills in nothing.
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(DemoAccount)
+            && (await Features.GetAsync()).Demo?.Accounts.FirstOrDefault(a => a.Email.Equals(DemoAccount, StringComparison.OrdinalIgnoreCase)) is { } account)
+        {
+            Fill(account);
+        }
+    }
 
     // Fills the sign-in of a demo account without signing in: the visitor sees what goes where and presses „Přihlásit se“. The focus goes to it:
     // on a laptop or a phone it sits below the fold under the card, and the browser brings the focused button into view.
-    private async Task Fill(DemoAccountResponse account)
+    private void Fill(DemoAccountResponse account)
     {
         OnEmailChanged(account.Email);
         OnPasswordChanged(account.Password);
-        await _submit.FocusAsync();
+        _focusSubmit = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSubmit)
+        {
+            _focusSubmit = false;
+            await _submit.FocusAsync();
+        }
     }
 
     private void OnValidationRequested(object? sender, ValidationRequestedEventArgs e)
@@ -251,15 +249,12 @@ else
     // A return URL that is a visitor-only page (login itself, registration ...) is ignored: the user would stay on it.
     private string GetRedirectUrl(AuthState state) => PostLoginRedirect.TargetFor(state.Role, ReturnUrl);
 
-    private string GetRegisterUrl()
-    {
-        if (SafeReturn is { } returnUrl)
-        {
-            return $"/auth/register?returnUrl={Uri.EscapeDataString(returnUrl)}";
-        }
+    private string GetRegisterUrl() => WithReturnUrl("/auth/register");
 
-        return "/auth/register";
-    }
+    private string GetForgotPasswordUrl() => WithReturnUrl("/auth/forgot-password");
+
+    private string WithReturnUrl(string page) =>
+        SafeReturn is { } returnUrl ? $"{page}?returnUrl={Uri.EscapeDataString(returnUrl)}" : page;
 
     public void Dispose()
     {

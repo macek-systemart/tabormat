@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using Bunit;
+using Fluxor;
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Components.Layout;
 using Tabormat.Frontend.Pages.Parent;
 using Tabormat.Frontend.Services;
+using Tabormat.Frontend.Store.Auth;
 using Tabormat.Frontend.Tests.TestDoubles;
 using Tabormat.Shared.DTOs;
 using Microsoft.AspNetCore.Components;
@@ -20,6 +22,8 @@ public class CampDetailTests
     private BunitContext _ctx = null!;
     private FakeParentCampDetailApiClient _apiClient = null!;
     private FakeAuthStateProvider _authStateProvider = null!;
+    private FakeState<AuthState> _authState = null!;
+    private FakeInstanceFeatures _features = null!;
     private static readonly Guid TestCampId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     [SetUp]
@@ -32,6 +36,11 @@ public class CampDetailTests
         _ctx.Services.AddPlatformOfEvents();
         _ctx.Services.AddSingleton<AuthenticationStateProvider>(_authStateProvider);
         _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
+        // The invitation of the public demo (an ordinary instance unless a test makes it a demo).
+        _authState = new FakeState<AuthState>(new AuthState { IsStoreInitialized = true });
+        _features = new FakeInstanceFeatures();
+        _ctx.Services.AddSingleton<IState<AuthState>>(_authState);
+        _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
     }
 
     [TearDown]
@@ -67,6 +76,27 @@ public class CampDetailTests
         };
         customize?.Invoke(camp);
         return camp;
+    }
+
+    // On the demo a visitor of an event is invited to try it; the parent returns to the event, where the application starts.
+    [Test]
+    public void OnTheDemo_AVisitorIsInvitedToTryIt_AndTheParentReturnsToTheEvent()
+    {
+        _features.Demo = DemoTestAccounts.Info();
+        _apiClient.CampDetailResult = CreateCamp();
+
+        var cut = Render();
+
+        Assert.That(cut.Find("[data-demo-invitation] [data-demo-try='Parent']").GetAttribute("href"),
+            Does.EndWith($"&returnUrl=%2Fparent%2Fcamps%2F{TestCampId}"));
+    }
+
+    [Test]
+    public void AnOrdinaryInstance_InvitesNobodyToADemo()
+    {
+        _apiClient.CampDetailResult = CreateCamp();
+
+        Assert.That(Render().FindAll("[data-demo-invitation]"), Is.Empty);
     }
 
     // D-058: the layout follows who is signed in (CampPageLayout: a parent in the AppShell, anyone else public).

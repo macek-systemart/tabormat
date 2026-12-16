@@ -681,7 +681,7 @@ public class LoginTests
     public async Task Dispose_UnsubscribesFromAuthState()
     {
         _ctx.Render<Login>();
-        Assert.That(_authState.SubscriberCount, Is.EqualTo(1));
+        Assert.That(_authState.SubscriberCount, Is.EqualTo(2), "the page and the card of the demo accounts in it");
 
         await _ctx.DisposeComponentsAsync();
 
@@ -847,5 +847,63 @@ public class LoginTests
         var cut = _ctx.Render<Login>();
 
         Assert.That(cut.FindAll("[data-demo-accounts]"), Is.Empty);
+    }
+
+    private IRenderedComponent<Login> OpenWithAccount(string email)
+    {
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/auth/login?demoAccount={Uri.EscapeDataString(email)}&returnUrl=%2Fparent%2Fapplications");
+        return _ctx.Render<Login>();
+    }
+
+    // A page without a sign-in form (registration, access denied …) names the account in the address; its password comes from the accounts of the demo.
+    [Test]
+    public void TheAccountOfTheAddress_IsFilledIn_WithTheFocusOnTheSignIn_AndTheReturnKept()
+    {
+        _features.Demo = Demo();
+
+        var cut = OpenWithAccount("Rodic4@tabormat.test");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("input[type='email']").GetAttribute("value"), Is.EqualTo("rodic4@tabormat.test"));
+            Assert.That(cut.Find("input[type='password']").GetAttribute("value"), Is.EqualTo("tabormat-demo"));
+            Assert.That(_dispatcher.DispatchedActions, Is.Empty, "the visitor signs in, not the address");
+        });
+        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+
+        cut.Find("form").Submit();
+        _authState.SetState(new AuthState { IsAuthenticated = true, Role = "Parent", UserId = Guid.NewGuid() });
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        Assert.That(nav.Uri, Is.EqualTo(nav.BaseUri + "parent/applications"));
+    }
+
+    [Test]
+    public void AnAddressWithAnotherEmail_FillsNothing()
+    {
+        _features.Demo = Demo();
+
+        var cut = OpenWithAccount("nekdo@example.cz");
+
+        Assert.That(cut.FindAll("input").Select(i => i.GetAttribute("value")), Is.All.Null.Or.Empty);
+    }
+
+    [Test]
+    public void OutsideTheDemo_TheAccountOfTheAddress_FillsNothing()
+    {
+        var cut = OpenWithAccount("rodic4@tabormat.test");
+
+        Assert.That(cut.FindAll("input").Select(i => i.GetAttribute("value")), Is.All.Null.Or.Empty);
+    }
+
+    // The way through the forgotten password keeps where the sign-in returns to, as the registration does.
+    [Test]
+    public void TheLinkToTheForgottenPassword_KeepsTheReturnUrl()
+    {
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/auth/login?returnUrl=%2Fparent%2Fapplications");
+
+        var cut = _ctx.Render<Login>();
+
+        Assert.That(cut.FindAll("a").Select(a => a.GetAttribute("href")), Does.Contain("/auth/forgot-password?returnUrl=%2Fparent%2Fapplications"));
     }
 }

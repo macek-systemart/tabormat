@@ -1,6 +1,9 @@
 @namespace Tabormat.Frontend.Components.Layout
 
+@implements IDisposable
+
 @inject IInstanceFeatures Features
+@inject NavigationManager Navigation
 
 @* The public demo: a strip on every layout that says the data are not kept, and the page asks search engines to keep away (the server sends
    X-Robots-Tag on every response as well). On every other instance nothing is rendered. *@
@@ -25,5 +28,27 @@
 
     private bool _isDemo;
 
-    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        await ReadAsync();
+    }
+
+    private async Task ReadAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
+
+    // The layout stays while its pages change: when the server could not be asked before, the next page asks it again, and the strip comes with it.
+    // Once the answer is known, this asks nobody.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!_isDemo)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await ReadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 }

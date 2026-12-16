@@ -518,6 +518,11 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
 - **Layouty:** `AppShell` (přihlášené role, vykreslí až po `AuthState.IsStoreInitialized`), `PublicLayout` + `AuthFrame`, `PublicPageLayout`, `CampPageLayout` (detail akce a průvodce
   volí layout jednou na stránku, aby průvodce neztratil data). Všechny nesou `DemoBanner` (jen na demu podle `IInstanceFeatures`: pruh a `<meta name="robots">`);
   stránky, které demo nedovolí, čtou totéž a ukážou důvod z `Shared/DemoTexts` (stejná věta jako odmítnutí API) nad vypnutým formulářem.
+- **Demo ve frontendu:** `Components/Demo/DemoAccountsCard` (ukázkové účty, filtr `Role`) má na stránce s formulářem `OnFill`, jinak odkaz
+  `DemoLogin.UrlFor` (`/auth/login?demoAccount=<e-mail>&returnUrl=…`, bez hesla), přihlášenému tlačítko, které nejdřív pošle `LogoutAction`;
+  `DemoInvitation` je výzva na úvodu a detailu akce. Obě si demo zjistí samy a mimo ně nic nevykreslí. `InstanceFeatures` drží jedno
+  společné čtení `api/system/features`, neúspěšné dvakrát zopakuje (0,3 a 1 s) a neúspěch si nepamatuje: další stránka i `DemoBanner`
+  (při změně adresy) se zeptají znovu.
 - **Stránky** `Pages/{Ai,Auth,Demo,Organizer,Parent}` a `Pages/Setup.razor`; každá routa patří do `tests/e2e/routes.ts`. Velká stránka je **rám**
   (drobečky, nadpis, načtení, záložky s `?tab=`), části jsou v `Components/<Oblast>/<Stránka>/` (např. `Organizer/CampDetail/`,
   `Organizer/ApplicationDetail/`, `Parent/ApplicationWizard/`, `Organizer/Inbox/`). **Každá záložka si data načte sama, když se

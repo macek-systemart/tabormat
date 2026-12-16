@@ -50,6 +50,8 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     // Network failures and server errors can be retried; signing in with the wrong role cannot.
     public bool LoadErrorRetryable { get; private set; } = true;
     public bool LoadErrorIsNetwork { get; private set; }
+    // The load error is the role of the signed-in user (RefuseRole): another account helps.
+    public bool IsRoleRefused { get; private set; }
 
     public HashSet<Guid> UploadingDocumentIds { get; } = new();
     /// <summary>Required documents whose uploaded file is being removed from the draft (B-066).</summary>
@@ -303,6 +305,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     {
         LoadError = "Pro podání přihlášky se musíte přihlásit jako rodič.";
         LoadErrorRetryable = false;
+        IsRoleRefused = true;
     }
 
     // The application cannot be completed (not the parent's, another camp, or it does not wait for completion): a retry
@@ -319,6 +322,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         LoadError = null;
         LoadErrorRetryable = true;
         LoadErrorIsNetwork = false;
+        IsRoleRefused = false;
     }
 
     private void SetLoadError(Exception exception, string fallback)

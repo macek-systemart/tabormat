@@ -1,8 +1,10 @@
 using Bunit;
 using Bunit.TestDoubles;
+using Fluxor;
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Pages.Auth;
 using Tabormat.Frontend.Services;
+using Tabormat.Frontend.Store.Auth;
 using Tabormat.Shared.DTOs;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +33,9 @@ public class ResetPasswordTests
 
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
+        // The card of the demo accounts.
+        _ctx.Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>(new()));
+        _ctx.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
     }
 
     [TearDown]
@@ -863,7 +868,7 @@ public class ResetPasswordTests
     [Test]
     public void OnTheDemo_ThePageGivesTheReason_ChecksNoLink_AndHasNoForm()
     {
-        _features.Demo = new DemoInfoResponse();
+        _features.Demo = DemoTestAccounts.Info();
 
         var cut = RenderWithToken("odkaz-z-ukazky");
 
@@ -873,6 +878,7 @@ public class ResetPasswordTests
             Assert.That(cut.FindAll("form"), Is.Empty);
             Assert.That(cut.FindAll("[data-reset-validity]"), Is.Empty);
             Assert.That(_apiClient.ValidatedTokens, Is.Empty);
+            Assert.That(cut.FindAll("a[data-demo-use]").Select(a => a.GetAttribute("href")), Does.Contain("/auth/login?demoAccount=poradatel%40tabormat.test"));
             Assert.That(cut.Find("a[href='/auth/login']").TextContent, Does.Contain("Zpět na přihlášení"));
         });
     }
@@ -923,6 +929,6 @@ public class ResetPasswordTests
     {
         var cut = RenderWithToken();
 
-        Assert.That(cut.FindAll("[data-demo-notice]"), Is.Empty);
+        Assert.That(cut.FindAll("[data-demo-notice], [data-demo-accounts]"), Is.Empty);
     }
 }

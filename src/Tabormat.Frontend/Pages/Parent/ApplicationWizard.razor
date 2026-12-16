@@ -6,6 +6,7 @@
 
 @using Tabormat.Frontend.ApiClient
 @using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Layout
 @using Tabormat.Frontend.Components.Parent.ApplicationWizard
@@ -21,6 +22,7 @@
 @inject IDispatcher Dispatcher
 @inject ITabormatApiClient ApiClient
 @inject INotificationService NotificationService
+@inject NavigationManager Navigation
 @inject TimeProvider TimeProvider
 
 @* The application wizard: the page keeps the frame (states, layout, stepper), the sign-in and loading flow, the step
@@ -48,6 +50,10 @@ else if (!string.IsNullOrEmpty(_wizard.LoadError))
         else
         {
             <ErrorState Message="@_wizard.LoadError" />
+        }
+        @if (_wizard.IsRoleRefused)
+        {
+            <DemoAccountsCard Role="UserRole.Parent" ReturnUrl="@("/" + Navigation.ToBaseRelativePath(Navigation.Uri))" />
         }
         <div class="flex justify-center">
             @if (CompletionId is { } completionId)

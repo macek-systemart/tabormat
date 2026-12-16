@@ -4,12 +4,14 @@
 
 @using Fluxor
 @using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Store.Auth
 
 @inject IState<AuthState> AuthState
 @inject NavigationManager Navigation
 @inject INotificationService NotificationService
+@inject IInstanceFeatures Features
 
 <AppPageTitle Text="Ověření e-mailu" />
 
@@ -21,7 +23,7 @@
 <div class="space-y-6" data-verify-email-page>
     <div class="text-center space-y-1">
         <h1 class="text-xl font-bold text-text-primary">Ověření e-mailu</h1>
-        @if (_email is not null)
+        @if (_email is not null && !_isDemo)
         {
             <p class="text-sm text-text-secondary">
                 Ověřte e-mail <strong class="font-semibold text-text-primary break-all">@_email</strong> kódem z odkazu
@@ -30,7 +32,18 @@
         }
     </div>
 
-    @if (_email is null)
+    @if (_isDemo)
+    {
+        @* A demo registers nobody, so no link comes by e-mail: the reason and the accounts instead of the verification. *@
+        <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.Accounts" data-demo-notice />
+
+        <DemoAccountsCard />
+
+        <div class="text-center text-sm">
+            <a href="/auth/login" class="inline-flex items-center min-h-11 text-link hover:underline font-medium">Zpět na přihlášení</a>
+        </div>
+    }
+    else if (_email is null)
     {
         <div data-verify-email-incomplete>
             <Alert Variant="Alert.AlertVariant.Error"
@@ -55,7 +68,10 @@
     private string? _email;
     private string? _code;
     private bool _verifiedHere;
+    private bool _isDemo;
     private StateChangeListener? _authListener;
+
+    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
 
     protected override void OnInitialized()
     {

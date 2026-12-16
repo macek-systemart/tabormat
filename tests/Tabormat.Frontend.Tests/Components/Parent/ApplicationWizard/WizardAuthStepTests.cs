@@ -5,6 +5,7 @@ using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.ApplicationWizard;
 using Tabormat.Frontend.Store.Auth;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Fluxor;
@@ -536,4 +537,121 @@ public class WizardAuthStepTests : ApplicationWizardTestBase
         Role = "Parent",
         IsStoreInitialized = true
     };
+
+    // ------------------------------------------------------------------ the public demo
+
+    private IRenderedComponent<ApplicationWizardPage> RenderForAVisitorOfTheDemo()
+    {
+        _features.Demo = DemoTestAccounts.Info();
+        _authState.SetState(new AuthState { IsStoreInitialized = true });
+        return Render();
+    }
+
+    private static (string? Email, string? Password) LoginForm(IRenderedComponent<ApplicationWizardPage> cut) =>
+        (cut.Find("[data-step='auth'] input[type='email']").GetAttribute("value"), cut.Find("[data-step='auth'] input[type='password']").GetAttribute("value"));
+
+    // Only a parent sends an application, so the step offers the accounts of the parents; a click fills in the login and signs nobody in.
+    [Test]
+    public void OnTheDemo_TheLoginOffersTheParents_AndFillsThemIn()
+    {
+        var cut = RenderForAVisitorOfTheDemo();
+        _dispatcher.Clear();
+
+        Assert.That(cut.FindAll("[data-demo-email]").Select(e => e.TextContent), Is.EqualTo(new[] { DemoTestAccounts.PaidParent, DemoTestAccounts.ParentToComplete }));
+        Assert.That(cut.FindAll("[data-demo-notice]"), Is.Empty, "the login itself is not closed");
+
+        cut.FindAll("button[data-demo-fill]")[1].Click();
+
+        Assert.That(LoginForm(cut), Is.EqualTo((DemoTestAccounts.ParentToComplete, DemoTestAccounts.Password)));
+        Assert.That(_dispatcher.Actions, Is.Empty, "nothing is sent before the visitor signs in");
+        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+
+        cut.Find("[data-login-submit]").Click();
+        Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new LoginAction(DemoTestAccounts.ParentToComplete, DemoTestAccounts.Password) }));
+    }
+
+    // The demo refuses a registration: the tab says so above its disabled form, and an account there opens the login with it filled in.
+    [Test]
+    public void OnTheDemo_TheRegistrationIsClosed_AndAnAccountOpensTheLoginFilledIn()
+    {
+        var cut = RenderForAVisitorOfTheDemo();
+        cut.Find("[data-auth-tab-register]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-demo-notice]").TextContent, Does.Contain(DemoTexts.Accounts));
+            Assert.That(cut.Find("[data-register-submit]").Closest("fieldset[disabled]"), Is.Not.Null, "the registration is disabled");
+        });
+        _dispatcher.Clear();
+        SubmitRegistration(cut, "novy@example.cz");
+        Assert.That(_dispatcher.OfType<RegisterAction>(), Is.Empty);
+
+        cut.FindAll("button[data-demo-fill]")[0].Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-register-submit]"), Is.Empty);
+            Assert.That(LoginForm(cut), Is.EqualTo((DemoTestAccounts.PaidParent, DemoTestAccounts.Password)));
+        });
+        _ctx.JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    // Somebody signed in as the organizer: the way on is an account of a parent, signed out first, and the login returns to this application.
+    [Test]
+    public void OnTheDemo_TheRefusedRole_OffersTheParents_AndReturnsToTheApplication()
+    {
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/parent/camps/{TestCampId}/apply");
+        var cut = RenderForAVisitorOfTheDemo();
+        _authState.SetState(new AuthState { IsAuthenticated = true, Role = "Organizer", UserId = Guid.NewGuid(), IsStoreInitialized = true });
+        _dispatcher.Clear();
+
+        Assert.That(cut.Find("[data-wizard-load-error]").TextContent, Does.Contain("musíte přihlásit jako rodič"));
+        Assert.That(cut.FindAll("[data-demo-email]").Select(e => e.TextContent), Is.EqualTo(new[] { DemoTestAccounts.PaidParent, DemoTestAccounts.ParentToComplete }));
+
+        cut.FindAll("button[data-demo-switch]")[0].Click();
+
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        Assert.That(_dispatcher.Actions.First(), Is.EqualTo(new LogoutAction()), "signed out before the way to the login");
+        Assert.That(nav.Uri, Is.EqualTo($"{nav.BaseUri}auth/login?demoAccount=rodic1%40tabormat.test&returnUrl=%2Fparent%2Fcamps%2F{TestCampId}%2Fapply"));
+    }
+
+    [Test]
+    public void AnOrdinaryInstance_HasNoDemoAccounts_InTheStepNorForARefusedRole()
+    {
+        _authState.SetState(new AuthState());
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-demo-accounts], [data-demo-notice]"), Is.Empty, "login");
+
+        cut.Find("[data-auth-tab-register]").Click();
+        Assert.That(cut.FindAll("[data-demo-accounts], [data-demo-notice], fieldset[disabled]"), Is.Empty, "registration");
+
+        _authState.SetState(new AuthState { IsAuthenticated = true, Role = "Organizer", UserId = Guid.NewGuid() });
+        Assert.That(cut.FindAll("[data-wizard-load-error]"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("[data-demo-accounts]"), Is.Empty, "refused role");
+    }
+
+    // A load error that another account does not solve (the event could not be read) offers none.
+    [Test]
+    public void OnTheDemo_AnotherLoadError_OffersNoAccounts()
+    {
+        _apiClient.CampDetailException = new HttpRequestException("offline");
+
+        var cut = RenderForAVisitorOfTheDemo();
+
+        Assert.That(cut.FindAll("[data-wizard-load-error]"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("[data-demo-accounts]"), Is.Empty);
+    }
+
+    // The way through the forgotten password comes back to this application.
+    [Test]
+    public void TheForgottenPassword_KeepsTheWayBackToTheApplication()
+    {
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/parent/camps/{TestCampId}/apply");
+        _authState.SetState(new AuthState());
+
+        var cut = Render();
+
+        Assert.That(cut.FindAll("[data-step='auth'] a").Select(a => a.GetAttribute("href")),
+            Does.Contain($"/auth/forgot-password?returnUrl=%2Fparent%2Fcamps%2F{TestCampId}%2Fapply"));
+    }
 }

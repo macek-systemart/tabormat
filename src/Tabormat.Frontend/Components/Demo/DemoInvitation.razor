@@ -1,0 +1,61 @@
+@namespace Tabormat.Frontend.Components.Demo
+
+@implements IDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Store.Auth
+
+@inject IInstanceFeatures Features
+@inject IState<AuthState> AuthState
+
+@* The public pages of the demo invite a visitor to sign in as either role: one line with a link to the login for each, with the first account of the role
+   filled in (the login offers the others). Nothing for a signed-in user, and nothing on any other instance. *@
+@if (_links.Count > 0 && AuthState.Value is { IsStoreInitialized: true, IsAuthenticated: false })
+{
+    <div class="flex flex-col sm:flex-row sm:items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-bg-card px-4 py-2 text-sm text-text-secondary" data-demo-invitation>
+        <span class="inline-flex items-center gap-2">
+            <span class="material-symbols-outlined text-[20px] text-primary-strong" aria-hidden="true">science</span>
+            Vyzkoušejte ukázku jako
+        </span>
+        <span class="flex gap-2">
+            @foreach (var (name, account) in _links)
+            {
+                <a href="@DemoLogin.UrlFor(account, account.Role == UserRole.Parent ? ParentReturnUrl : null)"
+                   class="flex-1 sm:flex-none inline-flex items-center justify-center min-h-11 px-4 rounded-lg bg-primary-10 font-semibold text-primary-strong hover:bg-primary-20 transition-colors"
+                   aria-label="@($"Vyzkoušet ukázku jako {name}")"
+                   data-demo-try="@account.Role">
+                    @name
+                </a>
+            }
+        </span>
+    </div>
+}
+
+@code {
+    /// <summary>Where the parent returns after the sign-in (the event they were looking at); the organizer starts on their dashboard.</summary>
+    [Parameter]
+    public string? ParentReturnUrl { get; set; }
+
+    private IReadOnlyList<(string Name, DemoAccountResponse Account)> _links = [];
+    private StateChangeListener? _authListener;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, () =>
+        {
+            StateHasChanged();
+            return Task.CompletedTask;
+        });
+        var accounts = (await Features.GetAsync()).Demo?.Accounts ?? [];
+        _links =
+        [
+            .. new[] { (Name: "pořadatel", Role: UserRole.Organizer), (Name: "rodič", Role: UserRole.Parent) }
+                .Select(link => (link.Name, Account: accounts.FirstOrDefault(account => account.Role == link.Role)))
+                .Where(link => link.Account is not null)
+                .Select(link => (link.Name, link.Account!)),
+        ];
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+}

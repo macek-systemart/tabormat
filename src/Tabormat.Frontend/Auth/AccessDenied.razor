@@ -1,4 +1,5 @@
 @using System.Security.Claims
+@using Tabormat.Frontend.Components.Demo
 @inject NavigationManager Navigation
 
 @* Signed-in user opened a page meant for another role. The API stays the real enforcement;
@@ -7,8 +8,8 @@
 {
     <AppPageTitle Text="Přístup odepřen" />
 
-    <div class="flex items-center justify-center min-h-[60vh] px-4" data-access-denied>
-        <div class="max-w-md text-center">
+    <div class="flex items-center justify-center min-h-[60vh] px-4 py-8" data-access-denied>
+        <div class="w-full max-w-md text-center">
             <div class="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-status-error-bg">
                 <span class="material-symbols-outlined text-2xl text-status-error-text" aria-hidden="true">lock</span>
             </div>
@@ -20,6 +21,9 @@
                class="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-bold text-on-primary hover:brightness-90">
                 Přejít na můj přehled
             </a>
+
+            @* On the public demo: the accounts of the other role, which may open this page; after the sign-in the visitor returns to it. *@
+            <DemoAccountsCard Role="@_otherRole" ReturnUrl="@("/" + Navigation.ToBaseRelativePath(Navigation.Uri))" Class="mt-8" />
         </div>
     </div>
 }
@@ -29,6 +33,7 @@
     public AuthenticationState? AuthState { get; set; }
 
     private string? _homeUrl;
+    private UserRole? _otherRole;
 
     public static string? GetHomeUrl(string? role) => role switch
     {
@@ -40,7 +45,14 @@
 
     protected override void OnParametersSet()
     {
-        _homeUrl = GetHomeUrl(AuthState?.User.FindFirst(ClaimTypes.Role)?.Value);
+        var role = AuthState?.User.FindFirst(ClaimTypes.Role)?.Value;
+        _homeUrl = GetHomeUrl(role);
+        _otherRole = role switch
+        {
+            "Organizer" => UserRole.Parent,
+            "Parent" => UserRole.Organizer,
+            _ => null
+        };
 
         if (_homeUrl is null)
         {

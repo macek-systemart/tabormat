@@ -32,6 +32,7 @@ public class ForgotPasswordTests
 
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
         _ctx.Services.AddSingleton<IState<AuthState>>(_authState);
+        _ctx.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
     }
 
     // A12: a signed-in user saw the forgot-password form (the login page already sent him home).
@@ -381,6 +382,7 @@ public class ForgotPasswordTests
         ctx2.Services.AddSingleton<ITabormatApiClient>(apiClient2);
         ctx2.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
         ctx2.Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>(new()));
+        ctx2.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
         var cut2 = ctx2.Render<ForgotPassword>();
         cut2.Find("input[type='email']").Input("nonexistent@email.cz");
         cut2.Find("form").Submit();
@@ -496,13 +498,39 @@ public class ForgotPasswordTests
     }
 
     [Test]
+    public void OnTheDemo_TheAccountsLeadToTheLogin_WithTheReturnUrl()
+    {
+        _features.Demo = DemoTestAccounts.Info();
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/auth/forgot-password?returnUrl=%2Fparent%2Fapplications");
+
+        var cut = _ctx.Render<ForgotPassword>();
+
+        var links = cut.FindAll("a[data-demo-use]");
+        Assert.That(links, Has.Count.EqualTo(3));
+        Assert.That(links[2].GetAttribute("href"), Is.EqualTo("/auth/login?demoAccount=rodic4%40tabormat.test&returnUrl=%2Fparent%2Fapplications"));
+    }
+
+    // Whoever came from a sign-in on the way somewhere goes back to the same sign-in; an address of another site is not passed on.
+    [TestCase("?returnUrl=%2Fparent%2Fapplications", "/auth/login?returnUrl=%2Fparent%2Fapplications")]
+    [TestCase("?returnUrl=https%3A%2F%2Fevil.example", "/auth/login")]
+    [TestCase("", "/auth/login")]
+    public void TheWayBackToTheLogin_KeepsASafeReturnUrl(string query, string expected)
+    {
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/auth/forgot-password" + query);
+
+        var cut = _ctx.Render<ForgotPassword>();
+
+        Assert.That(cut.FindAll("a").Single().GetAttribute("href"), Is.EqualTo(expected));
+    }
+
+    [Test]
     public void AnOrdinaryInstance_HasNoDemoNotice_AndAnEnabledForm()
     {
         var cut = _ctx.Render<ForgotPassword>();
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.FindAll("[data-demo-notice]"), Is.Empty);
+            Assert.That(cut.FindAll("[data-demo-notice], [data-demo-accounts]"), Is.Empty);
             Assert.That(cut.Find("button[type='submit']").Closest("fieldset[disabled]"), Is.Null);
         });
     }

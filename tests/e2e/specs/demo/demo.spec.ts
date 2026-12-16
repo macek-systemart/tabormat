@@ -186,6 +186,166 @@ test('přihlášení: pruh dema, meta robots a ukázkové účty; „Vyplnit“ 
   problems.assertClean();
 });
 
+/** Přihlašovací formulář dema je vyplněný účtem, „Přihlásit se“ má fokus a adresa nese jen účet a návrat, nikdy heslo. */
+async function expectLoginFilledIn(page: Page, email: string, returnUrl: string | null) {
+  await expect(page).toHaveURL(/\/auth\/login\?demoAccount=/);
+  await expect(page.getByLabel(/^E-mail/)).toHaveValue(email);
+  await expect(page.getByLabel(/^Heslo/)).toHaveValue(PASSWORD);
+  const signIn = page.getByRole('button', { name: 'Přihlásit se' });
+  await expect(signIn).toBeFocused();
+  await expect(signIn).toBeInViewport();
+  const url = new URL(page.url());
+  expect(Object.fromEntries(url.searchParams), 'adresa přihlášení').toEqual(
+    returnUrl === null ? { demoAccount: email } : { demoAccount: email, returnUrl },
+  );
+}
+
+/** Karta účtů na notebooku i telefonu: bez vodorovného posuvu a vážných vad přístupnosti. */
+async function expectFitsLaptopAndPhone(page: Page, what: string) {
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expectNoHorizontalOverflow(page, `${what}, šířka ${viewport.width}`);
+  }
+  expect(await seriousA11yViolations(page), `axe: ${what}`).toEqual([]);
+}
+
+async function campIdByName(request: APIRequestContext, name: string): Promise<string> {
+  const camps = (await (await request.get(demoApi('/api/camps?page=1&pageSize=50'))).json()) as { items: Array<{ id: string; name: string }> };
+  const id = camps.items.find((c) => c.name === name)?.id;
+  expect(id, `akce „${name}“ ze seedu dema`).toBeTruthy();
+  return id!;
+}
+
+// Všechna místa, kam návštěvník bez přihlášení dojde za účtem a kde formulář přihlášení není: karta vede na přihlášení s vyplněným účtem.
+for (const place of [
+  { path: '/auth/register?returnUrl=%2Fparent%2Fapplications', heading: 'Registrace', returnUrl: '/parent/applications' },
+  { path: '/auth/forgot-password?returnUrl=%2Fparent%2Fapplications', heading: 'Zapomenuté heslo', returnUrl: '/parent/applications' },
+  { path: '/auth/reset-password#token=odkaz-z-ukazky', heading: 'Nastavení nového hesla', returnUrl: null },
+  { path: '/auth/verify-email', heading: 'Ověření e-mailu', returnUrl: null },
+  { path: '/setup', heading: 'Tabormat je už nastavený', returnUrl: null },
+]) {
+  test(`ukázkové účty jsou i na ${place.path.split(/[?#]/)[0]} a vedou na vyplněné přihlášení`, async ({ page, problems }) => {
+    await page.goto(place.path);
+    await waitForAppReady(page);
+    await expect(page.getByRole('heading', { level: 1, name: place.heading })).toBeVisible();
+    const accounts = page.locator('[data-demo-accounts]');
+    await expect(accounts.locator('[data-demo-email]')).toHaveText([ORGANIZER, PARENT_PAID, PARENT_COMPLETION]);
+    await expectFitsLaptopAndPhone(page, `demo ${place.path}`);
+
+    await accounts.getByRole('link', { name: 'Použít účet Rodič s přihláškou k doplnění' }).click();
+    await expectLoginFilledIn(page, PARENT_COMPLETION, place.returnUrl);
+    problems.assertClean();
+  });
+}
+
+test('úvod a detail akce zvou návštěvníka vyzkoušet ukázku; rodič se po přihlášení vrátí k akci', async ({ page, problems, request }) => {
+  const campId = await campIdByName(request, SUMMER_CAMP);
+
+  await test.step('úvod: pořadatel míří na přihlášení s vyplněným účtem', async () => {
+    await page.goto('/');
+    await waitForAppReady(page);
+    await expect(page.getByRole('link', { name: 'Přihlásit se', exact: true }), 'odkaz v hlavičce zůstává').toBeVisible();
+    await expectFitsLaptopAndPhone(page, 'úvod dema');
+    await page.getByRole('link', { name: 'Vyzkoušet ukázku jako pořadatel' }).click();
+    await expectLoginFilledIn(page, ORGANIZER, null);
+  });
+
+  await test.step('detail akce: rodič se po přihlášení vrátí na ni', async () => {
+    await page.goto(`/parent/camps/${campId}`);
+    await waitForAppReady(page);
+    await expectFitsLaptopAndPhone(page, 'detail akce dema');
+    await page.getByRole('link', { name: 'Vyzkoušet ukázku jako rodič' }).click();
+    await expectLoginFilledIn(page, PARENT_PAID, `/parent/camps/${campId}`);
+    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await expect(page).toHaveURL(new RegExp(`/parent/camps/${campId}$`));
+    await waitForAppReady(page);
+    await expect(page.getByRole('heading', { level: 1, name: SUMMER_CAMP })).toBeVisible();
+    await expect(page.locator('[data-demo-invitation]'), 'přihlášeného nikdo nezve').toHaveCount(0);
+  });
+
+  problems.assertClean();
+});
+
+test('průvodce přihláškou: účty rodičů na přihlášení i registraci, přihlášení pokračuje prvním krokem', async ({ page, problems, request }) => {
+  const campId = await campIdByName(request, OPEN_DAY);
+  await page.goto(`/parent/camps/${campId}`);
+  await waitForAppReady(page);
+  await page.locator('[data-apply-link]').click();
+  const step = page.locator('[data-step="auth"]');
+  await expect(step).toBeVisible();
+  await waitForAppReady(page);
+
+  const accounts = step.locator('[data-demo-accounts]');
+  await test.step('přihlášku podává rodič: karta nabízí jen rodiče', async () => {
+    await expect(accounts.locator('[data-demo-email]')).toHaveText([PARENT_PAID, PARENT_COMPLETION]);
+    await expectFitsLaptopAndPhone(page, 'přihlášení v průvodci dema');
+  });
+
+  await test.step('registrace: řekne, že v ukázce není, a účet otevře vyplněné přihlášení', async () => {
+    await step.locator('[data-auth-tab-register]').click();
+    await expect(step.locator('[data-demo-notice]')).toContainText(ACCOUNTS_REFUSED);
+    await expect(step.getByRole('button', { name: 'Zaregistrovat se' })).toBeDisabled();
+    await expectFitsLaptopAndPhone(page, 'registrace v průvodci dema');
+    await accounts.getByRole('button', { name: 'Vyplnit účet Rodič s přihláškou k doplnění' }).click();
+    await expect(step.getByRole('heading', { level: 1, name: 'Přihlášení' })).toBeVisible();
+    await expect(step.getByLabel(/^E-mail/)).toHaveValue(PARENT_COMPLETION);
+    await expect(step.getByLabel(/^Heslo/)).toHaveValue(PASSWORD);
+    await expect(step.locator('[data-login-submit]')).toBeFocused();
+    await expect(step.locator('[data-login-submit]')).toBeInViewport();
+  });
+
+  await test.step('přihlášení: průvodce pokračuje údaji dítěte', async () => {
+    await step.locator('[data-login-submit]').click();
+    await expect(page.locator('[data-step="child-info"]')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/parent/camps/${campId}/apply$`));
+  });
+
+  problems.assertClean();
+});
+
+test('průvodce přihláškou jako pořadatel: nabídne účty rodičů, odhlásí a vrátí se k přihlášce', async ({ page, problems, request }) => {
+  const campId = await campIdByName(request, OPEN_DAY);
+  await page.goto(`/parent/camps/${campId}/apply`);
+  await waitForAppReady(page);
+  // Pořadatelův účet karta v průvodci nenabízí: návštěvník ho napíše ručně.
+  await page.getByLabel(/^E-mail/).fill(ORGANIZER);
+  await page.getByLabel(/^Heslo/).fill(PASSWORD);
+  await page.locator('[data-login-submit]').click();
+
+  const refused = page.locator('[data-wizard-load-error]');
+  await expect(refused).toContainText('Pro podání přihlášky se musíte přihlásit jako rodič.');
+  await expect(refused.locator('[data-demo-email]')).toHaveText([PARENT_PAID, PARENT_COMPLETION]);
+  await expectFitsLaptopAndPhone(page, 'odmítnutá role v průvodci dema');
+  await switchAccount(page, 'Rodič s přihláškou k doplnění');
+  await expectLoginFilledIn(page, PARENT_COMPLETION, `/parent/camps/${campId}/apply`);
+  await page.getByRole('button', { name: 'Přihlásit se' }).click();
+  await expect(page.locator('[data-step="child-info"]')).toBeVisible();
+  problems.assertClean();
+});
+
+/** „Přepnout“ na jiný účet; čeká i na odvolání relace, aby další přihlášení nezávodilo s odhlášením. */
+async function switchAccount(page: Page, label: string) {
+  const revoked = page.waitForResponse((r) => /\/api\/auth\/revoke/i.test(r.url()));
+  await page.getByRole('button', { name: `Přepnout na účet ${label}` }).click();
+  await revoked;
+}
+
+test('přístup odepřen: nabídne účty druhé role, odhlásí a po přihlášení otevře tutéž stránku', async ({ page, problems, request }) => {
+  await openAs(page, await demoLogin(request, ORGANIZER), '/parent/applications');
+  const denied = page.locator('[data-access-denied]');
+  await expect(denied.getByRole('heading', { level: 1, name: 'Přístup odepřen' })).toBeVisible();
+  await expect(denied.locator('[data-demo-email]')).toHaveText([PARENT_PAID, PARENT_COMPLETION]);
+  await expectFitsLaptopAndPhone(page, 'přístup odepřen v demu');
+
+  await switchAccount(page, 'Rodič se schválenou a zaplacenou přihláškou');
+  await expectLoginFilledIn(page, PARENT_PAID, '/parent/applications');
+  await page.getByRole('button', { name: 'Přihlásit se' }).click();
+  await expect(page).toHaveURL(/\/parent\/applications$/);
+  await waitForAppReady(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Moje přihlášky' })).toBeVisible();
+  problems.assertClean();
+});
+
 test('X-Robots-Tag: demo ho posílá na stránce, statickém souboru i API, hlavní instance ne', async ({ request }) => {
   for (const path of ['/', '/css/app.css', '/api/system/features']) {
     const res = await request.get(demoApi(path));

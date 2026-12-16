@@ -5,6 +5,7 @@
 @using System.Globalization
 @using Tabormat.Frontend.ApiClient
 @using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Demo
 @using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Layout
 @using Tabormat.Shared
@@ -33,6 +34,8 @@
             new PageTrailItem(_camp?.Name ?? $"Detail {EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive)}")
         ])" />
     }
+
+    <DemoInvitation ParentReturnUrl="@($"/parent/camps/{CampId}")" />
 
     @if (_isLoading)
     {

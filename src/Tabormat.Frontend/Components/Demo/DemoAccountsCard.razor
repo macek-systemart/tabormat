@@ -1,0 +1,123 @@
+@namespace Tabormat.Frontend.Components.Demo
+
+@implements IDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Store.Auth
+
+@inject IInstanceFeatures Features
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+@* The fictional accounts of the public demo, on every place where a visitor signs in or is sent to: the card reads them itself and renders nothing on
+   any other instance. A page with a sign-in form takes the account (OnFill) and only fills it in; a page without one leads to the login with the account
+   filled in (DemoLogin), and where somebody is signed in (a page of another role), it signs them out first. *@
+@if (_accounts.Count > 0)
+{
+    <section class="@($"rounded-lg border border-border bg-bg-page p-4 space-y-3 text-left {Class}")" aria-labelledby="demo-accounts-title" data-demo-accounts>
+        <div class="space-y-1">
+            <h2 id="demo-accounts-title" class="text-sm font-bold text-text-primary">Ukázkové účty</h2>
+            @if (SwitchesAccount)
+            {
+                <p class="text-sm text-text-secondary" data-demo-switch-note>Přepnutí vás odhlásí a v přihlášení vyplní zvolený účet.</p>
+            }
+        </div>
+        <ul class="space-y-2">
+            @foreach (var account in _accounts)
+            {
+                @* In a narrow card (the application wizard on a phone) the action goes under the account instead of breaking its e-mail. *@
+                <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-demo-account>
+                    <div class="min-w-0 flex-1 basis-44 text-sm">
+                        <p class="font-medium text-text-primary">@account.Label</p>
+                        <p class="text-text-secondary break-all" data-demo-email>@account.Email</p>
+                        <p class="text-text-secondary">Heslo: <span class="font-mono whitespace-nowrap text-text-primary" data-demo-password>@account.Password</span></p>
+                    </div>
+                    @if (OnFill.HasDelegate)
+                    {
+                        <button type="button"
+                                class="@ActionCssClass"
+                                aria-label="@($"Vyplnit účet {account.Label}")"
+                                disabled="@AuthState.Value.IsLoading"
+                                data-demo-fill
+                                @onclick="() => OnFill.InvokeAsync(account)">
+                            Vyplnit
+                        </button>
+                    }
+                    else if (SwitchesAccount)
+                    {
+                        <button type="button"
+                                class="@ActionCssClass"
+                                aria-label="@($"Přepnout na účet {account.Label}")"
+                                data-demo-switch
+                                @onclick="() => SwitchTo(account)">
+                            Přepnout
+                        </button>
+                    }
+                    else
+                    {
+                        <a href="@DemoLogin.UrlFor(account, ReturnUrl)"
+                           class="@ActionCssClass"
+                           aria-label="@($"Použít účet {account.Label}")"
+                           data-demo-use>
+                            Použít
+                        </a>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    /// <summary>Only the accounts of this role (the application wizard needs a parent); every account without it.</summary>
+    [Parameter]
+    public UserRole? Role { get; set; }
+
+    /// <summary>Takes the account into the sign-in form of the page; without it the card leads to the login.</summary>
+    [Parameter]
+    public EventCallback<DemoAccountResponse> OnFill { get; set; }
+
+    /// <summary>Where the sign-in on the login returns to (only without <see cref="OnFill"/>); an unsafe address is left out.</summary>
+    [Parameter]
+    public string? ReturnUrl { get; set; }
+
+    /// <summary>Extra classes of the place (the space above the card).</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    private const string ActionCssClass =
+        "shrink-0 inline-flex items-center justify-center min-h-11 px-4 rounded-lg border border-border text-sm font-semibold text-text-primary " +
+        "hover:bg-primary-10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private IReadOnlyList<DemoAccountResponse> _all = [];
+    private IReadOnlyList<DemoAccountResponse> _accounts = [];
+    private StateChangeListener? _authListener;
+
+    // The login sends a signed-in user away, so the session has to end before another account can sign in there.
+    private bool SwitchesAccount => !OnFill.HasDelegate && AuthState.Value.IsAuthenticated;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, () =>
+        {
+            StateHasChanged();
+            return Task.CompletedTask;
+        });
+        _all = (await Features.GetAsync()).Demo?.Accounts ?? [];
+        Filter();
+    }
+
+    protected override void OnParametersSet() => Filter();
+
+    private void Filter() => _accounts = Role is { } role ? [.. _all.Where(account => account.Role == role)] : _all;
+
+    private void SwitchTo(DemoAccountResponse account)
+    {
+        Dispatcher.Dispatch(new LogoutAction());
+        Navigation.NavigateTo(DemoLogin.UrlFor(account, ReturnUrl));
+    }
+
+    public void Dispose() => _authListener?.Dispose();
+}

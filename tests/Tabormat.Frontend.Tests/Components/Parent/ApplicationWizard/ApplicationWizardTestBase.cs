@@ -27,6 +27,7 @@ public abstract class ApplicationWizardTestBase
     protected RecordingDispatcher _dispatcher = null!;
     protected FakeApplicationWizardApiClient _apiClient = null!;
     protected FakeNotificationService _notificationService = null!;
+    protected FakeInstanceFeatures _features = null!;
 
     [SetUp]
     public void SetUp()
@@ -39,6 +40,7 @@ public abstract class ApplicationWizardTestBase
         _dispatcher = new RecordingDispatcher();
         _apiClient = new FakeApplicationWizardApiClient();
         _notificationService = new FakeNotificationService();
+        _features = new FakeInstanceFeatures();
 
         // Default: authenticated as Parent so existing tests pass
         _authState.SetState(new AuthState
@@ -55,6 +57,7 @@ public abstract class ApplicationWizardTestBase
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
+        _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
         // NavigationLock (ConfirmExternalNavigation) and WizardLayout talk to JS; their calls are not under test here.
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
     }

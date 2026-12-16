@@ -1,5 +1,6 @@
 using Bunit;
 using Bunit.Rendering;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Tabormat.Frontend.Components.Layout;
@@ -67,5 +68,18 @@ public class DemoBannerTests
             Assert.That(cut.FindAll("[data-demo-banner]"), Is.Empty);
             Assert.That(cut.FindAll("meta[name='robots']"), Is.Empty);
         });
+    }
+
+    // The layout with the strip stays while its pages change: when the server could not be asked on the first page, the strip comes with the next one.
+    [Test]
+    public void WhenTheFirstReadFailed_TheNextPageBringsTheStrip()
+    {
+        var cut = RenderWithHead();
+        Assert.That(cut.FindAll("[data-demo-banner]"), Is.Empty);
+
+        _features.Demo = new DemoInfoResponse();
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/o-aplikaci");
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-demo-banner]"), Has.Count.EqualTo(1)));
     }
 }

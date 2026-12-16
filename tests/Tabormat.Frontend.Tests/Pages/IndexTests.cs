@@ -23,6 +23,7 @@ public class IndexTests
     private FakeApiClient _apiClient = null!;
     private FakeNotificationService _notificationService = null!;
     private FakeSetupAvailability _setup = null!;
+    private FakeInstanceFeatures _features = null!;
 
     [SetUp]
     public void SetUp()
@@ -43,6 +44,8 @@ public class IndexTests
         // The notice of the first-run setup (the setup is closed unless a test opens it).
         _setup = new FakeSetupAvailability();
         _ctx.Services.AddSingleton<ISetupAvailability>(_setup);
+        _features = new FakeInstanceFeatures();
+        _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
     }
 
     [TearDown]
@@ -77,6 +80,23 @@ public class IndexTests
         var cut = _ctx.Render<IndexPage>();
 
         Assert.That(cut.FindAll("[data-setup-notice]"), Is.Empty);
+    }
+
+    // ============================================================
+    // THE PUBLIC DEMO
+    // ============================================================
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void OnlyTheDemo_InvitesAVisitorToTryIt(bool demo)
+    {
+        _authState.SetStateWithoutNotify(new AuthState { IsStoreInitialized = true });
+        _features.Demo = demo ? DemoTestAccounts.Info() : null;
+        _apiClient.CampsGETResult = CreateResult(new List<PublicCampListItemResponse>());
+
+        var cut = _ctx.Render<IndexPage>();
+
+        Assert.That(cut.FindAll("[data-demo-invitation]"), Has.Count.EqualTo(demo ? 1 : 0));
     }
 
     // ============================================================

@@ -6,6 +6,12 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Přidáno
+
+- Demo nabízí ukázkové účty na všech místech s přihlášením, nejen na přihlašovací stránce: v průvodci přihláškou, na
+  registraci, u zapomenutého hesla, na zavřeném prvním nastavení i na stránce „Přístup odepřen“, kde účet přepne.
+  Úvod a detail akce v demu zvou vyzkoušet aplikaci jako pořadatel nebo rodič.
+
 ### Změněno
 
 - Schválení připojení AI aplikace výslovně vyzývá zamítnout připojení, na které odkaz poslal někdo jiný, i u ověřené
@@ -13,6 +19,9 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ### Opraveno
 
+- Demo: jedno nepovedené čtení nastavení instance už neskryje ukázkové účty a pruh dema, čtení se zopakuje.
+- „Zpět na přihlášení“ na stránce zapomenutého hesla si pamatuje, kam jste před přihlášením šli (třeba do průvodce
+  přihláškou), a po přihlášení se tam vrátíte.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
   úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje
   proměnnou `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` doplnit ručně.
