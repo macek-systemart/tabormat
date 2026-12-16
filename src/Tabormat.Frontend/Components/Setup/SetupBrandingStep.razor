@@ -22,7 +22,8 @@
 
     <div class="space-y-1.5">
         <p id="setup-logo-label" class="block text-sm font-semibold text-text-primary">Logo organizace</p>
-        @* A refused file is dropped and the field starts over (_logoFieldKey): its preview would look kept. *@
+        @* A logo the server refused is dropped and the field starts over (_logoFieldKey): its preview would look kept. A file the field refuses only
+           drops the one before: a new field would lose the reason. *@
         <FileUpload @key="_logoFieldKey"
                     Label=""
                     LabelledBy="setup-logo-label"
@@ -87,7 +88,7 @@
     private void OnLogoRejected()
     {
         _logo = null;
-        _logoFieldKey++;
+        _logoError = null;
     }
 
     private void OnColorChanged(string? value)

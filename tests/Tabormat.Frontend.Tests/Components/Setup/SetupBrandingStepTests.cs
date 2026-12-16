@@ -214,6 +214,20 @@ public class SetupBrandingStepTests
         });
     }
 
+    [TestCase("logo.gif", "image/gif", 1024, "má nepodporovaný typ")]
+    [TestCase("logo.png", "image/png", 6 * 1024 * 1024, "překračuje maximální velikost 5 MB")]
+    public void ALogoTheFieldRefuses_IsSaidThere_AndTheOneBeforeIsNotSent(string name, string type, long size, string message)
+    {
+        var cut = Render();
+        BrowserFiles.SelectInto(cut, "input[type='file']", new FakeBrowserFile("logo.png", "image/png", 3, [1, 2, 3]));
+
+        BrowserFiles.SelectInto(cut, "input[type='file']", new FakeBrowserFile(name, type, size));
+
+        Assert.That(cut.Find("[data-upload-error]").TextContent, Does.Contain(message));
+        Save(cut);
+        Assert.That(_uploads.LastUploadLogoFile, Is.Null);
+    }
+
     [Test]
     public void AFailedSave_StaysAtTheStep_WithAMessage()
     {

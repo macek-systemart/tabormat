@@ -26,6 +26,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Přihlášení hned po odhlášení na pomalém připojení už nekončí ztracenou relací a novým přihlašováním.
 - „Zpět na přihlášení“ na stránce zapomenutého hesla si pamatuje, kam jste před přihlášením šli (třeba do průvodce
   přihláškou), a po přihlášení se tam vrátíte.
+- První nastavení: logo, které je moc velké nebo není JPG ani PNG, už z formuláře nezmizí beze slova, pole řekne proč.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
   úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje
   proměnnou `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` doplnit ručně.
