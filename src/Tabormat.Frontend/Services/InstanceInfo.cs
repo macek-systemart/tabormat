@@ -9,6 +9,8 @@ namespace Tabormat.Frontend.Services;
 public sealed class InstanceInfo(ITabormatApiClient apiClient) : IInstanceInfo
 {
     private Task? _loading;
+    private int _lastRead;
+    private int _shownRead;
 
     /// <summary>The root cascading value of <see cref="Current"/>: every answer notifies only the components that take it.</summary>
     public CascadingValueSource<InstanceInfoResponse?> Cascade { get; } = new(value: null, isFixed: false);
@@ -40,15 +42,26 @@ public sealed class InstanceInfo(ITabormatApiClient apiClient) : IInstanceInfo
 
     private async Task FetchAsync()
     {
+        var read = ++_lastRead;
+        InstanceInfoResponse answer;
         try
         {
-            Current = await apiClient.GetInstanceAsync();
+            answer = await apiClient.GetInstanceAsync();
         }
         catch (Exception)
         {
             // The title, the footer and the brand are a convenience of the pages: without the facts they show the name of the software.
             return;
         }
+
+        // An answer that comes after the one of a later read is old: on the demo it may be the brand of another account.
+        if (read < _shownRead)
+        {
+            return;
+        }
+
+        _shownRead = read;
+        Current = answer;
 
         await Cascade.NotifyChangedAsync(Current);
         Changed?.Invoke();

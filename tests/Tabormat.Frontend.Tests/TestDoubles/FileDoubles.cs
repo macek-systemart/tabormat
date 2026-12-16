@@ -49,6 +49,7 @@ public sealed class FakeFileUploadService : IFileUploadService
     public FileUploadResult UploadLogoResult { get; set; } = new() { Success = true };
     public Guid? LastUploadLogoOrganizerId { get; private set; }
     public IBrowserFile? LastUploadLogoFile { get; private set; }
+    public byte[]? LastUploadLogoData { get; private set; }
     public int UploadLogoCount { get; private set; }
 
     public FileUploadResult UploadCampPhotoResult { get; set; } = new() { Success = true };
@@ -60,6 +61,14 @@ public sealed class FakeFileUploadService : IFileUploadService
     {
         LastUploadLogoOrganizerId = organizerId;
         LastUploadLogoFile = file;
+        UploadLogoCount++;
+        return Task.FromResult(UploadLogoResult);
+    }
+
+    public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, byte[] data, string fileName, string contentType)
+    {
+        LastUploadLogoOrganizerId = organizerId;
+        LastUploadLogoData = data;
         UploadLogoCount++;
         return Task.FromResult(UploadLogoResult);
     }

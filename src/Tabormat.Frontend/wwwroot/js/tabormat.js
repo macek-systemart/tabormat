@@ -42,6 +42,20 @@ window.Tabormat = {
         var style = document.getElementById('brand-preview');
         if (style) style.remove();
     },
+    showAccountBrand: function (css) {
+        // The colours of the organization of the signed-in account on the demo: over the stylesheet of the instance, under a preview.
+        var style = document.getElementById('brand-account');
+        if (!style) {
+            style = document.createElement('style');
+            style.id = 'brand-account';
+            document.head.insertBefore(style, document.getElementById('brand-preview'));
+        }
+        style.textContent = css;
+    },
+    clearAccountBrand: function () {
+        var style = document.getElementById('brand-account');
+        if (style) style.remove();
+    },
     getSystemPrefersDark: function () {
         return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     },

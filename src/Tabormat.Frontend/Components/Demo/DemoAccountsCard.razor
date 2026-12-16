@@ -67,6 +67,11 @@
                 </li>
             }
         </ul>
+        @* Where only a parent helps (the application wizard), an organizer of one's own does not. *@
+        @if (Role != UserRole.Parent)
+        {
+            <DemoTrialLink Class="border-t border-border pt-3" />
+        }
     </section>
 }
 

@@ -20,4 +20,11 @@ public interface IBrandStyles
     /// logo and the name in the layouts and the titles) and the stylesheet of the brand, then drops the preview.
     /// </summary>
     Task ApplySavedAsync();
+
+    /// <summary>
+    /// On the demo, after the signed-in account changed: reads the facts of the instance again as that account and, while somebody is signed in
+    /// (<paramref name="signedIn"/>), shows the colours of the answer over the stylesheet of the instance, which is the same for everybody.
+    /// <see cref="ApplySavedAsync"/> keeps them up to date from then on.
+    /// </summary>
+    Task ShowAccountBrandAsync(bool signedIn);
 }

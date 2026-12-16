@@ -283,6 +283,7 @@ public class CampCreateEffectsTests
         }
 
         public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, IBrowserFile file) => throw new NotSupportedException();
+        public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, byte[] data, string fileName, string contentType) => throw new NotSupportedException();
         public Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, IBrowserFile file) => throw new NotSupportedException();
         public string? ValidateFile(IBrowserFile file, FileUploadType uploadType) => throw new NotSupportedException();
     }

@@ -11,6 +11,9 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Demo nabízí ukázkové účty na všech místech s přihlášením, nejen na přihlašovací stránce: v průvodci přihláškou, na
   registraci, u zapomenutého hesla, na zavřeném prvním nastavení i na stránce „Přístup odepřen“, kde účet přepne.
   Úvod a detail akce v demu zvou vyzkoušet aplikaci jako pořadatel nebo rodič.
+- Demo: návštěvník si založí vlastního pořadatele s názvem, logem a barvou, které pak uvidí v celé aplikaci. Dostane tábor
+  s několika přihláškami a údaje k návratu, nezadává e-mail ani jiný osobní údaj a v noci se vše smaže. Počet omezují
+  `Demo__MaxTrialOrganizers` (50) a `Demo__TrialOrganizersPerHour` (5 ze sítě). Pořadatel dema čte jen poštu své organizace.
 
 ### Změněno
 

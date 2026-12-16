@@ -35,6 +35,21 @@ public class FileUploadService : IFileUploadService
         }
     }
 
+    public async Task<FileUploadResult> UploadLogoAsync(Guid organizerId, byte[] data, string fileName, string contentType)
+    {
+        try
+        {
+            using var stream = new MemoryStream(data);
+            using var fileParam = new FileParameter(stream, fileName, contentType);
+            await _apiClient.UploadLogoAsync(organizerId, fileParam);
+            return new FileUploadResult { Success = true };
+        }
+        catch (Exception ex)
+        {
+            return new FileUploadResult { Success = false, ErrorMessage = GetUploadErrorMessage(ex) };
+        }
+    }
+
     public async Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, IBrowserFile file)
     {
         var validationError = ValidateFile(file, FileUploadType.CampPhoto);

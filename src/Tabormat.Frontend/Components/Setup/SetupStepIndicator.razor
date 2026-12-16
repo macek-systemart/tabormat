@@ -5,7 +5,7 @@
    current step carries aria-current. *@
 <div class="space-y-3" data-setup-progress>
     <p class="text-sm text-text-secondary" data-setup-step-of>Krok @(Current + 1) z @Titles.Count: <span class="font-semibold text-text-primary">@Titles[Current]</span></p>
-    <ol class="hidden sm:flex items-start gap-2" aria-label="Kroky prvního nastavení">
+    <ol class="hidden sm:flex items-start gap-2" aria-label="@Label">
         @for (var i = 0; i < Titles.Count; i++)
         {
             var index = i;
@@ -27,6 +27,10 @@
 @code {
     [Parameter, EditorRequired]
     public IReadOnlyList<string> Titles { get; set; } = [];
+
+    /// <summary>The name of the list of the steps for a screen reader.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Kroky prvního nastavení";
 
     /// <summary>Index of the current step in <see cref="Titles"/>.</summary>
     [Parameter]

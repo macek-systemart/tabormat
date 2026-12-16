@@ -66,6 +66,25 @@ public class InstanceInfoTests
         });
     }
 
+    // On the demo the answer depends on who is signed in: the slow answer of the start must not replace the one read after the sign-in.
+    [Test]
+    public async Task AnOlderAnswerThatComesLater_IsDropped()
+    {
+        var start = new TaskCompletionSource();
+        var client = new FakeInstanceApiClient { Gate = start };
+        var info = new InstanceInfo(client);
+        var loading = info.LoadAsync();
+        client.Gate = null;
+        client.Answer = FakeInstanceApiClient.Instance("Skauti");
+        await info.RefreshAsync();
+
+        client.Answer = FakeInstanceApiClient.Instance("Táborníci");
+        start.SetResult();
+        await loading;
+
+        Assert.That(info.Current!.OrganizationName, Is.EqualTo("Skauti"));
+    }
+
     [Test]
     public async Task Refresh_ReadsAgain_AndTellsThePages()
     {

@@ -70,6 +70,8 @@ public class PageAuthorizationTests
         [typeof(AuthPages.VerifyEmail)] = Public,
         // The first-run setup: nobody has an account yet, the server opens it only while the instance has no organizer.
         [typeof(Setup)] = Public,
+        // The trial organization of the demo: a visitor without an account makes it.
+        [typeof(Tabormat.Frontend.Pages.Demo.DemoOrganizer)] = Public,
         // The privacy policy of the organization of the instance, the controller of the data of everyone who reads it before an account exists.
         [typeof(PrivacyPolicy)] = Public,
         [typeof(About)] = Public,

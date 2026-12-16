@@ -17,6 +17,15 @@ public sealed class FakeBrandStyles : IBrandStyles
     /// <summary>When set, <see cref="ApplySavedAsync"/> waits for it (the brand still being read).</summary>
     public TaskCompletionSource? ApplyGate { get; set; }
 
+    /// <summary>The accounts the brand was shown for, in order: true = signed in.</summary>
+    public List<bool> AccountBrands { get; } = [];
+
+    public Task ShowAccountBrandAsync(bool signedIn)
+    {
+        AccountBrands.Add(signedIn);
+        return Task.CompletedTask;
+    }
+
     public Task PreviewAsync(string? brandColor)
     {
         Previews.Add(brandColor);

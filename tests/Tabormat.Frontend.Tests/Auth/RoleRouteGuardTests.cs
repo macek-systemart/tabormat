@@ -18,6 +18,8 @@ public class RoleRouteGuardTests
         "Index", "NotFound", "DesignTokens",
         // The first-run setup: nobody has an account yet; the server opens it only while the instance has no organizer.
         "Setup",
+        // The trial organization of the demo: a visitor without an account makes it.
+        "Demo.DemoOrganizer",
         // The privacy policy of the organization of the instance (the controller of the personal data), linked in the footer of the public pages.
         "PrivacyPolicy",
         // The facts of the software (version, licence, support), linked in every footer; the state of the update in it is the organizer's and the admin's.

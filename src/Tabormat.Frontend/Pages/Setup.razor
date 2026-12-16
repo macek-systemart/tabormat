@@ -46,6 +46,7 @@
             @if (AuthState.Value.IsAuthenticated)
             {
                 <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
+                <DemoTrialLink />
             }
             else
             {

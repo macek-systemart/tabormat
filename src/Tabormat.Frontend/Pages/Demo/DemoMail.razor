@@ -9,8 +9,8 @@
 
 <AppPageTitle Text="@Title" />
 
-@* „Odeslaná pošta (ukázka)“: the public demo sends no e-mail, it keeps each one (DemoEmailSender) and shows it here. The organizer of the demo reads every
-   e-mail, anybody else the e-mails to the address of his account; the server decides it. The HTML comes sanitized from the API and is shown in a frame whose sandbox
+@* „Odeslaná pošta (ukázka)“: the public demo sends no e-mail, it keeps each one (DemoEmailSender) and shows it here. An organizer reads
+   the e-mails of his organization, anybody else the e-mails to the address of his account; the server decides it. The HTML comes sanitized from the API and is shown in a frame whose sandbox
    allows nothing (no scripts, no same-origin, no links, no forms) and whose own policy loads nothing. Outside a demo the page only says so and asks the API nothing. *@
 <div class="max-w-6xl space-y-6" data-demo-mail-page>
     <div class="space-y-2">
@@ -18,7 +18,7 @@
         @if (_isDemo == true)
         {
             <p class="text-sm md:text-base text-text-secondary" data-demo-mail-intro>
-                V ukázce Tabormat žádné e-maily neodesílá. Co by aplikace poslala, najdete tady. Pořadatel vidí všechny e-maily ukázky, rodič jen ty,
+                V ukázce Tabormat žádné e-maily neodesílá. Co by aplikace poslala, najdete tady. Pořadatel vidí e-maily své organizace, rodič jen ty,
                 které šly na adresu jeho účtu.
             </p>
         }

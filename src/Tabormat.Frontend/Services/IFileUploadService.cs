@@ -12,6 +12,7 @@ public class FileUploadResult
 public interface IFileUploadService
 {
     Task<FileUploadResult> UploadLogoAsync(Guid organizerId, IBrowserFile file);
+    Task<FileUploadResult> UploadLogoAsync(Guid organizerId, byte[] data, string fileName, string contentType);
     Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, IBrowserFile file);
     Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, byte[] data, string fileName, string contentType);
 

@@ -76,6 +76,38 @@ public class BrandStylesTests
         Assert.That(clear.Invocations, Has.Count.EqualTo(1));
     }
 
+    // The demo: the stylesheet of the instance is the one of the sample organization for everybody, so the signed-in account gets its own colours over it, the
+    // default green included, and a saved profile shows them anew.
+    [TestCase("#1D4ED8")]
+    [TestCase(null)]
+    public async Task TheBrandOfTheAccount_IsShownOverTheInstance_AndFollowsASavedProfile(string? colour)
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var styles = Sut();
+        _api.Answer = FakeInstanceApiClient.Instance("Skauti") with { BrandColor = colour };
+        await styles.ShowAccountBrandAsync(signedIn: true);
+        _api.Answer = _api.Answer with { BrandColor = "#B91C1C" };
+        await styles.ApplySavedAsync();
+
+        var shown = _ctx.JSInterop.Invocations.Where(i => i.Identifier == "Tabormat.showAccountBrand").Select(i => i.Arguments.Single());
+        Assert.That(shown, Is.EqualTo(new[] { (colour is null ? BrandPalette.Neutral : BrandPalette.From(colour)).ToCss(), BrandPalette.From("#B91C1C").ToCss() }));
+        Assert.That(_instance.Current!.BrandColor, Is.EqualTo("#B91C1C"));
+    }
+
+    [Test]
+    public async Task AfterTheLogout_TheBrandOfTheInstanceIsBack()
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var styles = Sut();
+        await styles.ShowAccountBrandAsync(signedIn: true);
+        _api.Answer = FakeInstanceApiClient.Instance("Táborníci");
+
+        await styles.ShowAccountBrandAsync(signedIn: false);
+
+        Assert.That(_ctx.JSInterop.Invocations.Last().Identifier, Is.EqualTo("Tabormat.clearAccountBrand"));
+        Assert.That(_instance.Current!.OrganizationName, Is.EqualTo("Táborníci"));
+    }
+
     // The facts first (the name and the logo of the layouts), then the stylesheet of the brand, and the preview only once the saved colours are there.
     [Test]
     public async Task ApplySaved_ReadsTheBrandAgain_ReloadsTheStylesheet_ThenDropsThePreview()

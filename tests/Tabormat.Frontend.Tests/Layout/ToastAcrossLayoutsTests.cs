@@ -53,6 +53,7 @@ public class ToastAcrossLayoutsTests
         // Pages that fetch or call the API on load get inert doubles; the facts of the instance stay unknown (the fake throws, the read is silent).
         _ctx.Services.AddScoped<ITabormatApiClient, FakeTabormatApiClientBase>();
         _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
+        _ctx.Services.AddSingleton<IBrandStyles>(new FakeBrandStyles());
         _ctx.Services.AddSingleton<ISetupAvailability>(new FakeSetupAvailability());
         _ctx.Services.AddInstanceInfo();
         var api = new StubHttpMessageHandler();

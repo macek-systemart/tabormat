@@ -1,0 +1,61 @@
+@namespace Tabormat.Frontend.Components.Demo
+
+@implements IDisposable
+
+@using Fluxor
+@using System.Security.Claims
+@using Tabormat.Frontend.Store.Auth
+
+@inject IInstanceFeatures Features
+@inject IState<AuthState> AuthState
+@inject AuthenticationStateProvider Authentication
+@inject IBrandStyles BrandStyles
+
+@* On the demo the brand depends on who is signed in: an account of a visitor's trial organization sees that organization (its name, logo and colour), anybody
+   else the sample one. So the brand is read again whenever the account changes. It asks once the store knows the session (an expired token is renewed by then, the
+   server would answer an unknown visitor) and after the tokens are stored or gone (AuthenticationStateChanged: the store says „signed out“ earlier). On every other
+   instance nothing happens: the brand is the same for everybody. Renders nothing. *@
+
+@code {
+    private StateChangeListener? _authListener;
+    private string? _shownFor;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, SyncAsync);
+        Authentication.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        await SyncAsync();
+    }
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> state) => _ = InvokeAsync(SyncAsync);
+
+    private async Task SyncAsync()
+    {
+        try
+        {
+            if (!AuthState.Value.IsStoreInitialized || (await Features.GetAsync()).Demo is null)
+            {
+                return;
+            }
+
+            var account = (await Authentication.GetAuthenticationStateAsync()).User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (account == _shownFor)
+            {
+                return;
+            }
+
+            _shownFor = account;
+            await BrandStyles.ShowAccountBrandAsync(signedIn: account is not null);
+        }
+        catch (Exception)
+        {
+            // The brand is a convenience of the page: without it the page keeps the one it has.
+        }
+    }
+
+    public void Dispose()
+    {
+        _authListener?.Dispose();
+        Authentication.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+    }
+}

@@ -10,7 +10,7 @@
 @inject IState<AuthState> AuthState
 
 @* The public pages of the demo invite a visitor to sign in as either role: one line with a link to the login for each, with the first account of the role
-   filled in (the login offers the others). Nothing for a signed-in user, and nothing on any other instance. *@
+   filled in (the login offers the others), and the start page also to make an organization of one's own. Nothing for a signed-in user, and nothing on any other instance. *@
 @if (_links.Count > 0 && AuthState.Value is { IsStoreInitialized: true, IsAuthenticated: false })
 {
     <div class="flex flex-col sm:flex-row sm:items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-bg-card px-4 py-2 text-sm text-text-secondary" data-demo-invitation>
@@ -29,6 +29,11 @@
                 </a>
             }
         </span>
+        @* Only on the start page: at an event the visitor wants that event. *@
+        @if (ParentReturnUrl is null)
+        {
+            <a href="@DemoTrialLink.Href" class="inline-flex items-center min-h-11 font-medium text-link hover:underline" data-demo-try-own>nebo s vlastní organizací</a>
+        }
     </div>
 }
 

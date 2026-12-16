@@ -1,0 +1,25 @@
+@namespace Tabormat.Frontend.Components.Demo
+
+@inject IInstanceFeatures Features
+
+@* The way to a trial organization of the visitor's own (DemoOrganizer), next to the published accounts and on the closed first-run setup of the demo. Renders
+   nothing on any other instance. *@
+@if (_isDemo)
+{
+    <p class="@($"text-sm text-text-secondary {Class}")" data-demo-trial-link>
+        Chcete vidět Tabormat se svým názvem, logem a barvou?
+        <a href="@Href" class="font-medium text-link hover:underline">Založte si vlastního pořadatele na zkoušku</a>
+    </p>
+}
+
+@code {
+    public const string Href = "/ukazka/novy-poradatel";
+
+    /// <summary>Extra classes of the place.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    private bool _isDemo;
+
+    protected override async Task OnInitializedAsync() => _isDemo = (await Features.GetAsync()).Demo is not null;
+}

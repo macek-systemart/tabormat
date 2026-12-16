@@ -1,0 +1,432 @@
+@page "/ukazka/novy-poradatel"
+
+@implements IAsyncDisposable
+
+@using Fluxor
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Ai
+@using Tabormat.Frontend.Components.Setup
+@using Tabormat.Frontend.Store.Auth
+
+@inject IInstanceFeatures InstanceFeatures
+@inject ITabormatApiClient ApiClient
+@inject IFileUploadService FileUploadService
+@inject IBrandStyles BrandStyles
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+
+<AppPageTitle Text="Vlastní pořadatel" />
+
+@* A visitor of the public demo makes a trial organization of his own: its name, its colour and logo with a live preview, then the sign-in to come back with. It
+   is a real organization of the demo (POST api/demo/organizers), so everything after it is the ordinary application; the nightly reset deletes it. The page asks
+   for nothing about the visitor. Outside a demo it only says so and asks the API nothing. *@
+<AuthFrame CardWidthClass="max-w-2xl">
+    @if (_isDemo is null)
+    {
+        <div class="space-y-4" role="status">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Width="w-64" Height="h-7" />
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+            <span class="sr-only">Načítání…</span>
+        </div>
+    }
+    else if (_isDemo == false)
+    {
+        <div data-demo-organizer-not-demo>
+            <h1 class="text-xl font-bold text-text-primary text-center">Vlastní pořadatel</h1>
+            <EmptyState TitleLevel="2" Icon="info" Title="Tato stránka je jen v ukázce" Description="@DemoTexts.OnlyOnTheDemo" />
+        </div>
+    }
+    else
+    {
+        <div class="space-y-6" data-demo-organizer>
+            <div class="space-y-1">
+                <h1 class="text-xl font-bold text-text-primary">Vyzkoušejte si vlastního pořadatele</h1>
+                @if (_step != Step.Done)
+                {
+                    <p class="text-sm text-text-secondary">
+                        V ukázce vám založíme dočasnou organizaci s táborem a několika přihláškami a přihlásíme vás jako jejího pořadatele. Celá aplikace
+                        pak ponese váš název, logo a barvu.
+                    </p>
+                }
+            </div>
+
+            <SetupStepIndicator Titles="StepTitles" Current="(int)_step" Label="Kroky založení vlastního pořadatele" />
+
+            <section aria-labelledby="demo-organizer-step" class="space-y-5" data-demo-organizer-step="@_step">
+                <h2 id="demo-organizer-step" tabindex="-1" class="text-lg font-bold text-text-primary outline-none" @ref="_heading">@Heading</h2>
+
+                @if (_error is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-demo-organizer-error />
+                }
+
+                @switch (_step)
+                {
+                    case Step.Organization:
+                        <form @onsubmit="ToBrand" @onsubmit:preventDefault novalidate class="space-y-5" data-demo-organizer-form="organization">
+                            <TextInput Label="Název organizace"
+                                       Placeholder="Například Spolek Tábor z.s."
+                                       Autocomplete="off"
+                                       Value="@_name"
+                                       ValueChanged="@OnNameChanged"
+                                       Required="true"
+                                       MaxLength="120"
+                                       ErrorMessage="@_nameError" />
+                            <TextInput Label="Zkrácený název"
+                                       Autocomplete="off"
+                                       Value="@_shortName"
+                                       ValueChanged="@(value => _shortName = value ?? string.Empty)"
+                                       MaxLength="60"
+                                       HelperText="Nepovinné. Ukazuje se v titulku záložky prohlížeče." />
+                            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                                <li>Nechceme váš e-mail ani jiné osobní údaje, nepište je prosím ani do názvu.</li>
+                                <li>Organizaci uvidíte jen vy a ten, komu dáte její přihlašovací údaje. V noci se smaže.</li>
+                                @if (AuthState.Value.IsAuthenticated)
+                                {
+                                    <li data-demo-organizer-signs-out>Z účtu @AuthState.Value.Email vás při založení odhlásíme.</li>
+                                }
+                            </ul>
+                            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                                @if (AuthState.Value.IsAuthenticated)
+                                {
+                                    <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="inline-flex items-center min-h-11 text-sm font-medium text-link hover:underline">Zpět do aplikace</a>
+                                }
+                                else
+                                {
+                                    <a href="/auth/login" class="inline-flex items-center min-h-11 text-sm font-medium text-link hover:underline">Už ji mám, přihlásit se</a>
+                                }
+                                <button type="submit" class="@SetupStyles.PrimaryButton" data-demo-organizer-next>Pokračovat</button>
+                            </div>
+                        </form>
+                        break;
+
+                    case Step.Brand:
+                        <form @onsubmit="CreateAsync" @onsubmit:preventDefault novalidate class="space-y-6" data-demo-organizer-form="brand">
+                            <p class="text-sm text-text-secondary">Obojí je nepovinné a později to změníte v profilu organizace.</p>
+
+                            <div class="space-y-1.5">
+                                <p id="demo-organizer-logo-label" class="block text-sm font-semibold text-text-primary">Logo organizace</p>
+                                @* A refused file is dropped and the field starts over (_logoFieldKey): its preview would look kept. *@
+                                <FileUpload @key="_logoFieldKey"
+                                            Label=""
+                                            LabelledBy="demo-organizer-logo-label"
+                                            AcceptedFileTypes="@(new[] { ".jpg", ".jpeg", ".png" })"
+                                            MaxFileSizeMB="MaxLogoMB"
+                                            OnFilesSelected="OnLogoSelectedAsync"
+                                            OnFilesRejected="DropLogo" />
+                                @if (_logoError is not null)
+                                {
+                                    <p class="text-sm text-status-error-text" role="alert" data-demo-organizer-logo-error>@_logoError</p>
+                                }
+                            </div>
+
+                            <BrandColorField Value="@_color" ValueChanged="@OnColorChangedAsync" ErrorMessage="@_colorError" />
+
+                            <section aria-labelledby="demo-organizer-preview" class="rounded-lg border border-border bg-bg-page p-4 space-y-3" data-demo-organizer-preview>
+                                <h3 id="demo-organizer-preview" class="text-sm font-bold text-text-primary">Náhled</h3>
+                                <CascadingValue TValue="InstanceInfoResponse" Value="Preview">
+                                    <div class="flex items-center gap-2 min-w-0 rounded-lg border border-border bg-bg-card px-4 py-3">
+                                        <BrandMark />
+                                    </div>
+                                </CascadingValue>
+                                @* What the colour does, not controls: a screen reader hears the sentence below instead. *@
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-2" aria-hidden="true">
+                                    <span class="inline-flex items-center h-10 px-5 rounded-lg bg-primary text-on-primary text-sm font-semibold">Přihlásit dítě</span>
+                                    <span class="inline-flex items-center h-8 px-3 rounded-full bg-primary-10 text-primary-strong text-sm font-semibold">Schváleno</span>
+                                    <span class="text-sm font-medium text-link">Zobrazit přihlášku</span>
+                                </div>
+                                <p class="text-sm text-text-secondary">
+                                    Titulek záložky: <span class="font-medium text-text-primary break-words" data-demo-organizer-title>Přehled – @AppPageTitle.Suffix(Preview)</span>.
+                                    Barva se ukazuje na celé stránce.
+                                </p>
+                                @if (_logo is not null)
+                                {
+                                    <button type="button" class="inline-flex items-center min-h-11 text-sm font-medium text-link hover:underline cursor-pointer" disabled="@_busy"
+                                            data-demo-organizer-remove-logo @onclick="DropLogo">
+                                        Odebrat logo
+                                    </button>
+                                }
+                            </section>
+
+                            <div class="flex justify-between gap-3 pt-2">
+                                <button type="button" class="@SetupStyles.SecondaryButton" disabled="@_busy" data-demo-organizer-back @onclick="@(() => GoTo(Step.Organization))">Zpět</button>
+                                <button type="submit" class="@SetupStyles.PrimaryButton" disabled="@_busy" data-demo-organizer-create>
+                                    @if (_busy)
+                                    {
+                                        <span class="@SetupStyles.Spinner" aria-hidden="true"></span>
+                                        <span>Zakládám...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Založit organizaci</span>
+                                    }
+                                </button>
+                            </div>
+                            <p class="text-sm text-text-secondary text-right" role="status">@(_busy ? "Zakládáme organizaci, trvá to pár sekund." : null)</p>
+                        </form>
+                        break;
+
+                    case Step.Done:
+                        <p class="text-sm text-text-secondary">
+                            Jste přihlášeni jako pořadatel. Do noci, než se ukázka smaže, se vrátíte těmito údaji. Znovu je už neukážeme, tak si je zkopírujte.
+                        </p>
+                        @if (_logoError is not null)
+                        {
+                            <Alert Variant="Alert.AlertVariant.Warning"
+                                   Message="@($"Logo se nepodařilo nahrát: {_logoError} Organizace je založená, logo přidáte v jejím profilu.")"
+                                   data-demo-organizer-logo-failed />
+                        }
+                        <dl class="space-y-4" data-demo-organizer-sign-in>
+                            <div class="space-y-1.5">
+                                <dt class="text-sm font-semibold text-text-primary">E-mail pořadatele</dt>
+                                <dd><CopyField Value="@_created!.Session.Email" Monospace="true" AriaLabel="Kopírovat e-mail pořadatele" data-demo-organizer-email /></dd>
+                            </div>
+                            <div class="space-y-1.5">
+                                <dt class="text-sm font-semibold text-text-primary">Heslo</dt>
+                                <dd><CopyField Value="@_created!.Password" Monospace="true" AriaLabel="Kopírovat heslo" data-demo-organizer-password /></dd>
+                            </div>
+                            <div class="space-y-1.5">
+                                <dt class="text-sm font-semibold text-text-primary">E-mail rodiče (stejné heslo)</dt>
+                                <dd class="space-y-1.5">
+                                    <CopyField Value="@_created!.ParentEmail" Monospace="true" AriaLabel="Kopírovat e-mail rodiče" data-demo-organizer-parent />
+                                    <p class="text-sm text-text-secondary">Má u vás schválenou přihlášku: uvidíte, co z vaší organizace vidí rodiče.</p>
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <a href="@PostLoginRedirect.HomeFor(UserRole.Organizer.ToString())" class="@SetupStyles.PrimaryButton" data-demo-organizer-open-app>Otevřít přehled pořadatele</a>
+                            <a href="@($"/parent/camps/{_created!.CampId}")" class="@SetupStyles.SecondaryButton" data-demo-organizer-open-event>Stránka tábora pro rodiče</a>
+                        </div>
+                        <p class="text-sm text-text-secondary">
+                            @_created!.CampName má otevřenou registraci. V nabídce akcí ukázky není, dostane se k němu jen ten, komu pošlete odkaz.
+                        </p>
+
+                        <div class="rounded-lg border border-border bg-bg-page p-4 space-y-2" data-demo-organizer-setup>
+                            <h3 class="text-sm font-bold text-text-primary">Co je jinak ve vlastní instalaci</h3>
+                            <p class="text-sm text-text-secondary">
+                                Tam organizaci založí průvodce na adrese /setup hned po prvním spuštění. Navíc chce:
+                            </p>
+                            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
+                                <li>setup token z logu serveru, aby instalaci nenastavil někdo cizí,</li>
+                                <li>e-mail a heslo vlastníka,</li>
+                                <li>váš SMTP server pro odesílání e-mailů. Ověří ho kódem, který vlastníkovi pošle.</li>
+                            </ul>
+                            <p class="text-sm text-text-secondary">Akce si pak zakládáte sami a texty zásad a souhlasů vložíte vlastní, tady jsou jen zástupné.</p>
+                        </div>
+                        break;
+                }
+            </section>
+        </div>
+    }
+</AuthFrame>
+
+@code {
+    // The order of the steps is the order of the numbers: the indicator reads it.
+    private enum Step { Organization, Brand, Done }
+
+    private static readonly IReadOnlyList<string> StepTitles = ["Organizace", "Logo a barva", "Hotovo"];
+
+    /// <summary>The demo takes no larger file (<c>DemoUploadFilter</c>).</summary>
+    private const int MaxLogoMB = 2;
+
+    private bool? _isDemo;
+    private Step _step = Step.Organization;
+    private string _name = string.Empty;
+    private string? _nameError;
+    private string _shortName = string.Empty;
+    private string _color = string.Empty;
+    private string? _colorError;
+    private BufferedFile? _logo;
+    private string? _logoUrl;
+    private int _logoFieldKey;
+    private string? _logoError;
+    private string? _error;
+    private bool _busy;
+    private bool _previewing;
+
+    // The organization that was made: from then on nothing here asks for another one, whatever happens to the sign-in or the logo.
+    private CreateDemoOrganizerResponse? _created;
+    private bool _finishing;
+    private StateChangeListener? _authListener;
+    private ElementReference _heading;
+    private bool _focusHeading;
+
+    private string Heading => _step == Step.Done ? $"Organizace {_created!.Session.FullName} je založená" : StepTitles[(int)_step];
+
+    private InstanceInfoResponse Preview => new(_name.Trim(), _shortName.Trim(), _logoUrl, null, string.Empty, string.Empty, false);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, async () =>
+        {
+            await FinishWhenSignedInAsync();
+            StateHasChanged();
+        });
+        _isDemo = (await InstanceFeatures.GetAsync()).Demo is not null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The focus follows the step: a screen reader reads the new heading.
+        if (_focusHeading)
+        {
+            _focusHeading = false;
+            await _heading.FocusAsync();
+        }
+    }
+
+    private void GoTo(Step step)
+    {
+        _error = null;
+        _step = step;
+        _focusHeading = true;
+    }
+
+    private void OnNameChanged(string? value)
+    {
+        _name = value ?? string.Empty;
+        _nameError = null;
+    }
+
+    private void ToBrand()
+    {
+        var name = _name.Trim();
+        _nameError = name.Length == 0 ? "Název organizace je povinný." : name.Length < 2 ? "Název organizace musí mít 2 až 120 znaků." : null;
+        if (_nameError is null)
+        {
+            GoTo(Step.Brand);
+        }
+    }
+
+    // Read at once: the picked file is gone with its field when the visitor goes a step back.
+    private async Task OnLogoSelectedAsync(IReadOnlyList<IBrowserFile> files)
+    {
+        ClearLogo();
+        if (files.FirstOrDefault() is not { } file)
+        {
+            return;
+        }
+
+        try
+        {
+            var data = new byte[file.Size];
+            await using var stream = file.OpenReadStream(MaxLogoMB * 1024L * 1024L);
+            await stream.ReadExactlyAsync(data);
+            _logo = new BufferedFile(data, file.Name, file.ContentType);
+            _logoUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(data)}";
+        }
+        catch (Exception)
+        {
+            DropLogo();
+            _logoError = "Soubor se nepodařilo přečíst. Vyberte ho prosím znovu.";
+        }
+    }
+
+    private void DropLogo()
+    {
+        ClearLogo();
+        _logoFieldKey++;
+    }
+
+    private void ClearLogo()
+    {
+        _logo = null;
+        _logoUrl = null;
+        _logoError = null;
+    }
+
+    private async Task OnColorChangedAsync(string? value)
+    {
+        _color = value ?? string.Empty;
+        _colorError = null;
+        _previewing = true;
+        await BrandStyles.PreviewAsync(_color);
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_busy || _created is not null)
+        {
+            return;
+        }
+
+        _error = null;
+        var color = _color.Trim();
+        if (color.Length > 0 && !BrandColor.IsValid(color))
+        {
+            _colorError = BrandColor.InvalidMessage;
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _created = await ApiClient.CreateDemoOrganizerAsync(new CreateDemoOrganizerRequest
+            {
+                OrganizationName = _name.Trim(),
+                ShortName = string.IsNullOrWhiteSpace(_shortName) ? null : _shortName.Trim(),
+                BrandColor = color.Length == 0 ? null : color.ToUpperInvariant(),
+            });
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Organizaci se nepodařilo založit. Zkuste to prosím znovu.").Message;
+            _busy = false;
+            // The button was disabled for the call, so the focus fell to the page.
+            _focusHeading = true;
+            return;
+        }
+
+        // As after the first-run setup: the answer carries the tokens. The account the visitor came with ends first.
+        if (AuthState.Value.IsAuthenticated)
+        {
+            Dispatcher.Dispatch(new LogoutAction());
+        }
+
+        Dispatcher.Dispatch(new EmailVerifiedAction(_created.Session));
+        await FinishWhenSignedInAsync();
+    }
+
+    // The tokens are stored before the state says who is signed in, so the logo goes up as the new organizer.
+    private async Task FinishWhenSignedInAsync()
+    {
+        if (_created is null || _finishing || AuthState.Value.UserId != _created.Session.UserId)
+        {
+            return;
+        }
+
+        _finishing = true;
+        if (_logo is not null && _created.Session.OrganizerId is { } organizerId)
+        {
+            var result = await FileUploadService.UploadLogoAsync(organizerId, _logo.Data, _logo.FileName, _logo.ContentType);
+            _logoError = result.Success ? null : result.ErrorMessage ?? "Zkuste to prosím znovu.";
+        }
+
+        try
+        {
+            // The brand of the new organization is on the page before its preview goes.
+            await BrandStyles.ShowAccountBrandAsync(signedIn: true);
+            await BrandStyles.ClearPreviewAsync();
+            _previewing = false;
+        }
+        catch (Exception)
+        {
+            // The brand is a convenience of the page; the organization is made.
+        }
+
+        _busy = false;
+        GoTo(Step.Done);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _authListener?.Dispose();
+        if (_previewing)
+        {
+            // A colour nobody saved does not outlive the page.
+            _previewing = false;
+            await BrandStyles.ClearPreviewAsync();
+        }
+    }
+}

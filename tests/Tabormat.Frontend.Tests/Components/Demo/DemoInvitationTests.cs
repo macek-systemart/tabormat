@@ -46,6 +46,14 @@ public class DemoInvitationTests
     }
 
     [Test]
+    public void TheStartPage_OffersAnOrganizationOfOnesOwnToo()
+    {
+        var cut = _ctx.Render<DemoInvitation>();
+
+        Assert.That(cut.Find("[data-demo-try-own]").GetAttribute("href"), Is.EqualTo("/ukazka/novy-poradatel"));
+    }
+
+    [Test]
     public void AnOrdinaryInstance_RendersNothing()
     {
         _features.Demo = null;

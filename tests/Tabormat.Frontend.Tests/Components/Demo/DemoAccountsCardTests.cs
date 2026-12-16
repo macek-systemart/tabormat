@@ -56,6 +56,17 @@ public class DemoAccountsCardTests
         });
     }
 
+    // In the application wizard only a parent helps, so the card of the parents does not lead away to an organizer of one's own.
+    [TestCase(null, 1)]
+    [TestCase(UserRole.Organizer, 1)]
+    [TestCase(UserRole.Parent, 0)]
+    public void TheWayToATrialOrganization_IsOnTheCard_UnlessItIsForParents(UserRole? role, int links)
+    {
+        var cut = _ctx.Render<DemoAccountsCard>(p => p.Add(c => c.Role, role));
+
+        Assert.That(cut.FindAll("[data-demo-trial-link]"), Has.Count.EqualTo(links));
+    }
+
     [Test]
     public void WithARole_OffersOnlyItsAccounts()
     {

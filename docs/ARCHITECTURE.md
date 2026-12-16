@@ -529,7 +529,10 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
 - **Demo ve frontendu:** `Components/Demo/DemoAccountsCard` (ukázkové účty, filtr `Role`) má na stránce s formulářem `OnFill`, jinak odkaz
   `DemoLogin.UrlFor` (`/auth/login?demoAccount=<e-mail>&returnUrl=…`, bez hesla), přihlášenému tlačítko, které nejdřív pošle `LogoutAction`
   (nové přihlášení v `AuthEffects` počká, až odhlášení po `revoke` smaže staré tokeny);
-  `DemoInvitation` je výzva na úvodu a detailu akce. Obě si demo zjistí samy a mimo ně nic nevykreslí. `InstanceFeatures` drží jedno
+  `DemoInvitation` je výzva na úvodu a detailu akce, `DemoTrialLink` odkaz na založení vlastního pořadatele (`Pages/Demo/DemoOrganizer`, kroky jako
+  `/setup`; odpověď přihlásí `EmailVerifiedAction`, logo jde až potom běžným nahráním). Všechny si demo zjistí samy a mimo ně nic nevykreslí.
+  `DemoBrandSync` v `App.razor` drží značku podle přihlášeného: po změně účtu (až jsou tokeny uložené nebo smazané) zavolá `IBrandStyles.ShowAccountBrandAsync`,
+  který načte `api/system/instance` znovu a barvy účtu vloží jako `<style id="brand-account">` nad společný `branding.css` a pod náhled; mimo demo nic nedělá. `InstanceFeatures` drží jedno
   společné čtení `api/system/features`, neúspěšné dvakrát zopakuje (0,3 a 1 s) a neúspěch si nepamatuje: další stránka i `DemoBanner`
   (při změně adresy) se zeptají znovu.
 - **Stránky** `Pages/{Ai,Auth,Demo,Organizer,Parent}` a `Pages/Setup.razor`; každá routa patří do `tests/e2e/routes.ts`. Velká stránka je **rám**
