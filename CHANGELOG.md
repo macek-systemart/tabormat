@@ -35,7 +35,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   hlídal jen formulář, takže neúplná přihláška uložená po částech (například přes AI asistenta) prošla.
 - AI asistent vidí, která pole akce vyžaduje, a při prvním uložení zástupce už nechce vztah ani telefon, když je
   nevyžaduje akce; nastavení polí měnit ani navrhovat neumí.
-- Export účastníků má nový sloupec „Druhý zástupce - adresa“ za telefonem druhého zástupce.
+- Export účastníků má nový sloupec „Druhý zástupce - adresa“ za telefonem druhého zástupce. U akce, která zástupce
+  nechce, se sloupec s e-mailem jmenuje „E-mail účtu“.
+- Rodné číslo poslané přes API k akci, která se na něj neptá, server neuloží (dřív ho uložil, i když ho pořadatel
+  neviděl). Formulář ho u takové akce nenabízel.
+- Smazání účtu rodiče datum narození dítěte smaže, místo aby ho nahradilo 1. 1. 1900.
 - Schválení připojení AI aplikace výslovně vyzývá zamítnout připojení, na které odkaz poslal někdo jiný, i u ověřené
   aplikace (Claude, ChatGPT).
 
@@ -47,6 +51,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   přihláškou), a po přihlášení se tam vrátíte.
 - První nastavení: logo, které je moc velké nebo není JPG ani PNG, už z formuláře nezmizí beze slova, pole řekne proč.
 - Vymazaná nepovinná odpověď na vlastní otázku v průvodci se smaže i na serveru; dřív zůstala ta z konceptu.
+- Oslovení v e-mailech a odpovědích bez jména zástupce nenechá prázdné místo s čárkou.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
   úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje
   proměnnou `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` doplnit ručně.

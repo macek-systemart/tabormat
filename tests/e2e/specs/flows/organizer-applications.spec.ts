@@ -164,8 +164,12 @@ test.describe('seznam a detail přihlášek', () => {
 
   test('tábor bez povinného rodného čísla: pořadatel rodné číslo dítěte nevidí (detail ani API)', async ({ page, problems, request }) => {
     const org = await api.seedOrganizerReadyToOpen(request);
-    const camp = await api.seedOpenCamp(request, org, { requireBirthNumber: false });
+    const camp = await api.seedOpenCamp(request, org);
     const a = await api.seedSubmittedApplication(request, camp);
+    // Pořadatel rodné číslo vypne, až když ho jedna přihláška má: uložené číslo se nemaže, ale vidí ho už jen rodič.
+    const before = await (await api.call(request, 'GET', `/api/camps/${camp.campId}`, { session: org })).json();
+    const { name, startDate, endDate, capacity, price, currency } = before;
+    await api.call(request, 'PUT', `/api/camps/${camp.campId}`, { session: org, data: { name, startDate, endDate, capacity, price, currency, requireBirthNumber: false } });
     await openApplicationDetail(page, { org, camp, apps: [a] }, a);
 
     await expect(page.getByText('15.06.2015')).toBeVisible();
@@ -174,6 +178,11 @@ test.describe('seznam a detail přihlášek', () => {
     expect(asOrganizer.birthNumber, 'API pořadateli rodné číslo nevrátí').toBeNull();
     const asParent = await (await api.call(request, 'GET', `/api/applications/${a.applicationId}/child`, { session: a.parent })).json();
     expect(asParent.birthNumber, 'rodič své zadané rodné číslo vidí').toBe(a.child.birthNumber);
+
+    // Co přijde v poli, na které se akce neptá, server neuloží.
+    const later = await api.seedSubmittedApplication(request, camp);
+    const laterChild = await (await api.call(request, 'GET', `/api/applications/${later.applicationId}/child`, { session: later.parent })).json();
+    expect(laterChild.birthNumber, 'rodné číslo poslané k akci, která ho nechce, se neuloží').toBeNull();
     problems.assertClean();
   });
 

@@ -282,6 +282,30 @@ public class ApplicationFieldSettingsTests
         await CampFlow.EnsureAsync(await parent.SubmitResponseAsync(applicationId), HttpStatusCode.OK, "submit");
     }
 
+    // The other event of 1.0.0: its organizer switched the birth number off with the only switch there was and set nothing else.
+    [Test]
+    public async Task AnEventOfVersion100WithoutTheBirthNumber_TakesTheDateFromTheForm_AndKeepsNoNumber()
+    {
+        var organizer = await _factory.RegisterReadyOrganizerAsync();
+        var campId = await organizer.CreateOpenCampAsync();
+        await _factory.WithDbAsync(db => db.Camps.Where(c => c.Id == campId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.RequireBirthNumber, false).SetProperty(c => c.FieldSettings, (Dictionary<string, string>?)null)));
+        var parent = await _factory.RegisterParentAsync();
+        var applicationId = await parent.CreateDraftAsync(campId);
+        var dateOfBirth = new DateTime(2015, 3, 4, 0, 0, 0, DateTimeKind.Utc);
+
+        var saved = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/child",
+            new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", dateOfBirth, birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" });
+        await CampFlow.EnsureAsync(saved, HttpStatusCode.OK, "child");
+        await CampFlow.EnsureAsync(await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/guardians",
+            new { primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "777123456" } }), HttpStatusCode.OK, "guardians");
+        await parent.PutConsentsAsync(applicationId);
+        await CampFlow.EnsureAsync(await parent.SubmitResponseAsync(applicationId), HttpStatusCode.OK, "submit");
+
+        var child = await _factory.WithDbAsync(db => db.ChildInfos.AsNoTracking().SingleAsync(c => c.ApplicationId == applicationId));
+        Assert.That((child.DateOfBirth, child.BirthNumber), Is.EqualTo(((DateTime?)dateOfBirth, (string?)null)));
+    }
+
     // ===== A change under applications already sent =====
 
     [Test]

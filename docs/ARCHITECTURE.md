@@ -26,7 +26,7 @@ Logy: API Serilog → Seq (`Seq:Url`); OpenTelemetry (ServiceDefaults) exportuje
 ## 2. Projekty a závislosti
 | Projekt | Obsah | Reference |
 |---|---|---|
-| `Tabormat.Shared` | DTO (`DTOs/`), enumy (`Enums/`) a pravidla, která čte server i frontend (`BirthNumber`, `ContactRules`, `FreeEvent`, `RegistrationScheduleRules`, `WaitlistRules`, `ApplicationStatusTransitions`, `InvoiceNumberTemplate`, `InstancePrivacyPolicy`, `SelfDepartureRules`); české popisky `CzechLabels`, `Countries`, `EventTypeLabelService` | — |
+| `Tabormat.Shared` | DTO (`DTOs/`), enumy (`Enums/`) a pravidla, která čte server i frontend (`BirthNumber`, `ContactRules`, `FreeEvent`, `RegistrationScheduleRules`, `WaitlistRules`, `ApplicationStatusTransitions`, `InvoiceNumberTemplate`, `InstancePrivacyPolicy`, `SelfDepartureRules`, `ApplicationFieldCatalog`, `ApplicationFieldRules`); české popisky `CzechLabels`, `Countries`, `EventTypeLabelService` | — |
 | `Tabormat.Domain` | EF entity (`Entities/`), bez logiky | Shared |
 | `Tabormat.Application` | `Interfaces/`, `Services/` (rozbor pošty bez DB v `Services/InboundMail/`), `Authorization/`, `Security/` (tokeny OAuth, politika přesměrování, `SecretProtector`, `ExternalMailHostPolicy`), `Settings/`, `Models/` (PDF, e-mail), exporty CSV/Excel | Domain, Shared |
 | `Tabormat.Infrastructure` | `TabormatDbContext` (`Data/`, `Migrations/`), repozitáře, JWT a BCrypt, outbox a odesílání e-mailů (`MailSending/`), PDF `QuestPdfGeneratorService` a QR `SpdQrCodeService`, soubory a obrázky, `Services/SenderVerification/`, `MailProcessing/`, `MailboxPolling/`, `OAuth/`, background služby (§3.6) | Application |

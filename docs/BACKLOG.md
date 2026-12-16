@@ -2,7 +2,7 @@
 
 Jen otevřené chyby, odložené funkce a technický dluh; hotová nebo zrušená položka se maže. Otázka k produktu je řádek s defaultem v příslušné sekci. Plánované balíky po 1.0 jsou v `docs/ROADMAP.md`; bezpečnostní problémy se hlásí soukromě podle `SECURITY.md`.
 Formát řádku: `- **B-nnn** — co je potřeba nebo otázka (jedna věta). Default: co platí, dokud se nerozhodne.`
-Další volné číslo: B-559 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
+Další volné číslo: B-562 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
 
 ## Chyby
 
@@ -81,6 +81,7 @@ Další volné číslo: B-559 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-554** — `Frontend:BaseUrl` a `PublicUrls:Api` jsou po sloučení frontendu s API stejná adresa, ale zůstávají dvě proměnné a dva validátory. Default: zůstávají dvě se shodnou hodnotou; sloučit do jedné veřejné adresy (výchozí `Frontend:BaseUrl`).
 - **B-555** — Výchozí CORS politika (origin `Frontend:BaseUrl`) je při jednom originu zbytečná, volání frontendu jsou same-origin; hlídají ji `CorsTests` a e2e `access-control`. Default: nechat, odstranit společně s B-549.
 - **B-556** — API servíruje soubory frontendu z `wwwroot` bez předkomprimovaných `.br` a `.gz` variant a bez response compression, takže `_framework/*.wasm` jde bez reverzní proxy nekomprimované (desítky MB). Default: kompresi dělá reverzní proxy hostitele (`gzip`), jako dosud; zvážit `MapStaticAssets` nebo response compression.
+- **B-559** — `McpTextChannelSweepTests` selže, když v témže procesu předtím běžely `McpProposalKindsTests`: ty přesunou veřejnou akci na 3. 2. 2031 a sweep si stejný den vygeneruje jako hodnotu, kterou nikdo jiný nepíše. V shardech brány jsou třídy v různých procesech. Dát akci den mimo rozsah sweepu. Default: opravit při práci na MCP testech.
 
 - **B-013** — Self-hostovaný font Material Symbols má 4 MB; zmenšit ho na použité ikony (seznam generovaný z kódu a test, že žádná nechybí). Default: plný font.
 - **B-019** — Moje děti načítají detail každé přihlášky zvlášť (N+1 dotazů); přidat jméno a věk dítěte do `ParentApplicationListItemResponse` a detail nenačítat. Default: opravit při práci na stránkách rodiče.
