@@ -6,6 +6,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Změněno
+
+- Schválení připojení AI aplikace výslovně vyzývá zamítnout připojení, na které odkaz poslal někdo jiný, i u ověřené
+  aplikace (Claude, ChatGPT).
+
 ### Opraveno
 
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB

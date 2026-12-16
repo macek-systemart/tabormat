@@ -164,7 +164,7 @@ public class AiConsentTests
     [Test]
     public void ThePhishingSentence_IsTheOneOfTheDecision()
     {
-        Assert.That(AiConsent.PhishingWarning, Is.EqualTo("Schvalte jen připojení, které jste právě sami začali v aplikaci Claude, ChatGPT nebo jiné."));
+        Assert.That(AiConsent.PhishingWarning, Is.EqualTo("Schvalte jen připojení, které jste právě sami začali v aplikaci Claude, ChatGPT nebo jiné. Pokud vám odkaz na tuto stránku někdo poslal, připojení zamítněte: k vašim údajům by se mohl dostat on, i když je aplikace ověřená."));
     }
 
     // ===== The stash over js/consent-boot.js =====

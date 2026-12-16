@@ -117,7 +117,7 @@ public class ConnectAiTests
     {
         var cut = Render(r => r.VerifiedVendor = true);
 
-        Assert.That(Text(cut, "[data-phishing-warning] p"), Is.EqualTo("Schvalte jen připojení, které jste právě sami začali v aplikaci Claude, ChatGPT nebo jiné."));
+        Assert.That(Text(cut, "[data-phishing-warning] p"), Is.EqualTo("Schvalte jen připojení, které jste právě sami začali v aplikaci Claude, ChatGPT nebo jiné. Pokud vám odkaz na tuto stránku někdo poslal, připojení zamítněte: k vašim údajům by se mohl dostat on, i když je aplikace ověřená."));
     }
 
     [Test]

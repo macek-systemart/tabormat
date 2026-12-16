@@ -6,8 +6,14 @@ namespace Tabormat.Frontend.Services;
 /// <summary>Words and checks of the consent page of the AI connection (<c>/pripojeni-ai</c>, D-108, D-118): what is shown about the request, kept out of the markup so it can be tested.</summary>
 public static class AiConsent
 {
-    /// <summary>The one sentence the user must take away (D-108): a connection nobody started here is a connection somebody else wants.</summary>
-    public const string PhishingWarning = "Schvalte jen připojení, které jste právě sami začali v aplikaci Claude, ChatGPT nebo jiné.";
+    /// <summary>
+    /// What the user must take away (D-108): a connection nobody started here is a connection somebody else wants. It is shown for a verified application
+    /// too: whether a vendor ties the answer to the browser that started the connection is not known, so a link somebody else sent could connect the data of
+    /// this user to the account of the sender.
+    /// </summary>
+    public const string PhishingWarning =
+        "Schvalte jen připojení, které jste právě sami začali v aplikaci Claude, ChatGPT nebo jiné. "
+        + "Pokud vám odkaz na tuto stránku někdo poslal, připojení zamítněte: k vašim údajům by se mohl dostat on, i když je aplikace ověřená.";
 
     /// <summary>
     /// What the AI never gets whatever the user approves (D-108, „nikdy přes MCP“): the list of the consent page and of the tab of the AI assistant, one
