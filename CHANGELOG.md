@@ -20,6 +20,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 ### Opraveno
 
 - Demo: jedno nepovedené čtení nastavení instance už neskryje ukázkové účty a pruh dema, čtení se zopakuje.
+- Přihlášení hned po odhlášení na pomalém připojení už nekončí ztracenou relací a novým přihlašováním.
 - „Zpět na přihlášení“ na stránce zapomenutého hesla si pamatuje, kam jste před přihlášením šli (třeba do průvodce
   přihláškou), a po přihlášení se tam vrátíte.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB

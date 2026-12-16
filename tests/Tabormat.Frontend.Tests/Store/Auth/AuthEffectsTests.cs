@@ -277,6 +277,32 @@ public class AuthEffectsTests
         await AssertLoggedOut();
     }
 
+    // The logout clears whatever tokens are stored once the revoke answers: an account signed in meanwhile (switching accounts on the demo) must not lose its session.
+    [Test]
+    public async Task Login_WhileTheLogoutIsStillRevoking_KeepsTheNewSession()
+    {
+        SeedSession();
+        var revoke = new TaskCompletionSource();
+        _apiClient.OnRevoke = () => revoke.Task;
+        _apiClient.LoginResult = new LoginResponse { Token = "new-access", RefreshToken = "new-refresh", UserId = Guid.NewGuid(), Email = "rodic@tabor.cz", Role = UserRole.Parent };
+
+        var logout = _sut.HandleLogoutAction(new LogoutAction(), _dispatcher);
+        var login = _sut.HandleLoginAction(new LoginAction("rodic@tabor.cz", "tajneheslo"), _dispatcher);
+        revoke.SetResult();
+        await Task.WhenAll(logout, login);
+
+        var token = await _localStorage.GetAsync("authToken");
+        var refreshToken = await _localStorage.GetAsync("refreshToken");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.LastRevokeRequest?.RefreshToken, Is.EqualTo("refresh-token"), "the old session is revoked");
+            Assert.That(token, Is.EqualTo("new-access"));
+            Assert.That(refreshToken, Is.EqualTo("new-refresh"));
+            Assert.That(_notifiedStates[^1].User.Identity?.IsAuthenticated, Is.True);
+            Assert.That(_dispatcher.Actions.Single(), Is.InstanceOf<LoginSuccessAction>());
+        });
+    }
+
     // ===== Store initialized (page load with a stored session) =====
 
     [Test]
@@ -418,6 +444,7 @@ public class AuthEffectsTests
 
         public RevokeTokenRequest? LastRevokeRequest { get; private set; }
         public Exception? RevokeException { get; set; }
+        public Func<Task>? OnRevoke { get; set; }
         public int RevokeCallCount { get; private set; }
 
         public CurrentUserResponse? MeResult { get; set; }
@@ -447,13 +474,13 @@ public class AuthEffectsTests
             return MeResult ?? new CurrentUserResponse();
         }
 
-        public override Task<MessageResponse> RevokeTokenAsync(RevokeTokenRequest body, CancellationToken cancellationToken = default)
+        public override async Task<MessageResponse> RevokeTokenAsync(RevokeTokenRequest body, CancellationToken cancellationToken = default)
         {
             RevokeCallCount++;
             LastRevokeRequest = body;
-            return RevokeException is null
-                ? Task.FromResult(new MessageResponse { Message = "Token byl úspěšně zneplatněn." })
-                : Task.FromException<MessageResponse>(RevokeException);
+            if (OnRevoke != null) await OnRevoke();
+            if (RevokeException != null) throw RevokeException;
+            return new MessageResponse { Message = "Token byl úspěšně zneplatněn." };
         }
     }
 }

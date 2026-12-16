@@ -200,13 +200,20 @@ async function expectLoginFilledIn(page: Page, email: string, returnUrl: string 
   );
 }
 
-/** Karta účtů na notebooku i telefonu: bez vodorovného posuvu a vážných vad přístupnosti. */
+/** Karta účtů na notebooku i telefonu bez vodorovného posuvu, ve světlém i tmavém režimu bez vážných vad přístupnosti. */
 async function expectFitsLaptopAndPhone(page: Page, what: string) {
   for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await expectNoHorizontalOverflow(page, `${what}, šířka ${viewport.width}`);
   }
-  expect(await seriousA11yViolations(page), `axe: ${what}`).toEqual([]);
+  for (const colorScheme of ['dark', 'light'] as const) {
+    // Režim si aplikace čte jen při startu, proto se přepíná třídou na <html>, kterou sama nastavuje; axe počká na dojetí přechodů barev.
+    await page.evaluate(async (dark) => {
+      document.documentElement.classList.toggle('dark', dark);
+      await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+    }, colorScheme === 'dark');
+    expect(await seriousA11yViolations(page), `axe (${colorScheme}): ${what}`).toEqual([]);
+  }
 }
 
 async function campIdByName(request: APIRequestContext, name: string): Promise<string> {
@@ -316,33 +323,50 @@ test('průvodce přihláškou jako pořadatel: nabídne účty rodičů, odhlás
   await expect(refused).toContainText('Pro podání přihlášky se musíte přihlásit jako rodič.');
   await expect(refused.locator('[data-demo-email]')).toHaveText([PARENT_PAID, PARENT_COMPLETION]);
   await expectFitsLaptopAndPhone(page, 'odmítnutá role v průvodci dema');
-  await switchAccount(page, 'Rodič s přihláškou k doplnění');
+  await page.getByRole('button', { name: 'Přepnout na účet Rodič s přihláškou k doplnění' }).click();
   await expectLoginFilledIn(page, PARENT_COMPLETION, `/parent/camps/${campId}/apply`);
   await page.getByRole('button', { name: 'Přihlásit se' }).click();
   await expect(page.locator('[data-step="child-info"]')).toBeVisible();
   problems.assertClean();
 });
 
-/** „Přepnout“ na jiný účet; čeká i na odvolání relace, aby další přihlášení nezávodilo s odhlášením. */
-async function switchAccount(page: Page, label: string) {
-  const revoked = page.waitForResponse((r) => /\/api\/auth\/revoke/i.test(r.url()));
-  await page.getByRole('button', { name: `Přepnout na účet ${label}` }).click();
-  await revoked;
-}
-
-test('přístup odepřen: nabídne účty druhé role, odhlásí a po přihlášení otevře tutéž stránku', async ({ page, problems, request }) => {
-  await openAs(page, await demoLogin(request, ORGANIZER), '/parent/applications');
+test('přístup odepřen: nabídne účty druhé role, odhlásí a po přihlášení otevře tutéž stránku', async ({ page, problems }) => {
+  // Přihlášení formulářem, ne openAs: ten relaci vkládá při každém načtení stránky a nová relace by se na konci nedala ověřit.
+  await page.goto('/auth/login');
+  await waitForAppReady(page);
+  await page.getByRole('button', { name: 'Vyplnit účet Pořadatel (Táborníci z Vysočiny)' }).click();
+  await page.getByRole('button', { name: 'Přihlásit se' }).click();
+  await expect(page).toHaveURL(/\/organizer\/dashboard$/);
+  await waitForAppReady(page);
+  await page.goto('/parent/applications');
+  await waitForAppReady(page);
   const denied = page.locator('[data-access-denied]');
   await expect(denied.getByRole('heading', { level: 1, name: 'Přístup odepřen' })).toBeVisible();
   await expect(denied.locator('[data-demo-email]')).toHaveText([PARENT_PAID, PARENT_COMPLETION]);
   await expectFitsLaptopAndPhone(page, 'přístup odepřen v demu');
 
-  await switchAccount(page, 'Rodič se schválenou a zaplacenou přihláškou');
+  // Odvolání staré relace dojde na server, až když server přijme nové přihlášení (pomalá síť): odhlášení nesmí novou relaci smazat.
+  let release!: () => void;
+  const signedIn = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/auth\/revoke$/i, async (route) => {
+    await signedIn;
+    await route.continue();
+  });
+  const revoked = page.waitForResponse(/\/api\/auth\/revoke$/i);
+  await page.getByRole('button', { name: 'Přepnout na účet Rodič se schválenou a zaplacenou přihláškou' }).click();
   await expectLoginFilledIn(page, PARENT_PAID, '/parent/applications');
+  const login = page.waitForResponse(/\/api\/auth\/login$/i);
   await page.getByRole('button', { name: 'Přihlásit se' }).click();
+  expect((await login).status(), 'přihlášení rodiče').toBe(200);
+  release();
+  expect((await revoked).status(), 'stará relace je odvolaná').toBe(200);
+
   await expect(page).toHaveURL(/\/parent\/applications$/);
   await waitForAppReady(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Moje přihlášky' })).toBeVisible();
+  await page.reload();
+  await waitForAppReady(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Moje přihlášky' }), 'relace přežije nové načtení').toBeVisible();
   problems.assertClean();
 });
 

@@ -12,6 +12,7 @@ public class AuthEffects
 {
     private readonly ITabormatApiClient _apiClient;
     private readonly TabormatAuthStateProvider _authStateProvider;
+    private Task _logout = Task.CompletedTask;
 
     public AuthEffects(ITabormatApiClient apiClient, TabormatAuthStateProvider authStateProvider)
     {
@@ -177,6 +178,9 @@ public class AuthEffects
 
     private async Task SignInAsync(LoginResponse response, IDispatcher dispatcher)
     {
+        // A logout still waiting for its revoke (switching accounts) clears whatever tokens are stored when it ends, so the new ones come after it.
+        // WhenAny: how the logout ended is not the concern of this sign-in.
+        await Task.WhenAny(_logout);
         await _authStateProvider.LoginAsync(response);
 
         dispatcher.Dispatch(new LoginSuccessAction(
@@ -189,7 +193,9 @@ public class AuthEffects
     }
 
     [EffectMethod]
-    public async Task HandleLogoutAction(LogoutAction action, IDispatcher dispatcher)
+    public Task HandleLogoutAction(LogoutAction action, IDispatcher dispatcher) => _logout = EndSessionAsync(action);
+
+    private async Task EndSessionAsync(LogoutAction action)
     {
         // Try to revoke the refresh token on the server (best-effort)
         if (action.RevokeRefreshToken)
