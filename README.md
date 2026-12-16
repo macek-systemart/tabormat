@@ -131,18 +131,7 @@ Všechny možnosti podpory: [tabormat.cz/podporit](https://tabormat.cz/podporit/
 
 Tabormat je pod licencí MIT, Copyright (c) 2026 Kryštof Macek, viz [LICENSE](LICENSE).
 
-**QuestPDF není pod licencí MIT.** PDF (faktury, přihlášky, plakáty, přehledy) vytváří knihovna
-[QuestPDF](https://www.questpdf.com) pod vlastní komunitní licencí (QuestPDF Community License, verze 3.0 z 6. 7. 2026,
-text na [questpdf.com](https://www.questpdf.com/license/community.html) ověřený 11. 12. 2026). Její shrnutí říká:
-
-> In plain language: QuestPDF is free for individuals and businesses with annual gross revenue under USD 1,000,000, and
-> for charitable organisations, academic institutions, and open-source projects. Public-sector entities and publicly
-> traded companies are not eligible, regardless of revenue. All eligible users may use QuestPDF for commercial purposes.
-> If you stop qualifying, you have a 90-day transition period to purchase a paid license.
-
-Organizace veřejného sektoru a firmy kótované na burze proto komunitní licenci nemají. Podrobnosti, další citace
-a licence ostatních komponent jsou v [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); závazný je text licence na
-questpdf.com. Toto upozornění není právní rada.
+Licence komponent třetích stran jsou v [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## In English
 
@@ -151,6 +140,5 @@ online applications from parents, documents, waiting lists, invoices with Czech 
 organization's own SMTP server and mailbox, and an optional AI assistant over MCP. The user interface and the
 documentation are in Czech only. One installation serves one organization; install it with Docker Compose
 (`deploy/compose`), on Render (`render.yaml`) or on Railway (`deploy/railway`). Tabormat is released under the MIT
-License; the PDF library QuestPDF is not MIT-licensed and comes under its own community license, which public-sector
-entities and publicly traded companies are not eligible for (see `THIRD-PARTY-NOTICES.md`). Please report security
-issues privately as described in `SECURITY.md`.
+License; third-party licenses are listed in `THIRD-PARTY-NOTICES.md`. Please report security issues privately as
+described in `SECURITY.md`.
