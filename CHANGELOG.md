@@ -11,6 +11,9 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Aktualizace přidá do databáze nastavení polí přihlášky a adresu druhého zástupce a povolí přihlášku bez data narození
   a bez vztahu zástupce. Data se nemění a akce z dřívějška se chovají stejně. Kdo čte API přímo, najde v odpovědích
   přihlášky nově prázdné hodnoty tam, kde dřív byly vždy (`dateOfBirth`, `primaryGuardian`, `relationship`, věk dítěte).
+- Pohlaví dítěte, vztah a telefon zákonného zástupce vyžaduje nově i server, ne jen průvodce přihláškou, pokud je
+  pořadatel u akce nevypne. Kdo posílá přihlášky přímo přes API bez nich, dostane chybu 400; odeslaných přihlášek se to
+  netýká.
 
 ### Přidáno
 

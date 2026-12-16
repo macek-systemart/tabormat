@@ -72,11 +72,12 @@ public class ApplicationSubmissionChecklistTests
             FirstName = "Tomáš",
             LastName = "Testovací",
             DateOfBirth = new DateTime(2014, 5, 10, 0, 0, 0, DateTimeKind.Utc),
+            Gender = Gender.Male,
             Nationality = "CZ",
             BirthNumber = "1405101005",
             HealthInsuranceCompanyId = Guid.NewGuid(),
         });
-        _guardians.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new PrimaryGuardian { ApplicationId = _applicationId, FirstName = "Jana", LastName = "Testovací" });
+        _guardians.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new PrimaryGuardian { ApplicationId = _applicationId, FirstName = "Jana", LastName = "Testovací", Relationship = Relationship.Mother, Phone = "777123456" });
         _policies.Setup(r => r.GetByOrganizerIdAsync(_camp.OrganizerId, It.IsAny<CancellationToken>())).ReturnsAsync(new OrganizerPrivacyPolicy { OrganizerId = _camp.OrganizerId, Version = 3 });
         _consents.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new ApplicationConsents
         {
@@ -123,6 +124,7 @@ public class ApplicationSubmissionChecklistTests
             FirstName = "Tomáš",
             LastName = "Testovací",
             DateOfBirth = new DateTime(2014, 5, 10, 0, 0, 0, DateTimeKind.Utc),
+            Gender = Gender.Male,
             Nationality = "CZ",
         });
 
@@ -143,6 +145,7 @@ public class ApplicationSubmissionChecklistTests
             LastName = "Novak",
             Nationality = "SK",
             DateOfBirth = new DateTime(2014, 5, 10, 0, 0, 0, DateTimeKind.Utc),
+            Gender = Gender.Male,
             HealthInsuranceCompanyOther = "Union",
         });
 

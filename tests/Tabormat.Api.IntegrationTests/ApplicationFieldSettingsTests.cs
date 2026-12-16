@@ -271,11 +271,17 @@ public class ApplicationFieldSettingsTests
         Assert.That(await PutAsync("child", new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", birthNumber = CampFlow.ValidBirthNumber }), Does.Contain("pojišťovn"));
         Assert.That(await PutAsync("guardians", new { primaryGuardian = new { firstName = "", lastName = "", email = parent.Email, relationship = "Mother" } }), Is.Not.Null);
 
-        // The least 1.0.0 took: no gender, no phone, a second guardian with a phone only.
-        Assert.That(await PutAsync("child", new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" }), Is.Null);
+        // What only the wizard of 1.0.0 refused, the server does now as well.
+        Assert.That(await PutAsync("child", new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" }),
+            Is.EqualTo("Pohlaví dítěte je povinné."));
+        Assert.That(await PutAsync("guardians", new { primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "" } }),
+            Is.EqualTo("Telefon zákonného zástupce je povinný."));
+
+        // The least a parent could send from it: a second guardian with a phone only, no address, no note.
+        Assert.That(await PutAsync("child", new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", gender = "Female", birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" }), Is.Null);
         Assert.That(await PutAsync("guardians", new
         {
-            primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "" },
+            primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "777123456" },
             secondaryGuardian = new { phone = "777333444" },
         }), Is.Null);
         await parent.PutConsentsAsync(applicationId);
@@ -295,7 +301,7 @@ public class ApplicationFieldSettingsTests
         var dateOfBirth = new DateTime(2015, 3, 4, 0, 0, 0, DateTimeKind.Utc);
 
         var saved = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/child",
-            new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", dateOfBirth, birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" });
+            new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", dateOfBirth, birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP", gender = "Female" });
         await CampFlow.EnsureAsync(saved, HttpStatusCode.OK, "child");
         await CampFlow.EnsureAsync(await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/guardians",
             new { primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "777123456" } }), HttpStatusCode.OK, "guardians");
@@ -304,6 +310,35 @@ public class ApplicationFieldSettingsTests
 
         var child = await _factory.WithDbAsync(db => db.ChildInfos.AsNoTracking().SingleAsync(c => c.ApplicationId == applicationId));
         Assert.That((child.DateOfBirth, child.BirthNumber), Is.EqualTo(((DateTime?)dateOfBirth, (string?)null)));
+    }
+
+    // An application that came through the API of 1.0.0 without the three fields only its wizard asked for.
+    [Test]
+    public async Task AnOlderApplicationWithoutTheGenderTheRelationshipAndThePhone_GoesOn_AndOnlyADraftIsAskedForThem()
+    {
+        var organizer = await _factory.RegisterReadyOrganizerAsync();
+        await _factory.CompleteBillingAsync(organizer);
+        var campId = await organizer.CreateOpenCampAsync();
+        var parent = await _factory.RegisterParentAsync();
+        var sent = await parent.SubmitNewApplicationAsync(campId);
+        var draft = await parent.CreateFilledDraftAsync(campId, "Anežka");
+        await _factory.WithDbAsync(async db =>
+        {
+            await db.ChildInfos.Where(c => c.ApplicationId == sent || c.ApplicationId == draft).ExecuteUpdateAsync(s => s.SetProperty(c => c.Gender, (Gender?)null));
+            await db.PrimaryGuardians.Where(g => g.ApplicationId == sent || g.ApplicationId == draft)
+                .ExecuteUpdateAsync(s => s.SetProperty(g => g.Relationship, (Relationship?)null).SetProperty(g => g.Phone, string.Empty));
+        });
+
+        // The parent changes the address, the organizer approves and bills: nobody asks for what was never asked for.
+        await CampFlow.EnsureAsync(await parent.Client.PutAsJsonAsync($"/api/applications/{sent}/guardians",
+            new { primaryGuardian = new { firstName = "Jana", lastName = "Testovací", email = parent.Email, phone = "", address = "Lipová 2, Tábor" } }), HttpStatusCode.OK, "guardians of the sent one");
+        await CampFlow.EnsureAsync(await organizer.SetStatusResponseAsync(sent, ApplicationStatus.Approved), HttpStatusCode.OK, "approve");
+        Assert.That((await organizer.GenerateInvoiceAsync(sent)).InvoiceId, Is.Not.EqualTo(Guid.Empty));
+        Assert.That(PdfText(await BytesAsync(organizer, $"/api/applications/{sent}/print-form")), Does.Contain("Lipová 2, Tábor"));
+
+        var refused = await parent.SubmitResponseAsync(draft);
+        Assert.That((refused.StatusCode, await refused.ErrorAsync()), Is.EqualTo((HttpStatusCode.BadRequest,
+            (string?)"Pohlaví dítěte je povinné. Vztah zákonného zástupce k dítěti je povinný. Telefon zákonného zástupce je povinný.")));
     }
 
     // ===== A change under applications already sent =====

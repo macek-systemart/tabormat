@@ -468,16 +468,23 @@ public class ApplicationFieldEnforcementTests
     // ===== The defaults =====
 
     [Test]
-    public async Task AnEventWithoutSettings_RefusesNothingThatVersion100Took()
+    public async Task AnEventWithoutSettings_AsksForWhatTheWizardOfVersion100AskedFor()
     {
-        // The least that the API of 1.0.0 accepted: no gender, no relationship, no phone, no second guardian, no note. An event that never set its fields must keep taking it.
         _camp.RequireBirthNumber = true;
         _camp.FieldSettings = null;
         var requests = new Requests();
         (requests.Child.Nationality, requests.Child.BirthNumber, requests.Child.HealthInsuranceCompanyOther) = (null!, BirthNumberOfBorn, "Union");
         requests.Guardians.SecondaryGuardian = new SecondaryGuardianRequest { Phone = "777333444" };
 
-        Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ChildDateOfBirth)).Error, Is.Null);
+        // The server of 1.0.0 took these without a word, its wizard did not.
+        Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ChildGender)).Error, Is.EqualTo("Pohlaví dítěte je povinné."));
+        Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.PrimaryGuardian)).Error,
+            Is.EqualTo("Vztah zákonného zástupce k dítěti je povinný. Telefon zákonného zástupce je povinný."));
+
+        // The least a parent could send: no health restrictions, no address, a part of the second guardian, no note.
+        requests.Child.Gender = Gender.Female;
+        (requests.Guardians.PrimaryGuardian!.Relationship, requests.Guardians.PrimaryGuardian.Phone) = (Relationship.Mother, "777111222");
+        Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ChildGender)).Error, Is.Null);
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.PrimaryGuardian)).Error, Is.Null);
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ParentNote)).Error, Is.Null);
         Assert.That(await SubmissionRefusalAsync(), Is.Null);

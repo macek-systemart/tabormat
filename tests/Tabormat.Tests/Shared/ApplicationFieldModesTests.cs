@@ -35,15 +35,16 @@ public class ApplicationFieldModesTests
         Assert.That(ApplicationFieldCatalog.All.Where(f => !f.IsLocked).Select(f => f.AllowedModes), Is.All.EqualTo(new[] { Hidden, Optional, Required }));
     }
 
-    // What the server of 1.0.0 enforced. An event without settings must not start refusing applications.
+    // What a parent had to fill in at 1.0.0, in the wizard or on the server. An event without settings must not stop asking for any of it.
     [Test]
-    public void WithoutSettings_TheEventAsksForWhatTheServerAlwaysEnforced()
+    public void WithoutSettings_TheEventAsksForWhatItAlwaysAskedFor()
     {
         var modes = ApplicationFieldModes.Resolve(null, requireBirthNumber: true);
 
         Assert.That(modes.ToDictionary().Where(m => m.Value == Required).Select(m => m.Key), Is.EquivalentTo(new[]
         {
-            "account.email", "child.firstName", "child.lastName", "child.dateOfBirth", "child.nationality", "child.birthNumber", "child.insurance", "guardian1", "guardian1.name",
+            "account.email", "child.firstName", "child.lastName", "child.dateOfBirth", "child.gender", "child.nationality", "child.birthNumber", "child.insurance",
+            "guardian1", "guardian1.name", "guardian1.relationship", "guardian1.phone",
         }));
         Assert.That(modes.ToDictionary().Values, Has.None.EqualTo(Hidden));
     }
@@ -85,9 +86,9 @@ public class ApplicationFieldModesTests
     [Test]
     public void StoredKeysAndModesThisVersionDoesNotKnow_CountAsNotSet()
     {
-        var modes = ApplicationFieldModes.Resolve(new Dictionary<string, string> { ["child.gender"] = "Sometimes", ["child.shoeSize"] = "Required", ["child.insurance"] = "7" }, true);
+        var modes = ApplicationFieldModes.Resolve(new Dictionary<string, string> { ["parentNote"] = "Sometimes", ["child.shoeSize"] = "Required", ["child.insurance"] = "7" }, true);
 
-        Assert.That((modes["child.gender"], modes["child.insurance"]), Is.EqualTo((Optional, Required)));
+        Assert.That((modes["parentNote"], modes["child.insurance"]), Is.EqualTo((Optional, Required)));
     }
 
     [TestCase("guardian1")]

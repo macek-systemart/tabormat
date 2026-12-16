@@ -28,8 +28,8 @@ public sealed record ApplicationFieldDefinition(
 
 /// <summary>
 /// The built-in fields of the application and the mode an event has when its organizer set nothing. Only the name of the child and the e-mail of the parent's account are locked.
-/// A default is what the server of version 1.0.0 enforced, so an event without settings refuses nothing it took before (the wizard used to ask for more than the server did). The questions an
-/// organizer writes himself are custom fields, and the consents follow the texts of the organizer; neither is here.
+/// A default is what a parent had to fill in at version 1.0.0, in the wizard or on the server, so an event without settings asks for the same as before. The questions an organizer writes
+/// himself are custom fields, and the consents follow the texts of the organizer; neither is here.
 /// </summary>
 public static class ApplicationFieldCatalog
 {
@@ -60,15 +60,15 @@ public static class ApplicationFieldCatalog
         new(ChildFirstName, "Jméno dítěte", ApplicationFieldGroup.Child, ApplicationFieldMode.Required, IsLocked: true),
         new(ChildLastName, "Příjmení dítěte", ApplicationFieldGroup.Child, ApplicationFieldMode.Required, IsLocked: true),
         new(ChildDateOfBirth, "Datum narození", ApplicationFieldGroup.Child, ApplicationFieldMode.Required),
-        new(ChildGender, "Pohlaví", ApplicationFieldGroup.Child, ApplicationFieldMode.Optional),
+        new(ChildGender, "Pohlaví", ApplicationFieldGroup.Child, ApplicationFieldMode.Required),
         new(ChildNationality, "Státní občanství", ApplicationFieldGroup.Child, ApplicationFieldMode.Required),
         new(ChildBirthNumber, "Rodné číslo", ApplicationFieldGroup.Child, ApplicationFieldMode.Required),
         new(ChildInsurance, "Zdravotní pojišťovna", ApplicationFieldGroup.Child, ApplicationFieldMode.Required),
         new(ChildHealthRestrictions, "Zdravotní omezení", ApplicationFieldGroup.Child, ApplicationFieldMode.Optional),
         new(PrimaryGuardian, "Zákonný zástupce", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Required),
         new(PrimaryGuardianName, "Jméno a příjmení", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Required, PrimaryGuardian),
-        new(PrimaryGuardianRelationship, "Vztah k dítěti", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Optional, PrimaryGuardian),
-        new(PrimaryGuardianPhone, "Telefon", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Optional, PrimaryGuardian),
+        new(PrimaryGuardianRelationship, "Vztah k dítěti", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Required, PrimaryGuardian),
+        new(PrimaryGuardianPhone, "Telefon", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Required, PrimaryGuardian),
         new(PrimaryGuardianAddress, "Adresa", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Optional, PrimaryGuardian),
         new(SecondaryGuardian, "Druhý zákonný zástupce", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Optional),
         new(SecondaryGuardianPhone, "Telefon", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Optional, SecondaryGuardian),

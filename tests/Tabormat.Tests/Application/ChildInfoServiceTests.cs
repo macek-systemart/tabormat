@@ -3,6 +3,7 @@ using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared;
 using Tabormat.Shared.Enums;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
@@ -553,11 +554,12 @@ public class ChildInfoServiceTests
         Assert.That(response.HealthInsuranceCompanyOther, Is.EqualTo("Foreign Insurance Company"));
     }
 
-    [TestCase(null, null)]
+    [TestCase(null, null, Description = "an event that only offers the question")]
     [TestCase(Gender.Female, Gender.Female)]
     [TestCase(Gender.Other, Gender.Other)]
     public async Task UpsertChildInfoAsync_MapsGender(Gender? gender, Gender? expected)
     {
+        _validApplication.Camp.FieldSettings = new() { [ApplicationFieldCatalog.ChildGender] = nameof(ApplicationFieldMode.Optional) };
         _validRequest.Gender = gender;
         _validRequest.HealthRestrictions = null;
 

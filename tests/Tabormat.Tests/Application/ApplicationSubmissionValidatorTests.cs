@@ -34,11 +34,11 @@ public class ApplicationSubmissionValidatorTests
             .ReturnsAsync(_child = new ChildInfo
             {
                 ApplicationId = _application.Id, FirstName = "Tomáš", LastName = "Novák", Nationality = "CZ", BirthNumber = "150615/0006",
-                DateOfBirth = new DateTime(2015, 6, 15, 0, 0, 0, DateTimeKind.Utc), HealthInsuranceCompanyOther = "Zahraniční pojišťovna",
+                DateOfBirth = new DateTime(2015, 6, 15, 0, 0, 0, DateTimeKind.Utc), Gender = Gender.Male, HealthInsuranceCompanyOther = "Zahraniční pojišťovna",
             });
         _primaryGuardianRepository = new Mock<IPrimaryGuardianRepository>();
         _primaryGuardianRepository.Setup(x => x.GetByApplicationIdAsync(_application.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PrimaryGuardian { ApplicationId = _application.Id, FirstName = "Jana", LastName = "Nováková" });
+            .ReturnsAsync(new PrimaryGuardian { ApplicationId = _application.Id, FirstName = "Jana", LastName = "Nováková", Relationship = Relationship.Mother, Phone = "777123456" });
         _secondaryGuardianRepository = new Mock<ISecondaryGuardianRepository>();
         _consentsRepository = new Mock<IApplicationConsentsRepository>();
         _customFieldRepository = new Mock<ICustomFieldRepository>();

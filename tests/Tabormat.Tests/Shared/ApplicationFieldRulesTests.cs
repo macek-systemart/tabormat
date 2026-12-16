@@ -95,7 +95,7 @@ public class ApplicationFieldRulesTests
     [Test]
     public void AnOptionalFirstGuardian_MayStayEmpty_ButNotHalfEmpty()
     {
-        var modes = Modes(("guardian1", Optional), ("guardian1.phone", Required));
+        var modes = Modes(("guardian1", Optional), ("guardian1.relationship", Optional));
         var onlyTheAccount = new GuardianFieldValues("", "", null, "", "ucet@example.test", null);
 
         Assert.That(ApplicationFieldRules.MissingOfPrimaryGuardian(modes, null), Is.Empty);
@@ -108,7 +108,7 @@ public class ApplicationFieldRulesTests
     [Test]
     public void ARequiredFirstGuardian_WithOnlyOptionalFields_NeedsOneOfThem()
     {
-        var modes = Modes(("guardian1.name", Optional));
+        var modes = Modes(("guardian1.name", Optional), ("guardian1.relationship", Optional), ("guardian1.phone", Optional));
         var allHidden = Modes(("guardian1.name", Hidden), ("guardian1.relationship", Hidden), ("guardian1.phone", Hidden), ("guardian1.address", Hidden));
 
         Assert.That(ApplicationFieldRules.MissingOfPrimaryGuardian(modes, null), Is.EqualTo(new[] { "guardian1" }));
