@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
@@ -9,7 +9,12 @@ import { waitForAppReady } from './ready';
 // Screenshoty uživatelského návodu (web/src/content/docs/dokumentace). Běží jen přes tools/manual-screenshots.sh (projekt `manual`); každý obrázek má
 // jeden scénář v specs/manual a jméno doslova v `shot(page, '<jméno>')`, podle toho je páruje tools/manual.mjs.
 
-const SHOTS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web', 'src', 'assets', 'screenshots');
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const SHOTS = join(REPO, 'web', 'src', 'assets', 'screenshots');
+/** Image stacku nemá verzi vydání (0.0.0-dev); na obrázku je ta, kterou popisuje CHANGELOG. */
+const VERSION = /^## \[(\d+\.\d+\.\d+)\]/m.exec(readFileSync(join(REPO, 'CHANGELOG.md'), 'utf8'))![1];
+/** Co na ostré instalaci není. */
+const DEMO_ONLY = '[data-demo-banner], [data-demo-accounts], [data-demo-invitation], nav a[href$="/ukazka/posta"]';
 
 export interface ShotOptions {
   /** Jen tato část stránky (s okrajem), jinak celé okno prohlížeče. */
@@ -18,7 +23,7 @@ export interface ShotOptions {
   mark?: Locator | Locator[];
   /** Okraj kolem `of` v px. */
   padding?: number;
-  /** Nechat na obrázku pruh a účty dema (kapitola o ukázce); jinak se schovají, na ostré instalaci nejsou. */
+  /** Nechat na obrázku pruh, účty a poštu dema (kapitola o ukázce); jinak se schovají, na ostré instalaci nejsou. */
   demo?: boolean;
 }
 
@@ -50,7 +55,14 @@ export async function openDemo(page: Page, request: APIRequestContext, email: st
 export async function shot(page: Page, name: string, { of, mark = [], padding = 16, demo = false }: ShotOptions = {}): Promise<void> {
   await waitForAppReady(page);
   await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 20_000 });
-  const hidden = demo ? null : await page.addStyleTag({ content: '[data-demo-banner], [data-demo-accounts], [data-demo-invitation] { display: none !important }' });
+  const hidden = demo ? null : await page.addStyleTag({ content: `${DEMO_ONLY} { display: none !important }` });
+  await page.evaluate((version) => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode.nodeValue ?? '';
+      if (text.includes('0.0.0-dev')) texts.currentNode.nodeValue = text.replace('0.0.0-dev', version);
+    }
+  }, VERSION);
   if (of) await of.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
@@ -79,7 +91,8 @@ export async function shot(page: Page, name: string, { of, mark = [], padding = 
 
     // Playwright ukládá jen PNG a JPEG, Chromium přes CDP i WebP (zhruba třetina velikosti PNG).
     const cdp = await page.context().newCDPSession(page);
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 88, clip: { ...clip, scale: 1 } });
+    const scale = await page.evaluate(() => window.devicePixelRatio);
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 88, clip: { ...clip, scale } });
     await cdp.detach();
     mkdirSync(SHOTS, { recursive: true });
     writeFileSync(join(SHOTS, `${name}.webp`), Buffer.from(data, 'base64'));
