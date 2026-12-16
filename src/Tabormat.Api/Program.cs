@@ -191,6 +191,8 @@ try
             ApplicationFileRateLimits.Upload, applicationFileUploadPermitLimit, TimeSpan.FromHours(1), ApplicationFileRateLimits.UploadError));
         // The anonymous OAuth endpoints of the MCP sign-in (D-108): by the network of the client, limits from Mcp:*PermitLimit.
         OAuthRateLimits.AddPolicies(options);
+        // The trial organizations of the public demo, by the network of the visitor; outside a demo nothing is counted.
+        options.AddPolicy(DemoOrganizersRateLimit.Name, new DemoOrganizersRateLimit());
     });
     var app = builder.Build();
 

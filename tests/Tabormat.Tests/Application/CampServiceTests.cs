@@ -1,6 +1,7 @@
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Models;
 using Tabormat.Shared.DTOs;
+using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
@@ -20,6 +21,7 @@ public class CampServiceTests
     private Mock<IPdfGeneratorService> _pdfGeneratorServiceMock = null!;
     private Mock<IFileStorageService> _fileStorageServiceMock = null!;
     private Mock<IWaitlistService> _waitlistServiceMock = null!;
+    private Mock<IDemoMode> _demoMock = null!;
     private CampService _campService = null!;
 
     // Manual registration toggle reads this clock; a past instant, so a service that read the real clock instead
@@ -39,6 +41,7 @@ public class CampServiceTests
         _pdfGeneratorServiceMock = new Mock<IPdfGeneratorService>();
         _fileStorageServiceMock = new Mock<IFileStorageService>();
         _waitlistServiceMock = new Mock<IWaitlistService>();
+        _demoMock = new Mock<IDemoMode>();
         // Batch stats delegate to the per-camp setups of each test (batch = union of single lookups)
         _campRepositoryMock.Setup(x => x.GetApplicationStatsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .Returns(async (List<Guid> ids, CancellationToken ct) =>
@@ -54,7 +57,7 @@ public class CampServiceTests
                 }
                 return result;
             });
-        _campService = new CampService(_campRepositoryMock.Object, _organizerRepositoryMock.Object, new RegistrationOpeningGuard(_organizerRepositoryMock.Object), _applicationRepositoryMock.Object, _pdfGeneratorServiceMock.Object, _fileStorageServiceMock.Object, _waitlistServiceMock.Object, _clock);
+        _campService = new CampService(_campRepositoryMock.Object, _organizerRepositoryMock.Object, new RegistrationOpeningGuard(_organizerRepositoryMock.Object), _applicationRepositoryMock.Object, _pdfGeneratorServiceMock.Object, _fileStorageServiceMock.Object, _waitlistServiceMock.Object, _clock, _demoMock.Object);
 
         _organizerRepositoryMock.Setup(x => x.GetByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Organizer { Id = _organizerId, UserId = _userId, OrganizationName = "Test Org", ContactEmail = "org@test.com" });
@@ -1910,6 +1913,29 @@ public class CampServiceTests
         Assert.That(camp.UpdatedAt, Is.Not.EqualTo(originalUpdatedAt));
     }
 
+    // === The catalog of the demo ===
+
+    // The demo holds the trial organizations of its visitors: their events are for who has the link, the catalog and its types are the sample organization's.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task TheCatalog_IsOfTheSampleOrganization_OnlyOnTheDemo(bool demo)
+    {
+        var sample = new Organizer { Id = Guid.NewGuid(), OrganizationName = "Ukázka" };
+        _demoMock.Setup(x => x.IsEnabled).Returns(demo);
+        _organizerRepositoryMock.Setup(x => x.GetInstanceOrganizerAsync(It.IsAny<CancellationToken>())).ReturnsAsync(sample);
+        var asked = new List<Guid?>();
+        _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
+            null, null, null, null, null, null, 1, 10, "createdAt", Capture.In(asked), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new List<Camp>(), 0));
+        _campRepositoryMock.Setup(x => x.GetPublicEventTypesAsync(Capture.In(asked), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        await _campService.GetPublicCampsAsync(null, null, null, null, null, null, 1, 10, "createdAt");
+        await _campService.GetCatalogEventTypesAsync();
+
+        Guid? expected = demo ? sample.Id : null;
+        Assert.That(asked, Is.EqualTo(new[] { expected, expected }));
+    }
+
     // === GetPublicCampsAsync Tests ===
 
     private Camp CreatePublicCamp(string name = "Summer Camp", string orgName = "Test Org", string? location = "Prague", string? photoPath = null, bool showCapacity = true)
@@ -1940,7 +1966,7 @@ public class CampServiceTests
         // Arrange
         var camps = new List<Camp> { CreatePublicCamp(), CreatePublicCamp("Winter Camp", "Other Org", "Brno") };
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
-            null, null, null, null, null, null, 1, 10, "createdAt", It.IsAny<CancellationToken>()))
+            null, null, null, null, null, null, 1, 10, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((camps, 2));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(5);
@@ -1965,7 +1991,7 @@ public class CampServiceTests
         // Arrange
         var camp = CreatePublicCamp("Test Camp", "My Org", "Liberec", "/photos/camp.jpg");
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
-            null, null, null, null, null, null, 1, 10, "createdAt", It.IsAny<CancellationToken>()))
+            null, null, null, null, null, null, 1, 10, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(camp.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(3);
@@ -1997,7 +2023,7 @@ public class CampServiceTests
         camp.PhotoPath = null;
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(0);
@@ -2016,7 +2042,7 @@ public class CampServiceTests
         // Arrange
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp>(), 0));
 
         // Act
@@ -2037,7 +2063,7 @@ public class CampServiceTests
         var dateFrom = new DateTime(2026, 6, 1);
         var dateTo = new DateTime(2026, 8, 31);
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
-            "summer", 8, 14, dateFrom, dateTo, "Prague", 2, 5, "name", It.IsAny<CancellationToken>()))
+            "summer", 8, 14, dateFrom, dateTo, "Prague", 2, 5, "name", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp>(), 0));
 
         // Act
@@ -2046,7 +2072,7 @@ public class CampServiceTests
 
         // Assert
         _campRepositoryMock.Verify(x => x.GetPublicCampsAsync(
-            "summer", 8, 14, dateFrom, dateTo, "Prague", 2, 5, "name", It.IsAny<CancellationToken>()), Times.Once);
+            "summer", 8, 14, dateFrom, dateTo, "Prague", 2, 5, "name", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -2055,7 +2081,7 @@ public class CampServiceTests
         // Arrange
         var camps = new List<Camp> { CreatePublicCamp() };
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
-            null, null, null, null, null, null, 3, 5, "createdAt", It.IsAny<CancellationToken>()))
+            null, null, null, null, null, null, 3, 5, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((camps, 12));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(0);
@@ -2079,7 +2105,7 @@ public class CampServiceTests
         var camp2 = CreatePublicCamp("Camp B");
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp1, camp2 }, 2));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(camp1.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(10);
@@ -2100,7 +2126,7 @@ public class CampServiceTests
     {
         // Arrange
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
-            "adventure", null, null, null, null, null, 1, 10, "createdAt", It.IsAny<CancellationToken>()))
+            "adventure", null, null, null, null, null, 1, 10, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp>(), 0));
 
         // Act
@@ -2109,7 +2135,7 @@ public class CampServiceTests
 
         // Assert
         _campRepositoryMock.Verify(x => x.GetPublicCampsAsync(
-            "adventure", null, null, null, null, null, 1, 10, "createdAt", It.IsAny<CancellationToken>()), Times.Once);
+            "adventure", null, null, null, null, null, 1, 10, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -2117,7 +2143,7 @@ public class CampServiceTests
     {
         // Arrange
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
-            null, null, null, null, null, "Brno", 1, 10, "createdAt", It.IsAny<CancellationToken>()))
+            null, null, null, null, null, "Brno", 1, 10, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp>(), 0));
 
         // Act
@@ -2126,7 +2152,7 @@ public class CampServiceTests
 
         // Assert
         _campRepositoryMock.Verify(x => x.GetPublicCampsAsync(
-            null, null, null, null, null, "Brno", 1, 10, "createdAt", It.IsAny<CancellationToken>()), Times.Once);
+            null, null, null, null, null, "Brno", 1, 10, "createdAt", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // --- ShowCapacity Tests ---
@@ -2138,7 +2164,7 @@ public class CampServiceTests
         var camp = CreatePublicCamp(showCapacity: false);
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(camp.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(10);
@@ -2161,7 +2187,7 @@ public class CampServiceTests
         var camp = CreatePublicCamp(showCapacity: true);
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(camp.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(10);
@@ -2359,7 +2385,7 @@ public class CampServiceTests
         camp.Capacity = 10;
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(camp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(noPlaceLeft ? 10 : 9);
         _campRepositoryMock.Setup(x => x.CountWaitingWithoutOfferAsync(camp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(waitingWithoutOffer);
@@ -2378,7 +2404,7 @@ public class CampServiceTests
         camp.AllowWaitlist = allowWaitlist;
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
 
         var (response, _, _) = await _campService.GetPublicCampsAsync(null, null, null, null, null, null, 1, 10, "createdAt");
@@ -2869,7 +2895,7 @@ public class CampServiceTests
         var camp = CreatePublicCamp(showCapacity: true);
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
         _campRepositoryMock.Setup(x => x.CountOccupiedPlacesAsync(camp.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(10);
@@ -2896,7 +2922,7 @@ public class CampServiceTests
         camps[1].Id = Guid.NewGuid();
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((camps, 2));
         _campRepositoryMock.Setup(x => x.GetApplicationStatsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, CampApplicationStats>
@@ -2921,7 +2947,7 @@ public class CampServiceTests
         // Arrange
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            1, 100, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            1, 100, It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp>(), 0));
 
         // Act
@@ -2940,7 +2966,7 @@ public class CampServiceTests
         var camp = CreatePublicCamp(showCapacity: false);
         _campRepositoryMock.Setup(x => x.GetPublicCampsAsync(
             It.IsAny<string?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(),
-            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<Camp> { camp }, 1));
 
         // Act

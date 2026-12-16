@@ -78,6 +78,9 @@ public interface IFileStorageService
 
     Task<bool> DeleteFileAsync(string filePath, CancellationToken cancellationToken = default);
 
+    /// <summary>Deletes every file of an application (documents, invoices, further files, files of the custom fields); for an application that was rolled back, so no row names them.</summary>
+    void DeleteApplicationFolders(Guid applicationId);
+
     string[] AllowedImageExtensions { get; }
 
     long MaxFileSizeBytes { get; }

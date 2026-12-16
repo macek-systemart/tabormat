@@ -29,6 +29,12 @@ public class EmailMessage
     public Guid? OrganizerId { get; set; }
 
     /// <summary>
+    /// The organizer a system e-mail to him is about (<see cref="OrganizerId"/> stays null: it goes by the route of the system e-mails, not through his own
+    /// server). It changes nothing about the sending; the demo, which holds several organizations, shows the kept copy to this organizer and to nobody else.
+    /// </summary>
+    public Guid? NoticeToOrganizerId { get; set; }
+
+    /// <summary>
     /// The own SMTP server of the organizer the e-mail goes through (D-095), set by the dispatcher when it sends; null = the SMTP server of
     /// the instance. Never stored: the outbox keeps no password, not even an encrypted one.
     /// </summary>

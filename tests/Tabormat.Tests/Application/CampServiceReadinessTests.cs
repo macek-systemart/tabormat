@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
@@ -37,7 +38,7 @@ public class CampServiceReadinessTests
         _guard.Setup(g => g.GetReadinessAsync(_organizer.Id, It.IsAny<Camp?>(), It.IsAny<CancellationToken>())).ReturnsAsync(_readiness);
         _service = new CampService(_campRepository.Object, _organizerRepository.Object, _guard.Object,
             Mock.Of<IApplicationRepository>(), Mock.Of<IPdfGeneratorService>(), Mock.Of<IFileStorageService>(),
-            Mock.Of<IWaitlistService>(), new FakeTimeProvider());
+            Mock.Of<IWaitlistService>(), new FakeTimeProvider(), Mock.Of<IDemoMode>());
     }
 
     [Test]

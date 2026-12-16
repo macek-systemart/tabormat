@@ -95,8 +95,9 @@ public class ApplicationChangeDigestService(
                 if (!await emailQueue.PublishEmailAsync(new EmailMessage
                 {
                     TemplateCode = ApplicationChangeMessages.DigestTemplateCode,
+                    NoticeToOrganizerId = organizer!.Id,
                     To = email.Trim(),
-                    ToName = organizer!.OrganizationName,
+                    ToName = organizer.OrganizationName,
                     Subject = $"Souhrn změn přihlášek ({entries.Count})",
                     Body = ApplicationChangeMessages.DigestBody(entries),
                     CorrelationId = Guid.NewGuid(),

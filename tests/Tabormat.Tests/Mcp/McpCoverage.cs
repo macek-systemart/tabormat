@@ -113,6 +113,7 @@ public static class McpCoverage
         ["GetCustomFieldFile"] = Exception("The content of a file (a mail attachment, a document, an uploaded or custom-field file) is never given to an AI client (D-108); list_* tools give the metadata."),
         ["GetCustomFieldValues"] = Tool("get_application_custom_fields"),
         ["GetCustomFields"] = Tool("list_camp_custom_fields"),
+        ["CreateDemoOrganizer"] = Exception("A trial organization of the public demo is made by a visitor without an account on the page „Vyzkoušejte si vlastního pořadatele“; it exists only on the demo, which has MCP off."),
         ["GetDemoEmail"] = Exception("The mail the public demo kept instead of sending it exists only on the demo, which has MCP off; the visitor reads it on the page „Odeslaná pošta (ukázka)“."),
         ["GetDocumentFile"] = Exception("The content of a file (a mail attachment, a document, an uploaded or custom-field file) is never given to an AI client (D-108); list_* tools give the metadata."),
         ["GetDocuments"] = Tool("list_application_documents"),

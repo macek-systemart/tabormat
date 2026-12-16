@@ -1231,7 +1231,7 @@ public class CampRepositoryTests
     {
         await SeedCatalogAsync();
 
-        var (items, total) = await _repository.GetPublicCampsAsync(search, minAge, maxAge, dateFrom, dateTo, location, 1, 20, sortBy);
+        var (items, total) = await _repository.GetPublicCampsAsync(search, minAge, maxAge, dateFrom, dateTo, location, 1, 20, sortBy, organizerId: null);
 
         Assert.That(items.Select(c => c.Name), Is.EqualTo(expectedCamps));
         Assert.That(total, Is.EqualTo(expectedCamps.Length));
@@ -1243,10 +1243,30 @@ public class CampRepositoryTests
     {
         await SeedCatalogAsync();
 
-        var (items, total) = await _repository.GetPublicCampsAsync(null, null, null, null, null, null, page: 2, pageSize: 2, sortBy: "name");
+        var (items, total) = await _repository.GetPublicCampsAsync(null, null, null, null, null, null, page: 2, pageSize: 2, sortBy: "name", organizerId: null);
 
         Assert.That(total, Is.EqualTo(3));
         Assert.That(items.Select(c => c.Name), Is.EqualTo(new[] { "Voda" }));
+    }
+
+    // The demo: the catalog of one organizer, the events of the others are not in it and are not counted.
+    [Test]
+    public async Task ThePublicCatalog_OfOneOrganizer_HasOnlyHisEventsAndTypes()
+    {
+        var (_, organizer) = await SeedOrganizerAsync();
+        var other = await SeedSecondOrganizerAsync();
+        await SeedEventAsync(organizer, EventType.Training, open: true);
+        await SeedEventAsync(other, EventType.Camp, open: true);
+
+        var (items, total) = await _repository.GetPublicCampsAsync(null, null, null, null, null, null, 1, 20, "name", organizer.Id);
+        var types = await _repository.GetPublicEventTypesAsync(organizer.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(items.Select(c => c.OrganizerId), Is.EqualTo(new[] { organizer.Id }));
+            Assert.That(total, Is.EqualTo(1));
+            Assert.That(types, Is.EqualTo(new[] { EventType.Training }));
+        });
     }
 
     private async Task SeedEventAsync(Organizer organizer, EventType eventType, bool open = false, bool deleted = false)
@@ -1338,7 +1358,7 @@ public class CampRepositoryTests
         await SeedEventAsync(organizer, EventType.Camp, open: false);
         await SeedEventAsync(other, EventType.Other, open: true, deleted: true);
 
-        var types = await _repository.GetPublicEventTypesAsync();
+        var types = await _repository.GetPublicEventTypesAsync(organizerId: null);
 
         Assert.That(types, Is.EqualTo(new[] { EventType.Training }));
     }

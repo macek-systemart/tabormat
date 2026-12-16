@@ -211,6 +211,7 @@ public class ApplicationChangeLogServiceTests
 
         Assert.That(_sent.Single().To, Is.EqualTo("pořadatel@example.com"));
         Assert.That(_sent.Single().ToName, Is.EqualTo(_organizer.OrganizationName));
+        Assert.That((_sent.Single().OrganizerId, _sent.Single().NoticeToOrganizerId), Is.EqualTo(((Guid?)null, (Guid?)_organizer.Id)), "a system e-mail that says whose it is");
     }
 
     [TestCase(ChangeNotificationMode.Digest)]

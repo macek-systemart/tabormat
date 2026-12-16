@@ -95,10 +95,11 @@ internal sealed record DemoMadeApplication(Guid ApplicationId, Guid? DocumentId)
 
 /// <summary>
 /// What the organizer and the parents of the demo do, through the services of the application as they would do it in the app: shared by the seed of the
-/// demo (<see cref="DemoSeeder"/>) and by the trial organization of a visitor (<c>DemoTrialOrganizerService</c>). Each step is one request; where it
-/// runs is up to the caller (<see cref="IDemoStepRunner"/>). A service that refuses a step throws with the name of the step.
+/// demo (<see cref="DemoSeeder"/>) and by the trial organization of a visitor (<see cref="DemoTrialOrganizerService"/>). Each step is one request; where it
+/// runs is up to the caller (<see cref="IDemoStepRunner"/>). A service that refuses a step throws with the name of the step; <paramref name="started"/> then
+/// tells which applications may have left files.
 /// </summary>
-internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organization, DemoCalendar calendar)
+internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organization, DemoCalendar calendar, ICollection<Guid>? started = null)
 {
     private const string DocumentFileName = "posudek.pdf";
 
@@ -223,6 +224,7 @@ internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organiz
 
         var applicationId = (await Step($"{row.Key}: nová přihláška", sp => sp.GetRequiredService<IApplicationLifecycleService>()
             .CreateApplicationAsync(seeded.CampId, parent, false, cancellationToken))).ApplicationId;
+        started?.Add(applicationId);
 
         var dateOfBirth = calendar.DateOfBirth(child);
         await Step($"{row.Key}: dítě", sp => sp.GetRequiredService<IChildInfoService>().UpsertChildInfoAsync(applicationId, parent, Valid(new UpsertChildInfoRequest

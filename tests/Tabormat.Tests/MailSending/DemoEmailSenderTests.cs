@@ -42,6 +42,19 @@ public class DemoEmailSenderTests
         Attachments = [.. attachments],
     };
 
+    // A system e-mail to the organizer has no organizer of its route; the copy still says whose it is, or the sample organizer of the demo would read it.
+    [Test]
+    public async Task ANoticeToAnOrganizer_IsKeptAsHis()
+    {
+        var message = Message();
+        message.OrganizerId = null;
+        message.NoticeToOrganizerId = Guid.NewGuid();
+
+        await Create().SendAsync(message);
+
+        Assert.That((await _db.DemoEmails.AsNoTracking().SingleAsync()).OrganizerId, Is.EqualTo(message.NoticeToOrganizerId));
+    }
+
     [Test]
     public async Task Send_KeepsACopy_AndAnswersTheDemoRoute()
     {

@@ -78,8 +78,8 @@ public class ConfigurationValidationTests
         Assert.That(failure!.ToString(), Does.Contain("Instance:AllowMultipleOrganizers"));
     }
 
-    // The public demo is one organization with the demo accounts: it does not start with the registration of more organizers open, in a local environment
-    // either (the hosts of these tests open it by default).
+    // An organizer of the public demo is the sample one or a trial one made on its page: it does not start with the registration of more organizers open, in a
+    // local environment either (the hosts of these tests open it by default).
     [Test]
     public void Startup_WithTheDemoAndMultipleOrganizersAllowed_Fails()
     {

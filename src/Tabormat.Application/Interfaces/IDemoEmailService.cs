@@ -4,8 +4,8 @@ namespace Tabormat.Application.Interfaces;
 
 /// <summary>
 /// The e-mails the public demo kept instead of sending them (<c>DemoEmailSender</c>), for the page „Odeslaná pošta (ukázka)“. Only on a demo: anywhere else
-/// every call answers 404. The organizer of the demo reads every e-mail (the demo is one organization), any other account only the e-mails sent to its own
-/// address; an e-mail the caller may not read is a 404 like one that does not exist.
+/// every call answers 404. An organizer reads the e-mails of his organization (the sample one also those of nobody's organization), any other account only the
+/// e-mails sent to its own address; an e-mail the caller may not read is a 404 like one that does not exist.
 /// </summary>
 public interface IDemoEmailService
 {

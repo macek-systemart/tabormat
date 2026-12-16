@@ -611,6 +611,7 @@ public class WaitlistServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(email.To, Is.EqualTo("pripravy@tabor.test"));
+            Assert.That((email.OrganizerId, email.NoticeToOrganizerId), Is.EqualTo(((Guid?)null, (Guid?)_camp.OrganizerId)), "a system e-mail that says whose it is");
             Assert.That(email.Subject, Is.EqualTo("Uvolnilo se místo – Letní tábor"));
             Assert.That(email.Body, Does.Contain("Volných míst: 2, náhradníků čeká: 4."));
             Assert.That(email.Body, Does.Contain($"https://app.test/organizer/camps/{_camp.Id}?tab=waitlist"));

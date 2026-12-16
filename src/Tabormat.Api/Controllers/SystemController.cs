@@ -14,7 +14,7 @@ namespace Tabormat.Api.Controllers;
 [ApiController]
 [Route("api/system")]
 [AllowAnonymous]
-public class SystemController(ICampService campService, IAppVersion appVersion, IOptions<BrandingSettings> branding, IBrandingService brand) : ControllerBase
+public class SystemController(ICampService campService, IAppVersion appVersion, IOptions<BrandingSettings> branding, IBrandingService brand, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("version")]
     [ProducesResponseType(typeof(SystemVersionResponse), StatusCodes.Status200OK)]
@@ -22,13 +22,14 @@ public class SystemController(ICampService campService, IAppVersion appVersion, 
 
     /// <summary>
     /// Veřejné údaje instance, které frontend načte jednou při startu: značka (název, zkratka, logo a barva jediné organizace instance, jinak neutrální
-    /// <c>null</c>, <see cref="IBrandingService"/>), verze buildu a odkaz na podporu projektu. Nic z toho není údaj uživatele.
+    /// <c>null</c>, <see cref="IBrandingService"/>), verze buildu a odkaz na podporu projektu. Nic z toho není údaj uživatele. Jen demo odpovídá podle
+    /// přihlášeného: účet zkušební organizace dostane její značku, proto se frontend po přihlášení a odhlášení ptá znovu.
     /// </summary>
     [HttpGet("instance")]
     [ProducesResponseType(typeof(InstanceInfoResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetInstance(CancellationToken cancellationToken)
     {
-        var info = await brand.GetAsync(cancellationToken);
+        var info = await brand.GetForAccountAsync(currentUser.Email, cancellationToken);
         return Ok(new InstanceInfoResponse(
             OrganizationName: info.Name,
             ShortName: info.ShortName,

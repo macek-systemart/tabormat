@@ -57,6 +57,7 @@ public class MailboxDisabledNotificationService : IMailboxDisabledNotificationSe
         var queued = await _emailQueue.PublishEmailAsync(new EmailMessage
         {
             TemplateCode = TemplateCode,
+            NoticeToOrganizerId = organizer.Id,
             To = to,
             ToName = to,
             Subject = status == 200 && rendered is not null ? rendered.Subject : FallbackSubject,

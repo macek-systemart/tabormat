@@ -68,6 +68,7 @@ internal static partial class AuthzMatrix
         ("GET api/system/manifest.webmanifest", "the manifest of the installed application with the name of the organization of the instance; all of it public"),
         ("GET api/system/catalog", "the types of the events the public catalog offers, which the frontend names it after before sign-in"),
         ("GET api/system/features", "what the instance offers before sign-in: whether an AI application can be connected and, on a demo, the public demo accounts"),
+        ("POST api/demo/organizers", "only on the public demo (404 elsewhere, before the body is read): a visitor without an account makes his own trial organization, which the nightly reset deletes; no e-mail or personal data asked, rate limited by network and capped by the instance"),
         ("GET .well-known/oauth-protected-resource/mcp", "RFC 9728 metadata of the MCP server: where an AI client signs in (D-108)"),
         ("GET .well-known/oauth-protected-resource", "RFC 9728 metadata of the MCP server, the same document for clients that ask without the path (D-108)"),
         ("GET .well-known/oauth-authorization-server", "RFC 8414 metadata of the authorization server of the MCP server (D-108)"),

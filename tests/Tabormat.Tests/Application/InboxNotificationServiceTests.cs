@@ -111,6 +111,7 @@ public class InboxNotificationServiceTests
         {
             Assert.That(message.To, Is.EqualTo("info@orlici.example"));
             Assert.That(message.TemplateCode, Is.EqualTo(InboxNotificationService.TemplateCode));
+            Assert.That((message.OrganizerId, message.NoticeToOrganizerId), Is.EqualTo(((Guid?)null, (Guid?)_f.OrganizerId)), "a system e-mail that says whose it is");
             Assert.That(message.ReplyTo, Is.Null, "the platform's own message: nobody is meant to answer it");
             Assert.That(message.ReplyToName, Is.Null);
             Assert.That(message.Transport, Is.Null, "never through the organizer's own server: the notification must arrive when that one is broken");

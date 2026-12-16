@@ -436,6 +436,7 @@ public class WaitlistService : IWaitlistService
         await _emailQueue.PublishEmailAsync(new EmailMessage
         {
             TemplateCode = "waitlist_organizer",
+            NoticeToOrganizerId = camp.OrganizerId,
             To = to,
             ToName = camp.Organizer!.OrganizationName,
             Subject = subject,

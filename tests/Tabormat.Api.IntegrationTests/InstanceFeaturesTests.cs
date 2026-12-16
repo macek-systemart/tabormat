@@ -14,8 +14,8 @@ using Tabormat.Shared.DTOs;
 namespace Tabormat.Api.IntegrationTests;
 
 // What the instance offers before sign-in (GET api/system/features) and the refusals of the public demo ([DemoBlocked]) on the real pipeline. Three hosts: an
-// ordinary instance, one whose operator turned MCP off and the demo. The demo has a database of its own (it is one organization with the demo accounts, the
-// shared database of the tests is not), and leaves Instance:AllowMultipleOrganizers off, which a demo never starts with.
+// ordinary instance, one whose operator turned MCP off and the demo. The demo has a database of its own (it holds the sample organization with the demo
+// accounts, the shared database of the tests does not), and leaves Instance:AllowMultipleOrganizers off, which a demo never starts with.
 public class InstanceFeaturesTests
 {
     private TabormatApiFactory _ordinary = null!;

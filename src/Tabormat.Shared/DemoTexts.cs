@@ -6,6 +6,9 @@ namespace Tabormat.Shared;
 /// </summary>
 public static class DemoTexts
 {
+    /// <summary>What only the demo has (the trial organization of a visitor), asked for anywhere else.</summary>
+    public const string OnlyOnTheDemo = "Vlastního pořadatele na zkoušku si založíte jen v ukázce Tabormatu.";
+
     /// <summary>The accounts of a demo are the published ones: no registration, no new password, no deletion.</summary>
     public const string Accounts = "V ukázce se účty nezakládají ani nemění, použijte ukázkový účet.";
 

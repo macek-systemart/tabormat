@@ -48,7 +48,7 @@ public class DemoSeederTests
         }
     }
 
-    /// <summary>A demo host over <paramref name="database"/>: a demo is one organization, so it never allows more organizers.</summary>
+    /// <summary>A demo host over <paramref name="database"/>: nobody registers an organizer on a demo, so it never allows more of them.</summary>
     internal static TabormatApiFactory DemoHost(
         IsolatedDatabase database, TimeProvider? time = null, Dictionary<string, string?>? overrides = null, Action<IServiceCollection>? configureServices = null)
     {

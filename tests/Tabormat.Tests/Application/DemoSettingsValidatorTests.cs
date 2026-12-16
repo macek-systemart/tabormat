@@ -5,8 +5,7 @@ using Tabormat.Application.Settings;
 namespace Tabormat.Tests.Application;
 
 /// <summary>
-/// The public demo is one organization with the demo accounts: <c>Demo:Enabled</c> never starts together with <c>Instance:AllowMultipleOrganizers</c>, in any
-/// environment; and every account the demo publishes is in its reserved domain.
+/// Nobody registers on the public demo: <c>Demo:Enabled</c> never starts together with <c>Instance:AllowMultipleOrganizers</c>, in any environment; and every account the demo publishes is in its reserved domain.
 /// </summary>
 [TestFixture]
 public class DemoSettingsValidatorTests
@@ -17,7 +16,7 @@ public class DemoSettingsValidatorTests
 
     [TestCase(false, false)]
     [TestCase(false, true, Description = "the tests open the registration of organizers without a demo")]
-    [TestCase(true, false, Description = "a demo: one organization")]
+    [TestCase(true, false, Description = "a demo: nobody registers")]
     public void AnAllowedCombination_Passes(bool demo, bool allowMultipleOrganizers)
     {
         Assert.That(Validate(demo, allowMultipleOrganizers).Succeeded, Is.True);
@@ -33,6 +32,28 @@ public class DemoSettingsValidatorTests
             Assert.That(result.Failed, Is.True);
             Assert.That(result.FailureMessage, Does.Contain("Demo__Enabled").And.Contain("Instance__AllowMultipleOrganizers"));
         });
+    }
+
+    [TestCase(0, 5)]
+    [TestCase(50, 0)]
+    public void ALimitOfTheTrialOrganizations_UnderOne_Fails_NamingTheVariables(int max, int perHour)
+    {
+        var result = new DemoSettingsValidator(Options.Create(new InstanceSettings()))
+            .Validate(null, new DemoSettings { MaxTrialOrganizers = max, TrialOrganizersPerHour = perHour });
+
+        Assert.That(result.FailureMessage, Does.Contain("Demo__MaxTrialOrganizers").And.Contain("Demo__TrialOrganizersPerHour"));
+    }
+
+    [TestCase("zkouska-ab12cd34@tabormat.test", "zkouska-ab12cd34@tabormat.test")]
+    [TestCase("zkouska-ab12cd34-rodic1@tabormat.test", "zkouska-ab12cd34@tabormat.test")]
+    [TestCase("ZKOUSKA-AB12CD34-rodic1@Tabormat.Test", "zkouska-ab12cd34@tabormat.test")]
+    [TestCase("poradatel@tabormat.test", null, Description = "an account of the sample organization")]
+    [TestCase("zkouska-ab12cd34@example.org", null, Description = "outside the demo domain")]
+    [TestCase("zkouska-@tabormat.test", null)]
+    [TestCase(null, null)]
+    public void OrganizerEmailOf_TellsTheTrialOrganizationOfAnAccount(string? email, string? expected)
+    {
+        Assert.That(DemoTrial.OrganizerEmailOf(email), Is.EqualTo(expected));
     }
 
     [Test]

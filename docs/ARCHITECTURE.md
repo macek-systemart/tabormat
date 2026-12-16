@@ -104,12 +104,14 @@ uživatele. `UtcDateTimeModelBinderProvider`: DateTime bez offsetu = UTC.
 | `application-file-upload`, `inbox-reply` (uživatel) | 30 / h | „Další soubory“; odeslání odpovědi ze schránky |
 | `inbox-download` (uživatel) | souběžnost 6 | přílohy a zdroj zprávy |
 | `smtp-test`, `mailbox-test` (uživatel) | 5 a 10 / 10 min | test vlastního SMTP a schránky |
+| `demo-organizers` (síť) | 5 / h (`Demo:TrialOrganizersPerHour`), mimo demo neomezuje | `POST api/demo/organizers` |
 | OAuth, `mcp-link` (síť) | za minutu | §3.7 |
 
 **Zábrany dema** (`Api/Demo/`, `AddDemoGuards` a `UseDemoHeaders`, mimo `Demo:Enabled` nic): `[DemoBlocked]` odmítne 403 akce, které by
 zakládaly nebo měnily účty, nastavení pošty a spojení na servery návštěvníka; globální resource filtr `DemoUploadFilter` (za `[DemoBlocked]`, před
 model bindingem) pustí jen soubory PDF, JPG a PNG do 2 MB s magickými bajty podle přípony (`DemoUploadSniff`, 413 nad limit, jinak 400), Kestrel
-čte tělo nejvýš 10 MB, `DemoExternalMailHostPolicy` odmítne každý poštovní host a `MailboxPollingBackgroundService` se neregistruje.
+čte tělo nejvýš 10 MB, `DemoExternalMailHostPolicy` odmítne každý poštovní host a `MailboxPollingBackgroundService` se neregistruje. Opačný směr má `[DemoOnly]`:
+endpoint jen pro demo odpoví jinde 404 dřív, než se čte tělo.
 
 ### 3.4 Chybové odpovědi a konvence služeb
 - Služby vrací tuple `(TResponse? Response, string? Error, int StatusCode)` nebo `(string? Error, int StatusCode)`, `Error` česky.
@@ -138,9 +140,14 @@ model bindingem) pustí jen soubory PDF, JPG a PNG do 2 MB s magickými bajty po
 - `dotnet Tabormat.Api.dll restore <zip|dump|-> [--force]` (`Startup/RestoreCommand`) web host nespouští: postaví jen konfiguraci, `DbContext`
   (zná migrace sestavení) a `AddBackupRestore()` a zavolá `BackupRestorer`; kódy 0 obnoveno, 1 chyba, 2 odmítnuto beze změny.
 - Demo (`Demo:Enabled`, `src/Tabormat.Infrastructure/Demo/`): po migracích `DemoStartup` prázdnou databázi naseeduje (`DemoSeeder`: účty
-  a organizace přímo přes `DbContext`, akce, přihlášky, faktury, dokumenty a zprávy přes služby Application, každý krok ve vlastním scope),
+  a organizace přímo přes `DbContext` (`DemoOrganization`), akce, přihlášky, faktury, dokumenty a zprávy přes služby Application kroky `DemoSteps`, každý ve vlastním scope),
   účet mimo `@tabormat.test` start zastaví; bez dema zastaví start ověřený nesmazaný účet `@tabormat.test`, který bere zveřejněné heslo dema. Argument `demo-reset` (`DemoReset`) běží hned po `Build()` bez webového hostu, hostovaných služeb a zálohy před migracemi:
   vyprázdní schéma `public` a uploady, migruje, seeduje a vrátí kód procesu.
+- Zkušební organizace dema (`DemoTrialOrganizerService`, `POST api/demo/organizers`) vzniká týmiž kroky `DemoSteps` nad jiným `IDemoStepRunner`: všechny
+  běží ve scope požadavku v jedné transakci (po kroku se vyčistí `ChangeTracker`), dostane letní tábor s otevřenou registrací a čtyři přihlášky; při
+  selhání se smažou složky rozepsaných přihlášek. `DemoTrialGate` pouští zakládání po jednom, aby platil strop. Služby, které jinde počítají s jednou
+  organizací, se v demu ptají na nejstarší (`GetInstanceOrganizerAsync`): značka, katalog a jeho typy, zásady instance; účet zkušební organizace pozná
+  `DemoTrial.OrganizerEmailOf` podle adresy.
 
 ### 3.6 Background služby (hostované v API)
 | Služba | Rozvrh | Co dělá |
@@ -313,11 +320,12 @@ objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a ad
 | `OAuthRequests`, `McpGrants`, `McpAudit`, `McpProposals` | `api/oauth/requests`, `api/mcp/…` | souhlas, připojené aplikace, akce AI, návrhy (`apply`, `DELETE`) | `[Authorize]` | S |
 | `McpSettings` | `api/mcp/settings` | `GET`, `PUT`, `PUT tools` (nastavení AI asistenta instance, sdílené pořadateli) | Organizer (admin 403) | — |
 | `McpLinks` | `api/mcp/links` | `GET {token}` (mimo OpenAPI) | anonym | — |
-| `DemoEmails` | `api/demo/emails` | `GET` (stránkovaný seznam), `GET {id}` (detail se sanitizovaným HTML): pošta, kterou demo zachytilo; mimo demo 404 | `[Authorize]` (pořadatel vše, ostatní jen e-maily na svou adresu) | S |
+| `DemoEmails` | `api/demo/emails` | `GET` (stránkovaný seznam), `GET {id}` (detail se sanitizovaným HTML): pošta, kterou demo zachytilo; mimo demo 404 | `[Authorize]` (pořadatel poštu své organizace, ukázková i systémovou, ostatní jen e-maily na svou adresu) | S |
+| `DemoOrganizers` | `api/demo/organizers` | `POST` založí zkušební organizaci návštěvníka (název, zkratka, barva) a vrátí přihlášení a údaje k návratu; mimo demo 404, plná ukázka 409, zaneprázdněná 503 | anonym, limit `demo-organizers` | — |
 | `Backups` | `api/backups` | `GET` přehled stránky Zálohy; `POST download-link` (heslo, limit `password-check`) vydá jednorázový odkaz; `GET download/{token}` (mimo OpenAPI, limit `mcp-link`) streamuje ZIP nebo dump před aktualizací; celý controller `[DemoBlocked]` | Organizer (admin 403) / odkaz anonym | — |
 | `Legal` | `api/legal` | `GET privacy-policy`: zásady, které uložila organizace instance (nejstarší pořadatel s nesmazaným účtem); bez nich 404 „nezveřejnila“, bez organizace 404 „není nastavená“ (`InstancePrivacyPolicy`) | anonym | — |
 | `Updates` | `api/system/update` | `GET` stav aktualizace (`UpdateStatusResponse`: kontrola zapnutá, verze, nejnovější verze z poslední kontroly, cíl nasazení, je deploy hook); `POST deploy-hook` spustí deploy hook Renderu (`[DemoBlocked]`, admin 403, bez hooku 409, jednou za 10 min, jinak 429, odmítnutí Renderu 502) | Organizer (admin jen čte) | — |
-| `HealthInsuranceCompanies`, `System`, `InstanceFeatures` | …, `api/system` | pojišťovny, `version` (`{version, gitSha}` z `IAppVersion`), `instance` (veřejné údaje instance pro titulky, patičku a značku: název, zkratka, logo a barva jediné organizace z `IBrandingService`, jinak `null`), `catalog`, `features` (nabízí instance MCP, na demu ukázkové účty) | anonym / `[Authorize]` | — |
+| `HealthInsuranceCompanies`, `System`, `InstanceFeatures` | …, `api/system` | pojišťovny, `version` (`{version, gitSha}` z `IAppVersion`), `instance` (veřejné údaje instance pro titulky, patičku a značku: název, zkratka, logo a barva jediné organizace z `IBrandingService`, jinak `null`; v demu ukázkové organizace, účtu zkušební organizace té jeho), `catalog`, `features` (nabízí instance MCP, na demu ukázkové účty) | anonym / `[Authorize]` | — |
 | `Branding` | `api/system` | `branding.css` (proměnné barev značky z `BrandPalette`, bez značky prázdné) a `manifest.webmanifest` (jméno organizace, jinak Tabormat); obojí `no-cache` s ETag, mimo OpenAPI (načítá je prohlížeč z `index.html`, ne klient SPA) | anonym | — |
 
 Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná pošta e-maily jen zdrží) a `GET /alive`, anonymní; protokol OAuth a `/mcp` (§3.7).
@@ -368,7 +376,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | Pošta | `InboundMessage` | fronta stažené pošty: raw `.eml`, zdroj (IMAP, POP3), stav, pokusy; patří jednomu pořadateli |
 | | `InboundEmail`, `InboundEmailAttachment`, `InboundEmailReply`, `InboxReplyDraft` | zpracovaná zpráva (vlákno, přiřazení, ověření odesílatele, `Preview`); přílohy jen metadata; odpovědi; koncept od AI |
 | Outbox | `EmailOutboxMessage`, `EmailOutboxAttachmentSet` | zprávy k publikaci (pokusy, `DeadAt`); sada příloh sdílená zprávami jednoho požadavku |
-| Demo | `DemoEmail` | kopie e-mailu, který demo zachytilo místo odeslání (`MessageId`, `OrganizerId` bez FK, příjemci a `RecipientsNormalized` `;adresa;` pro hledání celé adresy, předmět, HTML jak vzniklo, text, jen názvy příloh); mimo demo prázdná |
+| Demo | `DemoEmail` | kopie e-mailu, který demo zachytilo místo odeslání (`MessageId`, `OrganizerId` bez FK (i u systémového upozornění pořadateli), příjemci a `RecipientsNormalized` `;adresa;` pro hledání celé adresy, předmět, HTML jak vzniklo, text, jen názvy příloh); mimo demo prázdná |
 
 ### 5.3 Soft delete a anonymizace
 `Camp.DeletedAt` (akce s odeslanými přihláškami → 409). Globální query filtr není: `CampRepository` filtruje `DeletedAt == null` ručně
@@ -711,6 +719,7 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
 | `Mcp__MaxGrantsPerUser` | živých připojení AI aplikací jednoho uživatele (10, 1–1 000), pak 409 |
 | `FileStorage__BasePath` | adresář nahraných souborů (v image `/data/uploads`); musí patřit uživateli `app` (uid 1654) |
 | `Instance__AllowMultipleOrganizers` | testovací přepínač registrace dalšího pořadatele, výchozí `false`; `true` mimo Development, E2E a integrační testy API nenastartuje (`deploy/e2e/compose.yml` ho zapíná); nechává také otevřený setup `/setup`, i když pořadatel existuje |
+| `Demo__MaxTrialOrganizers`, `Demo__TrialOrganizersPerHour` | zkušební organizace návštěvníků dema: kolik jich demo drží do nočního resetu (50) a kolik jich za hodinu založí jedna síť (5); obojí aspoň 1, mimo demo bez účinku |
 | `Demo__Enabled` | veřejné demo, výchozí `false`; jen na instanci s fiktivními účty `@tabormat.test`, nikdy se skutečnými daty (účet mimo tuto doménu start zastaví); databázi dema nejde po vypnutí používat naostro (ukázkový účet se zveřejněným heslem start bez dema zastaví). Demo má vždy vypnuté MCP (bez ohledu na `Mcp__Enabled`), neodešle žádný e-mail (zachytí je do „Odeslané pošty (ukázka)“, `Smtp__*` se nepoužije), endpointy s `[DemoBlocked]` vrací 403 a `GET api/system/features` zveřejní ukázkové účty s heslem. Demo se nepřipojí k žádnému SMTP, IMAP ani POP3 serveru a schránky nestahuje (`MailboxPolling__Enabled` se nečte), přijme jen soubory PDF, JPG a PNG do 2 MB a tělo požadavku do 10 MB a každá odpověď nese `X-Robots-Tag: noindex, nofollow`. Nejde spolu s `Instance__AllowMultipleOrganizers=true` (API nenastartuje); noční reset je příkaz image `demo-reset` (§3.5) |
 | `Setup__Token` (v krabici `SETUP_TOKEN`) | setup token prvního nastavení, aspoň 16 znaků (`openssl rand -base64 24`); prázdný = instance při startu bez pořadatele vygeneruje token, vypíše ho jedním řádkem do logu API (na platformě bez shellu je to jediná cesta k němu; zadaný token se nikdy neloguje) a do `<Instance__DataPath>/setup-token` a po dokončení setupu soubor smaže |
 | `Instance__DataPath` | datová složka instance (výchozí `data` od content rootu API, v image `/data`): `secrets.json` (vygenerované klíče), `setup-token`, `keys/` (klíče DataProtection) a `backups/` (dumpy před migracemi a obnovou); musí být zapisovatelná uživatelem `app` (uid 1654) a trvalá (svazek) |

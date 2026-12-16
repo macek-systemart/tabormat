@@ -83,7 +83,7 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 ## 3. E2E (Playwright)
 - **Stack:** `bash tools/e2e-stack.sh up` postaví image z kořenového `Dockerfile` (stejný jako produkční, žádná e2e varianta: Tailwind,
   publish API s frontendem, CSP s hashem importmapy) a spustí Postgres, Mailpit, GreenMail, službu `tabormat` (API i frontend, jeden origin,
-  `ASPNETCORE_ENVIRONMENT=E2E`) a `tabormat-demo`: tentýž image jako veřejné demo (`Demo__Enabled`, jedna organizace, vlastní databáze
+  `ASPNETCORE_ENVIRONMENT=E2E`) a `tabormat-demo`: tentýž image jako veřejné demo (`Demo__Enabled`, vlastní databáze
   `tabormat_demo`, kterou při startu nad prázdnou databází naplní `DemoSeeder`). Vrstvy drží Docker cache, takže změna zdrojů přestaví jen publish. `up` je idempotentní: zdravý
   stack se stejným otiskem vstupů (obsah `src/`, `Directory.*.props`, `global.json`, `Dockerfile`, `deploy/e2e`, i necommitnuté soubory) nechá
   být, jinak přestaví změněné image; `status` řekne, zda běžící stack odpovídá tomuto worktree. Data jsou v tmpfs (včetně `/data`), `down` je
@@ -129,7 +129,7 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
   pro hostitele na danou adresu a `E2E_DEMO_INSECURE=1` přijme self-signed certifikát; odpovědi proto čte přes `page.goto`, ne přes `request`.
 
 ### 3.1 Demo data (seed)
-Smyšlená data veřejného dema dělá `DemoSeeder` (`src/Tabormat.Infrastructure/Demo/`, data v `DemoData.cs`): jedna organizace „Táborníci
+Smyšlená data veřejného dema dělá `DemoSeeder` (`src/Tabormat.Infrastructure/Demo/`, data v `DemoData.cs`): ukázková organizace „Táborníci
 z Vysočiny, z.s.“ (`poradatel@tabormat.test`), rodiče `rodic1@`–`rodic6@`, šest akcí (letní a příměstský tábor, den otevřených dveří zdarma, plná
 víkendová výprava, rozpracovaný tábor, proběhlá akce) a 14 přihlášek ve všech stavech, které pořadatel vidí, s fakturami, dokumenty, čekací
 listinou, žádostí o opravu a dvěma zprávami ve schránce. Účty a organizace jdou přímo do DB, zbytek přes služby aplikace; termíny jsou relativní
@@ -138,6 +138,8 @@ jsou zjevně smyšlený zástupný text (`DemoData.*Placeholder`, „Ukázkový 
 a integrační testy (`CampFlow.ConsentTexts`).
 - **Kdy vzniknou:** při startu instance s `Demo__Enabled=true` nad prázdnou databází (`DemoStartup`); po každém nočním `demo-reset`
   (`docs/ARCHITECTURE.md` §3.5). Lokálně: `Demo__Enabled=true` a `Instance__AllowMultipleOrganizers=false` nad prázdnou databází.
+- **Zkušební organizace návštěvníka** (`zkouska-…@tabormat.test`) vzniká týmiž kroky (`DemoSteps`) z letního tábora a čtyř přihlášek; hlídá ji
+  `DemoOrganizersTests` (obsah, izolace dvou zkušebních organizací navzájem i od ukázkové, značka, limit, strop, selhání uprostřed, reset a další start).
 - **Testy:** `DemoSeederTests` (přesné počty stavů, data akcí ve dvou dnech kolem hranice 4. července, přihlášení všech účtů přihlašovací
   stránky, druhý start nic nepřidá, právní texty jen zástupné), `DemoResetTests` (kódy 0–3, co reset smaže a co nechá) a unit `DemoDataTests` (termíny a věkové hranice
   pro každý den tří let, platná rodná čísla; IČO a účet organizace záměrně neprojdou kontrolním součtem a telefony začínají +420 0). Brána `changed` pouští `DemoSeederTests` při každé změně Application, Domain a Infrastructure (mimo migrace).

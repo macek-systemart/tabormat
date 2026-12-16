@@ -42,17 +42,18 @@ public interface ICampRepository
     /// <summary>Obsazená místa, nové přihlášky a pohlaví pro více táborů najednou (dva dotazy místo N+1).</summary>
     Task<Dictionary<Guid, CampApplicationStats>> GetApplicationStatsAsync(List<Guid> campIds, CancellationToken cancellationToken = default);
     Task<List<Camp>> GetCampsWithScheduledRegistrationAsync(CancellationToken cancellationToken = default);
+    /// <summary>The events the public catalog offers; with <paramref name="organizerId"/> only those of that organizer (the demo), null = of every organizer.</summary>
     Task<(List<Camp> Items, int TotalCount)> GetPublicCampsAsync(
         string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
-        int page, int pageSize, string sortBy, CancellationToken cancellationToken = default);
+        int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken = default);
     Task<int> CountAllAsync(CancellationToken cancellationToken = default);
     /// <summary>
     /// Distinct types of the non-deleted events of one organizer, or of the whole platform when <paramref name="organizerId"/>
     /// is null (D-092: the menu and the summaries name themselves after them). Empty when there is no such event.
     /// </summary>
     Task<List<EventType>> GetEventTypesAsync(Guid? organizerId, CancellationToken cancellationToken = default);
-    /// <summary>Distinct types of the events the public catalog offers: non-deleted, registration open (D-092).</summary>
-    Task<List<EventType>> GetPublicEventTypesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Distinct types of the events the public catalog offers (of one organizer, or of every organizer when <paramref name="organizerId"/> is null): non-deleted, registration open (D-092).</summary>
+    Task<List<EventType>> GetPublicEventTypesAsync(Guid? organizerId, CancellationToken cancellationToken = default);
     Task<Camp> AddAsync(Camp camp, CancellationToken cancellationToken = default);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

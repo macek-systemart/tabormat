@@ -10,7 +10,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Infrastructure.Demo;
 
 /// <inheritdoc cref="IDemoEmailService"/>
-public sealed class DemoEmailService(TabormatDbContext db, IDemoMode demo) : IDemoEmailService
+public sealed class DemoEmailService(TabormatDbContext db, IOrganizerRepository organizers, IDemoMode demo) : IDemoEmailService
 {
     public const string NotADemoError = "Odeslaná pošta se ukazuje jen v ukázce Tabormatu.";
 
@@ -82,8 +82,9 @@ public sealed class DemoEmailService(TabormatDbContext db, IDemoMode demo) : IDe
     }
 
     /// <summary>
-    /// The organizer of the demo reads every e-mail; a parent (and an administrator, who never acts for others) only the e-mails sent to the address of the account.
-    /// A caller whose account is gone reads none.
+    /// An organizer reads the e-mails of his organization; the system e-mails of no organization only the one of the sample organization, the oldest (an e-mail to
+    /// an account of a trial organization is not his even so). A parent (and an administrator, who never acts for others) only the e-mails sent to the address of
+    /// the account. A caller whose account is gone reads none.
     /// </summary>
     private async Task<IQueryable<DemoEmail>> VisibleToAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -96,7 +97,15 @@ public sealed class DemoEmailService(TabormatDbContext db, IDemoMode demo) : IDe
 
         if (caller.Role == UserRole.Organizer)
         {
-            return all;
+            var organizerId = await db.Organizers.Where(o => o.UserId == userId).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(cancellationToken);
+            var sample = await organizers.GetInstanceOrganizerAsync(cancellationToken);
+            if (organizerId is null || organizerId != sample?.Id)
+            {
+                return all.Where(e => e.OrganizerId != null && e.OrganizerId == organizerId);
+            }
+
+            return all.Where(e => e.OrganizerId == organizerId
+                || (e.OrganizerId == null && !e.RecipientsNormalized.Contains(";" + DemoTrial.Prefix)));
         }
 
         // The whole address between the separators, so a@x never finds ba@x; a parameter, no pattern of LIKE.

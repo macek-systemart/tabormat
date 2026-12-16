@@ -369,6 +369,18 @@ public class LocalFileStorageService : IFileStorageService
         return Task.FromResult(false);
     }
 
+    public void DeleteApplicationFolders(Guid applicationId)
+    {
+        foreach (var folder in new[] { "documents", "invoices", "application-files", "custom-fields" })
+        {
+            var directory = new DirectoryInfo(Path.Combine(_basePath, folder, applicationId.ToString()));
+            if (directory.Exists)
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+    }
+
     /// <summary>
     /// Plná cesta uloženého souboru, nebo <c>null</c>, když by relativní cesta (<c>..</c>, absolutní cesta) vedla mimo
     /// úložiště. Cesty dnes generuje jen server; tohle je obrana do hloubky pro čtení i mazání.

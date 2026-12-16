@@ -1069,6 +1069,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         await _emailQueueService.PublishEmailAsync(new EmailMessage
         {
             TemplateCode = "application_cancelled_organizer",
+            NoticeToOrganizerId = application.Camp?.OrganizerId,
             To = organizerEmail,
             ToName = application.Camp?.Organizer?.OrganizationName ?? organizerEmail,
             Subject = $"Rodič zrušil přihlášku – {campName}",

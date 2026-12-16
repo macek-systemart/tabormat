@@ -2,8 +2,8 @@ namespace Tabormat.Domain.Entities;
 
 /// <summary>
 /// An e-mail the public demo (<c>Demo:Enabled</c>) caught instead of sending it: the demo never opens a connection to a mail server, so the outbox hands its
-/// messages to the demo sender, which keeps this copy for the page „Odeslaná pošta (ukázka)“. The organizer of the demo reads every copy, any other account
-/// only the copies sent to its own address (<see cref="RecipientsNormalized"/>). The attachments are not kept, only their names. Outside a demo the table
+/// messages to the demo sender, which keeps this copy for the page „Odeslaná pošta (ukázka)“. An organizer reads the copies of his organization
+/// (<see cref="OrganizerId"/>), any other account only the copies sent to its own address (<see cref="RecipientsNormalized"/>). The attachments are not kept, only their names. Outside a demo the table
 /// stays empty; on a demo the nightly reset drops it with everything else, so there is no retention of its own.
 /// </summary>
 public class DemoEmail
@@ -22,7 +22,7 @@ public class DemoEmail
     /// <summary>The id of the e-mail (<c>EmailMessage.MessageId</c>), the one the history of an application and the outbox know it by.</summary>
     public Guid MessageId { get; set; }
 
-    /// <summary>The organizer the e-mail was sent for; null for a system e-mail (an account e-mail, a notice to the organizer).</summary>
+    /// <summary>The organizer the e-mail was sent for, or the one a notice was sent to; null for a system e-mail of nobody's organization (an account e-mail).</summary>
     public Guid? OrganizerId { get; set; }
 
     /// <summary>Who the e-mail was for as the page shows it: <c>Jméno &lt;adresa&gt;</c>, or the address alone.</summary>

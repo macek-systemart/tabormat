@@ -110,6 +110,7 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<BulkGenerateInvoiceResponse> BulkGenerateInvoicesAsync(Guid campId, BulkGenerateInvoiceRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CampPrivacyInfoResponse> GetCampPrivacyPolicyAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<PaginatedResponseOfDemoEmailListItemResponse> ListDemoEmailsAsync(int? page = null, int? pageSize = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CreateDemoOrganizerResponse> CreateDemoOrganizerAsync(CreateDemoOrganizerRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<DemoEmailDetailResponse> GetDemoEmailAsync(Guid id, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ICollection<HealthInsuranceCompanyResponse>> GetHealthInsuranceCompaniesAsync(bool? includeInactive = null, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<InstanceFeaturesResponse> GetInstanceFeaturesAsync(CancellationToken cancellationToken = default) => throw Unexpected();

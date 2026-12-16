@@ -3,11 +3,19 @@ namespace Tabormat.Application.Interfaces;
 /// <summary>
 /// The brand of the instance: the name, the short name, the logo and the colour of its one organization (<c>Organizer</c>, written by the first-run setup and
 /// the profile). The brand is the organization only while the instance has exactly one; with none (before the setup) or several (the tests and development,
-/// <c>Instance:AllowMultipleOrganizers</c>) it is the neutral brand of the software, <see cref="BrandInfo.Neutral"/>.
+/// <c>Instance:AllowMultipleOrganizers</c>) it is the neutral brand of the software, <see cref="BrandInfo.Neutral"/>. The public demo keeps the brand of its
+/// sample organization (the oldest one) beside the trial organizations of its visitors.
 /// </summary>
 public interface IBrandingService
 {
+    /// <summary>The brand of the instance for everybody: the stylesheet, the manifest, the e-mails without an event and a visitor who is not signed in.</summary>
     Task<BrandInfo> GetAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The brand the signed-in account <paramref name="email"/> sees: on the demo an account of a trial organization sees that organization, as it would on an
+    /// instance of its own; anybody else (and everybody outside a demo) the brand of the instance.
+    /// </summary>
+    Task<BrandInfo> GetForAccountAsync(string? email, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

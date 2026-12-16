@@ -31,7 +31,7 @@ public static class DependencyInjection
                 .ValidateOnStart();
             services.AddSingleton<IValidateOptions<SetupSettings>, SetupSettingsValidator>();
 
-            // The public demo (Demo__Enabled): one organization with the demo accounts, so never together with the switch that opens more of them.
+            // The public demo (Demo__Enabled): nobody registers on it, so never together with the switch that opens the registration of organizers.
             services.AddOptions<DemoSettings>()
                 .Bind(configuration.GetSection(DemoSettings.SectionName))
                 .ValidateOnStart();

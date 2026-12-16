@@ -1,6 +1,7 @@
 using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Authorization;
+using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Domain.Entities;
@@ -18,8 +19,9 @@ public class CampService : ICampService
     private readonly IFileStorageService _fileStorageService;
     private readonly IWaitlistService _waitlistService;
     private readonly TimeProvider _timeProvider;
+    private readonly IDemoMode _demo;
 
-    public CampService(ICampRepository campRepository, IOrganizerRepository organizerRepository, IRegistrationOpeningGuard registrationOpeningGuard, IApplicationRepository applicationRepository, IPdfGeneratorService pdfGeneratorService, IFileStorageService fileStorageService, IWaitlistService waitlistService, TimeProvider timeProvider)
+    public CampService(ICampRepository campRepository, IOrganizerRepository organizerRepository, IRegistrationOpeningGuard registrationOpeningGuard, IApplicationRepository applicationRepository, IPdfGeneratorService pdfGeneratorService, IFileStorageService fileStorageService, IWaitlistService waitlistService, TimeProvider timeProvider, IDemoMode demo)
     {
         _campRepository = campRepository;
         _organizerRepository = organizerRepository;
@@ -29,10 +31,15 @@ public class CampService : ICampService
         _fileStorageService = fileStorageService;
         _waitlistService = waitlistService;
         _timeProvider = timeProvider;
+        _demo = demo;
     }
 
-    public Task<List<EventType>> GetCatalogEventTypesAsync(CancellationToken cancellationToken = default) =>
-        _campRepository.GetPublicEventTypesAsync(cancellationToken);
+    public async Task<List<EventType>> GetCatalogEventTypesAsync(CancellationToken cancellationToken = default) =>
+        await _campRepository.GetPublicEventTypesAsync(await CatalogOrganizerIdAsync(cancellationToken), cancellationToken);
+
+    // The catalog of the demo is the one of its sample organization: the event of a visitor's trial organization is for who has its link. Null = every organizer.
+    private async Task<Guid?> CatalogOrganizerIdAsync(CancellationToken cancellationToken) =>
+        _demo.IsEnabled ? (await _organizerRepository.GetInstanceOrganizerAsync(cancellationToken))?.Id : null;
 
     public async Task<(PaginatedResponse<PublicCampListItemResponse>? Response, string? Error, int StatusCode)> GetPublicCampsAsync(
         string? search,
@@ -49,7 +56,8 @@ public class CampService : ICampService
         (page, pageSize) = Paging.Normalize(page, pageSize);
 
         var (camps, totalCount) = await _campRepository.GetPublicCampsAsync(
-            search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy, cancellationToken);
+            search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy,
+            await CatalogOrganizerIdAsync(cancellationToken), cancellationToken);
 
         // Counts for all listed camps in two queries (the anonymous catalog used to run 1–2 queries per camp)
         var stats = await _campRepository.GetApplicationStatsAsync(camps.Select(c => c.Id).ToList(), cancellationToken);

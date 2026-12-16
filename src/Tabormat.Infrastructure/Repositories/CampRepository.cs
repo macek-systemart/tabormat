@@ -238,11 +238,16 @@ public class CampRepository : ICampRepository
 
     public async Task<(List<Camp> Items, int TotalCount)> GetPublicCampsAsync(
         string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
-        int page, int pageSize, string sortBy, CancellationToken cancellationToken = default)
+        int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken = default)
     {
         var query = _context.Camps
             .Include(c => c.Organizer)
             .Where(c => c.DeletedAt == null && c.IsRegistrationOpen);
+
+        if (organizerId is { } id)
+        {
+            query = query.Where(c => c.OrganizerId == id);
+        }
 
         // The search text and the place ignore case, diacritics and surrounding spaces ("sumava " finds "Šumava", D-047).
         if (!string.IsNullOrWhiteSpace(search))
@@ -314,10 +319,10 @@ public class CampRepository : ICampRepository
         return await query.Select(c => c.EventType).Distinct().ToListAsync(cancellationToken);
     }
 
-    public async Task<List<EventType>> GetPublicEventTypesAsync(CancellationToken cancellationToken = default)
+    public async Task<List<EventType>> GetPublicEventTypesAsync(Guid? organizerId, CancellationToken cancellationToken = default)
     {
         return await _context.Camps.AsNoTracking()
-            .Where(c => c.DeletedAt == null && c.IsRegistrationOpen)
+            .Where(c => c.DeletedAt == null && c.IsRegistrationOpen && (organizerId == null || c.OrganizerId == organizerId))
             .Select(c => c.EventType)
             .Distinct()
             .ToListAsync(cancellationToken);

@@ -6,8 +6,8 @@ using Tabormat.Shared.DTOs;
 namespace Tabormat.Api.Controllers;
 
 /// <summary>
-/// „Odeslaná pošta (ukázka)“: the e-mails the public demo kept instead of sending them. Any signed-in account reads what it may (the organizer of the demo
-/// every e-mail, anybody else the e-mails to the address of the account); outside a demo every call is a 404, after the sign-in.
+/// „Odeslaná pošta (ukázka)“: the e-mails the public demo kept instead of sending them. Any signed-in account reads what it may (an organizer the e-mails of
+/// his organization, anybody else the e-mails to the address of the account); outside a demo every call is a 404, after the sign-in.
 /// </summary>
 [ApiController]
 [Route("api/demo/emails")]

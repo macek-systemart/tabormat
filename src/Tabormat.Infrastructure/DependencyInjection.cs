@@ -119,6 +119,9 @@ public static class DependencyInjection
 
         // The demo data of an empty demo database and of the nightly demo-reset (DemoStartup, DemoReset).
         services.AddScoped<DemoSeeder>();
+        // The trial organization of a visitor of the demo.
+        services.AddSingleton<DemoTrialGate>();
+        services.AddScoped<IDemoTrialOrganizerService, DemoTrialOrganizerService>();
 
         // Configure overdue invoice detection
         services.Configure<OverdueInvoiceSettings>(configuration.GetSection(OverdueInvoiceSettings.SectionName));

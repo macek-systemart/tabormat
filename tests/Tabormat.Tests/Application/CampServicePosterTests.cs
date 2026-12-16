@@ -1,3 +1,4 @@
+using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
@@ -41,7 +42,8 @@ public class CampServicePosterTests
             _pdfGeneratorServiceMock.Object,
             _fileStorageServiceMock.Object,
             Mock.Of<IWaitlistService>(),
-            new FakeTimeProvider(new DateTimeOffset(Now)));
+            new FakeTimeProvider(new DateTimeOffset(Now)),
+            Mock.Of<IDemoMode>());
     }
 
     private Camp CreateCamp(Guid? ownerId = null, string? photoPath = null) => new()

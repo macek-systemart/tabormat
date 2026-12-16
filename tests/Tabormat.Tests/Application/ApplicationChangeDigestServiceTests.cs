@@ -161,6 +161,7 @@ public class ApplicationChangeDigestServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(toFirst.TemplateCode, Is.EqualTo(ApplicationChangeMessages.DigestTemplateCode));
+            Assert.That((toFirst.OrganizerId, toFirst.NoticeToOrganizerId), Is.EqualTo(((Guid?)null, (Guid?)first.Id)), "a system e-mail that says whose it is");
             Assert.That(toFirst.Subject, Is.EqualTo("Souhrn změn přihlášek (2)"));
             Assert.That(toFirst.ToName, Is.EqualTo("Tábory z.s."));
             Assert.That(toFirst.Body, Does.Contain("Letní tábor").And.Contain("Zimní tábor").And.Contain("Jana Nováková").And.Contain("Petr Dvořák")

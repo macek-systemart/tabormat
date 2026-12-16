@@ -46,7 +46,7 @@ public sealed class DemoEmailSender(TabormatDbContext db, TimeProvider time, ILo
         {
             Id = Guid.NewGuid(),
             MessageId = message.MessageId,
-            OrganizerId = message.OrganizerId,
+            OrganizerId = message.OrganizerId ?? message.NoticeToOrganizerId,
             Recipients = Cut(string.IsNullOrEmpty(name) || name == address ? address : $"{OneLine(name)} <{address}>", DemoEmail.RecipientsMaxLength),
             RecipientsNormalized = Cut($";{address.ToLowerInvariant()};", DemoEmail.RecipientsMaxLength),
             Subject = Cut(OneLine(message.Subject), DemoEmail.SubjectMaxLength),

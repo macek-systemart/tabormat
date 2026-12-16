@@ -179,7 +179,7 @@ public class DemoMailTests
     }
 
     [Test]
-    public async Task TheOrganizer_ReadsEveryEmailOfTheDemo()
+    public async Task TheOrganizer_ReadsTheEmailsOfHisOrganization_ToEveryParent()
     {
         var messageA = (await LogOfAsync(_applicationA)).EmailMessageId!.Value;
         var messageB = (await LogOfAsync(_applicationB)).EmailMessageId!.Value;

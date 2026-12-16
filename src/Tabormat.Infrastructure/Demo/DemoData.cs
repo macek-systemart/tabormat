@@ -113,7 +113,7 @@ internal sealed record DemoApplication(string Key, DemoEventKey Event, string Ch
 }
 
 /// <summary>
-/// The fictional data of the public demo (taken from the former e2e seed): one organization, six families, nine children and fourteen applications
+/// The fictional data of the public demo (taken from the former e2e seed): the sample organization, six families, nine children and fourteen applications
 /// in every state the organizer sees. Everything is made up (the organization, the people, the birth numbers). The IČO and the bank account deliberately
 /// fail their checksums and the phones start with 0 after +420, which is never assigned, so none of them belongs to a real subject. The postal addresses are
 /// made up too; some of them may match real streets. The addresses of the accounts are in <see cref="DemoAccounts.Domain"/>. The dates are relative to today

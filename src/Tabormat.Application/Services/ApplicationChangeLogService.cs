@@ -99,8 +99,9 @@ public class ApplicationChangeLogService(
                 if (!await emailQueue.PublishEmailAsync(new EmailMessage
                 {
                     TemplateCode = ApplicationChangeMessages.ImmediateTemplateCode,
+                    NoticeToOrganizerId = organizer!.Id,
                     To = email.Trim(),
-                    ToName = organizer!.OrganizationName,
+                    ToName = organizer.OrganizationName,
                     Subject = $"Změna přihlášky – {campName}",
                     Body = body,
                     CorrelationId = application.Id,

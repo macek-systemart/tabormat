@@ -1,14 +1,15 @@
 using Tabormat.Application.Demo;
 using Tabormat.Domain.Entities;
 using Tabormat.Infrastructure.Demo;
+using Tabormat.Infrastructure.Repositories;
 using Tabormat.Shared.Enums;
 using Tabormat.Tests.TestDoubles;
 
 namespace Tabormat.Tests.Infrastructure;
 
 /// <summary>
-/// „Odeslaná pošta (ukázka)“: who reads which e-mail the public demo kept. The organizer of the demo every e-mail, any other account (a parent, an
-/// administrator) only the e-mails to its own address; an e-mail it may not read is a 404 like one that does not exist, and outside a demo every call is a 404.
+/// „Odeslaná pošta (ukázka)“: who reads which e-mail the public demo kept. An organizer the e-mails of his organization (the sample one also the system
+/// e-mails of nobody's organization), any other account (a parent, an administrator) only the e-mails to its own address; an e-mail it may not read is a 404 like one that does not exist, and outside a demo every call is a 404.
 /// </summary>
 [TestFixture]
 public class DemoEmailServiceTests
@@ -20,6 +21,9 @@ public class DemoEmailServiceTests
 
     private InMemoryDb _db = null!;
     private User _organizer = null!;
+    private User _trialOrganizer = null!;
+    private Guid _sampleId;
+    private Guid _trialId;
     private User _parent = null!;
     private User _otherParent = null!;
     private User _admin = null!;
@@ -38,20 +42,36 @@ public class DemoEmailServiceTests
         // An address that ends like the first one: a search for a part of an address would find the e-mails of both.
         _otherParent.Email = "bjana@tabormat.test";
         _admin = TestData.User(UserRole.Admin);
+        _trialOrganizer = TestData.User(UserRole.Organizer);
+        _trialOrganizer.Email = DemoTrial.OrganizerEmail("ab12cd34");
+        var sample = OrganizationOf(_organizer, new DateTime(2026, 6, 30, 0, 0, 0, DateTimeKind.Utc));
+        var trial = OrganizationOf(_trialOrganizer, new DateTime(2026, 6, 30, 1, 0, 0, DateTimeKind.Utc));
+        (_sampleId, _trialId) = (sample.Id, trial.Id);
         _toParent = Email(";jana@tabormat.test;", "Přihláška schválena", new DateTime(2026, 7, 1, 8, 0, 0, DateTimeKind.Utc));
         _toOtherParent = Email(";bjana@tabormat.test;", "Faktura", new DateTime(2026, 7, 1, 9, 0, 0, DateTimeKind.Utc));
         _toBoth = Email(";jana@tabormat.test;bjana@tabormat.test;", "Pro oba", new DateTime(2026, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        await _db.SeedAsync(_organizer, _parent, _otherParent, _admin, _toParent, _toOtherParent, _toBoth);
+        await _db.SeedAsync(_organizer, _trialOrganizer, sample, trial, _parent, _otherParent, _admin, _toParent, _toOtherParent, _toBoth);
     }
 
     [TearDown]
     public void TearDown() => _db.Dispose();
 
-    private DemoEmailService Create(bool demo = true) => new(_db.NewContext(), new Demo(demo));
+    private DemoEmailService Create(bool demo = true) => new(_db.NewContext(), new OrganizerRepository(_db.NewContext()), new Demo(demo));
 
-    private static DemoEmail Email(string recipientsNormalized, string subject, DateTime createdAt, string html = "<p>Dobrý den</p>", string? attachments = null) => new()
+    private static Organizer OrganizationOf(User user, DateTime createdAt) => new()
     {
         Id = Guid.NewGuid(),
+        UserId = user.Id,
+        OrganizationName = "Organizace",
+        ContactEmail = user.Email,
+        CreatedAt = createdAt,
+        UpdatedAt = createdAt,
+    };
+
+    private static DemoEmail Email(string recipientsNormalized, string subject, DateTime createdAt, string html = "<p>Dobrý den</p>", string? attachments = null, Guid? organizerId = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        OrganizerId = organizerId,
         MessageId = Guid.NewGuid(),
         Recipients = recipientsNormalized.Trim(';'),
         RecipientsNormalized = recipientsNormalized,
@@ -62,8 +82,33 @@ public class DemoEmailServiceTests
         CreatedAt = createdAt,
     };
 
+    // The mail of the trial organizations stays theirs: the sample organizer, whose sign-in is public, reads his own and the system e-mails of nobody's
+    // organization, but not one to an account of a trial organization, even when nothing says whose it is.
     [Test]
-    public async Task TheOrganizer_ReadsEveryEmail_NewestFirst()
+    public async Task AnOrganizer_ReadsTheEmailsOfHisOrganization_AndOnlyTheSampleOneTheSystemEmails()
+    {
+        var sampleOwn = Email(";rodic1@tabormat.test;", "Ukázková", DateTime.UtcNow, organizerId: _sampleId);
+        var trialOwn = Email(";zkouska-ab12cd34-rodic1@tabormat.test;", "Zkušební", DateTime.UtcNow, organizerId: _trialId);
+        var otherTrial = Email(";zkouska-zz99zz99-rodic1@tabormat.test;", "Jiná zkušební", DateTime.UtcNow, organizerId: Guid.NewGuid());
+        var unattributed = Email(";zkouska-ab12cd34@tabormat.test;", "Bez pořadatele", DateTime.UtcNow);
+        await _db.SeedAsync(sampleOwn, trialOwn, otherTrial, unattributed);
+
+        var (ofSample, _, _) = await Create().ListAsync(_organizer.Id, 1, 20, CancellationToken.None);
+        var (ofTrial, _, _) = await Create().ListAsync(_trialOrganizer.Id, 1, 20, CancellationToken.None);
+        var (_, _, foreignToSample) = await Create().GetAsync(_organizer.Id, trialOwn.Id, CancellationToken.None);
+        var (_, _, systemToTrial) = await Create().GetAsync(_trialOrganizer.Id, _toParent.Id, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ofSample!.Items.Select(e => e.Id), Is.EquivalentTo(new[] { sampleOwn.Id, _toParent.Id, _toOtherParent.Id, _toBoth.Id }));
+            Assert.That(ofTrial!.Items.Select(e => e.Id), Is.EqualTo(new[] { trialOwn.Id }));
+            Assert.That(foreignToSample, Is.EqualTo(404));
+            Assert.That(systemToTrial, Is.EqualTo(404));
+        });
+    }
+
+    [Test]
+    public async Task TheSampleOrganizer_ReadsTheSystemEmails_NewestFirst()
     {
         var (page, _, status) = await Create().ListAsync(_organizer.Id, 1, 20, CancellationToken.None);
 
