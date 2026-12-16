@@ -229,7 +229,7 @@ public class CampEditReducersTests
     public void SaveFailure_WithFieldErrors_OpensTheirStepWithTheMessages()
     {
         var campId = Guid.NewGuid();
-        var saving = new CampFormState { CampId = campId, CurrentStep = 3, IsSubmitting = true };
+        var saving = new CampFormState { CampId = campId, CurrentStep = CampFormStep.Pricing, IsSubmitting = true };
         var errors = new Dictionary<string, string> { ["WebsiteUrl"] = "URL webu musí být platná URL adresa" };
 
         var result = CampEditReducers.ReduceUpdateCampFailureAction(saving,

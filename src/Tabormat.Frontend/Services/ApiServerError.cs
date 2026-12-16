@@ -63,7 +63,8 @@ public static class ApiServerError
             _ => (Unexpected, false)
         };
 
-    private static string? FromProblemDetails(ProblemDetails problem)
+    /// <summary>The message of a deserialized error answer: its detail, or the "error" of a service.</summary>
+    public static string? FromProblemDetails(ProblemDetails problem)
     {
         if (!string.IsNullOrWhiteSpace(problem.Detail))
             return problem.Detail;

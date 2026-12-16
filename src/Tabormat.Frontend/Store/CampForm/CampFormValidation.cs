@@ -11,7 +11,7 @@ namespace Tabormat.Frontend.Store.CampForm;
 public static class CampFormValidation
 {
     /// <param name="form">The form values.</param>
-    /// <param name="step">The wizard step (0–3) to check.</param>
+    /// <param name="step">The wizard step (<see cref="CampFormStep"/>) to check.</param>
     /// <param name="startMustBeAfter">
     /// A new camp must start after this day (today); <c>null</c> when editing, where the start date is only required.
     /// </param>
@@ -23,7 +23,7 @@ public static class CampFormValidation
 
         switch (step)
         {
-            case 0: // Basic Info
+            case CampFormStep.BasicInfo:
                 if (string.IsNullOrWhiteSpace(form.Name))
                     errors["Name"] = $"Název {label} je povinný";
                 else if (form.Name.Length < 2)
@@ -49,7 +49,7 @@ public static class CampFormValidation
                     errors["TermsText"] = "Text podmínek smí mít nejvýše 10 000 znaků";
                 break;
 
-            case 1: // Dates & Logistics
+            case CampFormStep.Dates:
                 if (!form.StartDate.HasValue)
                     errors["StartDate"] = "Datum zahájení je povinné";
                 else if (startMustBeAfter.HasValue && form.StartDate.Value <= startMustBeAfter.Value)
@@ -76,7 +76,7 @@ public static class CampFormValidation
                 }
                 break;
 
-            case 2: // Audience & Capacity
+            case CampFormStep.Audience:
                 if (!form.Capacity.HasValue || form.Capacity.Value < 1)
                     errors["Capacity"] = "Kapacita je povinná a musí být alespoň 1";
 
@@ -87,7 +87,7 @@ public static class CampFormValidation
                     errors["WaitlistOfferDays"] = $"Platnost nabídky místa musí být {WaitlistRules.MinOfferDays} až {WaitlistRules.MaxOfferDays} dní";
                 break;
 
-            case 3: // Pricing
+            case CampFormStep.Pricing:
                 // 0 Kč is a valid price: a free event (the API accepts it, D-045).
                 if (!form.Price.HasValue)
                     errors["Price"] = "Cena je povinná (u akce zdarma zadejte 0)";

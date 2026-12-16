@@ -3,6 +3,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer,Admin")]
 @inherits Fluxor.Blazor.Web.Components.FluxorComponent
 
+@using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Layout
 @using Tabormat.Frontend.Components.Organizer.CampForm
 @using Tabormat.Frontend.Services
@@ -37,6 +38,10 @@
                        OnPhotosSelected="OnPhotosSelected" />
     </ChildContent>
 </WizardLayout>
+
+<UnsavedChangesGuard HasUnsavedInput="() => Form.HasUnsavedChanges"
+                     Title="Odejít bez vytvoření?"
+                     Message="@($"Vyplněné údaje se neuloží a {Label(CzechCase.Accusative)} budete muset zadat znovu.")" />
 
 @code {
     private CampFormState Form => FormState.Value;
@@ -94,7 +99,7 @@
 
         Dispatcher.Dispatch(new ClearValidationErrorsAction());
 
-        if (Form.CurrentStep == 3)
+        if (Form.CurrentStep == CampFormStep.Last)
         {
             Dispatcher.Dispatch(new SubmitCampAction(_bufferedPhoto));
         }

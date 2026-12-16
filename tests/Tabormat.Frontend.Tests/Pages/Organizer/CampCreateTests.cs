@@ -51,6 +51,8 @@ public class CampCreateTests
         var authState = new FakeState<AuthState>(new());
         authState.SetState(new AuthState { OrganizerId = TestOrganizerId });
         _ctx.Services.AddSingleton<IState<AuthState>>(authState);
+        // The guard of unsaved input (NavigationLock) talks to JS; its calls are not under test here.
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     [TearDown]
@@ -115,11 +117,12 @@ public class CampCreateTests
         Assert.That(cut.Markup, Does.Contain("Základní info"));
         Assert.That(cut.Markup, Does.Contain("Termíny a logistika"));
         Assert.That(cut.Markup, Does.Contain("Publikum a kapacita"));
+        Assert.That(cut.Markup, Does.Contain("Přihláška"));
         Assert.That(cut.Markup, Does.Contain("Cena"));
     }
 
     [Test]
-    public void RendersFourWizardSteps()
+    public void RendersOneActiveWizardStep()
     {
         var cut = Render();
 
@@ -323,11 +326,11 @@ public class CampCreateTests
     // ============================================================
 
     [Test]
-    public void ShowsStepPosition_FirstOfFourAtStart()
+    public void ShowsStepPosition_FirstAtStart()
     {
         var cut = Render();
 
-        Assert.That(cut.Markup, Does.Contain("Krok 1 ze 4"));
+        Assert.That(cut.Markup, Does.Contain("Krok 1 z 5"));
     }
 
     // ============================================================
@@ -434,7 +437,8 @@ public class CampCreateTests
     [TestCase(0, "Základní informace")]
     [TestCase(1, "Termíny a logistika")]
     [TestCase(2, "Publikum a kapacita")]
-    [TestCase(3, "Cena")]
+    [TestCase(CampFormStep.Application, "Přihláška")]
+    [TestCase(CampFormStep.Pricing, "Cena")]
     public void EachStep_HasSingleLevelOneHeading(int step, string title)
     {
         _campCreateState.SetState(new CampFormState { CurrentStep = step });
@@ -465,7 +469,7 @@ public class CampCreateTests
     {
         var cut = RenderStep2();
 
-        Assert.That(cut.Markup, Does.Contain("Krok 2 ze 4"));
+        Assert.That(cut.Markup, Does.Contain("Krok 2 z 5"));
     }
 
     // ============================================================
@@ -848,7 +852,7 @@ public class CampCreateTests
     {
         var cut = RenderStep3();
 
-        Assert.That(cut.Markup, Does.Contain("Krok 3 ze 4"));
+        Assert.That(cut.Markup, Does.Contain("Krok 3 z 5"));
     }
 
     // ============================================================
@@ -1125,7 +1129,7 @@ public class CampCreateTests
 
     private IRenderedComponent<CampCreate> RenderStep4(CampFormState? state = null)
     {
-        _campCreateState.SetState(state ?? new CampFormState { CurrentStep = 3 });
+        _campCreateState.SetState(state ?? new CampFormState { CurrentStep = CampFormStep.Pricing });
         return _ctx.Render<CampCreate>();
     }
 
@@ -1143,7 +1147,7 @@ public class CampCreateTests
     {
         var cut = RenderStep4();
 
-        Assert.That(cut.Markup, Does.Contain("Krok 4 ze 4"));
+        Assert.That(cut.Markup, Does.Contain("Krok 5 z 5"));
     }
 
     // ============================================================
@@ -1154,7 +1158,7 @@ public class CampCreateTests
     [Test]
     public void Step4_HasNoCurrencyChoice_AndSubmitsWhateverCurrencyIsInTheState()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = 200, Currency = "" });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 200, Currency = "" });
         _dispatcher.DispatchedActions.Clear();
 
         Assert.That(cut.FindAll("select"), Is.Empty);
@@ -1189,7 +1193,7 @@ public class CampCreateTests
     {
         var cut = RenderStep4(new CampFormState
         {
-            CurrentStep = 3,
+            CurrentStep = CampFormStep.Pricing,
             Readiness = new RegistrationReadinessResponse
             {
                 Conditions =
@@ -1215,7 +1219,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_ShowsError_WhenPriceIsNull()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3 });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1231,7 +1235,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_Allows_AFreeEvent()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = 0 });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 0 });
         _dispatcher.DispatchedActions.Clear();
 
         cut.Find("button.bg-primary").Click();
@@ -1243,7 +1247,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_ShowsError_WhenPriceIsNegative()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = -100 });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = -100 });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1257,7 +1261,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_NoPriceError_WhenPriceIsValid()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = 5000 });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 5000 });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1283,7 +1287,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_DispatchesSubmitCampAction_WhenValid()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = 5000, Currency = "CZK" });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 5000, Currency = "CZK" });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1296,7 +1300,7 @@ public class CampCreateTests
     [Test]
     public void Step4_WhileSubmitting_SubmitIsDisabled_AndSecondClickDoesNotCreateAnotherCamp()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = 5000, Currency = "CZK", IsSubmitting = true });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 5000, Currency = "CZK", IsSubmitting = true });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1309,7 +1313,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_DoesNotSubmit_WhenInvalid()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3 });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1321,7 +1325,7 @@ public class CampCreateTests
     [Test]
     public void Step4_Submit_DoesNotDispatchNextStep()
     {
-        var cut = RenderStep4(new CampFormState { CurrentStep = 3, Price = 5000, Currency = "CZK" });
+        var cut = RenderStep4(new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 5000, Currency = "CZK" });
         _dispatcher.DispatchedActions.Clear();
 
         var submitButton = cut.Find("button.bg-primary");
@@ -1348,7 +1352,7 @@ public class CampCreateTests
     {
         var state = new CampFormState
         {
-            CurrentStep = 3,
+            CurrentStep = CampFormStep.Pricing,
             Price = 5000,
             Currency = "EUR"
         };
@@ -1370,5 +1374,42 @@ public class CampCreateTests
 
         var stepButtons = cut.FindAll("button[aria-label*='dokončeno']");
         Assert.That(stepButtons.Count, Is.GreaterThanOrEqualTo(3));
+    }
+
+    // ============================================================
+    // LEAVING THE FORM
+    // ============================================================
+
+    // A filled in form lives only in the store: the menu or the browser's back would throw it away, questions included.
+    [Test]
+    public void LeavingAFilledInForm_AsksFirst_AndLeaveNavigates()
+    {
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        var cut = Render();
+        var start = navigation.Uri;
+        _campCreateState.SetState(new CampFormState
+        {
+            CurrentStep = CampFormStep.Application,
+            CustomFields = [new CreateCustomFieldRequest { FieldType = CustomFieldType.ShortText, Label = "Velikost trička" }]
+        });
+
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[role='dialog']").TextContent, Does.Contain("Odejít bez vytvoření?")));
+        Assert.That(navigation.Uri, Is.EqualTo(start));
+
+        cut.Find("[role='dialog'] [data-confirm]").Click();
+        cut.WaitForAssertion(() => Assert.That(navigation.Uri, Does.EndWith("/organizer/camps")));
+    }
+
+    [Test]
+    public void LeavingAnEmptyForm_DoesNotAsk()
+    {
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        var cut = Render();
+
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+
+        cut.WaitForAssertion(() => Assert.That(navigation.Uri, Does.EndWith("/organizer/camps")));
+        Assert.That(cut.FindAll("[role='dialog']"), Is.Empty);
     }
 }

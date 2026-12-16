@@ -1,0 +1,65 @@
+@namespace Tabormat.Frontend.Components.Feedback
+@using Microsoft.AspNetCore.Components.Routing
+
+@inject NavigationManager Navigation
+
+@* What a user typed into a page that lives only in memory (a Fluxor store): leaving it (logo, menu, browser back or
+   reload) would silently throw it away, so ask first. The browser itself asks on a reload or a closed tab. *@
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigation" ConfirmExternalNavigation="@HasUnsavedInput()" />
+
+<ConfirmDialog IsOpen="@_isOpen"
+               IsOpenChanged="@(isOpen => _isOpen = isOpen)"
+               Title="@Title"
+               Message="@Message"
+               ConfirmText="Odejít"
+               CancelText="Zůstat"
+               Danger="true"
+               OnConfirm="Leave"
+               OnCancel="Stay" />
+
+@code {
+    /// <summary>Whether leaving would lose something now; asked at the navigation, so the answer is never an old one.</summary>
+    [Parameter, EditorRequired]
+    public Func<bool> HasUnsavedInput { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>What is lost by leaving.</summary>
+    [Parameter, EditorRequired]
+    public string Message { get; set; } = string.Empty;
+
+    private bool _isOpen;
+    private bool _leaveConfirmed;
+    private string? _pendingNavigation;
+
+    private void OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_leaveConfirmed || !HasUnsavedInput())
+        {
+            return;
+        }
+
+        context.PreventNavigation();
+        _pendingNavigation = context.TargetLocation;
+        _isOpen = true;
+        StateHasChanged();
+    }
+
+    private void Stay()
+    {
+        _isOpen = false;
+        _pendingNavigation = null;
+    }
+
+    private void Leave()
+    {
+        _isOpen = false;
+        if (_pendingNavigation is { } target)
+        {
+            _leaveConfirmed = true;
+            _pendingNavigation = null;
+            Navigation.NavigateTo(target);
+        }
+    }
+}

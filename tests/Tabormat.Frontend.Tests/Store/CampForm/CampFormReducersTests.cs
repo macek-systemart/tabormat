@@ -54,17 +54,19 @@ public class CampFormReducersTests
         Assert.That(result.ValidationErrors, Is.Empty);
     }
 
-    // ===== Step navigation (steps 0..3) =====
+    // ===== Step navigation =====
 
     private static readonly Dictionary<string, string> AllErrors = new()
     {
         ["Name"] = "e", ["Description"] = "e", ["WebsiteUrl"] = "e", ["TermsText"] = "e", ["StartDate"] = "e", ["EndDate"] = "e",
-        ["Location"] = "e", ["Capacity"] = "e", ["MinAge"] = "e", ["MaxAge"] = "e", ["WaitlistOfferDays"] = "e", ["Price"] = "e"
+        ["Location"] = "e", ["Capacity"] = "e", ["MinAge"] = "e", ["MaxAge"] = "e", ["WaitlistOfferDays"] = "e",
+        ["CustomFields"] = "e", ["Price"] = "e"
     };
 
     [TestCase(0, 1)]
     [TestCase(2, 3)]
-    [TestCase(3, 3)]
+    [TestCase(CampFormStep.Application, CampFormStep.Pricing)]
+    [TestCase(CampFormStep.Last, CampFormStep.Last)]
     public void NextStep_StopsAtTheLastStep_AndClearsErrors(int current, int expected)
     {
         var result = R.ReduceCampFormNextStepAction(new CampFormState { CurrentStep = current, ValidationErrors = AllErrors });
@@ -76,7 +78,7 @@ public class CampFormReducersTests
         });
     }
 
-    [TestCase(3, 2)]
+    [TestCase(CampFormStep.Pricing, CampFormStep.Application)]
     [TestCase(1, 0)]
     [TestCase(0, 0)]
     public void PreviousStep_StopsAtTheFirstStep_AndClearsErrors(int current, int expected)
@@ -118,7 +120,6 @@ public class CampFormReducersTests
         yield return Setter("capacity", s => R.ReduceSetCampCapacityAction(s, new(40)), s => s with { Capacity = 40 }, "Capacity");
         yield return Setter("min age", s => R.ReduceSetCampMinAgeAction(s, new(6)), s => s with { MinAge = 6 }, "MinAge", "MaxAge");
         yield return Setter("max age", s => R.ReduceSetCampMaxAgeAction(s, new(15)), s => s with { MaxAge = 15 }, "MinAge", "MaxAge");
-        yield return Setter("birth number", s => R.ReduceSetCampRequireBirthNumberAction(s, new(false)), s => s with { RequireBirthNumber = false });
         yield return Setter("show capacity", s => R.ReduceSetCampShowCapacityAction(s, new(true)), s => s with { ShowCapacity = true });
         yield return Setter("allow waitlist", s => R.ReduceSetCampAllowWaitlistAction(s, new(false)), s => s with { AllowWaitlist = false }, "WaitlistOfferDays");
         yield return Setter("waitlist offer days", s => R.ReduceSetCampWaitlistOfferDaysAction(s, new(7)), s => s with { WaitlistOfferDays = 7 }, "WaitlistOfferDays");

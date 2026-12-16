@@ -1,0 +1,175 @@
+@using Tabormat.Frontend.Components.Data
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Store.CampForm
+@using Tabormat.Shared
+@using Tabormat.Shared.DTOs
+@using Fluxor
+
+@inject IDispatcher Dispatcher
+
+@* The organizer's own questions of a camp that does not exist yet: they live in the form (Store/CampForm) and are created
+   together with the camp. An edited camp has CustomFieldPanel instead, which saves every change at once; the form of a
+   question is the same (CustomFieldDialog). The order is the one of the list, changed by the arrows. *@
+<div class="space-y-4" data-custom-field-drafts>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+            <h2 class="text-lg font-bold text-text-primary">Vlastní pole přihlášky</h2>
+            <p class="text-sm text-text-muted mt-0.5">Otázky navíc, které rodič vyplní v přihlášce (například velikost trička).</p>
+        </div>
+        <button type="button"
+                class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all"
+                data-add-field
+                @onclick="() => Open(null)">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            Přidat pole
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <p class="bg-status-error-bg text-status-error-text rounded-lg p-4 text-sm font-medium" role="alert" data-custom-fields-error>@ErrorMessage</p>
+    }
+
+    <div class="bg-bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+        @if (Questions.Count == 0)
+        {
+            <EmptyState Icon="tune"
+                        Title="Žádná vlastní pole"
+                        Description="Přihláška se zeptá jen na pole nastavená výše. Další otázky přidáte tlačítkem Přidat pole." />
+        }
+        else
+        {
+            <ol class="divide-y divide-border">
+                @for (var i = 0; i < Questions.Count; i++)
+                {
+                    var index = i;
+                    var question = Questions[i];
+                    <li class="px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4" data-field-row="@index">
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-text-primary break-words">@question.Label</p>
+                            <p class="text-xs text-text-muted mt-0.5" data-field-meta>@Meta(question)</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0 -ml-3 sm:ml-0">
+                            <button type="button" class="@ButtonClass" title="Posunout výš" aria-label="@($"Posunout pole {question.Label} výš")"
+                                    disabled="@(index == 0)" data-move-up @ref="_up[index]" @onclick="() => Move(index, index - 1)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+                            </button>
+                            <button type="button" class="@ButtonClass" title="Posunout níž" aria-label="@($"Posunout pole {question.Label} níž")"
+                                    disabled="@(index == Questions.Count - 1)" data-move-down @ref="_down[index]" @onclick="() => Move(index, index + 1)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+                            </button>
+                            <button type="button" class="@ButtonClass" title="Upravit" aria-label="@($"Upravit pole {question.Label}")"
+                                    data-edit-field @onclick="() => Open(index)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                            </button>
+                            <button type="button" class="@ButtonClass hover:text-status-error-text" title="Odebrat" aria-label="@($"Odebrat pole {question.Label}")"
+                                    data-delete-field @onclick="() => AskToRemove(index)">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                            </button>
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+    </div>
+    <p class="sr-only" role="status" data-move-status>@_moved</p>
+</div>
+
+@if (_isDialogOpen)
+{
+    <CustomFieldDialog Field="@(_editedIndex is { } edited ? Questions[edited] : null)"
+                       ShowSortOrder="false"
+                       OnSave="Save"
+                       OnClose="Close" />
+}
+
+<ConfirmDialog IsOpen="@_isRemoveOpen"
+               IsOpenChanged="@(isOpen => _isRemoveOpen = isOpen)"
+               Title="Odebrat pole"
+               Message="@($"Opravdu chcete odebrat pole „{_removedLabel}“?")"
+               ConfirmText="Odebrat"
+               Danger="true"
+               OnConfirm="Remove"
+               OnCancel="() => _isRemoveOpen = false" />
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<CreateCustomFieldRequest> Questions { get; set; } = [];
+
+    /// <summary>Why the server refused one of the questions when the camp was being created.</summary>
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    private const string ButtonClass =
+        "h-11 w-11 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-bg-input transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+
+    private bool _isDialogOpen;
+    private int? _editedIndex;
+    private bool _isRemoveOpen;
+    private int _removedIndex;
+    private string? _removedLabel;
+
+    private readonly Dictionary<int, ElementReference> _up = [];
+    private readonly Dictionary<int, ElementReference> _down = [];
+    private (int Index, bool Up)? _focusAfterMove;
+    private string? _moved;
+
+    private static string Meta(CreateCustomFieldRequest question) => string.Join(" · ", new[]
+    {
+        CzechLabels.ForCustomFieldType(question.FieldType),
+        question.IsRequired ? "povinné" : "nepovinné",
+        question.IsSensitive ? "skryto před AI asistenty" : null,
+        question.EditableAfterSubmit ? "rodič může měnit po odeslání" : null
+    }.Where(part => part is not null));
+
+    private void Open(int? index)
+    {
+        _editedIndex = index;
+        _isDialogOpen = true;
+    }
+
+    private void Close()
+    {
+        _isDialogOpen = false;
+        _editedIndex = null;
+    }
+
+    private void Save(CreateCustomFieldRequest question)
+    {
+        Dispatcher.Dispatch(_editedIndex is { } index
+            ? new ChangeCampCustomFieldAction(index, question)
+            : new AddCampCustomFieldAction(question));
+        Close();
+    }
+
+    private void AskToRemove(int index)
+    {
+        _removedIndex = index;
+        _removedLabel = Questions[index].Label;
+        _isRemoveOpen = true;
+    }
+
+    private void Remove()
+    {
+        _isRemoveOpen = false;
+        Dispatcher.Dispatch(new RemoveCampCustomFieldAction(_removedIndex));
+    }
+
+    // The focus goes with the moved question, so it can be moved on by the same key; at the end of the list its other arrow is left.
+    private void Move(int index, int to)
+    {
+        _moved = $"Pole {Questions[index].Label} je na {to + 1}. místě z {Questions.Count}.";
+        _focusAfterMove = (to, to < index ? to > 0 : to == Questions.Count - 1);
+        Dispatcher.Dispatch(new MoveCampCustomFieldAction(index, to));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusAfterMove is { } target)
+        {
+            _focusAfterMove = null;
+            await (target.Up ? _up : _down)[target.Index].FocusAsync();
+        }
+    }
+}

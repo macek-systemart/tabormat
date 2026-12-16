@@ -43,7 +43,7 @@ public class CampCreateReducersTests
     [Test]
     public void SubmitFailure_WithFieldErrors_OpensTheirStepWithTheMessages()
     {
-        var submitting = new CampFormState { CurrentStep = 3, IsSubmitting = true };
+        var submitting = new CampFormState { CurrentStep = CampFormStep.Pricing, IsSubmitting = true };
         var errors = new Dictionary<string, string> { ["WebsiteUrl"] = "URL webu musí být platná URL adresa" };
 
         var result = CreateR.ReduceSubmitCampFailureAction(submitting, new SubmitCampFailureAction("Zkontrolujte zvýrazněná pole.", errors, 0));

@@ -551,6 +551,9 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
   komponent** (`Auth`, `UI`, `Catalog`, `CampDetail`, `Inbox`) **nebo který přežívá navigaci či drží vícekrokový tok**
   (`ApplicationWizard`, `CampForm`, `CampCreate`, `CampEdit`, `ApplicationNavigation`); jinak lokální stav stránky
   a `ITabormatApiClient`. Na změnu stavu se reaguje přes `StateChangeListener`, nikdy `async void` (`AsyncVoidGuardTests`).
+- **Průvodce akce** (`Store/CampForm`, `Components/Organizer/CampForm/`): kroky jen jménem z `CampFormStep`. Krok Přihláška kreslí pole z
+  `ApplicationFieldCatalog` (`CampApplicationFields`); vlastní otázky nové akce drží stav do založení (`CampCustomFieldDrafts`), u existující je
+  `CustomFieldPanel` ukládá hned, formulář otázky je jeden (`CustomFieldDialog`). Odchod z rozepsané stránky hlídá `UnsavedChangesGuard`.
 - **ApiClient:** `ApiClient/TabormatApiClient.Generated.cs` (NSwag, `bash tools/gen-api-client.sh --client`) + jediný ruční
   `TabormatApiClient.InvoiceUpload.partial.cs`; DTO ze Shared. Přímý `HttpClient` jen pro binární stahování a multipart (hromadný
   e-mail, `InboxReplyClient`), každé místo s komentářem.

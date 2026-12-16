@@ -4,6 +4,7 @@ using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.CampCreate;
 using Tabormat.Frontend.Store.CampForm;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -53,7 +54,8 @@ public class CampCreateEffectsTests
         Capacity = 35,
         MinAge = 7,
         MaxAge = 15,
-        RequireBirthNumber = false,
+        FieldModes = new Dictionary<string, ApplicationFieldMode>(CampFormState.DefaultFieldModes) { [ApplicationFieldCatalog.ChildBirthNumber] = ApplicationFieldMode.Hidden },
+        CustomFields = [new CreateCustomFieldRequest { FieldType = CustomFieldType.ShortText, Label = "Velikost trička" }],
         ShowCapacity = true,
         Price = 4990.50m,
         Currency = "CZK",
@@ -81,6 +83,8 @@ public class CampCreateEffectsTests
             Assert.That(sent.MinAge, Is.EqualTo(7));
             Assert.That(sent.MaxAge, Is.EqualTo(15));
             Assert.That(sent.RequireBirthNumber, Is.False);
+            Assert.That(sent.FieldSettings![ApplicationFieldCatalog.ChildBirthNumber], Is.EqualTo(ApplicationFieldMode.Hidden));
+            Assert.That(sent.CustomFields!.Select(q => q.Label), Is.EqualTo(new[] { "Velikost trička" }));
             Assert.That(sent.ShowCapacity, Is.True);
             Assert.That(sent.Price, Is.EqualTo(4990.50m));
             Assert.That(sent.Currency, Is.EqualTo("CZK"));

@@ -1,0 +1,122 @@
+@using Tabormat.Frontend.Store.CampForm
+@using Tabormat.Shared
+@using Tabormat.Shared.Enums
+@using Fluxor
+
+@inject IDispatcher Dispatcher
+
+@* What the application asks the parents (step "Přihláška" of the camp form): every built-in field of the catalog with
+   its mode, the locked ones with the reason. A hidden section takes its fields off the page, because the application
+   then does not have them. Which fields there are, their labels and what is locked say ApplicationFieldCatalog. *@
+<div class="bg-bg-card dark:bg-[#152a1d] rounded-xl border border-border dark:border-white/10 p-6 md:p-8 shadow-sm space-y-8" data-application-fields>
+    @foreach (var part in Parts)
+    {
+        <div>
+            <div class="flex items-center gap-2 mb-2">
+                <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">@part.Icon</span>
+                <h2 class="font-bold text-text-primary dark:text-white">@part.Title</h2>
+            </div>
+            <ul class="divide-y divide-border">
+                @foreach (var field in ApplicationFieldCatalog.All.Where(f => part.Groups.Contains(f.Group) && IsOnPage(f)))
+                {
+                    var hint = Hint(field);
+                    var hintId = hint is null ? null : $"{_id}-{field.Key.Replace('.', '-')}-hint";
+                    <li class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-6 @(field.Section is null ? null : "pl-4 sm:pl-6")" data-application-field="@field.Key">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-text-primary dark:text-white">@field.Label</p>
+                            @if (hint is not null)
+                            {
+                                <p id="@hintId" class="text-xs text-text-secondary dark:text-gray-400 mt-1" data-field-hint>@hint</p>
+                            }
+                        </div>
+                        @if (field.IsLocked)
+                        {
+                            <p class="inline-flex items-center gap-1.5 shrink-0 text-xs font-semibold text-text-secondary" data-field-locked>
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">lock</span>
+                                Vždy povinné
+                            </p>
+                        }
+                        else
+                        {
+                            <div role="radiogroup"
+                                 aria-label="@AccessibleName(field)"
+                                 aria-describedby="@hintId"
+                                 class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-bg-input border border-border-input w-full sm:w-80 shrink-0"
+                                 data-field-mode="@field.Key">
+                                @foreach (var mode in field.AllowedModes)
+                                {
+                                    <label class="relative cursor-pointer">
+                                        <input type="radio"
+                                               class="sr-only peer"
+                                               name="@($"{_id}-{field.Key}")"
+                                               value="@mode"
+                                               checked="@(Form.FieldModes[field.Key] == mode)"
+                                               @onchange="() => Dispatcher.Dispatch(new SetCampFieldModeAction(field.Key, mode))" />
+                                        <span class="flex items-center justify-center min-h-11 sm:min-h-9 px-1 rounded-md text-xs font-semibold text-text-secondary hover:text-text-primary peer-checked:bg-primary peer-checked:text-on-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary-strong peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-bg-card transition-colors">@ModeLabel(mode)</span>
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The form values.</summary>
+    [Parameter, EditorRequired]
+    public CampFormState Form { get; set; } = new();
+
+    private readonly string _id = $"field-mode-{Guid.NewGuid():N}";
+
+    private sealed record Part(string Title, string Icon, ApplicationFieldGroup[] Groups);
+
+    private static readonly Part[] Parts =
+    [
+        new("Dítě", "face", [ApplicationFieldGroup.Child]),
+        new("Zákonní zástupci", "groups", [ApplicationFieldGroup.Account, ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldGroup.SecondaryGuardian]),
+        new("Ostatní", "notes", [ApplicationFieldGroup.Note])
+    ];
+
+    private static string ModeLabel(ApplicationFieldMode mode) => mode switch
+    {
+        ApplicationFieldMode.Hidden => "Skryté",
+        ApplicationFieldMode.Optional => "Nepovinné",
+        _ => "Povinné"
+    };
+
+    private bool IsOnPage(ApplicationFieldDefinition field) => field.Section is null || !IsHidden(field.Section);
+
+    private bool IsHidden(string key) => Form.FieldModes[key] == ApplicationFieldMode.Hidden;
+
+    // "Telefon" of which guardian: the section is said only to a screen reader, the page shows it above.
+    private static string AccessibleName(ApplicationFieldDefinition field) =>
+        field.Section is { } section ? $"{field.Label}, {ApplicationFieldCatalog.Find(section)!.Label}" : field.Label;
+
+    /// <summary>What the chosen mode means for the event, where it is more than the field itself; null when nothing.</summary>
+    private string? Hint(ApplicationFieldDefinition field) => (field.Key, field.IsLocked ? ApplicationFieldMode.Required : Form.FieldModes[field.Key]) switch
+    {
+        (ApplicationFieldCatalog.AccountEmail, _) => "Rodič se jím přihlašuje a chodí na něj zprávy k přihlášce.",
+        (ApplicationFieldCatalog.ChildFirstName, _) => "Podle jména a příjmení přihlášku poznáte v seznamech i na dokladech.",
+        (ApplicationFieldCatalog.ChildDateOfBirth, ApplicationFieldMode.Hidden) =>
+            "Bez data narození se nekontroluje věkové omezení akce, v seznamech chybí věk a rodič nemůže povolit samostatný odchod dítěte.",
+        (ApplicationFieldCatalog.ChildDateOfBirth, ApplicationFieldMode.Optional) => "Když ho rodič nevyplní, věkové omezení akce se u dítěte nekontroluje.",
+        (ApplicationFieldCatalog.ChildNationality, ApplicationFieldMode.Hidden) => "Každé dítě se počítá jako občan České republiky.",
+        (ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required) => IsHidden(ApplicationFieldCatalog.ChildNationality)
+            ? "Vyžaduje se u všech dětí, protože se přihláška na státní občanství neptá."
+            : "Vyžaduje se jen u dětí s českým státním občanstvím.",
+        (ApplicationFieldCatalog.ChildHealthRestrictions, ApplicationFieldMode.Required) => "Rodič musí něco napsat, i když dítě žádné omezení nemá.",
+        (ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Hidden) =>
+            "Přihláška pak patří účtu rodiče: zprávy chodí na e-mail účtu a faktura je na jméno dítěte.",
+        (ApplicationFieldCatalog.PrimaryGuardian, _) when HasNoFieldOnPage(ApplicationFieldCatalog.PrimaryGuardian) =>
+            "Všechny jeho údaje jsou skryté, přihláška se proto na zástupce nezeptá.",
+        (ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Optional) => "Rodič ho může vynechat. Když ho začne vyplňovat, musí doplnit údaje, které jsou níže povinné.",
+        (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Optional) => "Rodič ho může přidat, pak vždy vyplní jméno, příjmení a vztah k dítěti.",
+        (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Required) => "Rodič vždy vyplní jeho jméno, příjmení a vztah k dítěti.",
+        _ => null
+    };
+
+    private bool HasNoFieldOnPage(string section) => ApplicationFieldCatalog.All.Where(f => f.Section == section).All(f => IsHidden(f.Key));
+}

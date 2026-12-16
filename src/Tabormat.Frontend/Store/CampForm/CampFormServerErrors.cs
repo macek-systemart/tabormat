@@ -6,19 +6,29 @@ namespace Tabormat.Frontend.Store.CampForm;
 /// <summary>
 /// A 400 validation problem of the camp API ("errors": field → messages) as messages at the fields of the create and
 /// edit wizards, and the first wizard step that has one. Without it the organizer saw only a generic failure and no
-/// hint which field to fix.
+/// hint which field to fix. A refused question of the organizer stands at the list of them, with its name in the message.
 /// </summary>
 public static class CampFormServerErrors
 {
     public const string CheckFieldsMessage = "Zkontrolujte zvýrazněná pole.";
 
+    /// <summary>The key of the message at the organizer's own questions of a new camp.</summary>
+    public const string CustomFields = "CustomFields";
+
+    // How the API starts the message of a question it refused; it answers with the sentence alone, without a field.
+    private const string RefusedQuestion = "Vlastní pole „";
+
     // The same field keys the wizards validate and read their error messages by.
     private static readonly Dictionary<string, int> StepOfField = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Name"] = 0, ["Description"] = 0, ["WebsiteUrl"] = 0, ["TermsText"] = 0,
-        ["StartDate"] = 1, ["EndDate"] = 1, ["Location"] = 1, ["RegistrationOpenFrom"] = 1, ["RegistrationOpenTo"] = 1,
-        ["Capacity"] = 2, ["MinAge"] = 2, ["MaxAge"] = 2, ["WaitlistOfferDays"] = 2,
-        ["Price"] = 3
+        ["Name"] = CampFormStep.BasicInfo, ["Description"] = CampFormStep.BasicInfo,
+        ["WebsiteUrl"] = CampFormStep.BasicInfo, ["TermsText"] = CampFormStep.BasicInfo,
+        ["StartDate"] = CampFormStep.Dates, ["EndDate"] = CampFormStep.Dates, ["Location"] = CampFormStep.Dates,
+        ["RegistrationOpenFrom"] = CampFormStep.Dates, ["RegistrationOpenTo"] = CampFormStep.Dates,
+        ["Capacity"] = CampFormStep.Audience, ["MinAge"] = CampFormStep.Audience, ["MaxAge"] = CampFormStep.Audience,
+        ["WaitlistOfferDays"] = CampFormStep.Audience,
+        [CustomFields] = CampFormStep.Application,
+        ["Price"] = CampFormStep.Pricing
     };
 
     public static (Dictionary<string, string> Errors, int Step)? From(ProblemDetails? problem)
@@ -26,8 +36,16 @@ public static class CampFormServerErrors
         var errors = new Dictionary<string, string>();
         var step = int.MaxValue;
 
-        foreach (var (field, messages) in ApiErrorHandler.GetValidationErrors(problem))
+        if (problem is not null && ApiServerError.FromProblemDetails(problem) is { } sentence
+            && sentence.StartsWith(RefusedQuestion, StringComparison.Ordinal))
         {
+            return (new Dictionary<string, string> { [CustomFields] = sentence }, CampFormStep.Application);
+        }
+
+        foreach (var (name, messages) in ApiErrorHandler.GetValidationErrors(problem))
+        {
+            // "CustomFields[2].Label" is an error of the list.
+            var field = name.Split('[')[0];
             if (messages.Length == 0 || !StepOfField.TryGetValue(field, out var fieldStep))
                 continue;
 

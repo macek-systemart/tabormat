@@ -61,7 +61,7 @@ else
         <ActionsStart>
             @* An edit is often one field (the name, the description): every earlier step saves too, with the check of every
                step the last one does (B-090). The last step's own button is "Uložit změny" already. *@
-            @if (Form.CurrentStep < CampFormSteps.WizardSteps.Count - 1)
+            @if (Form.CurrentStep < CampFormStep.Last)
             {
                 <button type="button"
                         class="h-12 px-3 sm:px-5 rounded-lg border border-border text-text-primary text-sm font-semibold whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -108,6 +108,10 @@ else
             </div>
         </ChildContent>
     </WizardLayout>
+
+    <UnsavedChangesGuard HasUnsavedInput="() => Form.HasUnsavedChanges"
+                         Title="Odejít bez uložení?"
+                         Message="Změny, které jste tu udělali, se neuloží." />
 
     <ConfirmDialog IsOpen="_showDeleteConfirm"
                    IsOpenChanged="OnDeleteConfirmChanged"
@@ -166,7 +170,7 @@ else
     {
         if (!await LeaveCurrentStepAsync()) return;
 
-        if (Form.CurrentStep == 3)
+        if (Form.CurrentStep == CampFormStep.Last)
         {
             SaveIfEveryStepIsValid();
         }
@@ -182,7 +186,7 @@ else
     /// </summary>
     private bool SaveIfEveryStepIsValid()
     {
-        for (var step = 0; step < CampFormSteps.WizardSteps.Count; step++)
+        for (var step = 0; step <= CampFormStep.Last; step++)
         {
             var stepErrors = ValidateStep(step);
             if (stepErrors.Count > 0)
@@ -220,7 +224,7 @@ else
         }
     }
 
-    /// <summary>Validates the current step and uploads a newly chosen photo when leaving step 0.</summary>
+    /// <summary>Validates the current step and uploads a newly chosen photo when leaving the first step.</summary>
     private async Task<bool> LeaveCurrentStepAsync()
     {
         if (Form.IsSubmitting || _isUploadingPhoto) return false;
@@ -234,8 +238,8 @@ else
 
         Dispatcher.Dispatch(new ClearValidationErrorsAction());
 
-        // Upload photo when leaving step 0 (basic info)
-        if (Form.CurrentStep == 0 && _selectedPhotos is { Count: > 0 })
+        // Upload the photo when leaving the first step (basic info)
+        if (Form.CurrentStep == CampFormStep.BasicInfo && _selectedPhotos is { Count: > 0 })
         {
             _photoUploadError = null;
             _isUploadingPhoto = true;
@@ -260,7 +264,7 @@ else
             Dispatcher.Dispatch(new RefreshCampEditPhotoAction(CampId));
         }
 
-        if (Form.CurrentStep == 0)
+        if (Form.CurrentStep == CampFormStep.BasicInfo)
             _photoUploadError = null;
 
         return true;

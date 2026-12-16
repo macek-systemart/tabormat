@@ -1,5 +1,6 @@
 @using Tabormat.Frontend.Components.Forms
 @using Tabormat.Frontend.Components.Organizer
+@using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
 @using Tabormat.Frontend.Store.CampForm
 @using Tabormat.Shared
@@ -8,12 +9,12 @@
 
 @inject IDispatcher Dispatcher
 
-@* The four steps of the camp form (Store/CampForm) shared by Pages/Organizer/CampCreate and CampEdit; the pages keep the
+@* The steps of the camp form (Store/CampForm, CampFormStep) shared by Pages/Organizer/CampCreate and CampEdit; the pages keep the
    wizard frame, the step navigation and what only they do (load, save, delete, photo upload). A field is added here
    once: its input below, the state and setter in Store/CampForm, its rule in CampFormValidation. Where the two pages
    still differ, Mode (texts, layout) and MinStartDate keep each page's behaviour. *@
 
-@if (Form.CurrentStep == 0)
+@if (Form.CurrentStep == CampFormStep.BasicInfo)
 {
     <section class="space-y-6">
         <div class="flex flex-col gap-2">
@@ -102,7 +103,7 @@
         </div>
     </section>
 }
-else if (Form.CurrentStep == 1)
+else if (Form.CurrentStep == CampFormStep.Dates)
 {
     <section class="space-y-6">
         <div class="flex flex-col gap-2">
@@ -160,7 +161,7 @@ else if (Form.CurrentStep == 1)
         </div>
     </section>
 }
-else if (Form.CurrentStep == 2)
+else if (Form.CurrentStep == CampFormStep.Audience)
 {
     <section class="space-y-6">
         <div class="flex flex-col gap-2">
@@ -199,19 +200,13 @@ else if (Form.CurrentStep == 2)
                 @MaxAgeField
             }
 
-            @* RequireBirthNumber toggle *@
+            @* Occupancy: who sees it and what happens when the camp is full *@
             <div class="pt-6 border-t border-border dark:border-white/5">
                 <div class="flex items-center gap-2 mb-2">
-                    <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">badge</span>
-                    <h3 class="font-bold text-text-primary dark:text-white">Přihlášky</h3>
+                    <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">groups</span>
+                    <h3 class="font-bold text-text-primary dark:text-white">Obsazenost</h3>
                 </div>
-                <div data-require-birth-number>
-                    <Checkbox Label="Vyžadovat rodné číslo"
-                              Checked="@Form.RequireBirthNumber"
-                              CheckedChanged="OnRequireBirthNumberChanged" />
-                    <p class="text-xs text-text-secondary dark:text-gray-400 mt-1 ml-6">Při přihlášce bude nutné zadat rodné číslo dítěte (pro české a slovenské děti).</p>
-                </div>
-                <div data-show-capacity class="mt-3">
+                <div data-show-capacity>
                     <Checkbox Label="Zobrazit kapacitu veřejně"
                               Checked="@Form.ShowCapacity"
                               CheckedChanged="OnShowCapacityChanged" />
@@ -240,7 +235,30 @@ else if (Form.CurrentStep == 2)
         </div>
     </section>
 }
-else if (Form.CurrentStep == 3)
+else if (Form.CurrentStep == CampFormStep.Application)
+{
+    <section class="space-y-6">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-3xl font-black text-text-primary dark:text-white tracking-tight">Přihláška</h1>
+            <p class="text-text-secondary dark:text-gray-400">@(IsCreate
+                ? "Vyberte, na co se přihláška rodičů zeptá. Skryté pole v ní není, nepovinné smí rodič nechat prázdné."
+                : "Upravte, na co se přihláška rodičů ptá. Změna platí pro přihlášky, které rodiče teprve odešlou; odeslané zůstanou, jak jsou.")</p>
+        </div>
+
+        <CampApplicationFields Form="Form" />
+
+        @if (IsCreate)
+        {
+            <CampCustomFieldDrafts Questions="Form.CustomFields" ErrorMessage="@GetValidationError(CampFormServerErrors.CustomFields)" />
+        }
+        else if (Form.CampId is { } campId)
+        {
+            <CustomFieldPanel CampId="campId" />
+            <p class="text-xs text-text-secondary dark:text-gray-400" data-custom-fields-saved-at-once>Vlastní pole se ukládají hned, ostatní změny tlačítkem Uložit změny.</p>
+        }
+    </section>
+}
+else if (Form.CurrentStep == CampFormStep.Pricing)
 {
     <section class="space-y-6">
         <div class="flex flex-col gap-2">
@@ -293,12 +311,13 @@ else if (Form.CurrentStep == 3)
 }
 
 @code {
-    /// <summary>The steps of the form for the wizard frame of the pages (sidebar, stepper).</summary>
+    /// <summary>The steps of the form for the wizard frame of the pages (sidebar, stepper), in the order of <see cref="CampFormStep"/>.</summary>
     public static readonly List<WizardLayout.WizardStep> WizardSteps = new()
     {
         new WizardLayout.WizardStep("info", "Základní info", "Název, popis, fotky"),
         new WizardLayout.WizardStep("calendar_month", "Termíny a logistika", "Datum, místo a registrace"),
         new WizardLayout.WizardStep("group", "Publikum a kapacita", "Věk a kapacita"),
+        new WizardLayout.WizardStep("assignment", "Přihláška", "Na co se zeptá rodičů"),
         new WizardLayout.WizardStep("payments", "Cena", "Cena pro rodiče")
     };
 
@@ -412,8 +431,6 @@ else if (Form.CurrentStep == 3)
     private void OnMinAgeChanged(int value) => Dispatcher.Dispatch(new SetCampMinAgeAction(value > 0 ? value : null));
 
     private void OnMaxAgeChanged(int value) => Dispatcher.Dispatch(new SetCampMaxAgeAction(value > 0 ? value : null));
-
-    private void OnRequireBirthNumberChanged(bool value) => Dispatcher.Dispatch(new SetCampRequireBirthNumberAction(value));
 
     private void OnShowCapacityChanged(bool value) => Dispatcher.Dispatch(new SetCampShowCapacityAction(value));
 

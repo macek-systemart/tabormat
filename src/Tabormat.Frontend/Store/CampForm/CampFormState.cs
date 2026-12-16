@@ -1,18 +1,20 @@
+using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Fluxor;
 
 namespace Tabormat.Frontend.Store.CampForm;
 
 /// <summary>
-/// The four-step camp form of <c>Pages/Organizer/CampCreate</c> and <c>CampEdit</c> (component
-/// <c>Components/Organizer/CampForm/CampFormSteps</c>). Only one of the two pages is open at a time and each resets the
+/// The camp form of <c>Pages/Organizer/CampCreate</c> and <c>CampEdit</c> (component
+/// <c>Components/Organizer/CampForm/CampFormSteps</c>, steps <see cref="CampFormStep"/>). Only one of the two pages is open at a time and each resets the
 /// state when it opens; what differs between them (creating vs. loading, saving and deleting) are their own actions
 /// in <c>Store/CampCreate</c> and <c>Store/CampEdit</c>.
 /// </summary>
 [FeatureState]
 public record CampFormState
 {
-    // Wizard navigation
+    // Wizard navigation (CampFormStep)
     public int CurrentStep { get; init; }
 
     // Step 1: Basic Info
@@ -34,7 +36,6 @@ public record CampFormState
     public int? Capacity { get; init; } = DefaultCapacity;
     public int? MinAge { get; init; }
     public int? MaxAge { get; init; }
-    public bool RequireBirthNumber { get; init; } = true;
     public bool ShowCapacity { get; init; }
 
     /// <summary>A full event takes applications as waiting ones (D-128); on by default, like the server's.</summary>
@@ -43,7 +44,27 @@ public record CampFormState
     /// <summary>How many days an offered place stays reserved (D-129).</summary>
     public int WaitlistOfferDays { get; init; } = Tabormat.Shared.WaitlistRules.DefaultOfferDays;
 
-    // Step 4: Pricing
+    // Step 4: Application
+    /// <summary>The modes of a new camp: the defaults of the catalog. One instance, so an untouched form equals another one.</summary>
+    public static readonly IReadOnlyDictionary<string, ApplicationFieldMode> DefaultFieldModes =
+        ApplicationFieldCatalog.All.Where(f => !f.IsLocked).ToDictionary(f => f.Key, f => f.DefaultMode);
+
+    /// <summary>
+    /// The mode the organizer set to every built-in field that can be set, also to the fields of a section that is hidden
+    /// now: showing the section again brings them back. What applies is <see cref="Fields"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, ApplicationFieldMode> FieldModes { get; init; } = DefaultFieldModes;
+
+    /// <summary>The modes as the application will have them: the fields of a hidden section are hidden.</summary>
+    public ApplicationFieldModes Fields => ApplicationFieldModes.FromResponse(FieldModes);
+
+    /// <summary>
+    /// The organizer's own questions of a new camp in their order, created together with it. An edited camp has none here:
+    /// its questions are saved at once (<c>CustomFieldPanel</c>).
+    /// </summary>
+    public IReadOnlyList<CreateCustomFieldRequest> CustomFields { get; init; } = [];
+
+    // Step 5: Pricing
     public decimal? Price { get; init; }
     public string Currency { get; init; } = "CZK";
 
@@ -57,7 +78,7 @@ public record CampFormState
     public DateTime? LoadedRegistrationOpenTo { get; init; }
 
     // The conditions of opening the registration (B-027) for the last step's "Než otevřete registraci"; null until loaded.
-    public Tabormat.Shared.DTOs.RegistrationReadinessResponse? Readiness { get; init; }
+    public RegistrationReadinessResponse? Readiness { get; init; }
 
     // UI state
     public bool IsSubmitting { get; init; }
@@ -73,4 +94,40 @@ public record CampFormState
     // save/delete failures, which keep the form with the unsaved edits).
     public bool LoadFailed { get; init; }
     public bool IsDeleting { get; init; }
+
+    /// <summary>What the server holds of the edited camp (<see cref="Input"/> at the load and the last save); null for a new one.</summary>
+    public CampFormState? Saved { get; init; }
+
+    /// <summary>
+    /// Leaving the page would lose something the organizer entered. The type of a new camp does not count: the page picks
+    /// it for an organizer whose events are all of one type.
+    /// </summary>
+    public bool HasUnsavedChanges
+    {
+        get
+        {
+            var saved = Saved ?? new CampFormState { EventType = EventType }.Input();
+            return CustomFields.Count > 0
+                || FieldModes.Any(mode => saved.FieldModes[mode.Key] != mode.Value)
+                || Input() with { FieldModes = saved.FieldModes, CustomFields = saved.CustomFields } != saved;
+        }
+    }
+
+    /// <summary>Only what the organizer enters: the same form without the step it is on and what the page is doing with it.</summary>
+    public CampFormState Input() => this with
+    {
+        CurrentStep = 0,
+        Readiness = null,
+        IsSubmitting = false,
+        ErrorMessage = null,
+        ValidationErrors = NoErrors,
+        CampId = null,
+        PhotoUrl = null,
+        IsLoading = false,
+        LoadFailed = false,
+        IsDeleting = false,
+        Saved = null
+    };
+
+    private static readonly Dictionary<string, string> NoErrors = new();
 }

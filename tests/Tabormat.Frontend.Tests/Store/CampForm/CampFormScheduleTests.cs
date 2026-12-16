@@ -82,6 +82,7 @@ public class CampFormScheduleTests
     [TestCase(0)]
     [TestCase(2)]
     [TestCase(3)]
+    [TestCase(4)]
     public void OtherSteps_DoNotCheckTheSchedule(int step)
     {
         var form = DatesStep(Now.AddDays(-1)) with { Name = "Tábor", Capacity = 20, Price = 100 };

@@ -2,6 +2,7 @@ using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Store.CampEdit;
 using Tabormat.Frontend.Store.CampForm;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -104,7 +105,8 @@ public class CampEditEffectsTests
         {
             Id = CampId, Name = "Letní tábor 2027", Description = "Popis", WebsiteUrl = "https://tabor.cz", EventType = EventType.Other,
             StartDate = new DateTime(2027, 7, 1), EndDate = new DateTime(2027, 7, 14), Location = "Sázava", Capacity = 30,
-            MinAge = 7, MaxAge = 15, Price = 4990.50m, Currency = "CZK", RequireBirthNumber = false, ShowCapacity = true,
+            MinAge = 7, MaxAge = 15, Price = 4990.50m, Currency = "CZK", ShowCapacity = true,
+            FieldSettings = new() { [ApplicationFieldCatalog.ChildBirthNumber] = ApplicationFieldMode.Hidden, [ApplicationFieldCatalog.ParentNote] = ApplicationFieldMode.Required },
             TermsEnabled = true, TermsText = "Podmínky"
         });
         // The save started (UpdateCampAction sets IsSubmitting before the effect runs).
@@ -130,6 +132,8 @@ public class CampEditEffectsTests
             Assert.That(sent.Price, Is.EqualTo(4990.50m));
             Assert.That(sent.Currency, Is.EqualTo("CZK"));
             Assert.That(sent.RequireBirthNumber, Is.False);
+            Assert.That(sent.FieldSettings![ApplicationFieldCatalog.ChildBirthNumber], Is.EqualTo(ApplicationFieldMode.Hidden));
+            Assert.That(sent.FieldSettings[ApplicationFieldCatalog.ParentNote], Is.EqualTo(ApplicationFieldMode.Required));
             Assert.That(sent.ShowCapacity, Is.True);
             Assert.That(sent.TermsEnabled, Is.True);
             Assert.That(sent.TermsText, Is.EqualTo("Podmínky"));

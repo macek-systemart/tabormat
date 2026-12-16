@@ -1,7 +1,9 @@
 using Bunit;
 using Fluxor;
 using Microsoft.Extensions.DependencyInjection;
+using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Components.Organizer.CampForm;
+using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.CampForm;
 using Tabormat.Frontend.Tests.TestDoubles;
 using Tabormat.Shared.DTOs;
@@ -10,7 +12,7 @@ using Tabormat.Shared.Enums;
 namespace Tabormat.Frontend.Tests.Components.Organizer.CampForm;
 
 /// <summary>
-/// The four steps of the camp form, rendered on their own: what each step shows for the form state and the parameters
+/// The steps of the camp form, rendered on their own: what each step shows for the form state and the parameters
 /// the page passes, and which action its fields dispatch. Cases taken from both pages run in both modes
 /// (<see cref="CampFormMode.Create"/> starts from an empty form, <see cref="CampFormMode.Edit"/> from a loaded camp);
 /// a case pinned to one mode is a behaviour only that page has. The wizard frame, the step navigation (validation,
@@ -554,7 +556,7 @@ public class CampFormStepsTests
     [TestCase(Create, 1, "Location", "Místo konání je povinné", "Místo konání")]
     [TestCase(Create, 2, "Capacity", "Kapacita je povinná a musí být alespoň 1", "Kapacita")]
     [TestCase(Create, 2, "MinAge", "Minimální věk nesmí být vyšší než maximální věk", "Minimální věk")]
-    [TestCase(Create, 3, "Price", "Cena je povinná a musí být větší než 0", "Cena (Kč)")]
+    [TestCase(Create, CampFormStep.Pricing, "Price", "Cena je povinná a musí být větší než 0", "Cena (Kč)")]
     [TestCase(Edit, 0, "Name", "Název tábora je povinný", "Název tábora")]
     public void ValidationError_IsTiedToItsField(CampFormMode mode, int step, string key, string message, string fieldLabel)
     {
@@ -570,7 +572,8 @@ public class CampFormStepsTests
     [TestCase(Create, 0)]
     [TestCase(Create, 1)]
     [TestCase(Create, 2)]
-    [TestCase(Create, 3)]
+    [TestCase(Create, CampFormStep.Application)]
+    [TestCase(Create, CampFormStep.Pricing)]
     [TestCase(Edit, 0)]
     public void DoesNotShowErrorAlert_WhenNoError(CampFormMode mode, int step)
     {
@@ -583,7 +586,7 @@ public class CampFormStepsTests
     [TestCase(Create, 0, "Nepodařilo se vytvořit tábor.")]
     [TestCase(Create, 1, "Nastala neočekávaná chyba. Zkuste to prosím znovu.")]
     [TestCase(Create, 2, "Nastala neočekávaná chyba. Zkuste to prosím znovu.")]
-    [TestCase(Create, 3, "Nepodařilo se vytvořit tábor.")]
+    [TestCase(Create, CampFormStep.Pricing, "Nepodařilo se vytvořit tábor.")]
     [TestCase(Edit, 0, "Něco se pokazilo")]
     public void ShowsErrorAlert_WhenErrorMessageSet(CampFormMode mode, int step, string message)
     {
@@ -1307,87 +1310,82 @@ public class CampFormStepsTests
         Assert.That(action.MaxAge, Is.Null);
     }
 
+    // What the audience step keeps about the applications is who sees the occupancy and the waitlist; what the
+    // application asks (the birth number too) is the step „Přihláška“.
+    [TestCase(Create)]
+    [TestCase(Edit)]
+    public void Step3_AsksNothingAboutTheApplicationForm(CampFormMode mode)
+    {
+        var cut = RenderStep(mode, CampFormStep.Audience);
+
+        Assert.That(cut.FindAll("h3").Select(h => h.TextContent.Trim()), Does.Contain("Obsazenost"));
+        Assert.That(cut.Markup, Does.Not.Contain("rodné číslo").IgnoreCase);
+    }
+
     // ============================================================
-    // STEP 3 - REQUIRE BIRTH NUMBER
+    // STEP 4 - APPLICATION
     // ============================================================
 
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step3_RendersRequireBirthNumberCheckbox(CampFormMode mode)
-    {
-        var cut = RenderStep(mode, 2);
-
-        Assert.That(cut.Markup, Does.Contain("Vyžadovat rodné číslo"));
-    }
-
-    // Create: checked by default; edit: the loaded camp requires it.
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step3_RequireBirthNumberCheckbox_IsChecked(CampFormMode mode)
-    {
-        var form = mode == Create ? new CampFormState { CurrentStep = 2 } : Loaded() with { CurrentStep = 2, RequireBirthNumber = true };
-        var cut = Render(mode, form);
-
-        var container = cut.Find("[data-require-birth-number]");
-        var checkbox = container.QuerySelector("input[type='checkbox']");
-        Assert.That(checkbox, Is.Not.Null);
-        Assert.That(checkbox!.HasAttribute("checked"), Is.True);
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step3_RequireBirthNumberCheckbox_UncheckedWhenFalse(CampFormMode mode)
-    {
-        var cut = Render(mode, StateFor(mode, 2) with { RequireBirthNumber = false });
-
-        var container = cut.Find("[data-require-birth-number]");
-        var checkbox = container.QuerySelector("input[type='checkbox']");
-        Assert.That(checkbox, Is.Not.Null);
-        Assert.That(checkbox!.HasAttribute("checked"), Is.False);
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step3_RequireBirthNumberCheckbox_DispatchesAction(CampFormMode mode)
-    {
-        var cut = RenderStep(mode, 2);
-        _dispatcher.DispatchedActions.Clear();
-
-        var container = cut.Find("[data-require-birth-number]");
-        var checkbox = container.QuerySelector("input[type='checkbox']");
-        checkbox!.Change(false);
-
-        Assert.That(_dispatcher.DispatchedActions, Has.Some.TypeOf<SetCampRequireBirthNumberAction>());
-        var action = _dispatcher.DispatchedActions.OfType<SetCampRequireBirthNumberAction>().Last();
-        Assert.That(action.RequireBirthNumber, Is.False);
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step3_RequireBirthNumberSection_HasHelperText(CampFormMode mode)
-    {
-        var cut = RenderStep(mode, 2);
-
-        Assert.That(cut.Markup, Does.Contain("Při přihlášce bude nutné zadat rodné číslo dítěte"));
-    }
-
+    // A new camp keeps its questions in the form; nothing is asked of the API (none is registered here).
     [Test]
-    public void Step3_RequireBirthNumberSection_HasSectionHeader()
+    public void Step4_Create_HasTheFieldsAndTheQuestionsOfTheForm()
     {
-        var cut = RenderStep(Create, 2);
+        var cut = Render(Create, StateFor(Create, CampFormStep.Application) with
+        {
+            CustomFields = [new CreateCustomFieldRequest { FieldType = CustomFieldType.ShortText, Label = "Velikost trička" }],
+            ValidationErrors = new() { ["CustomFields"] = "Vlastní pole „Velikost trička“: nejde" }
+        });
 
-        Assert.That(cut.Markup, Does.Contain("Přihlášky"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-application-fields]"), Has.Count.EqualTo(1));
+            Assert.That(cut.Find("[data-custom-field-drafts] [data-field-row]").TextContent, Does.Contain("Velikost trička"));
+            Assert.That(cut.Find("[data-custom-fields-error]").TextContent, Does.Contain("nejde"));
+            Assert.That(cut.FindAll("[data-custom-fields-saved-at-once]"), Is.Empty);
+        });
+    }
+
+    // An edited camp has the panel of its detail: the questions exist already and every change is saved at once.
+    [Test]
+    public void Step4_Edit_HasTheFieldsAndTheSavedQuestions_AndSaysTheyAreSavedAtOnce()
+    {
+        var api = new CustomFieldsApi();
+        _ctx.Services.AddSingleton<ITabormatApiClient>(api);
+        _ctx.Services.AddSingleton<INotificationService>(new FakeNotificationService());
+        _ctx.Services.AddSingleton<IApiErrorHandler>(new ApiErrorHandler(new FakeNotificationService()));
+
+        var cut = RenderStep(Edit, CampFormStep.Application);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(api.AskedFor, Is.EqualTo(TestCampId));
+            Assert.That(cut.Find("[data-fields-table] [data-field-row]").TextContent, Does.Contain("Plavec"));
+            Assert.That(cut.FindAll("[data-custom-field-drafts]"), Is.Empty);
+            Assert.That(cut.Find("[data-custom-fields-saved-at-once]").TextContent, Does.Contain("ukládají hned"));
+            Assert.That(cut.Markup, Does.Contain("Změna platí pro přihlášky, které rodiče teprve odešlou"));
+        });
+    }
+
+    private sealed class CustomFieldsApi : FakeTabormatApiClientBase
+    {
+        public Guid? AskedFor { get; private set; }
+
+        public override Task<ICollection<CustomFieldResponse>> GetCustomFieldsAsync(Guid campId, CancellationToken ct = default)
+        {
+            AskedFor = campId;
+            return Task.FromResult<ICollection<CustomFieldResponse>>([new CustomFieldResponse { Id = Guid.NewGuid(), Label = "Plavec", FieldType = CustomFieldType.Checkbox }]);
+        }
     }
 
     // ============================================================
-    // STEP 4 - PRICING
+    // STEP 5 - PRICING
     // ============================================================
 
     [TestCase(Create)]
     [TestCase(Edit)]
     public void Step4_RendersHeading(CampFormMode mode)
     {
-        var cut = RenderStep(mode, 3);
+        var cut = RenderStep(mode, CampFormStep.Pricing);
 
         // B-027: the step publishes nothing, so it is "Cena", not "Cena a publikování".
         Assert.That(cut.FindAll("h1").Select(h => h.TextContent.Trim()), Is.EqualTo(new[] { "Cena" }));
@@ -1399,7 +1397,7 @@ public class CampFormStepsTests
     [TestCase(Edit, "Upravte cenu tábora.")]
     public void Step4_RendersSubheading(CampFormMode mode, string subheading)
     {
-        var cut = RenderStep(mode, 3);
+        var cut = RenderStep(mode, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Contain(subheading));
         Assert.That(cut.Markup, Does.Not.Contain("publikujte"));
@@ -1410,7 +1408,7 @@ public class CampFormStepsTests
     [TestCase(Edit)]
     public void Step4_FreePrice_SaysParentsGetNoInvoices(CampFormMode mode)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { Price = 0m });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { Price = 0m });
 
         Assert.That(cut.Markup, Does.Contain("Akce zdarma: rodičům se nevystavují faktury."));
         Assert.That(cut.Markup, Does.Not.Contain("zadejte 0"));
@@ -1419,7 +1417,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_DoesNotRenderStep1Fields()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Not.Contain("Základní informace"));
         Assert.That(cut.Markup, Does.Not.Contain("Fotka tábora"));
@@ -1429,7 +1427,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_DoesNotRenderStep2Fields()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Not.Contain("Datum zahájení"));
         Assert.That(cut.Markup, Does.Not.Contain("Datum ukončení"));
@@ -1439,7 +1437,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_DoesNotRenderStep3Fields()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Not.Contain("Kapacita"));
         Assert.That(cut.Markup, Does.Not.Contain("Minimální věk"));
@@ -1449,7 +1447,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_DoesNotShowStep3Heading()
     {
-        var cut = RenderStep(Edit, 3);
+        var cut = RenderStep(Edit, CampFormStep.Pricing);
 
         var headings = cut.FindAll("h1");
         Assert.That(headings.Any(h => h.TextContent.Contains("Publikum a kapacita")), Is.False);
@@ -1459,7 +1457,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_RendersPriceField()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Contain("Cena"));
     }
@@ -1467,7 +1465,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_PriceField_IsRequired()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         var labels = cut.FindAll("label");
         var priceLabel = labels.FirstOrDefault(l => l.TextContent.Contains("Cena") && !l.TextContent.Contains("publikování"));
@@ -1478,7 +1476,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_PriceField_HasNumberInput()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         var numberInputs = cut.FindAll("input[type='number']");
         Assert.That(numberInputs.Count, Is.GreaterThanOrEqualTo(1));
@@ -1487,7 +1485,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_PriceField_HasPlaceholder()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Contain("např. 5000"));
     }
@@ -1495,7 +1493,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_PriceHelperText_ShowsKc()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Contain("Cena v Kč"));
     }
@@ -1503,7 +1501,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_PriceField_NamesTheWayToACampForFree()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Contain("Akce zdarma: zadejte 0."));
     }
@@ -1512,7 +1510,7 @@ public class CampFormStepsTests
     [TestCase(Edit, 5000, "5000")]
     public void Step4_Price_ShowsValueFromState(CampFormMode mode, int price, string expected)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { Price = price });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { Price = price });
 
         Assert.That(cut.Markup, Does.Contain("Cena"));
         var numberInput = cut.Find("input[type='number']");
@@ -1522,7 +1520,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_Price_EmptyWhenNull()
     {
-        var cut = RenderStep(Create, 3);
+        var cut = RenderStep(Create, CampFormStep.Pricing);
 
         var numberInput = cut.Find("input[type='number']");
         var value = numberInput.GetAttribute("value");
@@ -1533,7 +1531,7 @@ public class CampFormStepsTests
     [TestCase(Edit, "6000", 6000)]
     public void Step4_PriceInput_DispatchesSetCampPriceAction(CampFormMode mode, string typed, int expected)
     {
-        var cut = RenderStep(mode, 3);
+        var cut = RenderStep(mode, CampFormStep.Pricing);
         _dispatcher.DispatchedActions.Clear();
 
         var numberInput = cut.Find("input[type='number']");
@@ -1547,7 +1545,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_PriceInput_DispatchesNull_WhenEmpty()
     {
-        var cut = Render(Create, new CampFormState { CurrentStep = 3, Price = 5000 });
+        var cut = Render(Create, new CampFormState { CurrentStep = CampFormStep.Pricing, Price = 5000 });
         _dispatcher.DispatchedActions.Clear();
 
         var numberInput = cut.Find("input[type='number']");
@@ -1563,7 +1561,7 @@ public class CampFormStepsTests
     [TestCase(Edit)]
     public void Step4_PriceInput_WithDecimalPoint_DispatchesTheDecimalPrice(CampFormMode mode)
     {
-        var cut = RenderStep(mode, 3);
+        var cut = RenderStep(mode, CampFormStep.Pricing);
         _dispatcher.DispatchedActions.Clear();
 
         cut.Find("input[type='number']").Input("4500.50");
@@ -1576,7 +1574,7 @@ public class CampFormStepsTests
     [TestCase(Edit)]
     public void Step4_PriceField_ShowsTheDecimalPriceExactlyAsTheBrowserTakesIt(CampFormMode mode)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { Price = 4500.5m });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { Price = 4500.5m });
 
         Assert.That(cut.Find("input[type='number']").GetAttribute("value"), Is.EqualTo("4500.5"));
     }
@@ -1586,7 +1584,7 @@ public class CampFormStepsTests
     [TestCase(Edit, "Ukládání změn...")]
     public void Step4_ShowsLoadingIndicator_WhenSubmitting(CampFormMode mode, string text)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { IsSubmitting = true });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { IsSubmitting = true });
 
         Assert.That(cut.Markup, Does.Contain(text));
         Assert.That(cut.Markup, Does.Contain("progress_activity"));
@@ -1596,7 +1594,7 @@ public class CampFormStepsTests
     [TestCase(Edit, "Ukládání změn...")]
     public void Step4_DoesNotShowLoading_WhenNotSubmitting(CampFormMode mode, string text)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { IsSubmitting = false });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { IsSubmitting = false });
 
         Assert.That(cut.Markup, Does.Not.Contain(text));
     }
@@ -1622,7 +1620,7 @@ public class CampFormStepsTests
     [TestCase(Edit)]
     public void Step4_Readiness_ListsOnlyTheUnmetConditions_WithWhereToFixThem(CampFormMode mode)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { Readiness = Readiness(policy: false) });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { Readiness = Readiness(policy: false) });
 
         var box = cut.Find("[data-before-opening]");
         Assert.Multiple(() =>
@@ -1645,7 +1643,7 @@ public class CampFormStepsTests
     [TestCase(Edit, null)]
     public void Step4_Readiness_LinksOpenInANewTab_AndCreateSaysWhenTheRegistrationOpens(CampFormMode mode, string? lead)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { Readiness = Readiness(policy: false) });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { Readiness = Readiness(policy: false) });
 
         var box = cut.Find("[data-before-opening]");
         Assert.Multiple(() =>
@@ -1661,7 +1659,7 @@ public class CampFormStepsTests
     [TestCase(Edit)]
     public void Step4_Readiness_AllMet_ShowsNoBox(CampFormMode mode)
     {
-        var cut = Render(mode, StateFor(mode, 3) with { Readiness = Readiness(policy: true) });
+        var cut = Render(mode, StateFor(mode, CampFormStep.Pricing) with { Readiness = Readiness(policy: true) });
 
         Assert.That(cut.FindAll("[data-before-opening]"), Is.Empty);
     }
@@ -1671,7 +1669,7 @@ public class CampFormStepsTests
     [TestCase(Edit)]
     public void Step4_ReadinessNotLoaded_ShowsNoBox(CampFormMode mode)
     {
-        var cut = RenderStep(mode, 3);
+        var cut = RenderStep(mode, CampFormStep.Pricing);
 
         Assert.That(cut.FindAll("[data-before-opening]"), Is.Empty);
     }
@@ -1680,7 +1678,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_Readiness_RegistrationOpen_ShowsNoBox()
     {
-        var cut = Render(Edit, StateFor(Edit, 3) with { Readiness = Readiness(policy: false, open: true) });
+        var cut = Render(Edit, StateFor(Edit, CampFormStep.Pricing) with { Readiness = Readiness(policy: false, open: true) });
 
         Assert.That(cut.FindAll("[data-before-opening]"), Is.Empty);
     }
@@ -1689,7 +1687,7 @@ public class CampFormStepsTests
     [Test]
     public void Step4_Readiness_IsNotAnAlert()
     {
-        var cut = Render(Create, StateFor(Create, 3) with { Readiness = Readiness(policy: false) });
+        var cut = Render(Create, StateFor(Create, CampFormStep.Pricing) with { Readiness = Readiness(policy: false) });
 
         Assert.That(cut.Find("[data-before-opening]").GetAttribute("role"), Is.Null);
     }

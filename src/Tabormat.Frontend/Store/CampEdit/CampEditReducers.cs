@@ -16,14 +16,14 @@ public static class CampEditReducers
     public static CampFormState ReduceLoadCampEditSuccessAction(CampFormState state, LoadCampEditSuccessAction action) =>
         !state.IsLoading || state.CampId != action.Camp.Id
             ? state
-            : state.WithCamp(action.Camp) with
+            : (state.WithCamp(action.Camp) with
             {
                 IsLoading = false,
                 LoadFailed = false,
                 CampId = action.Camp.Id,
                 PhotoUrl = action.Camp.PhotoUrl,
                 ErrorMessage = null
-            };
+            }).AsSaved();
 
     [ReducerMethod]
     public static CampFormState ReduceLoadCampEditFailureAction(CampFormState state, LoadCampEditFailureAction action) =>
@@ -40,12 +40,16 @@ public static class CampEditReducers
     public static CampFormState ReduceUpdateCampAction(CampFormState state) =>
         state with { IsSubmitting = true, ErrorMessage = null };
 
+    // Nothing is left to lose by leaving the page (CampFormState.HasUnsavedChanges): the form is as the server holds the
+    // camp, or the camp is gone.
+    private static CampFormState AsSaved(this CampFormState state) => state with { Saved = state.Input() };
+
     // Only the edit of the same camp that is still saving takes the answer (D-065).
     private static bool IsSaving(CampFormState state, Guid campId) => state.IsSubmitting && state.CampId == campId;
 
     [ReducerMethod]
     public static CampFormState ReduceUpdateCampSuccessAction(CampFormState state, UpdateCampSuccessAction action) =>
-        IsSaving(state, action.CampId) ? state with { IsSubmitting = false, ErrorMessage = null } : state;
+        IsSaving(state, action.CampId) ? (state with { IsSubmitting = false, ErrorMessage = null }).AsSaved() : state;
 
     // Field errors open the step of the first one and show the messages there (one reducer: a step change on its own
     // would clear them).
@@ -72,7 +76,7 @@ public static class CampEditReducers
 
     [ReducerMethod]
     public static CampFormState ReduceDeleteCampSuccessAction(CampFormState state, DeleteCampSuccessAction action) =>
-        IsDeleting(state, action.CampId) ? state with { IsDeleting = false, ErrorMessage = null } : state;
+        IsDeleting(state, action.CampId) ? (state with { IsDeleting = false, ErrorMessage = null }).AsSaved() : state;
 
     [ReducerMethod]
     public static CampFormState ReduceDeleteCampFailureAction(CampFormState state, DeleteCampFailureAction action) =>

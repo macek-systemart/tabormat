@@ -1,4 +1,6 @@
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Store.CampForm;
 
@@ -20,10 +22,10 @@ public static class CampFormMapping
         Capacity = camp.Capacity,
         MinAge = camp.MinAge,
         MaxAge = camp.MaxAge,
-        RequireBirthNumber = camp.RequireBirthNumber,
         ShowCapacity = camp.ShowCapacity,
         AllowWaitlist = camp.AllowWaitlist,
         WaitlistOfferDays = camp.WaitlistOfferDays,
+        FieldModes = FieldModesOf(camp),
         Price = camp.Price,
         Currency = string.IsNullOrEmpty(camp.Currency) ? "CZK" : camp.Currency,
         RegistrationOpenFrom = camp.RegistrationOpenFrom,
@@ -46,7 +48,9 @@ public static class CampFormMapping
         MaxAge = form.MaxAge,
         Price = form.Price ?? 0,
         Currency = form.Currency,
-        RequireBirthNumber = form.RequireBirthNumber,
+        RequireBirthNumber = form.Fields.IsRequired(ApplicationFieldCatalog.ChildBirthNumber),
+        FieldSettings = FieldSettingsOf(form),
+        CustomFields = form.CustomFields.Select(WithPlace).ToList(),
         ShowCapacity = form.ShowCapacity,
         AllowWaitlist = form.AllowWaitlist,
         WaitlistOfferDays = form.WaitlistOfferDays,
@@ -70,7 +74,8 @@ public static class CampFormMapping
         MaxAge = form.MaxAge,
         Price = form.Price ?? 0,
         Currency = form.Currency,
-        RequireBirthNumber = form.RequireBirthNumber,
+        RequireBirthNumber = form.Fields.IsRequired(ApplicationFieldCatalog.ChildBirthNumber),
+        FieldSettings = FieldSettingsOf(form),
         ShowCapacity = form.ShowCapacity,
         AllowWaitlist = form.AllowWaitlist,
         WaitlistOfferDays = form.WaitlistOfferDays,
@@ -79,5 +84,44 @@ public static class CampFormMapping
         // UpdateCampAsync overwrites the schedule: an untouched time goes back exactly as loaded.
         RegistrationOpenFrom = form.RegistrationOpenFrom,
         RegistrationOpenTo = form.RegistrationOpenTo
+    };
+
+    // A hidden section answers with hidden fields and the server keeps no settings of them: shown again, they start from
+    // the defaults, not all hidden.
+    private static Dictionary<string, ApplicationFieldMode> FieldModesOf(CampDetailResponse camp)
+    {
+        var modes = ApplicationFieldModes.FromResponse(camp.FieldSettings);
+        return ApplicationFieldCatalog.All.Where(f => !f.IsLocked).ToDictionary(
+            f => f.Key,
+            f => f.Section is { } section && modes.IsHidden(section) ? f.DefaultMode : modes[f.Key]);
+    }
+
+    // The API refuses a locked field and forgets the fields of a hidden section: neither is sent.
+    private static Dictionary<string, ApplicationFieldMode> FieldSettingsOf(CampFormState form) =>
+        ApplicationFieldCatalog.All
+            .Where(f => !f.IsLocked && (f.Section is null || !form.Fields.IsHidden(f.Section)))
+            .ToDictionary(f => f.Key, f => form.FieldModes[f.Key]);
+
+    // The order is the one of the list in the form.
+    private static CreateCustomFieldRequest WithPlace(CreateCustomFieldRequest question, int index) => new()
+    {
+        FieldType = question.FieldType,
+        Label = question.Label,
+        Description = question.Description,
+        IsRequired = question.IsRequired,
+        IsSensitive = question.IsSensitive,
+        EditableAfterSubmit = question.EditableAfterSubmit,
+        SortOrder = index + 1,
+        ValidationMinLength = question.ValidationMinLength,
+        ValidationMaxLength = question.ValidationMaxLength,
+        ValidationRegex = question.ValidationRegex,
+        ValidationMinValue = question.ValidationMinValue,
+        ValidationMaxValue = question.ValidationMaxValue,
+        ValidationMinDate = question.ValidationMinDate,
+        ValidationMaxDate = question.ValidationMaxDate,
+        ValidationMaxSelectCount = question.ValidationMaxSelectCount,
+        ValidationAllowedFileTypes = question.ValidationAllowedFileTypes,
+        ValidationMaxFileSizeMB = question.ValidationMaxFileSizeMB,
+        Options = question.Options
     };
 }

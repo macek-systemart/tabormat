@@ -1,3 +1,5 @@
+using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 using Fluxor;
 
 namespace Tabormat.Frontend.Store.CampForm;
@@ -11,7 +13,7 @@ public static class CampFormReducers
 
     [ReducerMethod(typeof(CampFormNextStepAction))]
     public static CampFormState ReduceCampFormNextStepAction(CampFormState state) =>
-        state with { CurrentStep = Math.Min(state.CurrentStep + 1, 3), ValidationErrors = new() };
+        state with { CurrentStep = Math.Min(state.CurrentStep + 1, CampFormStep.Last), ValidationErrors = new() };
 
     [ReducerMethod(typeof(CampFormPreviousStepAction))]
     public static CampFormState ReduceCampFormPreviousStepAction(CampFormState state) =>
@@ -86,10 +88,6 @@ public static class CampFormReducers
         state with { MaxAge = action.MaxAge, ValidationErrors = state.ValidationErrors.Without("MaxAge", "MinAge") };
 
     [ReducerMethod]
-    public static CampFormState ReduceSetCampRequireBirthNumberAction(CampFormState state, SetCampRequireBirthNumberAction action) =>
-        state with { RequireBirthNumber = action.RequireBirthNumber };
-
-    [ReducerMethod]
     public static CampFormState ReduceSetCampShowCapacityAction(CampFormState state, SetCampShowCapacityAction action) =>
         state with { ShowCapacity = action.ShowCapacity };
 
@@ -101,7 +99,49 @@ public static class CampFormReducers
     public static CampFormState ReduceSetCampWaitlistOfferDaysAction(CampFormState state, SetCampWaitlistOfferDaysAction action) =>
         state with { WaitlistOfferDays = action.WaitlistOfferDays, ValidationErrors = state.ValidationErrors.Without("WaitlistOfferDays") };
 
-    // Step 4: Pricing
+    // Step 4: Application
+    [ReducerMethod]
+    public static CampFormState ReduceSetCampFieldModeAction(CampFormState state, SetCampFieldModeAction action) =>
+        state with
+        {
+            FieldModes = new Dictionary<string, ApplicationFieldMode>(state.FieldModes) { [action.Key] = action.Mode }
+        };
+
+    [ReducerMethod]
+    public static CampFormState ReduceAddCampCustomFieldAction(CampFormState state, AddCampCustomFieldAction action) =>
+        state.WithCustomFields([.. state.CustomFields, action.Question]);
+
+    [ReducerMethod]
+    public static CampFormState ReduceChangeCampCustomFieldAction(CampFormState state, ChangeCampCustomFieldAction action) =>
+        state.WithCustomFields(state.CustomFields.Select((question, index) => index == action.Index ? action.Question : question));
+
+    [ReducerMethod]
+    public static CampFormState ReduceRemoveCampCustomFieldAction(CampFormState state, RemoveCampCustomFieldAction action) =>
+        state.WithCustomFields(state.CustomFields.Where((_, index) => index != action.Index));
+
+    [ReducerMethod]
+    public static CampFormState ReduceMoveCampCustomFieldAction(CampFormState state, MoveCampCustomFieldAction action)
+    {
+        if (action.Index < 0 || action.Index >= state.CustomFields.Count || action.To < 0 || action.To >= state.CustomFields.Count)
+        {
+            return state;
+        }
+
+        var questions = state.CustomFields.ToList();
+        var question = questions[action.Index];
+        questions.RemoveAt(action.Index);
+        questions.Insert(action.To, question);
+        return state.WithCustomFields(questions);
+    }
+
+    private static CampFormState WithCustomFields(this CampFormState state, IEnumerable<CreateCustomFieldRequest> questions) =>
+        state with
+        {
+            CustomFields = questions.ToList(),
+            ValidationErrors = state.ValidationErrors.Without(CampFormServerErrors.CustomFields)
+        };
+
+    // Step 5: Pricing
     [ReducerMethod]
     public static CampFormState ReduceSetCampPriceAction(CampFormState state, SetCampPriceAction action) =>
         state with { Price = action.Price, ValidationErrors = state.ValidationErrors.Without("Price") };

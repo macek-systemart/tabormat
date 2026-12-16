@@ -43,7 +43,10 @@ public class CampEditTests
         _notificationService = new FakeNotificationService();
         _fileUploadService = new FakeFileUploadService();
 
-        // The page makes no API request of its own (no HttpClient registered): the exemption comes with AuthState.
+        // The page makes no API request of its own (no HttpClient registered): the exemption comes with AuthState. Only the
+        // saved questions on the step „Přihláška“ load themselves.
+        _ctx.Services.AddSingleton<ITabormatApiClient>(new NoCustomFieldsApi());
+        _ctx.Services.AddSingleton<IApiErrorHandler>(new ApiErrorHandler(_notificationService));
         _ctx.Services.AddSingleton<IState<CampFormState>>(_campEditState);
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
@@ -58,6 +61,8 @@ public class CampEditTests
         _ctx.Services.AddSingleton<IState<AuthState>>(authState);
         // A refused "Uložit změny" from an earlier step moves the focus to the first invalid field (B-090).
         _ctx.JSInterop.SetupVoid("Tabormat.focusFirstInvalid", _ => true).SetVoidResult();
+        // The guard of unsaved changes (NavigationLock) talks to JS; its calls are not under test here.
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     [TearDown]
@@ -212,6 +217,7 @@ public class CampEditTests
         Assert.That(cut.Markup, Does.Contain("Základní info"));
         Assert.That(cut.Markup, Does.Contain("Termíny a logistika"));
         Assert.That(cut.Markup, Does.Contain("Publikum a kapacita"));
+        Assert.That(cut.Markup, Does.Contain("Přihláška"));
         Assert.That(cut.Markup, Does.Contain("Cena"));
     }
 
@@ -421,7 +427,7 @@ public class CampEditTests
     [Test]
     public void Step4_WhileSubmitting_NextIsDisabled_AndClickDoesNotSaveAgain()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, IsSubmitting = true });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, IsSubmitting = true });
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
 
@@ -479,7 +485,7 @@ public class CampEditTests
         cut.FindAll("aside [data-wizard-step-forward]").Single(b => b.TextContent.Contains("Cena")).Click();
 
         var setStep = _dispatcher.DispatchedActions.OfType<SetCampFormStepAction>().Single();
-        Assert.That(setStep.Step, Is.EqualTo(3));
+        Assert.That(setStep.Step, Is.EqualTo(CampFormStep.Pricing));
     }
 
     [Test]
@@ -498,7 +504,7 @@ public class CampEditTests
     [Test]
     public void Save_WithAnInvalidSkippedStep_OpensThatStepInsteadOfSaving()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, Location = "" });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, Location = "" });
         var cut = Render();
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny")).Click();
@@ -715,7 +721,7 @@ public class CampEditTests
         var to = new DateTime(2025, 6, 30, 20, 0, 0, DateTimeKind.Utc);
         _campEditState.SetState(LoadedState() with
         {
-            CurrentStep = 3,
+            CurrentStep = CampFormStep.Pricing,
             RegistrationOpenFrom = from, RegistrationOpenTo = to,
             LoadedRegistrationOpenFrom = from, LoadedRegistrationOpenTo = to
         });
@@ -734,7 +740,7 @@ public class CampEditTests
         var from = new DateTime(2025, 5, 1, 6, 0, 0, DateTimeKind.Utc);
         _campEditState.SetState(LoadedState() with
         {
-            CurrentStep = 3,
+            CurrentStep = CampFormStep.Pricing,
             RegistrationOpenFrom = from.AddDays(1),
             LoadedRegistrationOpenFrom = from
         });
@@ -753,7 +759,7 @@ public class CampEditTests
     [Test]
     public void Step4_HasNoCurrencyChoice_AndSavesWithoutCurrencyValidation()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, Currency = "" });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, Currency = "" });
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
 
@@ -784,7 +790,7 @@ public class CampEditTests
     {
         _campEditState.SetState(LoadedState() with
         {
-            CurrentStep = 3,
+            CurrentStep = CampFormStep.Pricing,
             Readiness = new RegistrationReadinessResponse
             {
                 IsRegistrationOpen = true,
@@ -807,7 +813,7 @@ public class CampEditTests
     [Test]
     public void Step4_PriceNull_ValidationError()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, Price = null });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, Price = null });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny"));
@@ -822,7 +828,7 @@ public class CampEditTests
     [Test]
     public void Step4_PriceZero_IsAFreeEvent_AndSaves()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, Price = 0 });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, Price = 0 });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny"));
@@ -835,7 +841,7 @@ public class CampEditTests
     [Test]
     public void Step4_PriceNegative_ValidationError()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, Price = -1 });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, Price = -1 });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny"));
@@ -872,7 +878,7 @@ public class CampEditTests
     [Test]
     public void LastStep_HasOnlyThePrimarySave()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3 });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing });
         var cut = Render();
 
         Assert.That(cut.FindAll("[data-save-any-step]"), Is.Empty);
@@ -935,7 +941,7 @@ public class CampEditTests
     [Test]
     public void Step4_SubmitButton_TextIsUlozitZmeny()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3 });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").FirstOrDefault(b => b.TextContent.Contains("Uložit změny"));
@@ -945,7 +951,7 @@ public class CampEditTests
     [Test]
     public void Step4_SubmitValid_DispatchesUpdateCampAction()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3 });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny"));
@@ -959,7 +965,7 @@ public class CampEditTests
     [Test]
     public void Step4_SubmitInvalid_BlocksSubmit()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3, Price = null });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing, Price = null });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny"));
@@ -971,7 +977,7 @@ public class CampEditTests
     [Test]
     public void Step4_SubmitValid_NoNextStepAction()
     {
-        _campEditState.SetState(LoadedState() with { CurrentStep = 3 });
+        _campEditState.SetState(LoadedState() with { CurrentStep = CampFormStep.Pricing });
         var cut = Render();
 
         var submitBtn = cut.FindAll("button").First(b => b.TextContent.Contains("Uložit změny"));
@@ -1132,7 +1138,8 @@ public class CampEditTests
     [TestCase(0, "Základní informace")]
     [TestCase(1, "Termíny a logistika")]
     [TestCase(2, "Publikum a kapacita")]
-    [TestCase(3, "Cena")]
+    [TestCase(CampFormStep.Application, "Přihláška")]
+    [TestCase(CampFormStep.Pricing, "Cena")]
     public void EachStep_HasSingleLevelOneHeading(int step, string title)
     {
         _campEditState.SetState(LoadedState() with { CurrentStep = step });
@@ -1140,5 +1147,51 @@ public class CampEditTests
 
         var h1 = cut.FindAll("h1");
         Assert.That(h1.Select(h => h.TextContent.Trim()), Is.EqualTo(new[] { title }));
+    }
+
+    // ============================================================
+    // LEAVING THE FORM
+    // ============================================================
+
+    // What was changed lives only in the store: the menu or the browser's back would throw it away.
+    [Test]
+    public void LeavingWithUnsavedChanges_AsksFirst_StayKeepsThePage_LeaveNavigates()
+    {
+        _campEditState.SetState(LoadedState() with { Saved = LoadedState().Input() });
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        var cut = Render();
+        var start = navigation.Uri;
+        _campEditState.SetState(_campEditState.Value with { Name = "Přejmenovaný tábor" });
+
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[role='dialog']").TextContent, Does.Contain("Odejít bez uložení?")));
+        Assert.That(navigation.Uri, Is.EqualTo(start));
+
+        cut.Find("[role='dialog'] [data-cancel]").Click();
+        Assert.That(cut.FindAll("[role='dialog']"), Is.Empty);
+
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+        cut.WaitForAssertion(() => cut.Find("[role='dialog']"));
+        cut.Find("[role='dialog'] [data-confirm]").Click();
+        cut.WaitForAssertion(() => Assert.That(navigation.Uri, Does.EndWith("/organizer/camps")));
+    }
+
+    [Test]
+    public void LeavingAnUnchangedCamp_DoesNotAsk()
+    {
+        _campEditState.SetState(LoadedState() with { Saved = LoadedState().Input(), CurrentStep = CampFormStep.Pricing });
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        var cut = Render();
+
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+
+        cut.WaitForAssertion(() => Assert.That(navigation.Uri, Does.EndWith("/organizer/camps")));
+        Assert.That(cut.FindAll("[role='dialog']"), Is.Empty);
+    }
+
+    private sealed class NoCustomFieldsApi : FakeTabormatApiClientBase
+    {
+        public override Task<ICollection<CustomFieldResponse>> GetCustomFieldsAsync(Guid campId, CancellationToken ct = default) =>
+            Task.FromResult<ICollection<CustomFieldResponse>>([]);
     }
 }

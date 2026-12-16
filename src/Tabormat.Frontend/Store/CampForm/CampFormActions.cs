@@ -24,12 +24,19 @@ public record SetCampRegistrationOpenToAction(DateTime? RegistrationOpenTo);
 public record SetCampCapacityAction(int? Capacity);
 public record SetCampMinAgeAction(int? MinAge);
 public record SetCampMaxAgeAction(int? MaxAge);
-public record SetCampRequireBirthNumberAction(bool RequireBirthNumber);
 public record SetCampShowCapacityAction(bool ShowCapacity);
 public record SetCampAllowWaitlistAction(bool AllowWaitlist);
 public record SetCampWaitlistOfferDaysAction(int WaitlistOfferDays);
 
-// Step 4: Pricing
+// Step 4: Application
+public record SetCampFieldModeAction(string Key, Tabormat.Shared.Enums.ApplicationFieldMode Mode);
+// The questions of a new camp (one of an edited camp is saved at once and never comes here), by their place in the list.
+public record AddCampCustomFieldAction(Tabormat.Shared.DTOs.CreateCustomFieldRequest Question);
+public record ChangeCampCustomFieldAction(int Index, Tabormat.Shared.DTOs.CreateCustomFieldRequest Question);
+public record RemoveCampCustomFieldAction(int Index);
+public record MoveCampCustomFieldAction(int Index, int To);
+
+// Step 5: Pricing
 public record SetCampPriceAction(decimal? Price);
 public record SetCampCurrencyAction(string Currency);
 
