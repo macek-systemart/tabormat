@@ -183,7 +183,8 @@ public class OrganizerParentErasureTests
         });
         db.ApplicationEmailLogs.Add(new ApplicationEmailLog
         {
-            Id = Guid.NewGuid(), ApplicationId = applicationId, Subject = "Přihláška Aničky", BodyPreview = "Dobrý den, Anička…", EmailType = ApplicationEmailType.System, SentAt = now,
+            Id = Guid.NewGuid(), ApplicationId = applicationId, Subject = "Přihláška Aničky", BodyPreview = "Dobrý den, Anička…", BodyText = $"Dobrý den, Anička je přijatá. {applicationId:N}",
+            AttachmentNames = "pokyny.pdf", EmailType = ApplicationEmailType.System, SentAt = now,
         });
         await db.SaveChangesAsync();
 
@@ -245,6 +246,8 @@ public class OrganizerParentErasureTests
                 Assert.That(await db.ApplicationChangeRequests.CountAsync(r => r.ApplicationId == past), Is.Zero);
                 Assert.That(await db.ApplicationChangeLogs.CountAsync(l => l.ApplicationId == past), Is.Zero);
                 Assert.That(await db.ApplicationEmailLogs.CountAsync(l => l.ApplicationId == past), Is.Zero);
+                Assert.That(await db.ApplicationEmailLogs.AnyAsync(l => l.BodyText!.Contains(past.ToString("N"))), Is.False, "the text of the e-mails is gone with them");
+                Assert.That(await db.ApplicationEmailLogs.AnyAsync(l => l.BodyText!.Contains(other.ToString("N"))), Is.True, "that of another family stays");
                 Assert.That(await db.Applications.AnyAsync(a => a.Id == past), Is.True, "the application stays with the organizer");
                 Assert.That(await db.Invoices.AnyAsync(i => i.ApplicationId == past), Is.True, "accounting documents are kept");
 

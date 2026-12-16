@@ -27,6 +27,7 @@ internal static class InboundMailProcessingServiceCollectionExtensions
 
         services.AddScoped<IInboundMailRoutingRepository, InboundMailRoutingRepository>();
         services.AddScoped<InboundMailRouter>();
+        services.AddScoped<MailThreadResolver>();
         services.AddScoped<InboundMailAnalyzer>();
         services.AddSingleton<IInboundMailProcessor, InboundMailProcessor>();
         services.AddHostedService<InboundMailBackgroundService>();

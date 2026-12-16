@@ -1,6 +1,7 @@
 using MailKit.Security;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
+using Tabormat.Application.Services;
 using Tabormat.Application.Settings;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -292,97 +293,6 @@ public class SmtpEmailSender : IEmailSender
     private static readonly System.Text.RegularExpressions.Regex HeaderName = new(
         "^[A-Za-z0-9-]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private const System.Text.RegularExpressions.RegexOptions TextOptions =
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant;
-
-    // <a href="…">…</a> with a quoted address; the text may hold other tags (a bold name), never another link (a link in a link is no link).
-    private static readonly System.Text.RegularExpressions.Regex HtmlLink = new(
-        """<a\b[^>]*?\bhref\s*=\s*(?:"(?<url>[^"]*)"|'(?<url>[^']*)')[^>]*>(?<text>(?:(?!</a\s*>).)*)</a\s*>""",
-        TextOptions | System.Text.RegularExpressions.RegexOptions.Singleline);
-
-    private static readonly System.Text.RegularExpressions.Regex AnyHtmlTag = new("<[^>]+>");
-
-    internal static string HtmlToPlainText(string html)
-    {
-        if (string.IsNullOrEmpty(html)) return string.Empty;
-
-        var text = html;
-
-        // The head (its <title> is the camp name), styles and scripts are not content: without this the title was glued
-        // to the first line of the body.
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"<(head|style|script)\b[^>]*>.*?</\1\s*>", string.Empty,
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
-
-        // A link with an address the reader can use outside the mail reads „text (address)“ (D-107: a signature of links is read in the text part
-        // too); where the text is the address (or the same after the scheme, a leading "www." and a closing slash), once. A mail or phone link is its text. Relative
-        // and other addresses mean nothing in a text part and stay the text.
-        text = HtmlLink.Replace(text, match => LinkAsText(System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value), match.Groups["text"].Value));
-
-        // Table cells of one row stay on one line, separated by a space („Částka k úhradě 4 500,00 Kč“), not glued together
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"</t[dh]>", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-        // Replace <br> with newlines
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"<br\s*/?>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-        // Add newlines after block-level closing tags
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"</(?:p|div|tr|h[1-6]|li|table)>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-        // Add separator before <hr> (with attributes too: the divider of the default signature carries a style)
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"<hr\b[^>]*>", "\n---\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-        // Strip remaining tags
-        text = AnyHtmlTag.Replace(text, string.Empty);
-
-        // Decode HTML entities
-        text = System.Net.WebUtility.HtmlDecode(text);
-
-        // A cell separator at the end of a line (the last cell of a row) is not content
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"[ \t]+\n", "\n");
-
-        // Collapse multiple blank lines into at most two newlines
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"\n{3,}", "\n\n");
-
-        return text.Trim();
-    }
-
-    // The result goes through the tag stripping that follows, so the text and the address are written as the HTML they were: the address is
-    // encoded again, and a "<" in it (it cannot be in a valid address) cannot start a tag.
-    private static string LinkAsText(string url, string innerHtml)
-    {
-        var visible = System.Net.WebUtility.HtmlDecode(AnyHtmlTag.Replace(innerHtml, string.Empty)).Trim();
-        var trimmed = url.Trim();
-
-        if (trimmed.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("tel:", StringComparison.OrdinalIgnoreCase))
-        {
-            return visible.Length > 0 ? innerHtml : System.Net.WebUtility.HtmlEncode(trimmed[(trimmed.IndexOf(':') + 1)..]);
-        }
-
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        {
-            return innerHtml;
-        }
-
-        var address = System.Net.WebUtility.HtmlEncode(trimmed);
-        if (visible.Length == 0)
-        {
-            return address;
-        }
-
-        // The text of a link that shows its address is not repeated in brackets, whether it is written with the scheme and "www." or without them:
-        // "www.tabor.cz" for "https://www.tabor.cz/" is the address once.
-        return string.Equals(BareAddress(visible), BareAddress(trimmed), StringComparison.OrdinalIgnoreCase) ? innerHtml : $"{innerHtml} ({address})";
-    }
-
-    // An address without the scheme, a leading "www." and the closing slashes: what the person reads as "the address".
-    private static string BareAddress(string value)
-    {
-        var bare = value.Trim();
-        var scheme = bare.IndexOf("://", StringComparison.Ordinal);
-        if (scheme >= 0)
-        {
-            bare = bare[(scheme + 3)..];
-        }
-
-        return (bare.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? bare[4..] : bare).TrimEnd('/');
-    }
+    /// <inheritdoc cref="EmailPlainText.FromHtml"/>
+    internal static string HtmlToPlainText(string html) => EmailPlainText.FromHtml(html);
 }

@@ -234,18 +234,8 @@ public partial class BulkEmailService : IBulkEmailService
 
             foreach (var application in message.Applications)
             {
-                await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-                {
-                    Id = Guid.NewGuid(),
-                    ApplicationId = application.Id,
-                    Subject = emailMessage.Subject,
-                    BodyPreview = EmailLogPreview.Truncate(emailMessage.Subject),
-                    EmailType = ApplicationEmailType.Custom,
-                    SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                    SentByUserId = userId,
-                    TemplateCode = templateCode,
-                    EmailMessageId = emailMessage.MessageId
-                }, cancellationToken);
+                await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                    application.Id, emailMessage, ApplicationEmailType.Custom, _timeProvider.GetUtcNow().UtcDateTime, userId), cancellationToken);
             }
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }

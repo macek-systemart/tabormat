@@ -118,6 +118,12 @@ public class InboxRepository : IInboxRepository
             .ThenBy(r => r.Id)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ApplicationEmailLog>> GetHistoryOfRepliesAsync(
+        IReadOnlyCollection<Guid> emailIds, CancellationToken cancellationToken = default) =>
+        await _context.ApplicationEmailLogs
+            .Where(l => _context.InboundEmailReplies.Any(r => emailIds.Contains(r.InboundEmailId) && r.EmailMessageId == l.EmailMessageId))
+            .ToListAsync(cancellationToken);
+
     public void AddReply(InboundEmailReply reply) => _context.InboundEmailReplies.Add(reply);
 
     public Task<InboxReplyDraft?> GetDraftAsync(Guid emailId, CancellationToken cancellationToken = default) =>

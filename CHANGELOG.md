@@ -35,6 +35,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Demo: návštěvník si založí vlastního pořadatele s názvem, logem a barvou, které pak uvidí v celé aplikaci. Dostane tábor
   s několika přihláškami a údaje k návratu, nezadává e-mail ani jiný osobní údaj a v noci se vše smaže. Počet omezují
   `Demo__MaxTrialOrganizers` (50) a `Demo__TrialOrganizersPerHour` (5 ze sítě). Pořadatel dema čte jen poštu své organizace.
+- U e-mailů odeslaných k přihlášce se ukládá celý text a názvy příloh, dřív jen předmět. Kódy a odkazy s přístupem se
+  neukládají. Text se maže s výmazem rodiče a u odpovědi ze schránky se smazáním zprávy, na kterou odpovídá.
 
 ### Změněno
 

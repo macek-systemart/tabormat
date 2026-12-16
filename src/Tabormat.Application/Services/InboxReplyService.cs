@@ -146,18 +146,8 @@ public partial class InboxReplyService : IInboxReplyService
 
             if (application is not null)
             {
-                await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-                {
-                    Id = Guid.NewGuid(),
-                    ApplicationId = application.Id,
-                    Subject = subject,
-                    BodyPreview = EmailLogPreview.Truncate(subject),
-                    EmailType = ApplicationEmailType.Custom,
-                    SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                    SentByUserId = userId,
-                    TemplateCode = TemplateCode,
-                    EmailMessageId = message.MessageId
-                }, ct);
+                await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                    application.Id, message, ApplicationEmailType.Custom, _timeProvider.GetUtcNow().UtcDateTime, userId, threadKey: email.ThreadKey), ct);
                 await _applicationEmailLogRepository.SaveChangesAsync(ct);
             }
 

@@ -21,6 +21,12 @@ public class ApplicationEmailLogConfiguration : IEntityTypeConfiguration<Applica
             .IsRequired()
             .HasMaxLength(500);
 
+        builder.Property(e => e.BodyText)
+            .IsRequired(false);
+
+        builder.Property(e => e.AttachmentNames)
+            .IsRequired(false);
+
         builder.Property(e => e.EmailType)
             .IsRequired()
             .HasConversion<string>()
@@ -66,6 +72,8 @@ public class ApplicationEmailLogConfiguration : IEntityTypeConfiguration<Applica
         builder.HasIndex(e => e.SentAt);
 
         builder.HasIndex(e => e.EmailMessageId);
+
+        builder.HasIndex(e => e.ThreadKey);
 
         // E3 matches a reply by the id the provider gave the message.
         builder.HasIndex(e => e.ProviderMessageId);

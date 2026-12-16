@@ -252,6 +252,7 @@ public sealed class InboxFixture : IDisposable
             InboundMessageId = messageId,
             Source = InboundMessageSource.Imap,
             MessageIdHeader = $"{id:N}@mail.example.test",
+            ThreadKey = id,
             FromAddress = "jana@example.test",
             FromName = "Jana Nováková",
             To = "kancelar@example.test",
@@ -306,6 +307,20 @@ public sealed class InboxFixture : IDisposable
         }
 
         return reply;
+    }
+
+    /// <summary>A line of the e-mail history of <paramref name="application"/>: an e-mail the platform sent about it, which starts a thread of its own.</summary>
+    public async Task<ApplicationEmailLog> AddSentEmailAsync(CampApplication application, Action<ApplicationEmailLog>? configure = null)
+    {
+        var messageId = Guid.NewGuid();
+        var log = new ApplicationEmailLog
+        {
+            Id = Guid.NewGuid(), ApplicationId = application.Id, Subject = "Faktura za tábor", BodyPreview = "Faktura za tábor", BodyText = "Dobrý den, posíláme fakturu.",
+            AttachmentNames = string.Empty, EmailType = ApplicationEmailType.Invoice, SentAt = Now.AddDays(-1), TemplateCode = "invoice_sent", EmailMessageId = messageId, ThreadKey = messageId
+        };
+        configure?.Invoke(log);
+        await Db.SeedAsync(log);
+        return log;
     }
 
     public static InboundEmailAttachment Attachment(

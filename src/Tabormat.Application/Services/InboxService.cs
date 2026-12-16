@@ -471,6 +471,13 @@ public class InboxService : IInboxService
     private async Task DeleteEmailsAsync(IReadOnlyCollection<InboundEmail> emails, CancellationToken cancellationToken)
     {
         var files = emails.Select(email => (email.Id, email.RawPath, MessageId: email.InboundMessageId)).ToList();
+
+        // What the organizer wrote in the answers is mail of the deleted conversation too: the history of the application keeps that they were sent, not their text.
+        foreach (var log in await _inbox.GetHistoryOfRepliesAsync([.. emails.Select(email => email.Id)], cancellationToken))
+        {
+            log.BodyText = null;
+        }
+
         foreach (var email in emails)
         {
             _inbox.Remove(email);

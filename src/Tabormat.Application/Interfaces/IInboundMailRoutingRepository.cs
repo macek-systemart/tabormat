@@ -3,6 +3,13 @@ namespace Tabormat.Application.Interfaces;
 /// <summary>An application of a camp that has not been deleted, and the camp it belongs to.</summary>
 public sealed record InboundApplicationRef(Guid ApplicationId, Guid CampId);
 
+/// <summary>A message of the organizer's mail that the headers of another one name, by one of its identifiers, and its thread.</summary>
+/// <param name="MessageId">The <c>Message-ID</c> of a received message.</param>
+/// <param name="EmailMessageId">The identifier of an e-mail the platform sent (an answer from the mailbox, an e-mail about an application).</param>
+/// <param name="ProviderMessageId">The identifier Amazon SES gave such an e-mail instead.</param>
+/// <param name="ThreadKey">Its thread.</param>
+public sealed record KnownThreadMessage(string? MessageId, Guid? EmailMessageId, string? ProviderMessageId, Guid ThreadKey);
+
 /// <summary>
 /// The lookup with which a stored inbound message is assigned to a camp and an application (E2c, D-096). It is bound to
 /// the organizer whose mailbox the message is in: whatever an identifier names, it is not found, so a message
@@ -14,10 +21,23 @@ public interface IInboundMailRoutingRepository
     /// The applications of the organizer that an e-mail of the platform was sent about: <c>ApplicationEmailLog.EmailMessageId</c>
     /// is one of <paramref name="emailMessageIds"/> or <c>ApplicationEmailLog.ProviderMessageId</c> is one of
     /// <paramref name="providerMessageIds"/> (the identifier Amazon SES gave back, which replaces our <c>Message-ID</c>). An e-mail to a parent
-    /// about several applications (a bulk e-mail) is one message, so one identifier can name several applications.
+    /// about several applications (a bulk e-mail) is one message, so one identifier can name several applications. An answer sent from the mailbox
+    /// (<c>InboundEmailReply.EmailMessageId</c>) names the application the message it answered is assigned to now, before the one its history was written to: the
+    /// organizer may have assigned or moved the message since, and an answer to an address that is not the parent's account has no history at all.
     /// </summary>
     Task<IReadOnlyList<InboundApplicationRef>> FindApplicationsBySentMessagesAsync(
         Guid organizerId,
+        IReadOnlyCollection<Guid> emailMessageIds,
+        IReadOnlyCollection<string> providerMessageIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The messages of the organizer's mail that the identifiers name, with their threads: those of the mailbox by <paramref name="messageIds"/>, the answers sent from it and the e-mails about
+    /// his applications by <paramref name="emailMessageIds"/> and <paramref name="providerMessageIds"/>. A message of another organizer is never among them.
+    /// </summary>
+    Task<IReadOnlyList<KnownThreadMessage>> FindThreadsAsync(
+        Guid organizerId,
+        IReadOnlyCollection<string> messageIds,
         IReadOnlyCollection<Guid> emailMessageIds,
         IReadOnlyCollection<string> providerMessageIds,
         CancellationToken cancellationToken = default);

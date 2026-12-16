@@ -84,6 +84,9 @@ public class AuthService : IAuthService
     }
 
     /// <summary>The answer of every accepted registration, for a new and an existing e-mail alike (D-059, B-010).</summary>
+    /// <summary>The e-mail with the link to a new password.</summary>
+    public const string PasswordResetTemplate = "password-reset";
+
     public const string RegistrationAcceptedMessage = "Na zadanou adresu jsme poslali e-mail s dalším postupem.";
 
     /// <summary>A registration before the first-run setup (400): the instance has no organization yet.</summary>
@@ -425,11 +428,11 @@ public class AuthService : IAuthService
         };
 
         var (rendered, _, renderStatusCode) = await _emailTemplateRenderer.RenderAsync(
-            "password-reset", Guid.Empty, variables, cancellationToken);
+            PasswordResetTemplate, Guid.Empty, variables, cancellationToken);
 
         var emailMessage = new EmailMessage
         {
-            TemplateCode = "password-reset",
+            TemplateCode = PasswordResetTemplate,
             To = user.Email,
             ToName = user.Email,
             Subject = renderStatusCode == 200 && rendered != null ? rendered.Subject : fallbackSubject,

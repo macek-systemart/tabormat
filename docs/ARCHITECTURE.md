@@ -364,7 +364,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `CampTransportOption` | možnost dopravy akce: N:1 Camp (kaskáda), `Direction` (tam, zpět; po vzniku se nemění), název, místo, hodina; nejvýš 30 na akci |
 | Přihláška | `Application` | N:1 Camp a rodič; `Status`, `SubmittedAt` (null = draft), zamítnutí a doplnění, `RejectedFromWaitlist`, `Version` |
 | | `ChildInfo`, `PrimaryGuardian`, `SecondaryGuardian`, `ApplicationConsents` | 1:1; řádek zástupce nemusí být a datum narození i vztah mohou chybět (podle `FieldSettings`); souhlasy s verzemi zásad, snímkem podmínek a verzí i zněním textů souhlasů pořadatele |
-| | `ApplicationDocument`, `CustomFieldValue`, `ApplicationEmailLog`, `ApplicationFile`, `WaitlistOffer` | dokumenty, odpovědi, odeslané e-maily (`EmailMessageId`, `DeliveryStatus`), „Další soubory“, nabídka místa (nejvýš jedna otevřená) |
+| | `ApplicationDocument`, `CustomFieldValue`, `ApplicationEmailLog`, `ApplicationFile`, `WaitlistOffer` | dokumenty, odpovědi, odeslané e-maily (text `BodyText`, názvy příloh, `ThreadKey`, `EmailMessageId`, `DeliveryStatus`), „Další soubory“, nabídka místa (nejvýš jedna otevřená) |
 | | `ApplicationChangeLog`, `ApplicationChangeRequest` | historie změn odeslané přihlášky (aktér, čas, pole, staré a nové hodnoty, u citlivých polí bez hodnot, `NotifiedAt` = upozornění čeká) a žádost rodiče o opravu jádra dítěte (`Status`, nejvýš jedna čekající; rodné číslo jen na čekajícím řádku, rozhodnutí ho vymaže) |
 | | `ApplicationLogistics`, `AuthorizedPickupPerson` | 1:1 doprava a předání: volba tam a zpět (`NoAction` na `CampTransportOption`, aby smazání akce neselhalo na dvou cestách kaskády) nebo vlastní doprava, poznámka, dřívější vyzvednutí a souhlas se samostatným odjezdem s verzí a zněním textu pořadatele; nejvýš 6 osob k vyzvednutí (osobní údaje dospělých, čte je jen pořadatel akce a rodič) |
 | Fakturace | `Invoice`, `Payment`, `InvoiceNumberCounter` | faktura (číslo unikátní u pořadatele, VS, `PaidAmount`, kopie dodavatele, `Version`); platby a vrácení; atomické čítače řad |
@@ -374,7 +374,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `McpAuditEntry`, `McpProposal` | audit bez argumentů; neměnné návrhy s `TargetFingerprint` (strop čekajících na uživatele), `AppliedAutomatically` |
 | | `InstanceAiSettings`, `McpToolSettings` | nastavení AI asistenta instance: jeden řádek (`Id = 1`, hlavní vypínač, automatické použití návrhů, kdo a kdy ho změnil) a stav nástrojů podle jména (chybějící = zapnutý) |
 | Pošta | `InboundMessage` | fronta stažené pošty: raw `.eml`, zdroj (IMAP, POP3), stav, pokusy; patří jednomu pořadateli |
-| | `InboundEmail`, `InboundEmailAttachment`, `InboundEmailReply`, `InboxReplyDraft` | zpracovaná zpráva (vlákno, přiřazení, ověření odesílatele, `Preview`); přílohy jen metadata; odpovědi; koncept od AI |
+| | `InboundEmail`, `InboundEmailAttachment`, `InboundEmailReply`, `InboxReplyDraft` | zpracovaná zpráva (hlavičky vlákna a `ThreadKey`, přiřazení, ověření odesílatele, `Preview`); přílohy jen metadata; odpovědi; koncept od AI |
 | Outbox | `EmailOutboxMessage`, `EmailOutboxAttachmentSet` | zprávy k publikaci (pokusy, `DeadAt`); sada příloh sdílená zprávami jednoho požadavku |
 | Demo | `DemoEmail` | kopie e-mailu, který demo zachytilo místo odeslání (`MessageId`, `OrganizerId` bez FK (i u systémového upozornění pořadateli), příjemci a `RecipientsNormalized` `;adresa;` pro hledání celé adresy, předmět, HTML jak vzniklo, text, jen názvy příloh); mimo demo prázdná |
 
@@ -488,7 +488,8 @@ aby chyba nebyla uloženým souborem) a dokončení či přerušení zapíše do
    vypne a pořadatel dostane e-mail.
 6. **Zpracování** (`InboundMailProcessor`): po jedné zprávě, rozbor MimeKitem s mezemi (`MailProcessing`), smyčky
    a vlastní automatické zprávy se zahodí, deduplikace (SHA-256; `Message-ID` jen u dvou ověřených kopií téhož odesílatele), ověření
-   odesílatele, přiřazení `InboundMailRouter` (jen vlákno `In-Reply-To`/`References` na e-mail aplikace, vždy v rámci pořadatele), jedna transakce
+   odesílatele, přiřazení `InboundMailRouter` (jen vlákno `In-Reply-To`/`References` na e-mail aplikace včetně odpovědi ze schránky, vždy v rámci
+   pořadatele), `ThreadKey` podle `MailThreadResolver` (starší poštu doplnila migrace `MailThreads` stejným pravidlem v SQL, `MailThreadBackfill`), jedna transakce
    `InboundEmail` + metadata příloh; bajty příloh se čtou vždy znovu z raw souboru. Pak upozornění pořadateli (nejvýš za 30 min).
 7. **Ověření odesílatele** (`ISenderVerifier` → `SenderVerifier`: SPF, DKIM, DMARC; výpadek DNS = `Unknown`) je **jen varování pro
    pořadatele, nikdy podmínka přijetí zprávy**.

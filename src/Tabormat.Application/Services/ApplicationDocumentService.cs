@@ -253,18 +253,8 @@ public class ApplicationDocumentService : IApplicationDocumentService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (await _emailQueueService.PublishEmailAsync(email, cancellationToken))
         {
-            await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = application.Id,
-                Subject = subject,
-                BodyPreview = EmailLogPreview.Truncate(subject),
-                EmailType = ApplicationEmailType.System,
-                SentAt = UtcNow,
-                SentByUserId = sentByUserId,
-                TemplateCode = templateCode,
-                EmailMessageId = email.MessageId
-            }, cancellationToken);
+            await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                application.Id, email, ApplicationEmailType.System, UtcNow, sentByUserId), cancellationToken);
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }
     }
@@ -738,18 +728,8 @@ public class ApplicationDocumentService : IApplicationDocumentService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (queued)
         {
-            await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = document.ApplicationId,
-                Subject = docEmailSubject,
-                BodyPreview = EmailLogPreview.Truncate(docEmailSubject),
-                EmailType = ApplicationEmailType.System,
-                SentAt = UtcNow,
-                SentByUserId = reviewerUserId,
-                TemplateCode = docTemplateCode,
-                EmailMessageId = docEmail.MessageId
-            }, cancellationToken);
+            await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                document.ApplicationId, docEmail, ApplicationEmailType.System, UtcNow, reviewerUserId), cancellationToken);
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }
 

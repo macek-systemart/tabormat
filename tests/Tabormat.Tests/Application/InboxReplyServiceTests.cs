@@ -379,12 +379,25 @@ public class InboxReplyServiceTests
             Assert.That(log.ApplicationId, Is.EqualTo(application.Id));
             Assert.That(log.EmailType, Is.EqualTo(ApplicationEmailType.Custom));
             Assert.That(log.Subject, Is.EqualTo("Re: Dotaz k táboru"));
-            Assert.That(log.BodyPreview, Is.EqualTo("Re: Dotaz k táboru"), "the text of the answer is not copied into the history");
+            Assert.That(log.BodyPreview, Is.EqualTo("Re: Dotaz k táboru"));
+            Assert.That(log.BodyText, Is.EqualTo("Dobrý den, děkujeme za zprávu."), "the history holds what the parent got");
+            Assert.That(log.ThreadKey, Is.EqualTo(emailId), "the answer is in the thread of the message it answers, not in one of its own");
             Assert.That(log.SentByUserId, Is.EqualTo(_f.OwnerUserId));
             Assert.That(log.TemplateCode, Is.EqualTo(InboxReplyService.TemplateCode));
             Assert.That(log.EmailMessageId, Is.EqualTo(response!.MessageId), "the Message-Id of the answer is derived from it (D-090)");
             Assert.That(log.SentAt, Is.EqualTo(InboxFixture.Now));
         });
+    }
+
+    [Test]
+    public async Task Reply_WithFiles_LeavesTheirNamesInTheHistory()
+    {
+        var (emailId, _) = await AssignedEmailAsync();
+
+        await ReplyAsync(emailId, attachments: [new() { FileName = "plán.pdf", Base64Content = "AAAA" }, new() { FileName = "ce\nník.xlsx", Base64Content = "AAAA" }]);
+
+        var log = await _f.Db.Context.ApplicationEmailLogs.SingleAsync();
+        Assert.That(log.AttachmentNames!.Split(ApplicationEmailLog.AttachmentNameSeparator), Is.EqualTo(new[] { "plán.pdf", "ce ník.xlsx" }));
     }
 
     [Test]

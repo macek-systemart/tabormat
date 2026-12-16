@@ -56,18 +56,8 @@ public class ParentNoticeMailer(
             return false;
         }
 
-        await emailLog.AddAsync(new ApplicationEmailLog
-        {
-            Id = Guid.NewGuid(),
-            ApplicationId = application.Id,
-            Subject = subject,
-            BodyPreview = EmailLogPreview.Truncate(plainText),
-            EmailType = ApplicationEmailType.System,
-            SentAt = time.GetUtcNow().UtcDateTime,
-            SentByUserId = sentByUserId,
-            TemplateCode = templateCode,
-            EmailMessageId = message.MessageId,
-        }, cancellationToken);
+        await emailLog.AddAsync(SentEmailLog.Create(
+            application.Id, message, ApplicationEmailType.System, time.GetUtcNow().UtcDateTime, sentByUserId, preview: plainText), cancellationToken);
         await emailLog.SaveChangesAsync(cancellationToken);
         return true;
     }

@@ -4,6 +4,9 @@ namespace Tabormat.Domain.Entities;
 
 public class ApplicationEmailLog
 {
+    /// <summary>The separator of <see cref="AttachmentNames"/> (a name is one line).</summary>
+    public const char AttachmentNameSeparator = '\n';
+
     public Guid Id { get; set; }
 
     public Guid ApplicationId { get; set; }
@@ -11,6 +14,15 @@ public class ApplicationEmailLog
     public string Subject { get; set; } = string.Empty;
 
     public string BodyPreview { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The plain text the parent got (never a code, a password or a link with a token, <c>SentEmailLog</c>). Null when there is none to show: the e-mail was sent
+    /// before the text was kept (1.1.0), or it answered a message the organizer has since deleted from the mailbox.
+    /// </summary>
+    public string? BodyText { get; set; }
+
+    /// <summary>The names of the attachments separated by <see cref="AttachmentNameSeparator"/> (never the files), empty without any; null for an e-mail from before 1.1.0.</summary>
+    public string? AttachmentNames { get; set; }
 
     public ApplicationEmailType EmailType { get; set; }
 
@@ -25,6 +37,12 @@ public class ApplicationEmailLog
     /// to a parent covering several applications (bulk) is one message, so its rows share the id; null for older rows.
     /// </summary>
     public Guid? EmailMessageId { get; set; }
+
+    /// <summary>
+    /// The thread the e-mail belongs to, the same value as <see cref="InboundEmail.ThreadKey"/>: its own <see cref="EmailMessageId"/> when it started the thread, the
+    /// thread of the message it answers when it was sent from the mailbox. Only within the organizer, and only to show the messages together.
+    /// </summary>
+    public Guid ThreadKey { get; set; }
 
     /// <summary>
     /// What the e-mail worker reported about the message (D-097). A new row starts <see cref="EmailDeliveryStatus.Queued"/>; the reports are best

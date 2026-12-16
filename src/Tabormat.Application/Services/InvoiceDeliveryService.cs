@@ -165,18 +165,8 @@ public class InvoiceDeliveryService : IInvoiceDeliveryService
 
         await _invoiceRepository.SaveChangesAsync(cancellationToken);
 
-        await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-        {
-            Id = Guid.NewGuid(),
-            ApplicationId = invoice.ApplicationId,
-            Subject = sendEmailSubject,
-            BodyPreview = EmailLogPreview.Truncate(sendEmailSubject),
-            EmailType = ApplicationEmailType.Invoice,
-            SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-            SentByUserId = organizerUserId,
-            TemplateCode = "invoice_sent",
-            EmailMessageId = sendEmail.MessageId
-        }, cancellationToken);
+        await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+            invoice.ApplicationId, sendEmail, ApplicationEmailType.Invoice, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
         await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
 
         var response = new SendInvoiceResponse
@@ -367,18 +357,8 @@ public class InvoiceDeliveryService : IInvoiceDeliveryService
             return (null, EmailNotQueuedError, 400);
         }
 
-        await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-        {
-            Id = Guid.NewGuid(),
-            ApplicationId = invoice.ApplicationId,
-            Subject = emailSubject,
-            BodyPreview = EmailLogPreview.Truncate(emailSubject),
-            EmailType = ApplicationEmailType.Invoice,
-            SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-            SentByUserId = organizerUserId,
-            TemplateCode = "invoice_reminder",
-            EmailMessageId = reminderEmail.MessageId
-        }, cancellationToken);
+        await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+            invoice.ApplicationId, reminderEmail, ApplicationEmailType.Invoice, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
         await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;

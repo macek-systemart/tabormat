@@ -30,6 +30,9 @@ public interface IInboxRepository
     /// <summary>The answers sent to the e-mail with the names of their attachments, the oldest first (B-282).</summary>
     Task<IReadOnlyList<InboundEmailReply>> GetRepliesAsync(Guid emailId, CancellationToken cancellationToken = default);
 
+    /// <summary>The lines of the histories of applications that hold the answers sent to these e-mails (one answer is one e-mail with both), tracked.</summary>
+    Task<IReadOnlyList<ApplicationEmailLog>> GetHistoryOfRepliesAsync(IReadOnlyCollection<Guid> emailIds, CancellationToken cancellationToken = default);
+
     /// <summary>Stores an answer sent to an e-mail with the next <see cref="SaveChangesAsync"/> (B-282).</summary>
     void AddReply(InboundEmailReply reply);
 

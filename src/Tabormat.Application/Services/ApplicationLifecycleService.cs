@@ -289,18 +289,8 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (await _emailQueueService.PublishEmailAsync(emailMessage, cancellationToken))
         {
-            await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = application.Id,
-                Subject = emailMessage.Subject,
-                BodyPreview = EmailLogPreview.Truncate(emailMessage.Subject),
-                EmailType = ApplicationEmailType.System,
-                SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                SentByUserId = null,
-                TemplateCode = templateCode,
-                EmailMessageId = emailMessage.MessageId
-            }, cancellationToken);
+            await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                application.Id, emailMessage, ApplicationEmailType.System, _timeProvider.GetUtcNow().UtcDateTime, null), cancellationToken);
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }
 
@@ -608,18 +598,8 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
             // History entry only for an e-mail that was actually queued (domain#19).
             if (await _emailQueueService.PublishEmailAsync(emailMessage, cancellationToken))
             {
-                await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-                {
-                    Id = Guid.NewGuid(),
-                    ApplicationId = application.Id,
-                    Subject = emailMessage.Subject,
-                    BodyPreview = EmailLogPreview.Truncate(emailMessage.Subject),
-                    EmailType = ApplicationEmailType.System,
-                    SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                    SentByUserId = organizerUserId,
-                    TemplateCode = templateCode,
-                    EmailMessageId = emailMessage.MessageId
-                }, cancellationToken);
+                await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                    application.Id, emailMessage, ApplicationEmailType.System, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
                 await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
             }
         }
@@ -737,18 +717,8 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (await _emailQueueService.PublishEmailAsync(emailMessage, cancellationToken))
         {
-            await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = application.Id,
-                Subject = emailMessage.Subject,
-                BodyPreview = EmailLogPreview.Truncate(emailMessage.Subject),
-                EmailType = ApplicationEmailType.System,
-                SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                SentByUserId = null,
-                TemplateCode = "application_cancelled",
-                EmailMessageId = emailMessage.MessageId
-            }, cancellationToken);
+            await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                application.Id, emailMessage, ApplicationEmailType.System, _timeProvider.GetUtcNow().UtcDateTime, null), cancellationToken);
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }
 
@@ -1007,18 +977,8 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
                     if (!await _emailQueueService.PublishEmailAsync(emailMessage, cancellationToken))
                         continue;
 
-                    await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-                    {
-                        Id = Guid.NewGuid(),
-                        ApplicationId = application.Id,
-                        Subject = emailMessage.Subject,
-                        BodyPreview = EmailLogPreview.Truncate(emailMessage.Subject),
-                        EmailType = ApplicationEmailType.System,
-                        SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                        SentByUserId = userId,
-                        TemplateCode = bulkTemplateCode,
-                        EmailMessageId = emailMessage.MessageId
-                    }, cancellationToken);
+                    await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                        application.Id, emailMessage, ApplicationEmailType.System, _timeProvider.GetUtcNow().UtcDateTime, userId), cancellationToken);
                     await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
                 }
             }

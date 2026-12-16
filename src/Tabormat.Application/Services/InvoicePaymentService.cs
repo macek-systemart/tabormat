@@ -178,18 +178,8 @@ public class InvoicePaymentService : IInvoicePaymentService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (payQueued)
         {
-            await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = invoice.ApplicationId,
-                Subject = payEmailSubject,
-                BodyPreview = EmailLogPreview.Truncate(payEmailSubject),
-                EmailType = ApplicationEmailType.Invoice,
-                SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                SentByUserId = organizerUserId,
-                TemplateCode = "payment_confirmed",
-                EmailMessageId = payEmail.MessageId
-            }, cancellationToken);
+            await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                invoice.ApplicationId, payEmail, ApplicationEmailType.Invoice, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }
 
@@ -328,18 +318,8 @@ public class InvoicePaymentService : IInvoicePaymentService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (refundQueued)
         {
-            await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = invoice.ApplicationId,
-                Subject = refundEmailSubject,
-                BodyPreview = EmailLogPreview.Truncate(refundEmailSubject),
-                EmailType = ApplicationEmailType.Invoice,
-                SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                SentByUserId = organizerUserId,
-                TemplateCode = "payment_refunded",
-                EmailMessageId = refundEmail.MessageId
-            }, cancellationToken);
+            await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                invoice.ApplicationId, refundEmail, ApplicationEmailType.Invoice, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
         }
 
@@ -464,18 +444,8 @@ public class InvoicePaymentService : IInvoicePaymentService
             // History entry only for an e-mail that was actually queued (domain#19).
             if (cancelQueued)
             {
-                await _applicationEmailLogRepository.AddAsync(new ApplicationEmailLog
-                {
-                    Id = Guid.NewGuid(),
-                    ApplicationId = invoice.ApplicationId,
-                    Subject = cancelEmailSubject,
-                    BodyPreview = EmailLogPreview.Truncate(cancelEmailSubject),
-                    EmailType = ApplicationEmailType.Invoice,
-                    SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                    SentByUserId = organizerUserId,
-                    TemplateCode = "invoice_cancelled",
-                    EmailMessageId = cancelEmail.MessageId
-                }, cancellationToken);
+                await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
+                    invoice.ApplicationId, cancelEmail, ApplicationEmailType.Invoice, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
                 await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
             }
         }

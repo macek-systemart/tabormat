@@ -133,6 +133,9 @@ public class InboundEmailConfiguration : IEntityTypeConfiguration<InboundEmail>
             .HasFilter("\"ReadAt\" IS NULL AND \"ArchivedAt\" IS NULL")
             .HasDatabaseName(UnreadIndexName);
 
+        // The messages of one thread and the list of the mailbox by threads.
+        builder.HasIndex(e => new { e.OrganizerId, e.ThreadKey });
+
         builder.HasIndex(e => new { e.OrganizerId, e.ApplicationId });
 
         builder.HasIndex(e => new { e.OrganizerId, e.CampId });

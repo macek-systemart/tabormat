@@ -492,18 +492,8 @@ public class WaitlistService : IWaitlistService
         // History entry only for an e-mail that was actually queued (domain#19).
         if (await _emailQueue.PublishEmailAsync(emailMessage, cancellationToken))
         {
-            await _emailLogs.AddAsync(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(),
-                ApplicationId = application.Id,
-                Subject = emailMessage.Subject,
-                BodyPreview = EmailLogPreview.Truncate(emailMessage.Subject),
-                EmailType = ApplicationEmailType.System,
-                SentAt = _timeProvider.GetUtcNow().UtcDateTime,
-                SentByUserId = organizerUserId,
-                TemplateCode = OfferTemplateCode,
-                EmailMessageId = emailMessage.MessageId
-            }, cancellationToken);
+            await _emailLogs.AddAsync(SentEmailLog.Create(
+                application.Id, emailMessage, ApplicationEmailType.System, _timeProvider.GetUtcNow().UtcDateTime, organizerUserId), cancellationToken);
             await _emailLogs.SaveChangesAsync(cancellationToken);
         }
     }

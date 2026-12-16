@@ -395,10 +395,16 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<Guid>("ApplicationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AttachmentNames")
+                        .HasColumnType("text");
+
                     b.Property<string>("BodyPreview")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("BodyText")
+                        .HasColumnType("text");
 
                     b.Property<string>("DeliveryStatus")
                         .IsRequired()
@@ -434,6 +440,9 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid>("ThreadKey")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ApplicationId");
@@ -445,6 +454,8 @@ namespace Tabormat.Infrastructure.Migrations
                     b.HasIndex("SentAt");
 
                     b.HasIndex("SentByUserId");
+
+                    b.HasIndex("ThreadKey");
 
                     b.ToTable("ApplicationEmailLogs", (string)null);
                 });
@@ -1947,6 +1958,9 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("ThreadKey")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("To")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1980,6 +1994,8 @@ namespace Tabormat.Infrastructure.Migrations
 
                     b.HasIndex("OrganizerId", "ReceivedAt")
                         .IsDescending(false, true);
+
+                    b.HasIndex("OrganizerId", "ThreadKey");
 
                     b.ToTable("InboundEmails", (string)null);
                 });

@@ -93,7 +93,7 @@ Stav: ✅ hotovo · 🧩 částečně · ⚠️ problém · ⏸ na této instanc
 | Faktury | Po splatnosti (denní job) | ✅ | Označí odeslané a částečně uhrazené faktury, faktury na 0 Kč a akce zdarma přeskočí; automatické upomínky nejsou. |
 | Faktury | Číslování, VS, SPD QR, DPH | ✅ | Šablona řady pořadatele nebo akce (výchozí `{RRRR}{NNNN}`), VS z čísla a DPH 21 % u plátce. |
 | E-maily | Transakční e-maily | ✅ | Outbox → SMTP přímo z API, s opakováním; e-mail bez nastavené pošty čeká a neztratí se; šablony a spouštěče v §6. |
-| E-maily | Příjem pošty a ověření odesílatele | ✅ | Pošta přichází jen stažením z vlastní schránky pořadatele (IMAP/POP3, řádek níže). K přihlášce se zpráva přiřadí podle hlaviček `In-Reply-To`/`References`, které ukazují na e-mail odeslaný aplikací, jinak ji přiřadí pořadatel ručně; SPF, DKIM a DMARC se ověří jen jako varování (SPF bez obálky SMTP). |
+| E-maily | Příjem pošty a ověření odesílatele | ✅ | Pošta přichází jen stažením z vlastní schránky pořadatele (IMAP/POP3, řádek níže). K přihlášce se zpráva přiřadí podle hlaviček `In-Reply-To`/`References`, které ukazují na e-mail odeslaný aplikací nebo na odpověď ze schránky, jinak ji přiřadí pořadatel ručně; SPF, DKIM a DMARC se ověří jen jako varování (SPF bez obálky SMTP). |
 | E-maily | Schránka pořadatele | ✅ | Seznam s filtry a hledáním, detail, přiřazení k přihlášce, archiv, spam, mazání a hromadné akce; obsah schránky čte jen pořadatel. |
 | E-maily | Odpověď ze schránky | ✅ | Přes vlastní SMTP pořadatele, jinak přes SMTP instance, s přílohami do 8 MB a rychlými odpověďmi; nejvýš 30 za hodinu. |
 | E-maily | Příloha e-mailu → přihláška | ✅ | Příloha se uloží jako dokument za rodiče (volitelně rovnou schválený) nebo do „Další soubory“; neověřený nebo cizí odesílatel dá varování. |

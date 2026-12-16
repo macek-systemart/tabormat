@@ -243,6 +243,80 @@ public class MailboxMailProcessingTests
         Assert.That(email.ApplicationId, Is.Null);
     }
 
+    // ---------- the threads ----------
+
+    private async Task<Guid> ReplyAsync(Guid emailId, string body)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var (response, error, _) = await scope.ServiceProvider.GetRequiredService<IInboxReplyService>()
+            .ReplyAsync(_organizer.OrganizerId!.Value, _organizer.UserId, false, emailId, new InboxReplyRequest { Body = body }, null);
+        Assert.That(error, Is.Null);
+        return response!.MessageId;
+    }
+
+    // The message is not the parent's (another address of the family), so the answer to it has no line in the history of the application: only the mailbox knows it was sent.
+    [Test]
+    public async Task AnAnswerToAnAnswerFromTheMailbox_FollowsTheApplicationTheMessageWasAssignedTo_AndStaysInTheThread()
+    {
+        var first = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example")));
+        Assert.That(first.ApplicationId, Is.Null);
+        var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
+        var unassigned = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{replyId:N}@{SentDomain}")));
+        await _factory.WithDbAsync(db => db.InboundEmails.Where(e => e.Id == first.Id).ExecuteUpdateAsync(set => set
+            .SetProperty(e => e.ApplicationId, _applicationId).SetProperty(e => e.CampId, _campId).SetProperty(e => e.AssignmentSource, InboundAssignmentSource.Manual)));
+        var assigned = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{replyId:N}@{SentDomain}")));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await _factory.WithDbAsync(db => db.ApplicationEmailLogs.AnyAsync(l => l.EmailMessageId == replyId)), Is.False);
+            Assert.That(unassigned.ApplicationId, Is.Null, "the answered message was nobody's when this one came");
+            Assert.That(assigned.ApplicationId, Is.EqualTo(_applicationId));
+            Assert.That(assigned.AssignmentSource, Is.EqualTo(InboundAssignmentSource.Thread));
+            Assert.That(new[] { unassigned.ThreadKey, assigned.ThreadKey }, Is.All.EqualTo(first.ThreadKey));
+        });
+    }
+
+    // The organizer moved the message to another application after he had answered it: the history of the first one still has the answer, the next message goes where the conversation is now.
+    [Test]
+    public async Task AnAnswerToAnAnswer_OfAMessageMovedToAnotherApplication_GoesToTheNewOne()
+    {
+        var parent = await _factory.RegisterParentAsync();
+        var other = await parent.SubmitNewApplicationAsync(_campId);
+        var first = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example")));
+        var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
+        await _factory.WithDbAsync(async db =>
+        {
+            db.ApplicationEmailLogs.Add(new ApplicationEmailLog
+            {
+                Id = Guid.NewGuid(), ApplicationId = _applicationId, Subject = "Re: Dotaz", BodyPreview = "Re: Dotaz", EmailType = ApplicationEmailType.Custom, SentAt = DateTime.UtcNow,
+                EmailMessageId = replyId, ThreadKey = first.ThreadKey
+            });
+            await db.SaveChangesAsync();
+            await db.InboundEmails.Where(e => e.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(e => e.ApplicationId, other));
+        });
+
+        var next = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{replyId:N}@{SentDomain}")));
+
+        Assert.That(next.ApplicationId, Is.EqualTo(other));
+    }
+
+    // Somebody sends a message with the Message-ID of another one: it is stored without it, and it must not get into the conversation by it either.
+    [Test]
+    public async Task AMessageWithACopiedMessageId_DoesNotJoinTheThreadOfTheOriginal()
+    {
+        var messageId = NewMessageId().Trim('<', '>');
+        var original = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.MessageId = messageId)));
+        var copy = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.MessageId = messageId)));
+        var answer = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = messageId)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(copy.MessageIdHeader, Is.Null);
+            Assert.That(copy.ThreadKey, Is.EqualTo(copy.Id));
+            Assert.That(answer.ThreadKey, Is.EqualTo(original.ThreadKey));
+        });
+    }
+
     [TestCase("X-Tabormat-Notification")]
     [TestCase("X-Tabormat-Loop")]
     public async Task OurOwnNotification_ComingBackThroughTheMailbox_IsDropped_AndItsFileIsDeleted(string headerName)

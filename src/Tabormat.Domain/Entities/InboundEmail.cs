@@ -32,6 +32,13 @@ public class InboundEmail
 
     public string References { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The thread the message belongs to (<c>MailThreadResolver</c>): the key of the nearest message of the organizer its <c>In-Reply-To</c> and <c>References</c> name,
+    /// otherwise one made of the oldest identifier it carries. Set once, when the message is processed. It shows the messages of a conversation together and nothing
+    /// more: the application of a message is decided apart (<see cref="ApplicationId"/>). The answers sent to the message (<see cref="Replies"/>) are in its thread.
+    /// </summary>
+    public Guid ThreadKey { get; set; }
+
     public string FromAddress { get; set; } = string.Empty;
 
     public string FromName { get; set; } = string.Empty;

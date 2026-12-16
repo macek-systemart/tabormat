@@ -943,6 +943,38 @@ public class InboxServiceTests
         });
     }
 
+    // Spam, the delete of one message and of many go through one method; what the organizer wrote in the answers leaves the history of the application with the message.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task DeletingAMessage_TakesTheTextOfItsAnswersFromTheHistoryOfTheApplication_AndLeavesTheOtherEmails(bool spam)
+    {
+        var application = await _f.AddApplicationAsync("jana@example.test");
+        var email = await _f.AddEmailAsync(e => e.ApplicationId = application.Id);
+        var reply = await _f.AddReplyAsync(email);
+        var answer = await _f.AddSentEmailAsync(application, l => { l.EmailMessageId = reply.EmailMessageId; l.BodyText = reply.Body; });
+        var other = await _f.AddSentEmailAsync(application);
+
+        await _service.UpdateAsync(_f.OrganizerId, _f.OwnerUserId, false, (await _f.AddEmailAsync()).Id, new UpdateInboxMessageRequest { IsSpam = true });
+        Assert.That((await _f.Db.ReadAsync(c => c.ApplicationEmailLogs.SingleAsync(l => l.Id == answer.Id))).BodyText, Is.EqualTo(reply.Body), "another message was deleted");
+
+        if (spam)
+        {
+            await _service.UpdateAsync(_f.OrganizerId, _f.OwnerUserId, false, email.Id, new UpdateInboxMessageRequest { IsSpam = true });
+        }
+        else
+        {
+            await Bulk(InboxBulkAction.Delete, email.Id);
+        }
+
+        var logs = await _f.Db.ReadAsync(c => c.ApplicationEmailLogs.ToDictionaryAsync(l => l.Id, l => l.BodyText));
+        Assert.Multiple(() =>
+        {
+            Assert.That(logs, Has.Count.EqualTo(2), "the history still says that the answer was sent");
+            Assert.That(logs[answer.Id], Is.Null);
+            Assert.That(logs[other.Id], Is.EqualTo("Dobrý den, posíláme fakturu."));
+        });
+    }
+
     [Test]
     public async Task Update_NotSpam_IsRefused_AndChangesNothing()
     {

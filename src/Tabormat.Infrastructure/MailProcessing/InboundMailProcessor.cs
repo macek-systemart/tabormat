@@ -243,7 +243,7 @@ public sealed class InboundMailProcessor : IInboundMailProcessor
         var verification = await analyzer.VerifyAsync(analysis, cancellationToken);
         var routing = await analyzer.RouteAsync(analysis, claimed.Delivery, cancellationToken);
 
-        var stored = await PlaceAsync(db, storage, claimed, analysis, verification, routing, cancellationToken);
+        var stored = await PlaceAsync(db, storage, services.GetRequiredService<MailThreadResolver>(), claimed, analysis, verification, routing, cancellationToken);
         if (stored is not null)
         {
             await NotifyAsync(services, stored);
@@ -272,7 +272,7 @@ public sealed class InboundMailProcessor : IInboundMailProcessor
     // indexes also settle the race of two copies processed at the same time: the one that loses it looks again, and by then the other
     // copy is in the mailbox. Returns the e-mail this call stored; null when it stored none (a duplicate, or taken over by another processor).
     private async Task<InboundEmail?> PlaceAsync(
-        TabormatDbContext db, IFileStorageService storage, Claimed claimed, InboundMailAnalysis analysis,
+        TabormatDbContext db, IFileStorageService storage, MailThreadResolver threads, Claimed claimed, InboundMailAnalysis analysis,
         InboundSenderVerification verification, InboundRouting routing, CancellationToken cancellationToken)
     {
         var organizerId = claimed.Delivery.OrganizerId;
@@ -289,6 +289,7 @@ public sealed class InboundMailProcessor : IInboundMailProcessor
 
             var withoutMessageId = placement is Placement.OtherSender or Placement.Unproven;
             var email = BuildEmail(claimed, analysis, verification, routing, withoutMessageId);
+            email.ThreadKey = await threads.ResolveAsync(email, cancellationToken);
             switch (await SaveProcessedAsync(db, claimed, email, withoutMessageId ? InboundMailFailure.MessageIdConflict : null, cancellationToken))
             {
                 case SaveResult.Saved:
