@@ -1,0 +1,66 @@
+---
+// The hero of the landing page: Starlight's hero over the photo of a camp, full width of the window.
+// The photo is an illustration generated for the project (not a real camp), see src/assets/README.md.
+import { Image } from 'astro:assets';
+import Default from '@astrojs/starlight/components/Hero.astro';
+import camp from '../assets/hero-camp.webp';
+---
+
+<div class="tm-hero">
+  <div class="tm-hero-photo" aria-hidden="true">
+    <Image src={camp} alt="" widths={[640, 1024, 1600, 2400]} sizes="100vw" loading="eager" fetchpriority="high" decoding="async" />
+  </div>
+  <Default />
+</div>
+
+<style>
+  .tm-hero {
+    position: relative;
+    isolation: isolate;
+  }
+  /* Full bleed out of the content column, up to the header of the page. */
+  .tm-hero-photo {
+    position: absolute;
+    z-index: -1;
+    inset-block: calc(-1 * var(--tm-hero-lift, 1.5rem)) 0;
+    inset-inline-start: 50%;
+    width: 100vw;
+    transform: translateX(-50%);
+    overflow: hidden;
+  }
+  .tm-hero-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 60%;
+  }
+  /* Keeps the text readable (4.5:1) and fades the photo into the page. */
+  .tm-hero-photo::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60rem 26rem at center 45%, var(--tm-hero-veil-strong), transparent 75%),
+      linear-gradient(to bottom, var(--tm-hero-veil) 0%, var(--tm-hero-veil) 60%, var(--sl-color-bg) 100%);
+  }
+  .tm-hero :global(.hero) {
+    grid-template-columns: 100%;
+    padding-block: clamp(3.5rem, calc(1rem + 14vmin), 10rem);
+  }
+  .tm-hero :global(.stack),
+  .tm-hero :global(.copy) {
+    text-align: center;
+    align-items: center;
+  }
+  .tm-hero :global(.copy > *) {
+    max-width: 46ch;
+  }
+  .tm-hero :global(.copy h1) {
+    max-width: 22ch;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .tm-hero :global(.actions) {
+    justify-content: center;
+  }
+</style>

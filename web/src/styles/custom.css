@@ -29,6 +29,9 @@
   --sl-color-accent-low: hsl(142, 60%, 14%);
   --sl-color-accent: hsl(142, 76%, 42%);
   --sl-color-accent-high: hsl(142, 80%, 80%);
+  /* Veil over the photo of the hero (components/Hero.astro). */
+  --tm-hero-veil: rgb(16 20 18 / 45%);
+  --tm-hero-veil-strong: rgb(16 20 18 / 55%);
 }
 
 :root[data-theme='light'] {
@@ -37,6 +40,13 @@
   --sl-color-accent-high: hsl(142, 75%, 18%);
   /* White on the dark green keeps 4.5:1 for small text (black would not). */
   --sl-color-text-invert: #ffffff;
+  --tm-hero-veil: rgb(255 255 255 / 40%);
+  --tm-hero-veil-strong: rgb(255 255 255 / 70%);
+}
+
+/* The photo of the hero is as wide as the window: no horizontal scroll by the width of the scrollbar. */
+body {
+  overflow-x: clip;
 }
 
 /* Shared blocks of the landing and project pages. */
