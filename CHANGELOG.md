@@ -21,6 +21,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   ostatní vestavěná pole včetně data narození a celé části o zákonných zástupcích jdou u akce skrýt, nechat nepovinná
   nebo vyžadovat (v API `fieldSettings`). Skryté pole zmizí z přihlášky, exportů, PDF i nástupní
   kontroly; co je vyplněné z dřívějška, pořadatel vidí dál.
+- Průvodce přihláškou se rodiče ptá jen na pole, která akce chce, hvězdičku mají jen povinná a krok zákonných zástupců
+  u akce bez zástupců není. Změní-li pořadatel pole nebo otázky během vyplňování, odeslání rodiče dovede k tomu, co chybí.
 - Přihláška bez zákonného zástupce: e-maily chodí na účet rodiče, faktura a PDF jsou na jméno dítěte a e-mail účtu.
 - Vlastní otázky přihlášky jdou přidat, upravit a seřadit rovnou při zakládání akce (v API `customFields`); chyba v jedné
   otázce nezaloží nic.

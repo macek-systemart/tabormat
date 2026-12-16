@@ -9,19 +9,13 @@ namespace Tabormat.Frontend.Store.ApplicationWizard;
 /// <summary>
 /// The rules of the application wizard's steps, as messages keyed by the field names the steps read their errors by.
 /// The birth number, e-mail and phone rules are the server's (<see cref="BirthNumber"/> and <see cref="ContactRules"/>
-/// in Shared), so the wizard never accepts what the API rejects; the messages are the wizard's own. The page decides when
-/// a step is checked (<c>Pages/Parent/ApplicationWizard.razor</c>).
+/// in Shared), and so is what the camp requires (<see cref="ApplicationFieldRules"/>), so the wizard never accepts what the
+/// API rejects; the messages are the wizard's own. A field the camp hides is not checked, even when a draft has a value in
+/// it, and every message belongs to a field on the page. The page decides when a step is checked
+/// (<c>Pages/Parent/ApplicationWizard.razor</c>).
 /// </summary>
 public static class ApplicationWizardValidator
 {
-    /// <summary>The birth number field is shown unless the camp turned it off.</summary>
-    public static bool ShowsBirthNumber(CampDetailResponse? camp)
-        => camp?.RequireBirthNumber != false;
-
-    /// <summary>The camp requires the birth number of a Czech child only.</summary>
-    public static bool RequiresBirthNumber(CampDetailResponse? camp, string nationality)
-        => camp?.RequireBirthNumber == true && nationality == "CZ";
-
     /// <summary>The terms consent exists only when the camp has terms with a text.</summary>
     public static bool ShowsCampTermsConsent(CampDetailResponse? camp)
         => camp?.TermsEnabled == true && !string.IsNullOrWhiteSpace(camp?.TermsText);
@@ -31,6 +25,8 @@ public static class ApplicationWizardValidator
     public static Dictionary<string, string> ValidateChild(ApplicationWizardState state, CampDetailResponse? camp, DateOnly today)
     {
         var errors = new Dictionary<string, string>();
+        var fields = ApplicationFieldModes.FromResponse(camp?.FieldSettings);
+        var missing = ApplicationFieldRules.MissingOfChild(fields, ApplicationWizardFields.Child(state, fields));
 
         if (string.IsNullOrWhiteSpace(state.FirstName))
         {
@@ -50,14 +46,12 @@ public static class ApplicationWizardValidator
             errors["LastName"] = "Příjmení musí mít alespoň 2 znaky";
         }
 
-        if (!state.DateOfBirth.HasValue)
+        if (missing.Contains(ApplicationFieldCatalog.ChildDateOfBirth))
         {
             errors["DateOfBirth"] = "Datum narození je povinné";
         }
-        else
+        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) && state.DateOfBirth is { } dateOfBirth)
         {
-            var dateOfBirth = state.DateOfBirth.Value;
-
             if (dateOfBirth >= today)
             {
                 errors["DateOfBirth"] = "Datum narození musí být v minulosti";
@@ -78,39 +72,36 @@ public static class ApplicationWizardValidator
             }
         }
 
-        if (!state.Gender.HasValue)
+        if (missing.Contains(ApplicationFieldCatalog.ChildGender))
         {
             errors["Gender"] = "Pohlaví je povinné";
         }
 
-        if (string.IsNullOrWhiteSpace(state.Nationality))
+        if (missing.Contains(ApplicationFieldCatalog.ChildNationality))
         {
             errors["Nationality"] = "Státní občanství je povinné";
         }
 
-        // BirthNumber validation: conditional on nationality and camp setting
-        if (ShowsBirthNumber(camp))
+        if (missing.Contains(ApplicationFieldCatalog.ChildBirthNumber))
         {
-            if (RequiresBirthNumber(camp, state.Nationality) && string.IsNullOrWhiteSpace(state.BirthNumber))
-            {
-                errors["BirthNumber"] = "Rodné číslo je povinné pro české státní občanství";
-            }
-            else if (!string.IsNullOrWhiteSpace(state.BirthNumber))
-            {
-                var birthNumberError = BirthNumberError(state.BirthNumber);
-                if (birthNumberError != null)
-                {
-                    errors["BirthNumber"] = birthNumberError;
-                }
-            }
+            errors["BirthNumber"] = "Rodné číslo je povinné pro české státní občanství";
+        }
+        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) && !string.IsNullOrWhiteSpace(state.BirthNumber)
+            && BirthNumberError(state.BirthNumber) is { } birthNumberError)
+        {
+            errors["BirthNumber"] = birthNumberError;
         }
 
-        if (!state.HealthInsuranceCompanyId.HasValue)
+        if (missing.Contains(ApplicationFieldCatalog.ChildInsurance))
         {
             errors["HealthInsuranceCompanyId"] = "Zdravotní pojišťovna je povinná";
         }
 
-        if (!string.IsNullOrWhiteSpace(state.HealthRestrictions) && state.HealthRestrictions.Length > 1000)
+        if (missing.Contains(ApplicationFieldCatalog.ChildHealthRestrictions))
+        {
+            errors["HealthRestrictions"] = "Zdravotní omezení je povinné. Když dítě žádné nemá, napište to";
+        }
+        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions) && state.HealthRestrictions?.Length > 1000)
         {
             errors["HealthRestrictions"] = "Zdravotní omezení může mít maximálně 1000 znaků";
         }
@@ -146,32 +137,54 @@ public static class ApplicationWizardValidator
         return age;
     }
 
-    /// <summary>Step „Zákonní zástupci“: the primary guardian always, the second one when the parent added them.</summary>
-    public static Dictionary<string, string> ValidateGuardians(ApplicationWizardState state)
+    /// <summary>Step „Zákonní zástupci“: the first guardian as the camp asks for them, the second one when the camp requires them or the parent added them.</summary>
+    public static Dictionary<string, string> ValidateGuardians(ApplicationWizardState state, ApplicationFieldModes fields)
     {
         var errors = new Dictionary<string, string>();
 
-        ValidateGuardian(
-            isRequired: true,
-            firstName: state.PrimaryGuardianFirstName,
-            lastName: state.PrimaryGuardianLastName,
-            relationship: state.PrimaryGuardianRelationship,
-            email: state.PrimaryGuardianEmail,
-            phone: state.PrimaryGuardianPhone,
-            address: state.PrimaryGuardianAddress,
-            fieldPrefix: "PrimaryGuardian",
-            errors);
-
-        if (state.HasSecondaryGuardian)
+        if (ApplicationWizardFields.HasPrimaryGuardian(fields))
         {
+            var missing = ApplicationFieldRules.MissingOfPrimaryGuardian(fields, ApplicationWizardFields.PrimaryGuardian(state));
+            var hasName = !fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianName);
             ValidateGuardian(
-                isRequired: true,
-                firstName: state.SecondaryGuardianFirstName,
-                lastName: state.SecondaryGuardianLastName,
-                relationship: state.SecondaryGuardianRelationship,
-                email: state.SecondaryGuardianEmail,
-                phone: state.SecondaryGuardianPhone,
-                address: state.SecondaryGuardianAddress,
+                ApplicationWizardFields.PrimaryGuardian(state) with
+                {
+                    FirstName = hasName ? state.PrimaryGuardianFirstName : null,
+                    LastName = hasName ? state.PrimaryGuardianLastName : null,
+                    Phone = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianPhone) ? null : state.PrimaryGuardianPhone,
+                    Address = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianAddress) ? null : state.PrimaryGuardianAddress
+                },
+                needsName: missing.Contains(ApplicationFieldCatalog.PrimaryGuardianName),
+                needsRelationship: missing.Contains(ApplicationFieldCatalog.PrimaryGuardianRelationship),
+                needsEmail: fields.IsRequired(ApplicationFieldCatalog.PrimaryGuardian),
+                needsPhone: missing.Contains(ApplicationFieldCatalog.PrimaryGuardianPhone),
+                needsAddress: missing.Contains(ApplicationFieldCatalog.PrimaryGuardianAddress),
+                fieldPrefix: "PrimaryGuardian",
+                errors);
+
+            // A required guardian none of whose fields is required: any of them will do, so the first one on the page says it.
+            if (missing.Contains(ApplicationFieldCatalog.PrimaryGuardian))
+            {
+                errors[FirstFieldOfPrimaryGuardian(fields)] = "Vyplňte o zástupci aspoň jeden údaj";
+            }
+        }
+
+        if (ApplicationWizardFields.FillsSecondaryGuardian(state, fields))
+        {
+            // Stricter than the API where the second guardian is optional: one the parent added has a name and a relationship.
+            var missing = ApplicationFieldRules.MissingOfSecondaryGuardian(fields, ApplicationWizardFields.SecondaryGuardian(state));
+            ValidateGuardian(
+                ApplicationWizardFields.SecondaryGuardian(state) with
+                {
+                    Phone = fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianPhone) ? null : state.SecondaryGuardianPhone,
+                    Email = fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianEmail) ? null : state.SecondaryGuardianEmail,
+                    Address = fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianAddress) ? null : state.SecondaryGuardianAddress
+                },
+                needsName: true,
+                needsRelationship: true,
+                needsEmail: fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardianEmail),
+                needsPhone: fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardianPhone),
+                needsAddress: fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardianAddress),
                 fieldPrefix: "SecondaryGuardian",
                 errors);
         }
@@ -179,86 +192,91 @@ public static class ApplicationWizardValidator
         return errors;
     }
 
+    private static string FirstFieldOfPrimaryGuardian(ApplicationFieldModes fields) =>
+        !fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianName) ? "PrimaryGuardianFirstName"
+        : !fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianRelationship) ? "PrimaryGuardianRelationship"
+        : !fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianPhone) ? "PrimaryGuardianPhone"
+        : "PrimaryGuardianAddress";
+
     private static void ValidateGuardian(
-        bool isRequired,
-        string? firstName,
-        string? lastName,
-        Relationship? relationship,
-        string? email,
-        string? phone,
-        string? address,
+        GuardianFieldValues guardian,
+        bool needsName,
+        bool needsRelationship,
+        bool needsEmail,
+        bool needsPhone,
+        bool needsAddress,
         string fieldPrefix,
         Dictionary<string, string> errors)
     {
-        if (string.IsNullOrWhiteSpace(firstName))
+        if (string.IsNullOrWhiteSpace(guardian.FirstName))
         {
-            if (isRequired)
+            if (needsName)
             {
                 errors[$"{fieldPrefix}FirstName"] = "Jméno je povinné";
             }
         }
-        else if (firstName.Length < 2)
+        else if (guardian.FirstName.Length < 2)
         {
             errors[$"{fieldPrefix}FirstName"] = "Jméno musí mít alespoň 2 znaky";
         }
-        else if (firstName.Length > 50)
+        else if (guardian.FirstName.Length > 50)
         {
             errors[$"{fieldPrefix}FirstName"] = "Jméno může mít maximálně 50 znaků";
         }
 
-        if (string.IsNullOrWhiteSpace(lastName))
+        if (string.IsNullOrWhiteSpace(guardian.LastName))
         {
-            if (isRequired)
+            if (needsName)
             {
                 errors[$"{fieldPrefix}LastName"] = "Příjmení je povinné";
             }
         }
-        else if (lastName.Length < 2)
+        else if (guardian.LastName.Length < 2)
         {
             errors[$"{fieldPrefix}LastName"] = "Příjmení musí mít alespoň 2 znaky";
         }
-        else if (lastName.Length > 50)
+        else if (guardian.LastName.Length > 50)
         {
             errors[$"{fieldPrefix}LastName"] = "Příjmení může mít maximálně 50 znaků";
         }
 
-        if (!relationship.HasValue)
+        if (needsRelationship && !guardian.Relationship.HasValue)
         {
-            if (isRequired)
-            {
-                errors[$"{fieldPrefix}Relationship"] = "Vztah k dítěti je povinný";
-            }
+            errors[$"{fieldPrefix}Relationship"] = "Vztah k dítěti je povinný";
         }
 
-        if (string.IsNullOrWhiteSpace(email))
+        if (string.IsNullOrWhiteSpace(guardian.Email))
         {
-            if (isRequired)
+            if (needsEmail)
             {
                 errors[$"{fieldPrefix}Email"] = "E-mail je povinný";
             }
         }
-        else if (!ContactRules.IsValidEmail(email))
+        else if (!ContactRules.IsValidEmail(guardian.Email))
         {
             errors[$"{fieldPrefix}Email"] = "E-mail nemá platný formát";
         }
 
-        if (string.IsNullOrWhiteSpace(phone))
+        if (string.IsNullOrWhiteSpace(guardian.Phone))
         {
-            if (isRequired)
+            if (needsPhone)
             {
                 errors[$"{fieldPrefix}Phone"] = "Telefon je povinný";
             }
         }
-        else
+        else if (PhoneError(guardian.Phone) is { } phoneError)
         {
-            var phoneError = PhoneError(phone);
-            if (!string.IsNullOrWhiteSpace(phoneError))
-            {
-                errors[$"{fieldPrefix}Phone"] = phoneError;
-            }
+            errors[$"{fieldPrefix}Phone"] = phoneError;
         }
 
-        if (!string.IsNullOrWhiteSpace(address) && address.Length > 200)
+        if (string.IsNullOrWhiteSpace(guardian.Address))
+        {
+            if (needsAddress)
+            {
+                errors[$"{fieldPrefix}Address"] = "Adresa je povinná";
+            }
+        }
+        else if (guardian.Address.Length > 200)
         {
             errors[$"{fieldPrefix}Address"] = "Adresa může mít maximálně 200 znaků";
         }
@@ -310,7 +328,12 @@ public static class ApplicationWizardValidator
             errors["OrganizerPrivacyPolicyConsent"] = ConfirmThisConsent;
         }
 
-        if (!string.IsNullOrWhiteSpace(state.ParentNote) && state.ParentNote.Length > 1000)
+        var fields = ApplicationFieldModes.FromResponse(camp?.FieldSettings);
+        if (fields.IsRequired(ApplicationFieldCatalog.ParentNote) && string.IsNullOrWhiteSpace(state.ParentNote))
+        {
+            errors["ParentNote"] = "Poznámka rodiče je povinná";
+        }
+        else if (!fields.IsHidden(ApplicationFieldCatalog.ParentNote) && state.ParentNote?.Length > 1000)
         {
             errors["ParentNote"] = "Poznámka rodiče může mít maximálně 1000 znaků";
         }

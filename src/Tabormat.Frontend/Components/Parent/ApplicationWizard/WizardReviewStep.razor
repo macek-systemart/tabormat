@@ -1,4 +1,5 @@
 @using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Shared
 @using Fluxor
 
 @inject IState<ApplicationWizardState> WizardState
@@ -38,75 +39,123 @@
                 <dt class="text-text-muted">Jméno</dt>
                 <dd class="font-medium text-text-primary">@($"{WizardState.Value.FirstName} {WizardState.Value.LastName}".Trim())</dd>
             </div>
-            <div class="space-y-1">
-                <dt class="text-text-muted">Datum narození</dt>
-                <dd class="font-medium text-text-primary">@FormatDateOnly(WizardState.Value.DateOfBirth)</dd>
-            </div>
-            <div class="space-y-1">
-                <dt class="text-text-muted">Pohlaví</dt>
-                <dd class="font-medium text-text-primary">@GetGenderLabel(WizardState.Value.Gender)</dd>
-            </div>
-            <div class="space-y-1">
-                <dt class="text-text-muted">Státní občanství</dt>
-                <dd class="font-medium text-text-primary">@GetNationalityLabel(WizardState.Value.Nationality)</dd>
-            </div>
-            @if (ShouldShowBirthNumber() && !string.IsNullOrWhiteSpace(WizardState.Value.BirthNumber))
+            @if (Shows(ApplicationFieldCatalog.ChildDateOfBirth))
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Datum narození</dt>
+                    <dd class="font-medium text-text-primary">@FormatDateOnly(WizardState.Value.DateOfBirth)</dd>
+                </div>
+            }
+            @if (Shows(ApplicationFieldCatalog.ChildGender))
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Pohlaví</dt>
+                    <dd class="font-medium text-text-primary">@GetGenderLabel(WizardState.Value.Gender)</dd>
+                </div>
+            }
+            @if (Shows(ApplicationFieldCatalog.ChildNationality))
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Státní občanství</dt>
+                    <dd class="font-medium text-text-primary">@GetNationalityLabel(WizardState.Value.Nationality)</dd>
+                </div>
+            }
+            @if (Shows(ApplicationFieldCatalog.ChildBirthNumber) && !string.IsNullOrWhiteSpace(WizardState.Value.BirthNumber))
             {
                 <div class="space-y-1">
                     <dt class="text-text-muted">Rodné číslo</dt>
                     <dd class="font-medium text-text-primary">@WizardState.Value.BirthNumber</dd>
                 </div>
             }
-            <div class="space-y-1">
-                <dt class="text-text-muted">Zdravotní pojišťovna</dt>
-                <dd class="font-medium text-text-primary">@GetSelectedInsuranceLabel()</dd>
-            </div>
-            <div class="space-y-1 sm:col-span-2">
-                <dt class="text-text-muted">Zdravotní omezení</dt>
-                <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.HealthRestrictions)</dd>
-            </div>
+            @if (Shows(ApplicationFieldCatalog.ChildInsurance))
+            {
+                <div class="space-y-1">
+                    <dt class="text-text-muted">Zdravotní pojišťovna</dt>
+                    <dd class="font-medium text-text-primary">@GetSelectedInsuranceLabel()</dd>
+                </div>
+            }
+            @if (Shows(ApplicationFieldCatalog.ChildHealthRestrictions))
+            {
+                <div class="space-y-1 sm:col-span-2">
+                    <dt class="text-text-muted">Zdravotní omezení</dt>
+                    <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.HealthRestrictions)</dd>
+                </div>
+            }
         </dl>
     </article>
 
-    <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="guardians">
-        <div class="flex items-center justify-between gap-3">
-            <h2 class="text-xl font-bold text-text-primary">Zákonní zástupci</h2>
-            <button type="button"
-                    class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
-                    data-edit-step="1"
-                    disabled="@IsSubmitting"
-                    @onclick="@(() => OnEditStep.InvokeAsync(1))">
-                Upravit
-            </button>
-        </div>
-        <div class="grid gap-4 md:grid-cols-2">
-            <div class="rounded-lg border border-border p-4 space-y-2">
-                <p class="text-sm font-semibold text-text-primary">Zástupce 1</p>
-                <p class="text-sm text-text-secondary">@($"{WizardState.Value.PrimaryGuardianFirstName} {WizardState.Value.PrimaryGuardianLastName}".Trim())</p>
-                <p class="text-sm text-text-secondary">@GetRelationshipLabel(WizardState.Value.PrimaryGuardianRelationship)</p>
-                <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianEmail)</p>
-                <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianPhone)</p>
-                <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianAddress)</p>
+    @if (HasPrimaryGuardian || HasSecondaryGuardian)
+    {
+        <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="guardians">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-xl font-bold text-text-primary">Zákonní zástupci</h2>
+                <button type="button"
+                        class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                        data-edit-step="1"
+                        disabled="@IsSubmitting"
+                        @onclick="@(() => OnEditStep.InvokeAsync(1))">
+                    Upravit
+                </button>
             </div>
-            @if (WizardState.Value.HasSecondaryGuardian)
-            {
-                <div class="rounded-lg border border-border p-4 space-y-2">
-                    <p class="text-sm font-semibold text-text-primary">Zástupce 2</p>
-                    <p class="text-sm text-text-secondary">@($"{WizardState.Value.SecondaryGuardianFirstName} {WizardState.Value.SecondaryGuardianLastName}".Trim())</p>
-                    <p class="text-sm text-text-secondary">@GetRelationshipLabel(WizardState.Value.SecondaryGuardianRelationship)</p>
-                    <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianEmail)</p>
-                    <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianPhone)</p>
-                    <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianAddress)</p>
-                </div>
-            }
-            else
-            {
-                <div class="rounded-lg border border-dashed border-border p-4">
-                    <p class="text-sm text-text-muted">Druhý zákonný zástupce nebyl vyplněn.</p>
-                </div>
-            }
-        </div>
-    </article>
+            <div class="grid gap-4 md:grid-cols-2">
+                @if (HasPrimaryGuardian && IsPrimaryGuardianFilledIn)
+                {
+                    <div class="rounded-lg border border-border p-4 space-y-2" data-review-primary-guardian>
+                        <p class="text-sm font-semibold text-text-primary">Zástupce 1</p>
+                        @if (Shows(ApplicationFieldCatalog.PrimaryGuardianName))
+                        {
+                            <p class="text-sm text-text-secondary">@GetValueOrDash($"{WizardState.Value.PrimaryGuardianFirstName} {WizardState.Value.PrimaryGuardianLastName}")</p>
+                        }
+                        @if (Shows(ApplicationFieldCatalog.PrimaryGuardianRelationship))
+                        {
+                            <p class="text-sm text-text-secondary">@GetRelationshipLabel(WizardState.Value.PrimaryGuardianRelationship)</p>
+                        }
+                        <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianEmail)</p>
+                        @if (Shows(ApplicationFieldCatalog.PrimaryGuardianPhone))
+                        {
+                            <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianPhone)</p>
+                        }
+                        @if (Shows(ApplicationFieldCatalog.PrimaryGuardianAddress))
+                        {
+                            <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.PrimaryGuardianAddress)</p>
+                        }
+                    </div>
+                }
+                else if (HasPrimaryGuardian)
+                {
+                    <div class="rounded-lg border border-dashed border-border p-4">
+                        <p class="text-sm text-text-muted">Zákonný zástupce nebyl vyplněn.</p>
+                    </div>
+                }
+                @if (ApplicationWizardFields.FillsSecondaryGuardian(WizardState.Value, Wizard.Fields))
+                {
+                    <div class="rounded-lg border border-border p-4 space-y-2" data-review-secondary-guardian>
+                        <p class="text-sm font-semibold text-text-primary">Zástupce 2</p>
+                        <p class="text-sm text-text-secondary">@GetValueOrDash($"{WizardState.Value.SecondaryGuardianFirstName} {WizardState.Value.SecondaryGuardianLastName}")</p>
+                        <p class="text-sm text-text-secondary">@GetRelationshipLabel(WizardState.Value.SecondaryGuardianRelationship)</p>
+                        @if (Shows(ApplicationFieldCatalog.SecondaryGuardianEmail))
+                        {
+                            <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianEmail)</p>
+                        }
+                        @if (Shows(ApplicationFieldCatalog.SecondaryGuardianPhone))
+                        {
+                            <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianPhone)</p>
+                        }
+                        @if (Shows(ApplicationFieldCatalog.SecondaryGuardianAddress))
+                        {
+                            <p class="text-sm text-text-secondary">@GetValueOrDash(WizardState.Value.SecondaryGuardianAddress)</p>
+                        }
+                    </div>
+                }
+                else if (HasSecondaryGuardian)
+                {
+                    <div class="rounded-lg border border-dashed border-border p-4">
+                        <p class="text-sm text-text-muted">Druhý zákonný zástupce nebyl vyplněn.</p>
+                    </div>
+                }
+            </div>
+        </article>
+    }
 
     @if (Wizard.CustomFields.Count > 0)
     {
@@ -165,10 +214,13 @@
                     <dd class="font-medium text-text-primary">@(WizardState.Value.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne")</dd>
                 </div>
             }
-            <div class="space-y-1 sm:col-span-2">
-                <dt class="text-text-muted">Poznámka rodiče</dt>
-                <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.ParentNote)</dd>
-            </div>
+            @if (Shows(ApplicationFieldCatalog.ParentNote))
+            {
+                <div class="space-y-1 sm:col-span-2">
+                    <dt class="text-text-muted">Poznámka rodiče</dt>
+                    <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.ParentNote)</dd>
+                </div>
+            }
         </dl>
     </article>
 
@@ -234,8 +286,15 @@
     private bool ShouldShowCampTermsConsent()
         => ApplicationWizardValidator.ShowsCampTermsConsent(Wizard.Camp);
 
-    private bool ShouldShowBirthNumber()
-        => ApplicationWizardValidator.ShowsBirthNumber(Wizard.Camp);
+    private bool Shows(string key) => !Wizard.Fields.IsHidden(key);
+
+    private bool HasPrimaryGuardian => ApplicationWizardFields.HasPrimaryGuardian(Wizard.Fields);
+
+    private bool HasSecondaryGuardian => ApplicationWizardFields.HasSecondaryGuardian(Wizard.Fields);
+
+    /// <summary>An optional guardian the parent left alone is said to be missing instead of a card of dashes.</summary>
+    private bool IsPrimaryGuardianFilledIn => Wizard.Fields.IsRequired(ApplicationFieldCatalog.PrimaryGuardian)
+        || ApplicationFieldRules.IsPrimaryGuardianFilled(Wizard.Fields, ApplicationWizardFields.PrimaryGuardian(WizardState.Value));
 
     private static string FormatDateOnly(DateOnly? value)
         => value.HasValue ? value.Value.ToString("dd.MM.yyyy") : "—";

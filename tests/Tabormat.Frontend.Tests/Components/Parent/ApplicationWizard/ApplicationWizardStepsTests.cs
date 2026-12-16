@@ -34,6 +34,17 @@ public class ApplicationWizardStepsTests
         Assert.That(steps.Previous(ApplicationWizardSteps.Consents), Is.EqualTo(ApplicationWizardSteps.Guardians));
     }
 
+    [Test]
+    public void ACampWithoutGuardians_SkipsTheirStep()
+    {
+        var steps = new ApplicationWizardSteps(hasCustomFields: true, hasDocuments: false, hasGuardians: false);
+
+        Assert.That(steps.Active.Select(s => s.Title), Is.EqualTo(new[] { "Dítě", "Doplňující údaje", "Souhlasy", "Kontrola" }));
+        Assert.That(steps.Next(ApplicationWizardSteps.ChildInfo), Is.EqualTo(ApplicationWizardSteps.CustomFields));
+        Assert.That(steps.Previous(ApplicationWizardSteps.CustomFields), Is.EqualTo(ApplicationWizardSteps.ChildInfo));
+        Assert.That((steps.ToVisual(ApplicationWizardSteps.CustomFields), steps.ToLogical(1)), Is.EqualTo((1, ApplicationWizardSteps.CustomFields)));
+    }
+
     [TestCase(ApplicationWizardSteps.ChildInfo, 0)]
     [TestCase(ApplicationWizardSteps.Guardians, 1)]
     [TestCase(ApplicationWizardSteps.Consents, 2)]

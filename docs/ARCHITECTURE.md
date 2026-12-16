@@ -554,6 +554,9 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
 - **Průvodce akce** (`Store/CampForm`, `Components/Organizer/CampForm/`): kroky jen jménem z `CampFormStep`. Krok Přihláška kreslí pole z
   `ApplicationFieldCatalog` (`CampApplicationFields`); vlastní otázky nové akce drží stav do založení (`CampCustomFieldDrafts`), u existující je
   `CustomFieldPanel` ukládá hned, formulář otázky je jeden (`CustomFieldDialog`). Odchod z rozepsané stránky hlídá `UnsavedChangesGuard`.
+- **Pole přihlášky podle akce:** komponenty dostanou `ApplicationFieldModes` z `fieldSettings` akce a vlastní pravidlo si nepíší. V průvodci
+  přihláškou je drží `ApplicationWizardContext.Fields`; co se podle nich kreslí, kontroluje a odesílá, skládá `ApplicationWizardFields`
+  (skryté pole jde na server prázdné, i když ho koncept má). Detail a seznamy řádek nebo sloupec vynechají jen u skrytého pole bez hodnoty (`IsShown`).
 - **ApiClient:** `ApiClient/TabormatApiClient.Generated.cs` (NSwag, `bash tools/gen-api-client.sh --client`) + jediný ruční
   `TabormatApiClient.InvoiceUpload.partial.cs`; DTO ze Shared. Přímý `HttpClient` jen pro binární stahování a multipart (hromadný
   e-mail, `InboxReplyClient`), každé místo s komentářem.

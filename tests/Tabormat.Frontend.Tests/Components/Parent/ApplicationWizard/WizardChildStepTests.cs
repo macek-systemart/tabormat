@@ -5,6 +5,7 @@ using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.ApplicationWizard;
 using Tabormat.Frontend.Store.Auth;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Fluxor;
@@ -457,18 +458,18 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
-    public void Step1_BirthNumberVisible_WhenRequireBirthNumberTrue()
+    public void Step1_BirthNumberVisible_WhenBirthNumberRequired()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         var cut = Render();
 
         Assert.That(cut.FindAll("[data-field='birth-number']").Count, Is.EqualTo(1));
     }
 
     [Test]
-    public void Step1_BirthNumberHidden_WhenRequireBirthNumberFalse()
+    public void Step1_BirthNumberHidden_WhenBirthNumberHidden()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = false);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Hidden)));
         var cut = Render();
 
         Assert.That(cut.FindAll("[data-field='birth-number']").Count, Is.EqualTo(0));
@@ -477,7 +478,7 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     [Test]
     public void Step1_BirthNumberNotRequired_ForNonCzNationality()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "DE", BirthNumber = null }));
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
@@ -488,9 +489,9 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
-    public void Step1_BirthNumberNotRequired_WhenRequireBirthNumberFalse()
+    public void Step1_BirthNumberNotRequired_WhenBirthNumberHidden()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = false);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Hidden)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = null }));
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
@@ -547,7 +548,7 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     [Test]
     public void Step1_FieldOrder_NationalityBeforeBirthNumberBeforeDateOfBirth()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "CZ" }));
         var cut = Render();
 
@@ -562,9 +563,9 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
-    public void Step1_DateOfBirthReadOnly_WhenCzAndRequireBirthNumberAndValidBirthNumber()
+    public void Step1_DateOfBirthReadOnly_WhenCzAndBirthNumberRequiredAndValidBirthNumber()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = "140510/1005" }));
         var cut = Render();
 
@@ -573,9 +574,9 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
-    public void Step1_DateOfBirthEditable_WhenSkAndRequireBirthNumberTrue()
+    public void Step1_DateOfBirthEditable_WhenSkAndBirthNumberRequired()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = "140510/1005" }));
         var cut = Render();
 
@@ -586,7 +587,7 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     [Test]
     public void Step1_DateOfBirthEditable_WhenNonCzNationality()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "DE", BirthNumber = null }));
         var cut = Render();
 
@@ -595,20 +596,20 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
-    public void Step1_DateOfBirthEditable_WhenRequireBirthNumberFalse()
+    public void Step1_DateOfBirthEditable_WhenBirthNumberHidden()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = false);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Hidden)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = null }));
         var cut = Render();
 
         var dateInput = cut.Find("input[type='date']");
-        Assert.That(dateInput.HasAttribute("disabled"), Is.False, "DOB should be editable when RequireBirthNumber is false");
+        Assert.That(dateInput.HasAttribute("disabled"), Is.False, "DOB should be editable when the camp does not ask for the birth number");
     }
 
     [Test]
     public void Step1_DateOfBirthShowsHelperText_WhenCzAutoExtract()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = "140510/1005" }));
         var cut = Render();
 
@@ -621,7 +622,7 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     [Test]
     public void Step1_ComputedDateOfBirth_IsNotMarkedRequired_EditableOneIs()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = "140510/1005" }));
         var cut = Render();
 
@@ -675,7 +676,7 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     [Test]
     public void Step1_DateOfBirthNoHelperText_WhenSkNationality()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = "140510/1005" }));
         var cut = Render();
 
@@ -684,9 +685,9 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
-    public void Step1_BirthNumberNotRequired_ForSkNationality_WhenRequireBirthNumberTrue()
+    public void Step1_BirthNumberNotRequired_ForSkNationality_WhenBirthNumberRequired()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => c.RequireBirthNumber = true);
+        _apiClient.CampDetailResult = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required)));
         _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = null }));
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();

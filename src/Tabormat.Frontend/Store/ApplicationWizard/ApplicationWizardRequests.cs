@@ -1,50 +1,54 @@
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Store.ApplicationWizard;
 
-/// <summary>What the application wizard sends to the API when the parent submits: one request per step, from the state.</summary>
+/// <summary>
+/// What the application wizard sends to the API when the parent submits: one request per step, from the state. A field the
+/// camp does not ask for goes empty, whatever a draft from the time it did holds.
+/// </summary>
 public static class ApplicationWizardRequests
 {
-    public static UpsertChildInfoRequest ChildInfo(ApplicationWizardState state)
+    public static UpsertChildInfoRequest ChildInfo(ApplicationWizardState state, ApplicationFieldModes fields) => new()
     {
-        return new UpsertChildInfoRequest
-        {
-            FirstName = state.FirstName.Trim(),
-            LastName = state.LastName.Trim(),
-            DateOfBirth = state.DateOfBirth?.ToDateTime(TimeOnly.MinValue),
-            Gender = state.Gender,
-            Nationality = state.Nationality,
-            BirthNumber = string.IsNullOrWhiteSpace(state.BirthNumber) ? null : state.BirthNumber.Trim(),
-            HealthInsuranceCompanyId = state.HealthInsuranceCompanyId,
-            HealthRestrictions = string.IsNullOrWhiteSpace(state.HealthRestrictions) ? null : state.HealthRestrictions.Trim()
-        };
-    }
+        FirstName = state.FirstName.Trim(),
+        LastName = state.LastName.Trim(),
+        DateOfBirth = fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) ? null : state.DateOfBirth?.ToDateTime(TimeOnly.MinValue),
+        Gender = fields.IsHidden(ApplicationFieldCatalog.ChildGender) ? null : state.Gender,
+        Nationality = ApplicationWizardFields.Nationality(state, fields),
+        BirthNumber = fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) ? null : TextOrNull(state.BirthNumber),
+        HealthInsuranceCompanyId = fields.IsHidden(ApplicationFieldCatalog.ChildInsurance) ? null : state.HealthInsuranceCompanyId,
+        HealthRestrictions = fields.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions) ? null : TextOrNull(state.HealthRestrictions)
+    };
 
-    public static UpsertGuardiansRequest Guardians(ApplicationWizardState state)
-        => new()
-        {
-            PrimaryGuardian = new PrimaryGuardianRequest
+    public static UpsertGuardiansRequest Guardians(ApplicationWizardState state, ApplicationFieldModes fields) => new()
+    {
+        PrimaryGuardian = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian)
+            ? null
+            : new PrimaryGuardianRequest
             {
-                FirstName = state.PrimaryGuardianFirstName.Trim(),
-                LastName = state.PrimaryGuardianLastName.Trim(),
-                Relationship = state.PrimaryGuardianRelationship,
+                FirstName = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianName) ? string.Empty : state.PrimaryGuardianFirstName.Trim(),
+                LastName = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianName) ? string.Empty : state.PrimaryGuardianLastName.Trim(),
+                Relationship = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianRelationship) ? null : state.PrimaryGuardianRelationship,
                 Email = state.PrimaryGuardianEmail.Trim(),
-                Phone = state.PrimaryGuardianPhone.Trim(),
-                Address = string.IsNullOrWhiteSpace(state.PrimaryGuardianAddress) ? null : state.PrimaryGuardianAddress.Trim()
+                Phone = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianPhone) ? string.Empty : state.PrimaryGuardianPhone.Trim(),
+                Address = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianAddress) ? null : TextOrNull(state.PrimaryGuardianAddress)
             },
-            SecondaryGuardian = state.HasSecondaryGuardian
-                ? new SecondaryGuardianRequest
-                {
-                    FirstName = string.IsNullOrWhiteSpace(state.SecondaryGuardianFirstName) ? null : state.SecondaryGuardianFirstName.Trim(),
-                    LastName = string.IsNullOrWhiteSpace(state.SecondaryGuardianLastName) ? null : state.SecondaryGuardianLastName.Trim(),
-                    Relationship = state.SecondaryGuardianRelationship,
-                    Email = string.IsNullOrWhiteSpace(state.SecondaryGuardianEmail) ? null : state.SecondaryGuardianEmail.Trim(),
-                    Phone = string.IsNullOrWhiteSpace(state.SecondaryGuardianPhone) ? null : state.SecondaryGuardianPhone.Trim(),
-                    Address = string.IsNullOrWhiteSpace(state.SecondaryGuardianAddress) ? null : state.SecondaryGuardianAddress.Trim()
-                }
-                : null
-        };
+        SecondaryGuardian = ApplicationWizardFields.FillsSecondaryGuardian(state, fields)
+            ? new SecondaryGuardianRequest
+            {
+                FirstName = TextOrNull(state.SecondaryGuardianFirstName),
+                LastName = TextOrNull(state.SecondaryGuardianLastName),
+                Relationship = state.SecondaryGuardianRelationship,
+                Email = fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianEmail) ? null : TextOrNull(state.SecondaryGuardianEmail),
+                Phone = fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianPhone) ? null : TextOrNull(state.SecondaryGuardianPhone),
+                Address = fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianAddress) ? null : TextOrNull(state.SecondaryGuardianAddress)
+            }
+            : null
+    };
+
+    private static string? TextOrNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <param name="camp">A camp without terms gets <c>CampTermsConsent = false</c> whatever the state holds.</param>
     public static UpsertConsentsRequest Consents(ApplicationWizardState state, CampDetailResponse? camp)
@@ -56,7 +60,9 @@ public static class ApplicationWizardRequests
             OrganizerPrivacyPolicyVersion = state.OrganizerPrivacyPolicyVersion,
             DataProcessingVersion = state.DataProcessingVersion,
             PrivacyPolicyConsentTextVersion = state.PrivacyPolicyConsentTextVersion,
-            ParentNote = string.IsNullOrWhiteSpace(state.ParentNote) ? null : state.ParentNote.Trim()
+            ParentNote = ApplicationFieldModes.FromResponse(camp?.FieldSettings).IsHidden(ApplicationFieldCatalog.ParentNote)
+                ? null
+                : TextOrNull(state.ParentNote)
         };
 
     /// <summary>

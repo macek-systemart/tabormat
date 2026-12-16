@@ -1,6 +1,8 @@
 using Tabormat.Frontend.Store.ApplicationWizard;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
+using static Tabormat.Frontend.Tests.TestDoubles.ApplicationWizardTestData;
 
 namespace Tabormat.Frontend.Tests.Store.ApplicationWizard;
 
@@ -13,7 +15,7 @@ public class ApplicationWizardRequestsTests
     [TestCase("US")]
     public void ChildInfo_SendsTheChosenCountryCode(string code)
     {
-        var request = ApplicationWizardRequests.ChildInfo(new ApplicationWizardState { Nationality = code });
+        var request = ApplicationWizardRequests.ChildInfo(new ApplicationWizardState { Nationality = code }, Defaults);
 
         Assert.That(request.Nationality, Is.EqualTo(code));
     }
@@ -23,9 +25,62 @@ public class ApplicationWizardRequestsTests
     [TestCase(Relationship.Mother)]
     public void Guardians_SendTheRelationshipAsChosen(Relationship? relationship)
     {
-        var request = ApplicationWizardRequests.Guardians(new ApplicationWizardState { PrimaryGuardianRelationship = relationship });
+        var request = ApplicationWizardRequests.Guardians(new ApplicationWizardState { PrimaryGuardianRelationship = relationship }, Defaults);
 
         Assert.That(request.PrimaryGuardian!.Relationship, Is.EqualTo(relationship));
+    }
+
+    // A draft from the time the camp asked for everything: what it hides now goes empty, however the state is filled.
+    [Test]
+    public void HiddenFields_GoEmpty_WhateverTheStateHolds()
+    {
+        var camp = CreateCamp(c => c.FieldSettings = AllFields(ApplicationFieldMode.Hidden));
+        var hidden = ApplicationFieldModes.FromResponse(camp.FieldSettings);
+        var state = CreateReviewReadyState(s => s with { Nationality = "SK" });
+
+        var child = ApplicationWizardRequests.ChildInfo(state, hidden);
+        var guardians = ApplicationWizardRequests.Guardians(state, hidden);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((child.FirstName, child.LastName), Is.EqualTo(("Jan", "Novák")));
+            Assert.That((child.DateOfBirth, child.Gender, child.BirthNumber, child.HealthInsuranceCompanyId, child.HealthRestrictions), Is.EqualTo(((DateTime?)null, (Gender?)null, (string?)null, (Guid?)null, (string?)null)));
+            Assert.That(child.Nationality, Is.EqualTo("CZ"), "nobody was asked: the default of the contract");
+            Assert.That(guardians.PrimaryGuardian, Is.Null);
+            Assert.That(guardians.SecondaryGuardian, Is.Null);
+            Assert.That(ApplicationWizardRequests.Consents(state, camp).ParentNote, Is.Null);
+        });
+    }
+
+    // The first guardian without some of its fields still goes with the account's e-mail; a hidden field of the second one is left out.
+    [Test]
+    public void HiddenFieldsOfAShownGuardian_GoEmpty_TheRestStays()
+    {
+        var fields = ApplicationFieldModes.FromResponse(Modes(
+            (ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.PrimaryGuardianRelationship, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.SecondaryGuardianEmail, ApplicationFieldMode.Hidden)));
+
+        var request = ApplicationWizardRequests.Guardians(CreateReviewReadyState(), fields);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((request.PrimaryGuardian!.FirstName, request.PrimaryGuardian.Email, request.PrimaryGuardian.Phone, request.PrimaryGuardian.Relationship),
+                Is.EqualTo(("Jana", "jana.novakova@example.cz", string.Empty, (Relationship?)null)));
+            Assert.That((request.SecondaryGuardian!.FirstName, request.SecondaryGuardian.Email, request.SecondaryGuardian.Phone, request.SecondaryGuardian.Address),
+                Is.EqualTo(("Petr", (string?)null, "+420 608 222 333", "Nádražní 25")));
+        });
+    }
+
+    // The step of a required second guardian has no checkbox to tick, so the request must not wait for it.
+    [Test]
+    public void ARequiredSecondGuardian_GoesWithoutTheCheckbox()
+    {
+        var required = ApplicationFieldModes.FromResponse(Modes((ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Required)));
+        var state = CreateReviewReadyState(s => s with { HasSecondaryGuardian = false });
+
+        Assert.That(ApplicationWizardRequests.Guardians(state, required).SecondaryGuardian?.FirstName, Is.EqualTo("Petr"));
+        Assert.That(ApplicationWizardRequests.Guardians(state, Defaults).SecondaryGuardian, Is.Null);
     }
 
     // An optional answer the parent took back used to be left out of the request, and the server kept the one from the draft.

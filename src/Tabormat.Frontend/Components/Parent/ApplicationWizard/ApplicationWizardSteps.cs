@@ -4,10 +4,10 @@ namespace Tabormat.Frontend.Components.Parent.ApplicationWizard;
 
 /// <summary>
 /// The steps of the application wizard. The store keeps a fixed logical index (<see cref="ChildInfo"/> to
-/// <see cref="Review"/>); a camp without custom fields, required documents or transport skips those steps, so the stepper of
-/// <see cref="WizardLayout"/> shows fewer of them and counts them by a visual index.
+/// <see cref="Review"/>); a camp that asks for no guardian, or has no custom fields, required documents or transport, skips those
+/// steps, so the stepper of <see cref="WizardLayout"/> shows fewer of them and counts them by a visual index.
 /// </summary>
-public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocuments, bool hasTransport = false)
+public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocuments, bool hasTransport = false, bool hasGuardians = true)
 {
     // Logical step indices (fixed, used in Fluxor state)
     public const int ChildInfo = 0;
@@ -34,7 +34,9 @@ public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocumen
     {
         get
         {
-            var steps = new List<WizardLayout.WizardStep> { StepChild, StepGuardians };
+            var steps = new List<WizardLayout.WizardStep> { StepChild };
+            if (hasGuardians)
+                steps.Add(StepGuardians);
             if (hasCustomFields)
                 steps.Add(StepCustomFields);
             steps.Add(StepConsents);
@@ -58,7 +60,9 @@ public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocumen
         }
     }
 
-    private bool IsSkipped(int step) =>
+    /// <summary>The camp does not have the step.</summary>
+    public bool IsSkipped(int step) =>
+        (step == Guardians && !hasGuardians) ||
         (step == CustomFields && !hasCustomFields) ||
         (step == Documents && !hasDocuments) ||
         (step == Logistics && !hasTransport);

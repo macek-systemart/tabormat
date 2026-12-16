@@ -178,6 +178,16 @@ else
                            Message="Všechna místa jsou obsazená, nebo na volná čekají dřívější náhradníci. Přihláška se zařadí jako náhradník a místo nedrží, pořadatel vám ho nabídne e-mailem, jakmile bude moct." />
                 </div>
             }
+            @* What the application asks for changed while the parent was filling it in: the submission was refused and the
+               wizard went back to the first step that lacks something. *@
+            @if (_questionsChanged)
+            {
+                <div class="mb-6" data-questions-changed>
+                    <Alert Variant="Alert.AlertVariant.Warning"
+                           Title="Přihláška se zatím neodeslala"
+                           Message="Pořadatel mezitím změnil, co se v ní vyplňuje. Doplňte označené údaje a odešlete ji znovu, ostatní zůstalo vyplněné." />
+                </div>
+            }
             @if (WizardState.Value.CurrentStep == ApplicationWizardSteps.ChildInfo)
             {
                 @* B-081: right after the registration the wizard goes on with the first step; the confirmation sits on
@@ -291,6 +301,7 @@ else
     private bool _isSubmitting;
     private string? _submitError;
     private SubmitApplicationResponse? _submitResponse;
+    private bool _questionsChanged;
 
     private bool _isAuthenticatedParent;
     private Guid? _parentUserId;
@@ -448,6 +459,7 @@ else
         _submitResponse = null;
         _isSubmitting = false;
         _isSubmitConfirmationOpen = false;
+        _questionsChanged = false;
         _restoredDraftId = null;
         await _wizard.LoadAsync(CampId, () => AuthState.Value.Email);
 
@@ -660,7 +672,8 @@ else
 
         Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
         Dispatcher.Dispatch(new SetApplicationWizardStepAction(nextStep));
-        // The registration confirmation (B-081) has done its job once the parent moves on.
+        // The registration confirmation (B-081) and the note about changed questions have done their job once the parent moves on.
+        _questionsChanged = false;
         _showRegistrationSuccess = false;
     }
 
@@ -730,8 +743,8 @@ else
                 Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(applicationId));
             }
 
-            await ApiClient.UpsertChildInfoAsync(applicationId, ApplicationWizardRequests.ChildInfo(WizardState.Value));
-            await ApiClient.UpsertGuardiansAsync(applicationId, ApplicationWizardRequests.Guardians(WizardState.Value));
+            await ApiClient.UpsertChildInfoAsync(applicationId, ApplicationWizardRequests.ChildInfo(WizardState.Value, _wizard.Fields));
+            await ApiClient.UpsertGuardiansAsync(applicationId, ApplicationWizardRequests.Guardians(WizardState.Value, _wizard.Fields));
             await ApiClient.UpsertConsentsAsync(applicationId, ApplicationWizardRequests.Consents(WizardState.Value, _wizard.Camp));
 
             await _wizard.UploadCustomFieldFilesAsync(applicationId);
@@ -749,11 +762,41 @@ else
                 IOException => "Nepodařilo se nahrát některý ze souborů vlastních polí.",
                 _ => ApiServerError.Unexpected
             };
-            NotificationService.ShowError(_submitError);
+
+            if (ex is not ApiException || !await ReturnToChangedQuestionsAsync())
+            {
+                NotificationService.ShowError(_submitError);
+            }
         }
         finally
         {
             _isSubmitting = false;
         }
+    }
+
+    /// <summary>
+    /// The server refused the submission. When the organizer changed meanwhile what the application asks for, the parent
+    /// would read an error about a field the wizard never showed: reads the questions again and opens the first step that
+    /// lacks an answer, with its errors. False when every step is fine, so the refusal has another reason.
+    /// </summary>
+    private async Task<bool> ReturnToChangedQuestionsAsync()
+    {
+        await _wizard.RefreshQuestionsAsync(CampId);
+
+        for (var step = ApplicationWizardSteps.ChildInfo; step < ApplicationWizardSteps.Review; step++)
+        {
+            if (_wizard.Steps.IsSkipped(step) || ValidateStep(step) is not { Count: > 0 } errors)
+            {
+                continue;
+            }
+
+            _submitError = null;
+            _questionsChanged = true;
+            Dispatcher.Dispatch(new SetApplicationWizardStepAction(step));
+            ShowStepErrors(errors);
+            return true;
+        }
+
+        return false;
     }
 }

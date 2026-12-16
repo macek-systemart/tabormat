@@ -1,5 +1,6 @@
 using ApplicationWizardSteps = Tabormat.Frontend.Components.Parent.ApplicationWizard.ApplicationWizardSteps;
 using Tabormat.Frontend.Store.ApplicationWizard;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -43,13 +44,23 @@ public static class ApplicationWizardTestData
             Currency = "CZK",
             MinAge = 7,
             MaxAge = 15,
-            IsRegistrationOpen = true,
-            RequireBirthNumber = true
+            IsRegistrationOpen = true
         };
 
         customize?.Invoke(camp);
         return camp;
     }
+
+    /// <summary>The fields of a camp without settings.</summary>
+    public static readonly ApplicationFieldModes Defaults = ApplicationFieldModes.FromResponse(null);
+
+    /// <summary>The camp's field settings (<c>FieldSettings</c>) with the given modes; a field left out keeps its default.</summary>
+    public static Dictionary<string, ApplicationFieldMode> Modes(params (string Key, ApplicationFieldMode Mode)[] modes)
+        => modes.ToDictionary(m => m.Key, m => m.Mode);
+
+    /// <summary>Every field the organizer may change in one mode.</summary>
+    public static Dictionary<string, ApplicationFieldMode> AllFields(ApplicationFieldMode mode)
+        => ApplicationFieldCatalog.All.Where(f => !f.IsLocked).ToDictionary(f => f.Key, _ => mode);
 
     public static ApplicationWizardState CreateValidState(Func<ApplicationWizardState, ApplicationWizardState>? mutate = null)
     {

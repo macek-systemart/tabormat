@@ -65,8 +65,8 @@ public class ApplicationWizardDraftTests
     /// <summary>What the server holds after a submission of <paramref name="state"/> failed: the requests the wizard sent, read back.</summary>
     private static ApplicationWizardDraft.Saved SavedFrom(ApplicationWizardState state)
     {
-        var child = ApplicationWizardRequests.ChildInfo(state);
-        var guardians = ApplicationWizardRequests.Guardians(state);
+        var child = ApplicationWizardRequests.ChildInfo(state, Defaults);
+        var guardians = ApplicationWizardRequests.Guardians(state, Defaults);
         var consents = ApplicationWizardRequests.Consents(state, CreateCamp());
         var answers = ApplicationWizardRequests.CustomFieldValues(state, CustomFields());
         var fields = CustomFields().ToDictionary(f => f.Id);
@@ -300,11 +300,11 @@ public class ApplicationWizardDraftTests
         var answers = ApplicationWizardRequests.CustomFieldValues(restored, CustomFields());
         Assert.Multiple(() =>
         {
-            Assert.That(ApplicationWizardRequests.ChildInfo(restored), Is.EqualTo(ApplicationWizardRequests.ChildInfo(sent)).UsingPropertiesComparer());
-            Assert.That(ApplicationWizardRequests.Guardians(restored).PrimaryGuardian,
-                Is.EqualTo(ApplicationWizardRequests.Guardians(sent).PrimaryGuardian).UsingPropertiesComparer());
-            Assert.That(ApplicationWizardRequests.Guardians(restored).SecondaryGuardian,
-                Is.EqualTo(ApplicationWizardRequests.Guardians(sent).SecondaryGuardian).UsingPropertiesComparer());
+            Assert.That(ApplicationWizardRequests.ChildInfo(restored, Defaults), Is.EqualTo(ApplicationWizardRequests.ChildInfo(sent, Defaults)).UsingPropertiesComparer());
+            Assert.That(ApplicationWizardRequests.Guardians(restored, Defaults).PrimaryGuardian,
+                Is.EqualTo(ApplicationWizardRequests.Guardians(sent, Defaults).PrimaryGuardian).UsingPropertiesComparer());
+            Assert.That(ApplicationWizardRequests.Guardians(restored, Defaults).SecondaryGuardian,
+                Is.EqualTo(ApplicationWizardRequests.Guardians(sent, Defaults).SecondaryGuardian).UsingPropertiesComparer());
             Assert.That(answers.Values.Select(v => v.CustomFieldId), Does.Not.Contain(FileFieldId));
             Assert.That(answers.Values.Select(v => v.CustomFieldId),
                 Is.EquivalentTo(ApplicationWizardRequests.CustomFieldValues(sent, CustomFields()).Values.Select(v => v.CustomFieldId)));

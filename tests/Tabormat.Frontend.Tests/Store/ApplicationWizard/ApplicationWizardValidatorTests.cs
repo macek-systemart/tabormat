@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.ApplicationWizard;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using static Tabormat.Frontend.Tests.TestDoubles.ApplicationWizardTestData;
@@ -22,6 +23,9 @@ public class ApplicationWizardValidatorTests
 
     private static Dictionary<string, string> Child(ApplicationWizardState state, CampDetailResponse? camp = null)
         => ApplicationWizardValidator.ValidateChild(state, camp ?? CreateCamp(), Today);
+
+    private static Dictionary<string, string> Guardians(ApplicationWizardState state, Dictionary<string, ApplicationFieldMode>? settings = null)
+        => ApplicationWizardValidator.ValidateGuardians(state, ApplicationFieldModes.FromResponse(settings));
 
     // --- Údaje o dítěti ---------------------------------------------------------------------------------------------
 
@@ -71,7 +75,7 @@ public class ApplicationWizardValidatorTests
     public void Child_AgeIsCountedOnTheCampsStartDay()
     {
         // The camp starts on 1. 7. 2026 and takes children of 7 to 15: a child born on 1. 7. 2019 is 7 that day.
-        var camp = CreateCamp(c => c.RequireBirthNumber = false);
+        var camp = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Hidden)));
         Assert.That(Child(CreateValidState(s => s with { DateOfBirth = new DateOnly(2019, 7, 1), BirthNumber = null }), camp), Is.Empty);
         Assert.That(Child(CreateValidState(s => s with { DateOfBirth = new DateOnly(2019, 7, 2), BirthNumber = null }), camp)["DateOfBirth"],
             Does.Contain("minimální věk"));
@@ -163,10 +167,10 @@ public class ApplicationWizardValidatorTests
     }
 
     [Test]
-    public void Step1_BirthNumberRequired_ForCzNationality_WhenRequireBirthNumberTrue()
+    public void Step1_BirthNumberRequired_ForCzNationality_WhenBirthNumberRequired()
     {
         var errors = Child(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = null }),
-            CreateCamp(c => c.RequireBirthNumber = true));
+            CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required))));
 
         Assert.That(errors, Is.Not.Empty);
         Assert.That(errors.ContainsKey("BirthNumber"), Is.True);
@@ -177,7 +181,7 @@ public class ApplicationWizardValidatorTests
     public void Step1_BirthNumberRequired_OnlyForCzNationality()
     {
         var errors = Child(CreateValidState(s => s with { Nationality = "CZ", BirthNumber = null }),
-            CreateCamp(c => c.RequireBirthNumber = true));
+            CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required))));
 
         Assert.That(errors, Is.Not.Empty);
         Assert.That(errors.ContainsKey("BirthNumber"), Is.True);
@@ -189,7 +193,7 @@ public class ApplicationWizardValidatorTests
     public void Child_BirthNumberOfACampWithoutIt_IsNotChecked()
     {
         // The field is hidden, so a stale value (from before the organizer turned it off) cannot block the step.
-        var errors = Child(CreateValidState(s => s with { BirthNumber = "ABCD" }), CreateCamp(c => c.RequireBirthNumber = false));
+        var errors = Child(CreateValidState(s => s with { BirthNumber = "ABCD" }), CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Hidden))));
 
         Assert.That(errors, Is.Empty);
     }
@@ -210,7 +214,7 @@ public class ApplicationWizardValidatorTests
     [TestCase("FR")]
     public void Step1_AnyCountryOfTheSelect_HasNoCitizenshipError(string code)
     {
-        var errors = Child(CreateValidState(s => s with { Nationality = code, BirthNumber = null }), CreateCamp(c => c.RequireBirthNumber = true));
+        var errors = Child(CreateValidState(s => s with { Nationality = code, BirthNumber = null }), CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Required))));
 
         Assert.That(errors, Is.Empty);
     }
@@ -223,6 +227,48 @@ public class ApplicationWizardValidatorTests
         Assert.That(errors["FirstName"], Is.EqualTo("Jméno musí mít alespoň 2 znaky"));
         Assert.That(errors["LastName"], Is.EqualTo("Příjmení musí mít alespoň 2 znaky"));
         Assert.That(errors["HealthRestrictions"], Is.EqualTo("Zdravotní omezení může mít maximálně 1000 znaků"));
+    }
+
+    private static readonly ApplicationWizardState OnlyTheName = new() { FirstName = "Jan", LastName = "Novák" };
+
+    [Test]
+    public void Child_EverythingHidden_NeedsOnlyTheName_AndIgnoresWhatADraftHolds()
+    {
+        var camp = CreateCamp(c => c.FieldSettings = AllFields(ApplicationFieldMode.Hidden));
+
+        Assert.That(Child(OnlyTheName, camp), Is.Empty);
+        Assert.That(Child(new ApplicationWizardState(), camp).Keys, Is.EquivalentTo(new[] { "FirstName", "LastName" }));
+        // A draft from the time the camp asked for it: too old for the camp, a wrong number and a long text the parent cannot see.
+        Assert.That(Child(OnlyTheName with { DateOfBirth = new DateOnly(1990, 1, 1), BirthNumber = "ABCD", HealthRestrictions = new string('a', 1001) }, camp), Is.Empty);
+    }
+
+    [Test]
+    public void Child_EverythingOptional_MayStayEmpty_ButWhatIsFilledIsChecked()
+    {
+        var camp = CreateCamp(c => c.FieldSettings = AllFields(ApplicationFieldMode.Optional));
+
+        Assert.That(Child(OnlyTheName, camp), Is.Empty);
+        var errors = Child(OnlyTheName with { DateOfBirth = new DateOnly(2000, 1, 1), BirthNumber = "ABCD", HealthRestrictions = new string('a', 1001) }, camp);
+        Assert.That(errors.Keys, Is.EquivalentTo(new[] { "DateOfBirth", "BirthNumber", "HealthRestrictions" }));
+        Assert.That(errors["DateOfBirth"], Does.Contain("maximální věk"));
+    }
+
+    [Test]
+    public void Child_EverythingRequired_NamesEveryEmptyField()
+    {
+        var errors = Child(new ApplicationWizardState(), CreateCamp(c => c.FieldSettings = AllFields(ApplicationFieldMode.Required)));
+
+        Assert.That(errors.Keys, Is.EquivalentTo(new[] { "FirstName", "LastName", "DateOfBirth", "Gender", "BirthNumber", "HealthInsuranceCompanyId", "HealthRestrictions" }));
+        Assert.That(errors["HealthRestrictions"], Is.EqualTo("Zdravotní omezení je povinné. Když dítě žádné nemá, napište to"));
+    }
+
+    // Without the question every child counts as Czech, so the birth number stays required even when a draft says „SK“.
+    [Test]
+    public void Child_HiddenCitizenship_CountsAsCzech()
+    {
+        var camp = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildNationality, ApplicationFieldMode.Hidden)));
+
+        Assert.That(Child(CreateValidState(s => s with { Nationality = "SK", BirthNumber = null }), camp).Keys, Is.EquivalentTo(new[] { "BirthNumber" }));
     }
 
     [TestCase("140510/1234", "Rodné číslo nemá platný kontrolní součet (není dělitelné 11)")]
@@ -238,13 +284,13 @@ public class ApplicationWizardValidatorTests
     [Test]
     public void Guardians_ValidState_HasNoErrors()
     {
-        Assert.That(ApplicationWizardValidator.ValidateGuardians(CreateReviewReadyState()), Is.Empty);
+        Assert.That(Guardians(CreateReviewReadyState()), Is.Empty);
     }
 
     [Test]
     public void Step2_NextButton_ShowsValidationError_WhenPrimaryEmailInvalid()
     {
-        var errors = ApplicationWizardValidator.ValidateGuardians(CreateValidState(s => s with
+        var errors = Guardians(CreateValidState(s => s with
         {
             CurrentStep = 1,
             PrimaryGuardianEmail = "invalid-email"
@@ -260,7 +306,7 @@ public class ApplicationWizardValidatorTests
     [TestCase("petr.novak@example")]
     public void Step2_NextButton_RejectsAnEmailTheServerRefuses(string email)
     {
-        var errors = ApplicationWizardValidator.ValidateGuardians(CreateValidState(s => s with
+        var errors = Guardians(CreateValidState(s => s with
         {
             CurrentStep = 1,
             HasSecondaryGuardian = true,
@@ -278,7 +324,7 @@ public class ApplicationWizardValidatorTests
     [Test]
     public void Step2_NextButton_ShowsValidationError_WhenPrimaryPhoneInvalid()
     {
-        var errors = ApplicationWizardValidator.ValidateGuardians(CreateValidState(s => s with
+        var errors = Guardians(CreateValidState(s => s with
         {
             CurrentStep = 1,
             PrimaryGuardianPhone = "ABC123"
@@ -295,7 +341,7 @@ public class ApplicationWizardValidatorTests
     [TestCase("1234567890", "Telefon bez předvolby musí mít 9 číslic")]
     public void Guardians_PhoneFollowsTheServersRule_WithTheWizardsMessages(string phone, string? expected)
     {
-        var errors = ApplicationWizardValidator.ValidateGuardians(CreateValidState(s => s with { PrimaryGuardianPhone = phone }));
+        var errors = Guardians(CreateValidState(s => s with { PrimaryGuardianPhone = phone }));
 
         Assert.That(errors.GetValueOrDefault("PrimaryGuardianPhone"), Is.EqualTo(expected));
     }
@@ -303,7 +349,7 @@ public class ApplicationWizardValidatorTests
     [Test]
     public void Step2_NextButton_ShowsValidationErrors_WhenSecondaryEnabledAndFieldsMissing()
     {
-        var errors = ApplicationWizardValidator.ValidateGuardians(CreateValidState(s => s with
+        var errors = Guardians(CreateValidState(s => s with
         {
             CurrentStep = 1,
             HasSecondaryGuardian = true,
@@ -325,7 +371,7 @@ public class ApplicationWizardValidatorTests
     [Test]
     public void Guardians_LongNamesAndAddress_AreRefused()
     {
-        var errors = ApplicationWizardValidator.ValidateGuardians(CreateValidState(s => s with
+        var errors = Guardians(CreateValidState(s => s with
         {
             PrimaryGuardianFirstName = new string('a', 51),
             PrimaryGuardianLastName = new string('b', 51),
@@ -337,7 +383,72 @@ public class ApplicationWizardValidatorTests
         Assert.That(errors["PrimaryGuardianAddress"], Is.EqualTo("Adresa může mít maximálně 200 znaků"));
     }
 
+    [Test]
+    public void Guardians_Hidden_AreNotChecked_WhateverADraftHolds()
+    {
+        var state = CreateReviewReadyState(s => s with { PrimaryGuardianPhone = "ABC123", SecondaryGuardianEmail = "petr@b" });
+
+        Assert.That(Guardians(state, AllFields(ApplicationFieldMode.Hidden)), Is.Empty);
+    }
+
+    // An optional guardian may stay empty as a whole; once the parent fills something in, its required fields are required.
+    [Test]
+    public void Guardians_Optional_MayStayEmpty_UntilTheParentStarts()
+    {
+        var settings = Modes((ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Optional));
+
+        Assert.That(Guardians(new ApplicationWizardState(), settings), Is.Empty);
+        Assert.That(Guardians(new ApplicationWizardState { PrimaryGuardianFirstName = "Jana" }, settings).Keys,
+            Is.EquivalentTo(new[] { "PrimaryGuardianLastName", "PrimaryGuardianRelationship", "PrimaryGuardianPhone" }));
+    }
+
+    [Test]
+    public void Guardians_EverythingRequired_NamesEveryFieldOfBoth()
+    {
+        var errors = Guardians(new ApplicationWizardState(), AllFields(ApplicationFieldMode.Required));
+
+        Assert.That(errors.Keys, Is.EquivalentTo(new[] { "FirstName", "LastName", "Relationship", "Email", "Phone", "Address" }
+            .SelectMany(field => new[] { $"PrimaryGuardian{field}", $"SecondaryGuardian{field}" })));
+    }
+
+    // The camp wants some guardian but none of the fields in particular: the message sits at the first field the parent sees, and any field will do.
+    [TestCase(ApplicationFieldMode.Optional, "PrimaryGuardianFirstName")]
+    [TestCase(ApplicationFieldMode.Hidden, "PrimaryGuardianRelationship")]
+    public void Guardians_RequiredWithOptionalFields_NeedsOneOfThem(ApplicationFieldMode name, string expectedField)
+    {
+        var settings = Modes(
+            (ApplicationFieldCatalog.PrimaryGuardianName, name),
+            (ApplicationFieldCatalog.PrimaryGuardianRelationship, ApplicationFieldMode.Optional),
+            (ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Optional));
+        var empty = new ApplicationWizardState { PrimaryGuardianEmail = "jana.novakova@example.cz" };
+
+        Assert.That(Guardians(empty, settings), Is.EqualTo(new Dictionary<string, string> { [expectedField] = "Vyplňte o zástupci aspoň jeden údaj" }));
+        Assert.That(Guardians(empty with { PrimaryGuardianPhone = "777 123 456" }, settings), Is.Empty);
+    }
+
+    [Test]
+    public void Guardians_ASecondGuardianWithOptionalContacts_NeedsOnlyTheNameAndTheRelationship()
+    {
+        var settings = Modes((ApplicationFieldCatalog.SecondaryGuardianPhone, ApplicationFieldMode.Optional), (ApplicationFieldCatalog.SecondaryGuardianEmail, ApplicationFieldMode.Optional));
+
+        Assert.That(Guardians(CreateValidState(s => s with { HasSecondaryGuardian = true }), settings).Keys,
+            Is.EquivalentTo(new[] { "SecondaryGuardianFirstName", "SecondaryGuardianLastName", "SecondaryGuardianRelationship" }));
+    }
+
     // --- Souhlasy ---------------------------------------------------------------------------------------------------
+
+    [TestCase(ApplicationFieldMode.Required, null, "Poznámka rodiče je povinná")]
+    [TestCase(ApplicationFieldMode.Required, "Přijedeme později.", null)]
+    [TestCase(ApplicationFieldMode.Optional, null, null)]
+    [TestCase(ApplicationFieldMode.Hidden, null, null)]
+    public void Consents_TheNoteFollowsItsMode(ApplicationFieldMode mode, string? note, string? expected)
+    {
+        var camp = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ParentNote, mode)));
+
+        var errors = ApplicationWizardValidator.ValidateConsents(CreateReviewReadyState(s => s with { ParentNote = note }), camp);
+
+        Assert.That(errors.GetValueOrDefault("ParentNote"), Is.EqualTo(expected));
+    }
 
     [Test]
     public void Consents_NothingConfirmed_NamesEveryRequiredConsent()

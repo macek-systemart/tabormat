@@ -40,25 +40,31 @@
                    MaxLength="100"
                    ErrorMessage="@GetValidationError("LastName")" />
 
-        <Select Label="Pohlaví"
-                Placeholder="Vyberte pohlaví"
-                Value="@GetGenderValue()"
-                ValueChanged="OnGenderChanged"
-                Options="_genderOptions"
-                Required="true"
-                ErrorMessage="@GetValidationError("Gender")" />
+        @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildGender))
+        {
+            <Select Label="Pohlaví"
+                    Placeholder="@OptionalSelect.Placeholder(IsRequired(ApplicationFieldCatalog.ChildGender), "Vyberte pohlaví")"
+                    Value="@GetGenderValue()"
+                    ValueChanged="OnGenderChanged"
+                    Options="OptionalSelect.Options(IsRequired(ApplicationFieldCatalog.ChildGender), _genderOptions)"
+                    Required="@IsRequired(ApplicationFieldCatalog.ChildGender)"
+                    ErrorMessage="@GetValidationError("Gender")" />
+        }
 
-        <div data-field="nationality">
-            <Select Label="Státní občanství"
-                    Placeholder="Vyberte státní občanství"
-                    Value="@WizardState.Value.Nationality"
-                    ValueChanged="OnNationalityChanged"
-                    Options="_nationalityOptions"
-                    Required="true"
-                    ErrorMessage="@GetValidationError("Nationality")" />
-        </div>
+        @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildNationality))
+        {
+            <div data-field="nationality">
+                <Select Label="Státní občanství"
+                        Placeholder="Vyberte státní občanství"
+                        Value="@WizardState.Value.Nationality"
+                        ValueChanged="OnNationalityChanged"
+                        Options="_nationalityOptions"
+                        Required="@IsRequired(ApplicationFieldCatalog.ChildNationality)"
+                        ErrorMessage="@GetValidationError("Nationality")" />
+            </div>
+        }
 
-        @if (ShouldShowBirthNumber())
+        @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber))
         {
             <div data-field="birth-number">
                 <TextInput Label="Rodné číslo"
@@ -72,31 +78,40 @@
             </div>
         }
 
-        <DatePicker Label="Datum narození"
-                    Value="@WizardState.Value.DateOfBirth"
-                    ValueChanged="OnDateOfBirthChanged"
-                    Max="@MaxBirthDate"
-                    Required="@(!IsDateOfBirthReadOnly())"
-                    Disabled="@IsDateOfBirthReadOnly()"
-                    HelperText="@(IsDateOfBirthReadOnly() ? "Vypočítáno z rodného čísla" : null)"
-                    ErrorMessage="@GetValidationError("DateOfBirth")" />
+        @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
+        {
+            <DatePicker Label="Datum narození"
+                        Value="@WizardState.Value.DateOfBirth"
+                        ValueChanged="OnDateOfBirthChanged"
+                        Max="@MaxBirthDate"
+                        Required="@(IsRequired(ApplicationFieldCatalog.ChildDateOfBirth) && !IsDateOfBirthReadOnly())"
+                        Disabled="@IsDateOfBirthReadOnly()"
+                        HelperText="@(IsDateOfBirthReadOnly() ? "Vypočítáno z rodného čísla" : null)"
+                        ErrorMessage="@GetValidationError("DateOfBirth")" />
+        }
 
-        <Select Label="Zdravotní pojišťovna"
-                Placeholder="Vyberte pojišťovnu"
-                Value="@GetInsuranceValue()"
-                ValueChanged="OnHealthInsuranceChanged"
-                Options="Wizard.HealthInsuranceOptions"
-                Required="true"
-                ErrorMessage="@GetValidationError("HealthInsuranceCompanyId")" />
+        @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildInsurance))
+        {
+            <Select Label="Zdravotní pojišťovna"
+                    Placeholder="@OptionalSelect.Placeholder(IsRequired(ApplicationFieldCatalog.ChildInsurance), "Vyberte pojišťovnu")"
+                    Value="@GetInsuranceValue()"
+                    ValueChanged="OnHealthInsuranceChanged"
+                    Options="OptionalSelect.Options(IsRequired(ApplicationFieldCatalog.ChildInsurance), Wizard.HealthInsuranceOptions)"
+                    Required="@IsRequired(ApplicationFieldCatalog.ChildInsurance)"
+                    ErrorMessage="@GetValidationError("HealthInsuranceCompanyId")" />
+        }
 
-        <Textarea Label="Zdravotní omezení"
-                  Placeholder="Např. alergie, pravidelně užívané léky, dietní omezení..."
-                  Value="@WizardState.Value.HealthRestrictions"
-                  ValueChanged="OnHealthRestrictionsChanged"
-                  Rows="4"
-                  MaxLength="1000"
-                  ErrorMessage="@GetValidationError("HealthRestrictions")" />
-
+        @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions))
+        {
+            <Textarea Label="Zdravotní omezení"
+                      Placeholder="Např. alergie, pravidelně užívané léky, dietní omezení..."
+                      Value="@WizardState.Value.HealthRestrictions"
+                      ValueChanged="OnHealthRestrictionsChanged"
+                      Rows="4"
+                      MaxLength="1000"
+                      Required="@IsRequired(ApplicationFieldCatalog.ChildHealthRestrictions)"
+                      ErrorMessage="@GetValidationError("HealthRestrictions")" />
+        }
     </div>
 </section>
 
@@ -108,6 +123,12 @@
     /// <summary>The page's DispatchFieldChange: dispatches the action and refreshes the step's errors.</summary>
     [Parameter]
     public EventCallback<object> OnFieldChange { get; set; }
+
+    private ApplicationFieldModes Fields => Wizard.Fields;
+
+    private bool IsRequired(string key) => Fields.IsRequired(key);
+
+    private string Nationality => ApplicationWizardFields.Nationality(WizardState.Value, Fields);
 
     private DateOnly MaxBirthDate => CalendarDate.TodayDate(TimeProvider).AddDays(-1);
 
@@ -169,7 +190,7 @@
         await OnFieldChange.InvokeAsync(new SetChildBirthNumberAction(value?.Trim()));
 
         // For CZ nationality only, auto-extract DOB from birth number
-        if (WizardState.Value.Nationality == "CZ" && !string.IsNullOrWhiteSpace(value))
+        if (ApplicationFieldRules.IsCzech(Nationality) && !string.IsNullOrWhiteSpace(value))
         {
             var dob = ApplicationWizardValidator.DateOfBirthFromBirthNumber(value.Trim());
             if (dob.HasValue)
@@ -201,19 +222,18 @@
 
     private string GetBirthNumberHelperText()
     {
-        if (IsBirthNumberRequired())
-            return "Formát XXXXXX/XXXX, datum narození se z něj doplní samo.";
-        return "Nepovinné, formát XXXXXX/XXXX.";
+        var format = IsBirthNumberRequired() ? "Formát XXXXXX/XXXX" : "Nepovinné, formát XXXXXX/XXXX";
+        return ApplicationFieldRules.IsCzech(Nationality) && !Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth)
+            ? $"{format}, datum narození se z něj doplní samo."
+            : $"{format}.";
     }
 
-    private bool ShouldShowBirthNumber()
-        => ApplicationWizardValidator.ShowsBirthNumber(Wizard.Camp);
-
     private bool IsBirthNumberRequired()
-        => ApplicationWizardValidator.RequiresBirthNumber(Wizard.Camp, WizardState.Value.Nationality);
+        => ApplicationFieldRules.RequiresBirthNumber(Fields, Nationality);
 
     private bool IsDateOfBirthReadOnly()
-        => WizardState.Value.Nationality == "CZ" && Wizard.Camp?.RequireBirthNumber == true && !string.IsNullOrWhiteSpace(WizardState.Value.BirthNumber) && ApplicationWizardValidator.DateOfBirthFromBirthNumber(WizardState.Value.BirthNumber) is not null;
+        => ApplicationFieldRules.DerivesDateOfBirth(Fields, Nationality, WizardState.Value.BirthNumber)
+           && ApplicationWizardValidator.DateOfBirthFromBirthNumber(WizardState.Value.BirthNumber!) is not null;
 
     private Task OnHealthInsuranceChanged(string? value)
     {

@@ -19,7 +19,21 @@ namespace Tabormat.Frontend.Components.Parent.ApplicationWizard;
 /// </summary>
 public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDispatcher dispatcher)
 {
-    public CampDetailResponse? Camp { get; private set; }
+    private CampDetailResponse? _camp;
+
+    public CampDetailResponse? Camp
+    {
+        get => _camp;
+        private set
+        {
+            _camp = value;
+            Fields = ApplicationFieldModes.FromResponse(value?.FieldSettings);
+        }
+    }
+
+    /// <summary>Which built-in fields the camp asks for; the defaults until it is loaded.</summary>
+    public ApplicationFieldModes Fields { get; private set; } = ApplicationFieldModes.FromResponse(null);
+
     public List<Select.SelectOption> HealthInsuranceOptions { get; } = new();
     public List<RequiredDocumentResponse> RequiredDocuments { get; } = new();
     public List<CustomFieldResponse> CustomFields { get; } = new();
@@ -83,8 +97,8 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     private bool _applicationListsLoaded;
 
     public ApplicationWizardSteps Steps => _applicationListsLoaded
-        ? new(CustomFields.Count > 0, RequiredDocuments.Count > 0, Camp?.HasTransportOptions == true)
-        : new(Camp?.HasCustomFields == true, Camp?.HasRequiredDocuments == true, Camp?.HasTransportOptions == true);
+        ? new(CustomFields.Count > 0, RequiredDocuments.Count > 0, Camp?.HasTransportOptions == true, ApplicationWizardFields.HasGuardians(Fields))
+        : new(Camp?.HasCustomFields == true, Camp?.HasRequiredDocuments == true, Camp?.HasTransportOptions == true, ApplicationWizardFields.HasGuardians(Fields));
 
     /// <summary>
     /// B-056: the submitted application the parent completes after "Vyžádat doplnění" (its detail with the organizer's
@@ -115,7 +129,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     public Dictionary<string, string> Validate(int step, ApplicationWizardState state, DateOnly today) => step switch
     {
         ApplicationWizardSteps.ChildInfo => ApplicationWizardValidator.ValidateChild(state, Camp, today),
-        ApplicationWizardSteps.Guardians => ApplicationWizardValidator.ValidateGuardians(state),
+        ApplicationWizardSteps.Guardians => ApplicationWizardValidator.ValidateGuardians(state, Fields),
         ApplicationWizardSteps.CustomFields => ApplicationWizardValidator.ValidateCustomFields(state, CustomFields, CustomFieldUploadErrors),
         ApplicationWizardSteps.Consents => ApplicationWizardValidator.ValidateConsents(state, Camp),
         ApplicationWizardSteps.Documents => ApplicationWizardValidator.ValidateDocuments(state, RequiredDocuments),
@@ -384,6 +398,42 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         }
     }
 
+    /// <summary>
+    /// The organizer may change what the application asks for while the parent fills it in, and the server then refuses the
+    /// submission for a field or a question the wizard does not show. Reads both again and keeps everything else: what the
+    /// parent wrote, the picked files and the lists of the other steps. A failure leaves the wizard as it was.
+    /// </summary>
+    public async Task RefreshQuestionsAsync(Guid campId)
+    {
+        try
+        {
+            var camp = apiClient.GetCampDetailAsync(campId);
+            var customFields = apiClient.GetCustomFieldsAsync(campId);
+            await Task.WhenAll(camp, customFields);
+
+            if (Camp is { } current)
+            {
+                current.FieldSettings = camp.Result.FieldSettings;
+                Camp = current;
+            }
+
+            SetCustomFields(customFields.Result);
+        }
+        catch (Exception)
+        {
+            // The message of the refused submission stays; the next one tries again.
+        }
+    }
+
+    private void SetCustomFields(IEnumerable<CustomFieldResponse>? customFields)
+    {
+        // Replace, not append: another load may have finished during the await.
+        CustomFields.Clear();
+        CustomFields.AddRange((customFields ?? Array.Empty<CustomFieldResponse>())
+            .OrderBy(f => f.SortOrder)
+            .ThenBy(f => f.Label, StringComparer.CurrentCultureIgnoreCase));
+    }
+
     public async Task LoadRequiredDocumentsAsync(Guid campId)
     {
         IsRequiredDocumentsLoading = true;
@@ -417,12 +467,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
 
         try
         {
-            var customFields = await apiClient.GetCustomFieldsAsync(campId);
-            // Replace, not append: another load may have finished during the await.
-            CustomFields.Clear();
-            CustomFields.AddRange((customFields ?? Array.Empty<CustomFieldResponse>())
-                .OrderBy(f => f.SortOrder)
-                .ThenBy(f => f.Label, StringComparer.CurrentCultureIgnoreCase));
+            SetCustomFields(await apiClient.GetCustomFieldsAsync(campId));
         }
         catch (Exception ex)
         {
@@ -521,6 +566,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     {
         ReusableDocuments.Clear();
         if (RequiredDocuments.Count == 0
+            || Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth)
             || state.DateOfBirth is not { } dateOfBirth
             || string.IsNullOrWhiteSpace(state.FirstName)
             || string.IsNullOrWhiteSpace(state.LastName))
@@ -572,7 +618,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             // A submitted application being completed has the data of the child already; a draft gets them now (the same request the submit sends).
             if (!IsCompletion)
             {
-                await apiClient.UpsertChildInfoAsync(applicationId.Value, ApplicationWizardRequests.ChildInfo(state));
+                await apiClient.UpsertChildInfoAsync(applicationId.Value, ApplicationWizardRequests.ChildInfo(state, Fields));
             }
 
             var response = await apiClient.ReuseDocumentAsync(applicationId.Value, requiredDocumentId, new ReuseDocumentRequest { SourceDocumentId = offer.SourceDocumentId });

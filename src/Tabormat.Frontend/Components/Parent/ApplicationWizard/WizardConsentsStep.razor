@@ -1,4 +1,5 @@
 @using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Shared
 @using Fluxor
 
 @inject IState<ApplicationWizardState> WizardState
@@ -94,16 +95,24 @@
             </div>
         }
 
-        <div class="space-y-2" data-parent-note>
-            <Textarea Label="Poznámka rodiče"
-                      Placeholder="Např. doplňující informace k dítěti..."
-                      Value="@WizardState.Value.ParentNote"
-                      ValueChanged="OnParentNoteChanged"
-                      Rows="5"
-                      MaxLength="1000"
-                      ErrorMessage="@GetValidationError("ParentNote")" />
-            <p class="text-xs text-text-muted">Volitelné pole.</p>
-        </div>
+        @if (!Wizard.Fields.IsHidden(ApplicationFieldCatalog.ParentNote))
+        {
+            var isNoteRequired = Wizard.Fields.IsRequired(ApplicationFieldCatalog.ParentNote);
+            <div class="space-y-2" data-parent-note>
+                <Textarea Label="Poznámka rodiče"
+                          Placeholder="Např. doplňující informace k dítěti..."
+                          Value="@WizardState.Value.ParentNote"
+                          ValueChanged="OnParentNoteChanged"
+                          Rows="5"
+                          MaxLength="1000"
+                          Required="@isNoteRequired"
+                          ErrorMessage="@GetValidationError("ParentNote")" />
+                @if (!isNoteRequired)
+                {
+                    <p class="text-xs text-text-muted">Volitelné pole.</p>
+                }
+            </div>
+        }
     </div>
 </section>
 
