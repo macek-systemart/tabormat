@@ -23,7 +23,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   kontroly; co je vyplněné z dřívějška, pořadatel vidí dál.
 - Průvodce přihláškou se rodiče ptá jen na pole, která akce chce, hvězdičku mají jen povinná a krok zákonných zástupců
   u akce bez zástupců není. Změní-li pořadatel pole nebo otázky během vyplňování, odeslání rodiče dovede k tomu, co chybí.
-- Přihláška bez zákonného zástupce: e-maily chodí na účet rodiče, faktura a PDF jsou na jméno dítěte a e-mail účtu.
+- Přihláška bez zákonného zástupce: e-maily chodí na účet rodiče, faktura a PDF jsou na jméno dítěte a e-mail účtu;
+  pořadatel ho najde v detailu přihlášky v záložce Zákonní zástupci (v API `contactEmail`).
 - Vlastní otázky přihlášky jdou přidat, upravit a seřadit rovnou při zakládání akce (v API `customFields`); chyba v jedné
   otázce nezaloží nic.
 - Adresa druhého zákonného zástupce se ukládá a je v detailu přihlášky, v exportu i v PDF. Průvodce ji sbíral, ale
@@ -59,6 +60,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   přihláškou), a po přihlášení se tam vrátíte.
 - První nastavení: logo, které je moc velké nebo není JPG ani PNG, už z formuláře nezmizí beze slova, pole řekne proč.
 - Vymazaná nepovinná odpověď na vlastní otázku v průvodci se smaže i na serveru; dřív zůstala ta z konceptu.
+- Adresu druhého zákonného zástupce jde po odeslání přihlášky opravit v záložce „Změny“.
 - Oslovení v e-mailech a odpovědích bez jména zástupce nenechá prázdné místo s čárkou.
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
   úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje

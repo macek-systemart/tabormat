@@ -6,6 +6,7 @@ using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Components.Parent.ApplicationDetail;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -40,10 +41,11 @@ public class ParentChangeRequestCardTests
     [TearDown]
     public void TearDown() => _ctx.Dispose();
 
-    private IRenderedComponent<ParentChangeRequestCard> Render()
+    private IRenderedComponent<ParentChangeRequestCard> Render(params (string Key, ApplicationFieldMode Mode)[] fields)
     {
         var cut = _ctx.Render<ParentChangeRequestCard>(p => p
             .Add(x => x.ApplicationId, ApplicationId)
+            .Add(x => x.Fields, ApplicationFieldModes.FromResponse(ApplicationWizardTestData.Modes(fields)))
             .Add(x => x.OnChanged, EventCallback.Factory.Create(this, () => _changed++)));
         cut.WaitForState(() => cut.FindAll("[data-change-request-card] [data-open-change-request], [data-change-request-waiting], [data-change-request-card] [role='alert']").Count > 0, TimeSpan.FromSeconds(5));
         return cut;
@@ -173,6 +175,21 @@ public class ParentChangeRequestCardTests
         cut.Find("[data-withdraw-request]").Click();
         cut.WaitForElement("[data-open-change-request]").Click();
         Assert.That(FieldOf(cut, "Rodné číslo").GetAttribute("value") ?? string.Empty, Is.Empty, "a number typed once is not kept in the page");
+    }
+
+    [Test]
+    public void FieldsTheEventHides_AreNotOfferedForACorrection()
+    {
+        var cut = Render((ApplicationFieldCatalog.ChildDateOfBirth, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.ChildInsurance, ApplicationFieldMode.Hidden));
+
+        cut.Find("[data-open-change-request]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-change-request-form] label").Select(l => l.TextContent.Trim()), Has.None.StartsWith("Datum").And.None.StartsWith("Zdravotní").And.Some.StartsWith("Rodné číslo"));
+            Assert.That(cut.Find("[data-change-request-card] p").TextContent.Trim(), Does.StartWith("Jméno, příjmení a rodné číslo dítěte"));
+            Assert.That(cut.Find("[data-change-request-form]").TextContent, Does.Not.Contain("datum narození"), "the number does not fill in a date the event does not keep");
+        });
     }
 
     [Test]

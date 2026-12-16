@@ -2,6 +2,7 @@
 @using Tabormat.Frontend.Components.Forms
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
+@using Tabormat.Shared
 @using Tabormat.Shared.DTOs
 @using Tabormat.Shared.Enums
 
@@ -15,8 +16,7 @@
     <div class="space-y-1">
         <h2 class="text-xl font-bold text-text-primary">Požádat o opravu údajů dítěte</h2>
         <p class="text-sm text-text-secondary">
-            Jméno, příjmení, datum narození, rodné číslo a zdravotní pojišťovnu dítěte po odeslání přihlášky sami nemění. Napište, co má být jinak; pořadatel žádost schválí, nebo zamítne,
-            a dá vám vědět e-mailem.
+            @ChildCoreFields.Sentence(Fields) dítěte po odeslání přihlášky sami nezměníte. Napište, co má být jinak; pořadatel žádost schválí, nebo zamítne, a dá vám vědět e-mailem.
         </p>
     </div>
 
@@ -84,10 +84,20 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <TextInput Label="Jméno" MaxLength="50" @bind-Value="_firstName" />
                     <TextInput Label="Příjmení" MaxLength="50" @bind-Value="_lastName" />
-                    <TextInput Label="Rodné číslo" Placeholder="např. 105512/1234" MaxLength="11" HelperText="Formát XXXXXX/XXXX, datum narození se z něj doplní samo." @bind-Value="_birthNumber" />
-                    <DatePicker Label="Datum narození" Value="@_dateOfBirth" ValueChanged="OnDateOfBirthChanged"
-                                HelperText="U českého dítěte vychází z rodného čísla, tam změňte rodné číslo." />
-                    <Select Label="Zdravotní pojišťovna" Placeholder="Nechat, jak je" Options="_insuranceOptions" Value="@_insuranceId" ValueChanged="OnInsuranceChanged" />
+                    @if (AsksBirthNumber)
+                    {
+                        <TextInput Label="Rodné číslo" Placeholder="např. 105512/1234" MaxLength="11"
+                                   HelperText="@(AsksDateOfBirth ? "Formát XXXXXX/XXXX, datum narození se z něj doplní samo." : "Formát XXXXXX/XXXX.")" @bind-Value="_birthNumber" />
+                    }
+                    @if (AsksDateOfBirth)
+                    {
+                        <DatePicker Label="Datum narození" Value="@_dateOfBirth" ValueChanged="OnDateOfBirthChanged"
+                                    HelperText="@(AsksBirthNumber ? "U českého dítěte vychází z rodného čísla, tam změňte rodné číslo." : null)" />
+                    }
+                    @if (AsksInsurance)
+                    {
+                        <Select Label="Zdravotní pojišťovna" Placeholder="Nechat, jak je" Options="_insuranceOptions" Value="@_insuranceId" ValueChanged="OnInsuranceChanged" />
+                    }
                 </div>
                 <Textarea Label="Vysvětlení pro pořadatele (nepovinné)" Rows="3" MaxLength="500" Placeholder="Co je špatně a proč." @bind-Value="_note" />
 
@@ -120,6 +130,16 @@
 @code {
     [Parameter, EditorRequired]
     public Guid ApplicationId { get; set; }
+
+    /// <summary>Which fields the event asks for: what it hides is not offered for a correction (the server would leave it out).</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
+
+    private bool AsksDateOfBirth => !Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth);
+
+    private bool AsksBirthNumber => !Fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber);
+
+    private bool AsksInsurance => !Fields.IsHidden(ApplicationFieldCatalog.ChildInsurance);
 
     /// <summary>The tab reloads what depends on the requests (the history of the application) after a request was sent or taken back.</summary>
     [Parameter]
@@ -164,7 +184,7 @@
     {
         _error = null;
         _formOpen = true;
-        if (_insuranceOptions.Count > 0)
+        if (!AsksInsurance || _insuranceOptions.Count > 0)
         {
             return;
         }

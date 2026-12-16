@@ -1,6 +1,7 @@
 using Bunit;
 using Tabormat.Frontend.Components.Organizer.CampDetail;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -220,5 +221,24 @@ public class CampWaitlistTabTests : CampDetailTestBase
 
         Assert.That(cut.Find("[data-waitlist-disabled]").TextContent, Does.Contain("vypnutá"));
         Assert.That(cut.FindAll("[data-waitlist-row]"), Has.Count.EqualTo(1));
+    }
+
+    [TestCase(null, false)]
+    [TestCase(9, true)]
+    public void TheAgeOfAnEventWithoutTheDateOfBirth_HasAColumnOnlyWithAValue(int? age, bool shown)
+    {
+        var entry = Entry(FirstId, 1, "Anna");
+        entry.Age = age;
+        GivenWaitlist(1, entry);
+
+        var cut = _ctx.Render<CampWaitlistTab>(p => p.Add(x => x.CampId, TestCampId)
+            .Add(x => x.Fields, ApplicationFieldModes.FromResponse(ApplicationWizardTestData.AllFields(ApplicationFieldMode.Hidden))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("thead th").Any(h => h.TextContent.Trim() == "Věk"), Is.EqualTo(shown));
+            Assert.That(cut.FindAll("thead th").Select(h => h.TextContent.Trim()), Does.Contain("Účet rodiče").And.Not.Contain("Zákonný zástupce"), "the contact is the one of the account");
+            Assert.That(cut.Find("[data-waitlist-row]").Children.Length, Is.EqualTo(cut.FindAll("thead th").Count));
+        });
     }
 }

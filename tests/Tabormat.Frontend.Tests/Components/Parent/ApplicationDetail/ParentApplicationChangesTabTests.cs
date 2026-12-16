@@ -6,6 +6,7 @@ using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Components.Parent.ApplicationDetail;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -44,13 +45,14 @@ public class ParentApplicationChangesTabTests
     [TearDown]
     public void TearDown() => _ctx.Dispose();
 
-    private IRenderedComponent<ParentApplicationChangesTab> Render()
+    private IRenderedComponent<ParentApplicationChangesTab> Render(params (string Key, ApplicationFieldMode Mode)[] fields)
     {
         var cut = _ctx.Render<ParentApplicationChangesTab>(p => p
             .Add(x => x.ApplicationId, ApplicationId)
             .Add(x => x.CampId, CampId)
+            .Add(x => x.Fields, ApplicationFieldModes.FromResponse(ApplicationWizardTestData.Modes(fields)))
             .Add(x => x.OnSaved, EventCallback.Factory.Create(this, () => _saved++)));
-        cut.WaitForState(() => cut.FindAll("[data-changes-open], [data-changes-closed]").Count == 1, TimeSpan.FromSeconds(5));
+        cut.WaitForState(() => cut.FindAll("[data-changes-open], [data-changes-nothing], [data-changes-closed]").Count == 1, TimeSpan.FromSeconds(5));
         return cut;
     }
 
@@ -123,7 +125,7 @@ public class ParentApplicationChangesTabTests
         });
     }
 
-    // The form does not offer the address of the second guardian, and the request replaces him whole: without it the save would wipe it.
+    // The request replaces the second guardian whole: without the address the save would wipe it.
     [Test]
     public void Saving_KeepsTheAddressOfTheSecondGuardian()
     {
@@ -248,6 +250,107 @@ public class ParentApplicationChangesTabTests
         Assert.That(cut.FindAll("[data-save-changes]"), Is.Empty);
     }
 
+    private static List<string> Labels(IRenderedComponent<ParentApplicationChangesTab> cut) =>
+        cut.FindAll("[data-changes-guardians] label").Select(l => l.TextContent.Trim()).ToList();
+
+    // An event without a first guardian: the tab used to end the save silently, so a changed answer was never sent.
+    [Test]
+    public void WithoutTheFirstGuardian_TheChangesAreStillSaved_AndHeIsNotMadeUp()
+    {
+        _apiClient.HasPrimaryGuardian = false;
+        var cut = Render((ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Optional));
+
+        Assert.That(cut.FindAll("[data-primary-guardian]"), Is.Empty);
+        Assert.That(cut.Find("[data-no-primary-guardian]").TextContent, Does.Contain("napište pořadateli"));
+        Field(cut, $"[data-custom-field-id='{MarkedFieldId}']", "Alergie").Input("ořechy");
+        cut.Find("[data-save-changes]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(_saved, Is.EqualTo(1)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.GuardianRequests.Single().PrimaryGuardian, Is.Null);
+            Assert.That(_apiClient.ValueRequests.Single().Values.Single().Value, Is.EqualTo("ořechy"));
+        });
+    }
+
+    [Test]
+    public void AnEventWithoutGuardians_HasNoCardOfThem_AndSendsOnlyTheAnswers()
+    {
+        _apiClient.HasPrimaryGuardian = false;
+        var cut = Render((ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Hidden));
+
+        Assert.That(cut.FindAll("[data-changes-guardians]"), Is.Empty);
+        Assert.That(cut.Find("[data-changes-open]").TextContent, Does.Contain("Vybrané odpovědi můžete měnit").And.Not.Contain("zástupců"));
+        Field(cut, $"[data-custom-field-id='{MarkedFieldId}']", "Alergie").Input("ořechy");
+        cut.Find("[data-save-changes]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(_saved, Is.EqualTo(1)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.GuardianRequests, Is.Empty);
+            Assert.That(_apiClient.ValueRequests, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void NothingToChange_SaysSo_WithoutAnEmptyFormAndAButton()
+    {
+        _apiClient.HasPrimaryGuardian = false;
+        _apiClient.State.EditableCustomFieldIds = [];
+        var cut = Render((ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Hidden));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-changes-nothing]").TextContent, Does.Contain("sami nezměníte"));
+            Assert.That(cut.FindAll("[data-changes-guardians], [data-changes-fields], [data-save-changes]"), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void FieldsTheEventHides_AreNotInTheForm_AndTheSentenceLeavesThemOut()
+    {
+        var cut = Render(
+            (ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.ChildBirthNumber, ApplicationFieldMode.Hidden),
+            (ApplicationFieldCatalog.ChildInsurance, ApplicationFieldMode.Hidden));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Labels(cut), Is.EqualTo(new[] { "Adresa" }));
+            Assert.That(cut.FindAll("[data-secondary-guardian]"), Is.Empty);
+            Assert.That(cut.Find("[data-changes-guardians] p").TextContent, Is.EqualTo("Jméno, příjmení a datum narození dítěte po odeslání měníte přes pořadatele."));
+        });
+    }
+
+    // The rule of the server (GuardianService): only a required value that was there must stay.
+    [Test]
+    public void AnOptionalPhone_MayBeEmptied_AndCarriesNoAsterisk()
+    {
+        var cut = Render((ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Optional));
+
+        Assert.That(Labels(cut), Does.Contain("Telefon").And.None.EqualTo("Telefon*"));
+        Field(cut, "[data-primary-guardian]", "Telefon").Input(string.Empty);
+        cut.Find("[data-save-changes]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(_apiClient.GuardianRequests, Has.Count.EqualTo(1)));
+        Assert.That(_apiClient.GuardianRequests.Single().PrimaryGuardian!.Phone, Is.Empty);
+    }
+
+    [Test]
+    public void ARequiredSecondGuardianOnFile_CannotBeTakenOut_AndHisAddressIsInTheForm()
+    {
+        _apiClient.SecondaryGuardian = new SecondaryGuardianResponse { FirstName = "Petr", LastName = "Novák", Address = "Lipová 2, Tábor" };
+        var cut = Render((ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Required), (ApplicationFieldCatalog.SecondaryGuardianEmail, ApplicationFieldMode.Optional));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-secondary-guardian] input[type='checkbox']"), Is.Empty);
+            Assert.That(Field(cut, "[data-secondary-guardian]", "Adresa").GetAttribute("value"), Is.EqualTo("Lipová 2, Tábor"));
+            Assert.That(cut.FindAll("[data-secondary-guardian] label").Select(l => l.TextContent.Trim()), Does.Contain("E-mail").And.Contain("Telefon*"));
+        });
+    }
+
     private sealed class FakeApiClient : FakeTabormatApiClientBase
     {
         public ApplicationEditStateResponse State { get; set; } = new()
@@ -274,6 +377,7 @@ public class ParentApplicationChangesTabTests
         public Exception? GuardianException { get; set; }
         public List<ApplicationChangeLogItemResponse> History { get; set; } = [];
         public List<UpsertGuardiansRequest> GuardianRequests { get; } = new();
+        public bool HasPrimaryGuardian { get; set; } = true;
         public SecondaryGuardianResponse? SecondaryGuardian { get; set; }
         public List<UpdateCustomFieldValuesRequest> ValueRequests { get; } = new();
         public int GuardianLoads { get; private set; }
@@ -290,17 +394,19 @@ public class ParentApplicationChangesTabTests
             GuardianLoads++;
             return Task.FromResult(new GetGuardiansResponse
             {
-                PrimaryGuardian = new PrimaryGuardianResponse
-                {
-                    Id = Guid.NewGuid(),
-                    ApplicationId = applicationId,
-                    FirstName = "Jana",
-                    LastName = "Nováková",
-                    Relationship = Relationship.Mother,
-                    Email = "jana@example.test",
-                    Phone = "111222333",
-                    Address = "Dlouhá 1, Praha"
-                },
+                PrimaryGuardian = !HasPrimaryGuardian
+                    ? null
+                    : new PrimaryGuardianResponse
+                    {
+                        Id = Guid.NewGuid(),
+                        ApplicationId = applicationId,
+                        FirstName = "Jana",
+                        LastName = "Nováková",
+                        Relationship = Relationship.Mother,
+                        Email = "jana@example.test",
+                        Phone = "111222333",
+                        Address = "Dlouhá 1, Praha"
+                    },
                 SecondaryGuardian = SecondaryGuardian,
             });
         }

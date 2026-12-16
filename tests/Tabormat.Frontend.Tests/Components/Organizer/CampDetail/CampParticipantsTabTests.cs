@@ -1369,4 +1369,30 @@ public class CampParticipantsTabTests : CampDetailTestBase
             Assert.That(_fileDownloadService.LastFallbackFileName, Is.EqualTo("kdo-jak-prijede.pdf"));
         });
     }
+
+    // ============================================================
+    // FIELDS THE EVENT DOES NOT ASK FOR
+    // ============================================================
+
+    private static List<string> Headers(IRenderedComponent<CampParticipantsTab> cut) => cut.FindAll("thead th").Select(h => h.TextContent.Trim()).ToList();
+
+    [Test]
+    public void ColumnsOfHiddenFields_AreLeftOut_WhenNoParticipantHasAValue()
+    {
+        var cut = RenderParticipantsTab(CreateParticipantsResponse(CreateParticipant(age: null), CreateParticipant(age: null)), fields: ApplicationWizardTestData.AllFields(ApplicationFieldMode.Hidden));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Headers(cut), Has.None.Contains("Věk").And.None.Contains("Pohlaví"));
+            Assert.That(cut.FindAll("tr[data-application-id]").Select(r => r.Children.Length), Has.All.EqualTo(cut.FindAll("thead th").Count), "the cells stay under their headers");
+        });
+    }
+
+    [Test]
+    public void AColumnOfAHiddenField_Stays_WhileAParticipantHasAValue()
+    {
+        var cut = RenderParticipantsTab(CreateParticipantsResponse(CreateParticipant(age: 10), CreateParticipant(age: null)), fields: ApplicationWizardTestData.AllFields(ApplicationFieldMode.Hidden));
+
+        Assert.That(Headers(cut), Has.Some.Contains("Věk").And.None.Contains("Pohlaví"));
+    }
 }

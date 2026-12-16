@@ -486,7 +486,9 @@ public abstract class ApplicationDetailTestBase
             return Task.FromResult(document);
         }
         public Tabormat.Shared.Enums.EventType CampEventType { get; set; } = Tabormat.Shared.Enums.EventType.Camp;
-        public override Task<CampDetailResponse> GetCampDetailAsync(Guid campId, CancellationToken ct = default) => Task.FromResult(new CampDetailResponse { EventType = CampEventType });
+        /// <summary>The field settings of the camp; null is the default (the application of 1.0.0).</summary>
+        public Dictionary<string, ApplicationFieldMode>? CampFieldSettings { get; set; }
+        public override Task<CampDetailResponse> GetCampDetailAsync(Guid campId, CancellationToken ct = default) => Task.FromResult(new CampDetailResponse { EventType = CampEventType, FieldSettings = CampFieldSettings! });
         public Guid? LastRefundInvoiceId { get; private set; }
         public RefundPaymentRequest? LastRefundRequest { get; private set; }
 

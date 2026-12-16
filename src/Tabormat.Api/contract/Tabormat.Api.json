@@ -26764,6 +26764,12 @@
                 "$ref": "#/components/schemas/SecondaryGuardianResponse"
               }
             ]
+          },
+          "contactEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

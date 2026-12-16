@@ -9,6 +9,7 @@ using Tabormat.Frontend.Pages.Organizer;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Tests.Components.Organizer.ApplicationDetail;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using ApplicationDetailPage = Tabormat.Frontend.Pages.Organizer.ApplicationDetail;
@@ -119,5 +120,49 @@ public class ApplicationGuardiansTabTests : ApplicationDetailTestBase
         tabButtons.First(b => b.TextContent.Contains("Zákonní zástupci")).Click();
 
         Assert.That(cut.Markup, Does.Contain(expected));
+    }
+
+    // ============================================================
+    // FIELDS THE EVENT DOES NOT ASK FOR
+    // ============================================================
+
+    [Test]
+    public void GuardiansTab_OfAnEventWithoutGuardians_SaysTheEventDoesNotAskForThem()
+    {
+        _apiClient.CampFieldSettings = ApplicationWizardTestData.Modes(
+            (ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.SecondaryGuardian, ApplicationFieldMode.Hidden));
+        _apiClient.GuardiansGETResult = new GetGuardiansResponse();
+        var cut = Render();
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Zákonní zástupci")).Click();
+
+        Assert.That(cut.Markup, Does.Contain("Přihláška se na zákonné zástupce neptá.").And.Not.Contain("nebyly vyplněny"));
+    }
+
+    [Test]
+    public void GuardiansTab_WithoutTheFirstGuardian_ShowsTheEmailOfTheAccount()
+    {
+        _apiClient.GuardiansGETResult = new GetGuardiansResponse { ContactEmail = "rodic@example.com" };
+        var cut = Render();
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Zákonní zástupci")).Click();
+
+        Assert.That(InfoRow(cut, "E-mail účtu"), Is.EqualTo("rodic@example.com"));
+        Assert.That(cut.Find("[data-account-contact]").TextContent, Does.Contain("nebyly vyplněny"));
+        Assert.That(cut.Markup, Does.Not.Contain("Žádní zákonní zástupci"));
+    }
+
+    [Test]
+    public void GuardiansTab_HasNoRowOfAHiddenContact()
+    {
+        _apiClient.CampFieldSettings = ApplicationWizardTestData.Modes(
+            (ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Hidden), (ApplicationFieldCatalog.PrimaryGuardianAddress, ApplicationFieldMode.Hidden));
+        _apiClient.GuardiansGETResult = CreateGuardians(g => g.PrimaryGuardian!.Phone = string.Empty);
+        var cut = Render();
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Zákonní zástupci")).Click();
+
+        var labels = cut.FindComponents<Tabormat.Frontend.Components.Organizer.ApplicationDetail.ApplicationInfoRow>().Select(r => r.Instance.Label).ToList();
+        Assert.That(labels, Does.Contain("E-mail").And.Not.Contain("Telefon").And.Not.Contain("Adresa"));
     }
 }

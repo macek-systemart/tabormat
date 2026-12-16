@@ -120,7 +120,8 @@ public abstract class CampDetailTestBase
         PaginatedResponseOfCampInvoiceListItemResponse? invoicesResponse = null,
         bool isFreeEvent = false,
         EventType eventType = EventType.Camp,
-        bool hasTransportOptions = false)
+        bool hasTransportOptions = false,
+        Dictionary<string, ApplicationFieldMode>? fields = null)
     {
         if (response != null)
             _apiClient.ParticipantsResult = response;
@@ -130,7 +131,8 @@ public abstract class CampDetailTestBase
             .Add(x => x.CampId, TestCampId)
             .Add(x => x.EventType, eventType)
             .Add(x => x.IsFreeEvent, isFreeEvent)
-            .Add(x => x.HasTransportOptions, hasTransportOptions));
+            .Add(x => x.HasTransportOptions, hasTransportOptions)
+            .Add(x => x.Fields, Tabormat.Shared.ApplicationFieldModes.FromResponse(fields)));
     }
 
     // ============================================================

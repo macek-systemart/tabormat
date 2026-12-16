@@ -117,13 +117,14 @@
                     <CampOverviewTab Camp="@camp" CampId="@CampId" OnShowParticipants='() => OnTabChanged("participants")' OnShowWaitlist='() => OnTabChanged("waitlist")' />
                     break;
                 case "participants":
-                    <CampParticipantsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" IsFreeEvent="@FreeEvent.IsFree(camp.Price)" HasTransportOptions="@camp.HasTransportOptions" />
+                    <CampParticipantsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" IsFreeEvent="@FreeEvent.IsFree(camp.Price)" HasTransportOptions="@camp.HasTransportOptions"
+                                         Fields="@ApplicationFieldModes.FromResponse(camp.FieldSettings)" />
                     break;
                 case "readiness":
-                    <CampReadinessTab CampId="@CampId" OrganizerId="@camp.OrganizerId" />
+                    <CampReadinessTab CampId="@CampId" OrganizerId="@camp.OrganizerId" Fields="@ApplicationFieldModes.FromResponse(camp.FieldSettings)" />
                     break;
                 case "waitlist":
-                    <CampWaitlistTab CampId="@CampId" EventType="@_eventType" />
+                    <CampWaitlistTab CampId="@CampId" EventType="@_eventType" Fields="@ApplicationFieldModes.FromResponse(camp.FieldSettings)" />
                     break;
                 case "documents":
                     <CampRequiredDocumentsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" />

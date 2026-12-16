@@ -139,7 +139,10 @@
                                                aria-label="Vybrat všechny přihlášky na stránce" />
                                     </th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
-                                    <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Zástupce</th>
+                                    @if (ShowsGuardian)
+                                    {
+                                        <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Zástupce</th>
+                                    }
                                     @* On a phone the status gives its width to what is missing, the reason of the tab (the status filter above still says it). *@
                                     <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Stav</th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Co chybí</th>
@@ -159,7 +162,10 @@
                                         <td class="px-4 py-4 font-bold text-text-primary">
                                             <a href="@($"/organizer/camps/{CampId}/participants/{row.ApplicationId}")" class="hover:underline focus-visible:underline" data-row-link>@NameOf(row)</a>
                                         </td>
-                                        <td class="hidden md:table-cell px-4 py-4 text-text-secondary">@(string.IsNullOrWhiteSpace(row.GuardianName) ? "—" : row.GuardianName)</td>
+                                        @if (ShowsGuardian)
+                                        {
+                                            <td class="hidden md:table-cell px-4 py-4 text-text-secondary">@(string.IsNullOrWhiteSpace(row.GuardianName) ? "—" : row.GuardianName)</td>
+                                        }
                                         <td class="hidden sm:table-cell px-4 py-4"><StatusPill ApplicationStatus="@row.Status" DotIndicator="true" /></td>
                                         <td class="px-4 py-4">
                                             @* What is missing is the content of the tab, so it reads as text, one item a line: what the parent owes first, with a warning icon, what waits for the organizer quieter.
@@ -240,6 +246,12 @@
     /// <summary>The organizer of the event: whose quick reply "Co chybí" the nudge starts from.</summary>
     [Parameter]
     public Guid OrganizerId { get; set; }
+
+    /// <summary>Which fields the event asks for: a column of a field it hides is left out, unless a row has a value from the time it was asked for.</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
+
+    private bool ShowsGuardian => Fields.IsShown(ApplicationFieldCatalog.PrimaryGuardianName, _data?.Rows.Items.Any(r => !string.IsNullOrWhiteSpace(r.GuardianName)) == true);
 
     private CampReadinessResponse? _data;
     private string? _loadError;

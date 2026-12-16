@@ -2,6 +2,7 @@
 @using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
+@using Tabormat.Shared
 @using Tabormat.Shared.DTOs
 
 @inject ITabormatApiClient ApiClient
@@ -19,17 +20,31 @@ else if (_error is not null)
 else if (_guardians is not null)
 {
     <div class="space-y-4">
-        @if (_guardians.PrimaryGuardian is not null)
+        @* Without the first guardian the family is reached through the account of the parent, and only here the organizer sees its e-mail. *@
+        @if (_guardians.PrimaryGuardian is null && !string.IsNullOrWhiteSpace(_guardians.ContactEmail))
+        {
+            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" data-account-contact>
+                <div class="space-y-1">
+                    <h2 class="text-xl font-bold text-text-primary">Účet rodiče</h2>
+                    @if (Secondary is null)
+                    {
+                        <p class="text-sm text-text-secondary">@NoGuardians</p>
+                    }
+                </div>
+                <ApplicationInfoRow Label="E-mail účtu" Value="@_guardians.ContactEmail" />
+            </div>
+        }
+        else if (_guardians.PrimaryGuardian is not null)
         {
             <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
                 <h2 class="text-xl font-bold text-text-primary">Zákonný zástupce 1</h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <ApplicationInfoRow Label="Jméno" Value="@_guardians.PrimaryGuardian.FirstName" />
-                    <ApplicationInfoRow Label="Příjmení" Value="@_guardians.PrimaryGuardian.LastName" />
-                    <ApplicationInfoRow Label="Vztah" Value="@CzechLabels.ForRelationship(_guardians.PrimaryGuardian.Relationship)" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.PrimaryGuardianName" Label="Jméno" Value="@_guardians.PrimaryGuardian.FirstName" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.PrimaryGuardianName" Label="Příjmení" Value="@_guardians.PrimaryGuardian.LastName" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.PrimaryGuardianRelationship" Label="Vztah" Value="@CzechLabels.ForRelationship(_guardians.PrimaryGuardian.Relationship)" />
                     <ApplicationInfoRow Label="E-mail" Value="@_guardians.PrimaryGuardian.Email" />
-                    <ApplicationInfoRow Label="Telefon" Value="@_guardians.PrimaryGuardian.Phone" />
-                    <ApplicationInfoRow Label="Adresa" Value="@_guardians.PrimaryGuardian.Address" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.PrimaryGuardianPhone" Label="Telefon" Value="@_guardians.PrimaryGuardian.Phone" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.PrimaryGuardianAddress" Label="Adresa" Value="@_guardians.PrimaryGuardian.Address" />
                 </div>
             </div>
         }
@@ -43,26 +58,34 @@ else if (_guardians is not null)
                     <ApplicationInfoRow Label="Jméno" Value="@secondary.FirstName" />
                     <ApplicationInfoRow Label="Příjmení" Value="@secondary.LastName" />
                     <ApplicationInfoRow Label="Vztah" Value="@CzechLabels.ForRelationship(secondary.Relationship)" />
-                    <ApplicationInfoRow Label="E-mail" Value="@secondary.Email" />
-                    <ApplicationInfoRow Label="Telefon" Value="@secondary.Phone" />
-                    <ApplicationInfoRow Label="Adresa" Value="@secondary.Address" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.SecondaryGuardianEmail" Label="E-mail" Value="@secondary.Email" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.SecondaryGuardianPhone" Label="Telefon" Value="@secondary.Phone" />
+                    <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.SecondaryGuardianAddress" Label="Adresa" Value="@secondary.Address" />
                 </div>
             </div>
         }
-        @if (_guardians.PrimaryGuardian is null && Secondary is null)
+        @if (_guardians.PrimaryGuardian is null && Secondary is null && string.IsNullOrWhiteSpace(_guardians.ContactEmail))
         {
-            <EmptyState Icon="family_restroom" Title="Žádní zákonní zástupci" Description="Údaje o zákonných zástupcích nebyly vyplněny." />
+            <EmptyState Icon="family_restroom" Title="Žádní zákonní zástupci" Description="@NoGuardians" />
         }
     </div>
 }
 else
 {
-    <EmptyState Icon="family_restroom" Title="Žádní zákonní zástupci" Description="Údaje o zákonných zástupcích nebyly vyplněny." />
+    <EmptyState Icon="family_restroom" Title="Žádní zákonní zástupci" Description="@NoGuardians" />
 }
 
 @code {
     [Parameter, EditorRequired]
     public Guid ApplicationId { get; set; }
+
+    /// <summary>Which fields the event asks for: a field it hides has no row, unless the application has a value from the time it was asked for.</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
+
+    private string NoGuardians => Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian) && Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardian)
+        ? "Přihláška se na zákonné zástupce neptá."
+        : "Údaje o zákonných zástupcích nebyly vyplněny.";
 
     private GetGuardiansResponse? _guardians;
 

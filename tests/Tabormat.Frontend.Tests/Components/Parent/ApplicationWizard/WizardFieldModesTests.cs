@@ -112,7 +112,7 @@ public class WizardFieldModesTests : ApplicationWizardTestBase
 
         Assert.That(Labels(cut, "[data-primary-guardian]"), Is.EqualTo(new[] { "Jméno*", "Příjmení*", "Vztah k dítěti*", "E-mail*", "Telefon*", "Adresa" }));
         Assert.That(Labels(cut, "[data-secondary-guardian]"), Is.EqualTo(new[] { "Jméno*", "Příjmení*", "Vztah k dítěti*", "E-mail*", "Telefon*", "Adresa" }));
-        Assert.That(cut.Markup, Does.Contain("Zástupce 1 (povinný)").And.Contain("Zástupce 2 (volitelný)").And.Contain("Přidat druhého zákonného zástupce"));
+        Assert.That(cut.Markup, Does.Contain("Zástupce 1 (povinný)").And.Contain("Zástupce 2 (volitelný)").And.Contain("Přidat druhého zákonného zástupce").And.Contain("Druhý zástupce je volitelný."));
     }
 
     // Nothing is required of an optional guardian until the parent starts with them.
@@ -122,7 +122,7 @@ public class WizardFieldModesTests : ApplicationWizardTestBase
         var settings = Modes((ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Optional));
         var empty = RenderStep(ApplicationWizardSteps.Guardians, settings, s => new ApplicationWizardState { PrimaryGuardianEmail = s.PrimaryGuardianEmail });
 
-        Assert.That(empty.Markup, Does.Contain("Zástupce 1 (volitelný)"));
+        Assert.That(empty.Markup, Does.Contain("Zástupce 1 (volitelný)").And.Contain("Krok můžete nechat prázdný.").And.Not.Contain("Druhý zástupce je volitelný."));
         Assert.That(Labels(empty, "[data-primary-guardian]"), Is.EqualTo(new[] { "Jméno", "Příjmení", "Vztah k dítěti", "E-mail", "Telefon", "Adresa" }));
 
         var started = RenderStep(ApplicationWizardSteps.Guardians, settings, s => new ApplicationWizardState { PrimaryGuardianEmail = s.PrimaryGuardianEmail, PrimaryGuardianFirstName = "Jana" });

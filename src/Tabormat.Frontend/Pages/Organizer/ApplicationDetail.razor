@@ -72,10 +72,10 @@
             @switch (_activeTab)
             {
                 case "child":
-                    <ApplicationChildTab ApplicationId="@ApplicationId" />
+                    <ApplicationChildTab ApplicationId="@ApplicationId" Fields="_fields" />
                     break;
                 case "guardians":
-                    <ApplicationGuardiansTab ApplicationId="@ApplicationId" />
+                    <ApplicationGuardiansTab ApplicationId="@ApplicationId" Fields="_fields" />
                     break;
                 case "consents":
                     <ApplicationConsentsTab ApplicationId="@ApplicationId" EventType="@_eventType" />
@@ -142,6 +142,7 @@
     public string? Tab { get; set; }
 
     private EventType _eventType = EventType.Camp;
+    private ApplicationFieldModes _fields = ApplicationFieldModes.FromResponse(null);
 
     private ApplicationDetailResponse? _application;
 
@@ -215,8 +216,13 @@
         {
             var campTask = ApiClient.GetCampDetailAsync(CampId);
             _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
-            // The camp only words the labels (the event type): without it they keep the default.
-            try { _eventType = (await campTask).EventType; } catch { /* keep default */ }
+            // The camp only words the labels (the event type) and leaves out the rows of fields it does not ask for: without it they keep the default.
+            try
+            {
+                var camp = await campTask;
+                (_eventType, _fields) = (camp.EventType, ApplicationFieldModes.FromResponse(camp.FieldSettings));
+            }
+            catch { /* keep default */ }
         }
         catch (Exception ex)
         {

@@ -5,6 +5,7 @@
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
 @using Tabormat.Frontend.Store.ApplicationNavigation
+@using Tabormat.Shared
 @using Tabormat.Shared.DTOs
 @using Tabormat.Shared.Enums
 @using Fluxor
@@ -204,9 +205,15 @@
                             </th>
                             @* Sorted by a click on Jméno, Věk, Stav or Datum přihlášení, kept in the address (?sort=, B-101). *@
                             <SortableHeader Title="Jméno" Key="name" Sort="_sort" OnSort="OnSort" />
-                            <SortableHeader Title="Věk" Key="age" Sort="_sort" OnSort="OnSort"
-                                            Class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" />
-                            <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Pohlaví</th>
+                            @if (ShowsAge)
+                            {
+                                <SortableHeader Title="Věk" Key="age" Sort="_sort" OnSort="OnSort"
+                                                Class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" />
+                            }
+                            @if (ShowsGender)
+                            {
+                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Pohlaví</th>
+                            }
                             <SortableHeader Title="Stav" Key="status" Sort="_sort" OnSort="OnSort" />
                             <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Platba</th>
                             <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Faktura</th>
@@ -249,12 +256,18 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">
-                                    @(p.Age.HasValue ? $"{p.Age}" : "—")
-                                </td>
-                                <td class="hidden md:table-cell px-4 py-4 text-text-secondary">
-                                    @(CzechLabels.ForGender(p.Gender) ?? "—")
-                                </td>
+                                @if (ShowsAge)
+                                {
+                                    <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">
+                                        @(p.Age.HasValue ? $"{p.Age}" : "—")
+                                    </td>
+                                }
+                                @if (ShowsGender)
+                                {
+                                    <td class="hidden md:table-cell px-4 py-4 text-text-secondary">
+                                        @(CzechLabels.ForGender(p.Gender) ?? "—")
+                                    </td>
+                                }
                                 <td class="px-4 py-4">
                                     <StatusPill ApplicationStatus="@p.Status" WaitlistPosition="@p.WaitlistPosition" DotIndicator="true" />
                                 </td>
@@ -410,6 +423,14 @@
     /// <summary>The event offers options of transport (D-145): the table gets the column and the filter "Doprava" and the export menu the overview "Kdo jak přijede".</summary>
     [Parameter]
     public bool HasTransportOptions { get; set; }
+
+    /// <summary>Which fields the event asks for: a column of a field it hides is left out, unless a row has a value from the time it was asked for.</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
+
+    private bool ShowsAge => Fields.IsShown(ApplicationFieldCatalog.ChildDateOfBirth, _allParticipants.Any(p => p.Age.HasValue));
+
+    private bool ShowsGender => Fields.IsShown(ApplicationFieldCatalog.ChildGender, _allParticipants.Any(p => p.Gender.HasValue));
 
     private const int PageSize = 100;
 

@@ -4,6 +4,7 @@
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
 @using Tabormat.Frontend.Store.ApplicationWizard
+@using Tabormat.Shared
 @using Tabormat.Shared.DTOs
 @using Tabormat.Shared.Enums
 
@@ -26,40 +27,81 @@
     {
         @if (_state.Mode == ApplicationEditMode.AfterSubmit)
         {
-            <Alert Variant="Alert.AlertVariant.Info"
-                   Message="@($"Kontakty zástupců a vybrané odpovědi můžete měnit sami do {_state.Deadline:d. M. yyyy} včetně. Pořadatel se o změně dozví a vy ji uvidíte v historii níže. Potom změnu napište pořadateli.")"
-                   data-changes-open />
+            @if (HasGuardiansForm || _fields.Count > 0)
+            {
+                <Alert Variant="Alert.AlertVariant.Info"
+                       Message="@($"{(HasGuardiansForm ? "Kontakty zástupců a vybrané odpovědi" : "Vybrané odpovědi")} můžete měnit sami do {_state.Deadline:d. M. yyyy} včetně. Pořadatel se o změně dozví a vy ji uvidíte v historii níže. Potom změnu napište pořadateli.")"
+                       data-changes-open />
+            }
+            else
+            {
+                <Alert Variant="Alert.AlertVariant.Info" Message="Údaje z přihlášky po odeslání sami nezměníte. Když je v údajích dítěte chyba, požádejte níže o opravu." data-changes-nothing />
+            }
 
-            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-6" data-changes-guardians>
-                <div class="space-y-1">
-                    <h2 class="text-xl font-bold text-text-primary">Kontakty zákonných zástupců</h2>
-                    <p class="text-sm text-text-secondary">Jméno, datum narození, rodné číslo a pojišťovnu dítěte po odeslání měníte přes pořadatele.</p>
-                </div>
-
-                @if (_primary is not null)
-                {
-                    <div class="space-y-4" data-primary-guardian>
-                        <h3 class="text-sm font-semibold text-text-primary">@_primary.FirstName @_primary.LastName</h3>
-                        <TextInput Label="Telefon" Type="tel" MaxLength="20" Required="true" @bind-Value="_primaryPhone" ErrorMessage="@_phoneError" />
-                        <TextInput Label="Adresa" MaxLength="200" @bind-Value="_primaryAddress" />
+            @if (HasGuardiansForm)
+            {
+                <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-6" data-changes-guardians>
+                    <div class="space-y-1">
+                        <h2 class="text-xl font-bold text-text-primary">Kontakty zákonných zástupců</h2>
+                        <p class="text-sm text-text-secondary">@ChildCoreFields.Sentence(Fields) dítěte po odeslání měníte přes pořadatele.</p>
                     </div>
-                }
 
-                <div class="space-y-4" data-secondary-guardian>
-                    <Checkbox Label="Druhý zákonný zástupce" Checked="_hasSecondary" CheckedChanged="OnHasSecondaryChanged" />
-                    @if (_hasSecondary)
+                    @if (HasPrimaryForm && _primary is { } primary)
                     {
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <TextInput Label="Jméno" MaxLength="50" Required="true" @bind-Value="_secondaryFirstName" />
-                            <TextInput Label="Příjmení" MaxLength="50" Required="true" @bind-Value="_secondaryLastName" />
-                            <Select Label="Vztah k dítěti" Placeholder="Vyberte vztah" Options="_relationshipOptions" Required="true"
-                                    Value="@_secondaryRelationship" ValueChanged="@(v => { _secondaryRelationship = v; return Task.CompletedTask; })" />
-                            <TextInput Label="E-mail" Type="email" MaxLength="100" Required="true" @bind-Value="_secondaryEmail" />
-                            <TextInput Label="Telefon" Type="tel" MaxLength="20" Required="true" @bind-Value="_secondaryPhone" />
+                        <div class="space-y-4" data-primary-guardian>
+                            <h3 class="text-sm font-semibold text-text-primary">@($"{primary.FirstName} {primary.LastName}".Trim() is { Length: > 0 } name ? name : primary.Email)</h3>
+                            @if (!Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianPhone))
+                            {
+                                <TextInput Label="Telefon" Type="tel" MaxLength="20" Required="@MustKeep(ApplicationFieldCatalog.PrimaryGuardianPhone, primary.Phone)" @bind-Value="_primaryPhone" ErrorMessage="@_phoneError" />
+                            }
+                            @if (!Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianAddress))
+                            {
+                                <TextInput Label="Adresa" MaxLength="200" Required="@MustKeep(ApplicationFieldCatalog.PrimaryGuardianAddress, primary.Address)" @bind-Value="_primaryAddress" ErrorMessage="@_addressError" />
+                            }
+                        </div>
+                    }
+                    else if (_primary is null && !Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian))
+                    {
+                        <p class="text-sm text-text-secondary" data-no-primary-guardian>Prvního zákonného zástupce v přihlášce nemáte. Když ho chcete doplnit, napište pořadateli.</p>
+                    }
+
+                    @if (!Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardian))
+                    {
+                        <div class="space-y-4" data-secondary-guardian>
+                            @* A second guardian the event requires can be changed but not taken out; one it started to require after the sending may still be missing. *@
+                            @if (_hadSecondary && Fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardian))
+                            {
+                                <h3 class="text-sm font-semibold text-text-primary">Druhý zákonný zástupce</h3>
+                            }
+                            else
+                            {
+                                <Checkbox Label="Druhý zákonný zástupce" Checked="_hasSecondary" CheckedChanged="OnHasSecondaryChanged" />
+                            }
+                            @if (_hasSecondary)
+                            {
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <TextInput Label="Jméno" MaxLength="50" Required="true" @bind-Value="_secondaryFirstName" />
+                                    <TextInput Label="Příjmení" MaxLength="50" Required="true" @bind-Value="_secondaryLastName" />
+                                    <Select Label="Vztah k dítěti" Placeholder="Vyberte vztah" Options="_relationshipOptions" Required="true"
+                                            Value="@_secondaryRelationship" ValueChanged="@(v => { _secondaryRelationship = v; return Task.CompletedTask; })" />
+                                    @if (!Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianEmail))
+                                    {
+                                        <TextInput Label="E-mail" Type="email" MaxLength="100" Required="@Fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardianEmail)" @bind-Value="_secondaryEmail" />
+                                    }
+                                    @if (!Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianPhone))
+                                    {
+                                        <TextInput Label="Telefon" Type="tel" MaxLength="20" Required="@Fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardianPhone)" @bind-Value="_secondaryPhone" />
+                                    }
+                                    @if (!Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianAddress))
+                                    {
+                                        <TextInput Label="Adresa" MaxLength="200" Required="@Fields.IsRequired(ApplicationFieldCatalog.SecondaryGuardianAddress)" @bind-Value="_secondaryAddress" />
+                                    }
+                                </div>
+                            }
                         </div>
                     }
                 </div>
-            </div>
+            }
 
             @if (_fields.Count > 0)
             {
@@ -115,15 +157,18 @@
                 <Alert Variant="Alert.AlertVariant.Error" Message="@_saveError" data-changes-error />
             }
 
-            <div class="flex justify-end">
-                <button type="button"
-                        class="h-11 px-6 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
-                        data-save-changes
-                        disabled="@_isSaving"
-                        @onclick="SaveAsync">
-                    @(_isSaving ? "Ukládání…" : "Uložit změny")
-                </button>
-            </div>
+            @if (HasGuardiansForm || _fields.Count > 0)
+            {
+                <div class="flex justify-end">
+                    <button type="button"
+                            class="h-11 px-6 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 transition-colors disabled:opacity-50"
+                            data-save-changes
+                            disabled="@_isSaving"
+                            @onclick="SaveAsync">
+                        @(_isSaving ? "Ukládání…" : "Uložit změny")
+                    </button>
+                </div>
+            }
         }
         else
         {
@@ -134,7 +179,7 @@
         <ApplicationLogisticsCard ApplicationId="@ApplicationId" CampId="@CampId" CampStart="@CampStart" CampEnd="@CampEnd" ShowEarlyPickup="true" OnSaved="ReloadHistoryAsync" />
 
         @* The core of the child is not written after sending: the parent asks, the organizer decides (D-144). Open until the application is decided, also after the deadline. *@
-        <ParentChangeRequestCard ApplicationId="@ApplicationId" OnChanged="ReloadHistoryAsync" />
+        <ParentChangeRequestCard ApplicationId="@ApplicationId" Fields="Fields" OnChanged="ReloadHistoryAsync" />
 
         <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
             <div>
@@ -167,6 +212,10 @@
 
     [Parameter]
     public DateTime? CampEnd { get; set; }
+
+    /// <summary>Which fields the event asks for: what it hides is neither shown nor changed here.</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
 
     /// <summary>The page reloads what depends on the changes (the history of the header), after a save.</summary>
     [Parameter]
@@ -207,6 +256,7 @@
     private string? _primaryPhone;
     private string? _primaryAddress;
     private bool _hasSecondary;
+    private bool _hadSecondary;
     private string? _secondaryFirstName;
     private string? _secondaryLastName;
     private string? _secondaryRelationship;
@@ -214,11 +264,20 @@
     private string? _secondaryPhone;
     private string? _secondaryAddress;
     private string? _phoneError;
+    private string? _addressError;
 
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _loadError;
     private string? _saveError;
+
+    private bool HasPrimaryForm => _primary is not null
+        && (!Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianPhone) || !Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianAddress));
+
+    private bool HasGuardiansForm => HasPrimaryForm || !Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardian);
+
+    // The rule of the server for a sent application: only a required value that was there must stay. One the event started to require later is asked for at a completion.
+    private bool MustKeep(string field, string? stored) => Fields.IsRequired(field) && !string.IsNullOrWhiteSpace(stored);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -267,6 +326,7 @@
         _primaryAddress = _primary?.Address;
         var secondary = guardians.SecondaryGuardian;
         _hasSecondary = secondary is { FirstName: not null } or { LastName: not null } or { Email: not null } or { Phone: not null } or { Address: not null };
+        _hadSecondary = _hasSecondary;
         _secondaryFirstName = secondary?.FirstName;
         _secondaryLastName = secondary?.LastName;
         _secondaryRelationship = secondary?.Relationship?.ToString();
@@ -326,14 +386,15 @@
 
     private async Task SaveAsync()
     {
-        if (_isSaving || _state is null || _primary is null)
+        if (_isSaving || _state is null)
         {
             return;
         }
 
         _saveError = null;
-        _phoneError = string.IsNullOrWhiteSpace(_primaryPhone) ? "Telefon je povinný." : null;
-        if (_phoneError is not null)
+        _phoneError = MustKeep(ApplicationFieldCatalog.PrimaryGuardianPhone, _primary?.Phone) && string.IsNullOrWhiteSpace(_primaryPhone) ? "Telefon je povinný." : null;
+        _addressError = MustKeep(ApplicationFieldCatalog.PrimaryGuardianAddress, _primary?.Address) && string.IsNullOrWhiteSpace(_primaryAddress) ? "Adresa je povinná." : null;
+        if (_phoneError is not null || _addressError is not null)
         {
             return;
         }
@@ -341,30 +402,36 @@
         _isSaving = true;
         try
         {
-            await ApiClient.UpsertGuardiansAsync(ApplicationId, new UpsertGuardiansRequest
+            if (HasGuardiansForm)
             {
-                // The name, the relationship and the e-mail of the first guardian stay as they are: the e-mail is the account's.
-                PrimaryGuardian = new PrimaryGuardianRequest
+                await ApiClient.UpsertGuardiansAsync(ApplicationId, new UpsertGuardiansRequest
                 {
-                    FirstName = _primary.FirstName,
-                    LastName = _primary.LastName,
-                    Relationship = _primary.Relationship,
-                    Email = _primary.Email,
-                    Phone = _primaryPhone!.Trim(),
-                    Address = string.IsNullOrWhiteSpace(_primaryAddress) ? null : _primaryAddress.Trim(),
-                },
-                SecondaryGuardian = _hasSecondary
-                    ? new SecondaryGuardianRequest
-                    {
-                        FirstName = _secondaryFirstName?.Trim(),
-                        LastName = _secondaryLastName?.Trim(),
-                        Relationship = Enum.TryParse<Relationship>(_secondaryRelationship, ignoreCase: true, out var relationship) ? relationship : null,
-                        Email = _secondaryEmail?.Trim(),
-                        Phone = _secondaryPhone?.Trim(),
-                        Address = string.IsNullOrWhiteSpace(_secondaryAddress) ? null : _secondaryAddress.Trim(),
-                    }
-                    : null,
-            });
+                    // The name, the relationship and the e-mail of the first guardian stay as they are: the e-mail is the account's. An application without the guardian (an event that does not
+                    // require him) stays without him.
+                    PrimaryGuardian = _primary is { } primary
+                        ? new PrimaryGuardianRequest
+                        {
+                            FirstName = primary.FirstName,
+                            LastName = primary.LastName,
+                            Relationship = primary.Relationship,
+                            Email = primary.Email,
+                            Phone = _primaryPhone?.Trim() ?? string.Empty,
+                            Address = string.IsNullOrWhiteSpace(_primaryAddress) ? null : _primaryAddress.Trim(),
+                        }
+                        : null,
+                    SecondaryGuardian = _hasSecondary
+                        ? new SecondaryGuardianRequest
+                        {
+                            FirstName = _secondaryFirstName?.Trim(),
+                            LastName = _secondaryLastName?.Trim(),
+                            Relationship = Enum.TryParse<Relationship>(_secondaryRelationship, ignoreCase: true, out var relationship) ? relationship : null,
+                            Email = _secondaryEmail?.Trim(),
+                            Phone = _secondaryPhone?.Trim(),
+                            Address = string.IsNullOrWhiteSpace(_secondaryAddress) ? null : _secondaryAddress.Trim(),
+                        }
+                        : null,
+                });
+            }
 
             var changed = _fields.Where(f => IsChanged(f)).ToList();
             if (changed.Count > 0)

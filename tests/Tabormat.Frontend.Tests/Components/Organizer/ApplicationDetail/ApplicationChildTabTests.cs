@@ -9,6 +9,7 @@ using Tabormat.Frontend.Pages.Organizer;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Tests.Components.Organizer.ApplicationDetail;
 using Tabormat.Frontend.Tests.TestDoubles;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using ApplicationDetailPage = Tabormat.Frontend.Pages.Organizer.ApplicationDetail;
@@ -120,5 +121,45 @@ public class ApplicationChildTabTests : ApplicationDetailTestBase
         var cut = Render();
 
         Assert.That(InfoRow(cut, "Zdravotní omezení"), Is.EqualTo("–"));
+    }
+
+    // ============================================================
+    // FIELDS THE EVENT DOES NOT ASK FOR
+    // ============================================================
+
+    private static IEnumerable<string> RowLabels(IRenderedComponent<ApplicationDetailPage> cut) =>
+        cut.FindComponents<Tabormat.Frontend.Components.Organizer.ApplicationDetail.ApplicationInfoRow>().Select(r => r.Instance.Label);
+
+    [Test]
+    public void ChildTab_OfAnEventThatAsksOnlyForTheName_HasNoEmptyRows()
+    {
+        _apiClient.CampFieldSettings = ApplicationWizardTestData.AllFields(ApplicationFieldMode.Hidden);
+        _apiClient.ChildGETResult = new GetChildInfoResponse { FirstName = "Jan", LastName = "Novák" };
+
+        var cut = Render();
+
+        Assert.That(RowLabels(cut), Is.EqualTo(new[] { "Jméno", "Příjmení" }));
+    }
+
+    // The organizer turned the field off after some parents had filled it in: their data is still there, so it is shown.
+    [Test]
+    public void ChildTab_ShowsAValueFromTheTimeTheFieldWasAskedFor()
+    {
+        _apiClient.CampFieldSettings = ApplicationWizardTestData.AllFields(ApplicationFieldMode.Hidden);
+        _apiClient.ChildGETResult = new GetChildInfoResponse { FirstName = "Jan", LastName = "Novák", HealthRestrictions = "Alergie na ořechy" };
+
+        var cut = Render();
+
+        Assert.That(RowLabels(cut), Is.EqualTo(new[] { "Jméno", "Příjmení", "Zdravotní omezení" }));
+    }
+
+    [Test]
+    public void ChildTab_OfADefaultEvent_KeepsEveryRow_EvenWithoutAValue()
+    {
+        _apiClient.ChildGETResult = new GetChildInfoResponse { FirstName = "Jan", LastName = "Novák" };
+
+        var cut = Render();
+
+        Assert.That(RowLabels(cut), Is.SupersetOf(new[] { "Datum narození", "Věk", "Pohlaví", "Rodné číslo", "Zdravotní pojišťovna", "Zdravotní omezení" }));
     }
 }

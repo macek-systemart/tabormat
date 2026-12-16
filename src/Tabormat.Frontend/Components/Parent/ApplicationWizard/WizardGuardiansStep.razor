@@ -10,7 +10,7 @@
 <section class="space-y-6" data-step="guardians">
     <div class="space-y-2">
         <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">Zákonní zástupci</h1>
-        <p class="text-text-secondary">Vyplňte kontaktní údaje zákonných zástupců.@(IsOptional(ApplicationFieldCatalog.SecondaryGuardian) && HasPrimaryGuardian ? " Druhý zástupce je volitelný." : null)</p>
+        <p class="text-text-secondary">Vyplňte kontaktní údaje zákonných zástupců.@WhatIsOptional</p>
     </div>
 
     @if (HasPrimaryGuardian)
@@ -183,6 +183,14 @@
     private bool IsRequired(string key) => Fields.IsRequired(key);
 
     private bool IsOptional(string key) => Fields[key] == ApplicationFieldMode.Optional;
+
+    private string? WhatIsOptional => (HasPrimaryGuardian && IsRequired(ApplicationFieldCatalog.PrimaryGuardian), Fields[ApplicationFieldCatalog.SecondaryGuardian]) switch
+    {
+        (true, ApplicationFieldMode.Optional) => " Druhý zástupce je volitelný.",
+        (true, _) => null,
+        (false, ApplicationFieldMode.Required) => HasPrimaryGuardian ? " První zástupce je volitelný." : null,
+        _ => " Krok můžete nechat prázdný."
+    };
 
     // The required fields of an optional guardian are required once the parent fills in anything about them.
     private bool IsPrimaryRequired(string key) => IsRequired(key)

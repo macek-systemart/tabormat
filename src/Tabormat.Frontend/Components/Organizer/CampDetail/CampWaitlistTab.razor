@@ -79,8 +79,11 @@
                                 @* On a phone the place in the line stands before the name and the button keeps only its icon, so the offer and the button fit (UX review W3: they ran out of the table). *@
                                 <th class="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Pořadí</th>
                                 <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Dítě</th>
-                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Věk</th>
-                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Zákonný zástupce</th>
+                                @if (ShowsAge)
+                                {
+                                    <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Věk</th>
+                                }
+                                <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">@(Fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardian) ? "Účet rodiče" : "Zákonný zástupce")</th>
                                 <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Odesláno</th>
                                 <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Nabídka místa</th>
                                 <th class="px-3 sm:px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted text-right" scope="col">Akce</th>
@@ -96,7 +99,10 @@
                                         <span class="sm:hidden font-bold text-text-primary tabular-nums" data-waitlist-position-inline>@e.Position. </span>
                                         <a href="@($"/organizer/camps/{CampId}/participants/{e.ApplicationId}")" class="font-bold text-text-primary hover:underline focus-visible:underline" data-row-link>@ChildName(e)</a>
                                     </td>
-                                    <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">@(e.Age.HasValue ? e.Age.Value.ToString() : "—")</td>
+                                    @if (ShowsAge)
+                                    {
+                                        <td class="hidden md:table-cell px-4 py-4 text-text-secondary tabular-nums">@(e.Age.HasValue ? e.Age.Value.ToString() : "—")</td>
+                                    }
                                     <td class="hidden md:table-cell px-4 py-4 text-text-secondary">
                                         @if (!string.IsNullOrWhiteSpace(e.GuardianName))
                                         {
@@ -182,6 +188,12 @@
 
     [Parameter]
     public EventType EventType { get; set; } = EventType.Camp;
+
+    /// <summary>Which fields the event asks for: a column of a field it hides is left out, unless a row has a value from the time it was asked for.</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
+
+    private bool ShowsAge => Fields.IsShown(ApplicationFieldCatalog.ChildDateOfBirth, _waitlist?.Items.Any(e => e.Age.HasValue) == true);
 
     private WaitlistResponse? _waitlist;
     private WaitlistEntryResponse? _offerTarget;

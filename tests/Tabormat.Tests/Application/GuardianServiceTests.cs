@@ -654,6 +654,22 @@ public class GuardianServiceTests
         Assert.That(response.SecondaryGuardian, Is.Null);
     }
 
+    // An event that does not ask for the guardians: the organizer reaches the family through the account, whose e-mail no other part of the detail shows.
+    [TestCase("rodic@example.com", "rodic@example.com")]
+    [TestCase("deleted-1@deleted.tabormat.invalid", null, Description = "a deleted account has no address to write to")]
+    public async Task GetGuardiansAsync_WithoutTheFirstGuardian_SaysTheEmailOfTheAccount(string accountEmail, string? expected)
+    {
+        var app = CreateApplicationWithOrganizer();
+        app.Parent = new User { Id = _parentUserId, Email = accountEmail };
+        _applicationRepositoryMock.Setup(r => r.GetByIdWithCampAndOrganizerAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(app);
+
+        var (response, error, _) = await _service.GetGuardiansAsync(_applicationId, _organizerUserId, "Organizer", false);
+
+        Assert.That(error, Is.Null);
+        Assert.That(response!.PrimaryGuardian, Is.Null);
+        Assert.That(response.ContactEmail, Is.EqualTo(expected));
+    }
+
     [Test]
     public async Task GetGuardiansAsync_ApplicationNotFound_Returns404()
     {

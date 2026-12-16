@@ -516,4 +516,24 @@ public class CampReadinessTabTests
 
         Assert.That(cut.FindAll("[data-readiness-row]"), Has.Count.EqualTo(2));
     }
+
+    // ===== An event that does not ask for the guardians =====
+
+    [TestCase(null, false)]
+    [TestCase("Marie Nováková", true)]
+    public void TheGuardianOfAnEventWithoutGuardians_HasAColumnOnlyWithAValue(string? guardian, bool shown)
+    {
+        _api.Camp = FakeReadinessApiClient.Event(1, 0, [FakeReadinessApiClient.Row("Anička", "Nováková", guardian: guardian,
+            items: FakeReadinessApiClient.Item(ReadinessItemKind.DocumentMissing, "Chybí posudek"))]);
+
+        var cut = _ctx.Render<CampReadinessTab>(p => p.Add(x => x.CampId, FakeReadinessApiClient.CampId).Add(x => x.OrganizerId, OrganizerId)
+            .Add(x => x.Fields, ApplicationFieldModes.FromResponse(ApplicationWizardTestData.AllFields(ApplicationFieldMode.Hidden))));
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-readiness-row]"), Has.Count.EqualTo(1)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-readiness-table] thead th").Any(h => h.TextContent.Trim() == "Zástupce"), Is.EqualTo(shown));
+            Assert.That(cut.Find("[data-readiness-row]").Children.Length, Is.EqualTo(cut.FindAll("[data-readiness-table] thead th").Count));
+        });
+    }
 }

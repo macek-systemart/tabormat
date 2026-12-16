@@ -2,6 +2,7 @@
 @using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
+@using Tabormat.Shared
 @using Tabormat.Shared.DTOs
 
 @inject ITabormatApiClient ApiClient
@@ -23,12 +24,12 @@ else if (_childInfo is not null)
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <ApplicationInfoRow Label="Jméno" Value="@_childInfo.FirstName" />
             <ApplicationInfoRow Label="Příjmení" Value="@_childInfo.LastName" />
-            <ApplicationInfoRow Label="Datum narození" Value="@(_childInfo.DateOfBirth?.ToString("dd.MM.yyyy"))" />
-            <ApplicationInfoRow Label="Věk" Value="@(_childInfo.Age?.ToString())" />
-            <ApplicationInfoRow Label="Pohlaví" Value="@(CzechLabels.ForGender(_childInfo.Gender))" />
-            <ApplicationInfoRow Label="Rodné číslo" Value="@_childInfo.BirthNumber" />
-            <ApplicationInfoRow Label="Zdravotní pojišťovna" Value="@(_childInfo.HealthInsuranceCompany?.Name ?? _childInfo.HealthInsuranceCompanyOther)" />
-            <ApplicationInfoRow Label="Zdravotní omezení" Value="@_childInfo.HealthRestrictions" />
+            <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.ChildDateOfBirth" Label="Datum narození" Value="@(_childInfo.DateOfBirth?.ToString("dd.MM.yyyy"))" />
+            <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.ChildDateOfBirth" Label="Věk" Value="@(_childInfo.Age?.ToString())" />
+            <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.ChildGender" Label="Pohlaví" Value="@(CzechLabels.ForGender(_childInfo.Gender))" />
+            <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.ChildBirthNumber" Label="Rodné číslo" Value="@_childInfo.BirthNumber" />
+            <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.ChildInsurance" Label="Zdravotní pojišťovna" Value="@(_childInfo.HealthInsuranceCompany?.Name ?? _childInfo.HealthInsuranceCompanyOther)" />
+            <ApplicationFieldRow Fields="Fields" Field="@ApplicationFieldCatalog.ChildHealthRestrictions" Label="Zdravotní omezení" Value="@_childInfo.HealthRestrictions" />
         </div>
     </div>
 }
@@ -40,6 +41,10 @@ else
 @code {
     [Parameter, EditorRequired]
     public Guid ApplicationId { get; set; }
+
+    /// <summary>Which fields the event asks for: a field it hides has no row, unless the application has a value from the time it was asked for.</summary>
+    [Parameter]
+    public ApplicationFieldModes Fields { get; set; } = ApplicationFieldModes.FromResponse(null);
 
     private GetChildInfoResponse? _childInfo;
     private bool _isLoading;

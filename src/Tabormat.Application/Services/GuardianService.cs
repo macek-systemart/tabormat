@@ -327,6 +327,11 @@ public class GuardianService : IGuardianService
         var secondaryGuardian = await _secondaryGuardianRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
 
         // Null for a guardian that is not filled in yet (or that the event does not ask for)
-        return (new GetGuardiansResponse { PrimaryGuardian = Map(primaryGuardian), SecondaryGuardian = Map(secondaryGuardian) }, null, 200);
+        return (new GetGuardiansResponse
+        {
+            PrimaryGuardian = Map(primaryGuardian),
+            SecondaryGuardian = Map(secondaryGuardian),
+            ContactEmail = ApplicationContact.EmailOf(primaryGuardian, application)
+        }, null, 200);
     }
 }

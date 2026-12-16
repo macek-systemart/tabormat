@@ -71,7 +71,8 @@
         else if (_activeTab == "changes" && ShowsChangesTab)
         {
             @* A sent application: what the parent may still change until the deadline of the event, and the history of the changes (D-143, D-144). *@
-            <ParentApplicationChangesTab ApplicationId="@ApplicationId" CampId="@_application.Camp!.Id" CampStart="@_application.Camp.StartDate" CampEnd="@_application.Camp.EndDate" />
+            <ParentApplicationChangesTab ApplicationId="@ApplicationId" CampId="@_application.Camp!.Id" CampStart="@_application.Camp.StartDate" CampEnd="@_application.Camp.EndDate"
+                                         Fields="@ApplicationFieldModes.FromResponse(_camp?.FieldSettings)" />
         }
         else if (_activeTab == "invoice")
         {

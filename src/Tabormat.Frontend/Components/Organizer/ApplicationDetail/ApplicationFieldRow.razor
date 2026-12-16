@@ -1,0 +1,22 @@
+@using Tabormat.Shared
+
+@* A built-in field of the application in the organizer's detail: nothing where the event does not ask for it and the application has no value from the time it did. *@
+@if (Fields.IsShown(Field, !string.IsNullOrWhiteSpace(Value)))
+{
+    <ApplicationInfoRow Label="@Label" Value="@Value" />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ApplicationFieldModes Fields { get; set; } = null!;
+
+    /// <summary>The key of the field in <see cref="ApplicationFieldCatalog"/>.</summary>
+    [Parameter, EditorRequired]
+    public string Field { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Value { get; set; }
+}
