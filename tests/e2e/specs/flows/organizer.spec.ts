@@ -1,6 +1,7 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import * as api from '../../support/api';
 import { useSession } from '../../support/auth';
+import { applicationField, nextCampStep } from '../../support/campForm';
 import { expect, test } from '../../support/fixtures';
 import { waitForMail } from '../../support/mailpit';
 import { horizontalOverflow } from '../../support/quality';
@@ -172,7 +173,7 @@ test.describe('zásady ochrany osobních údajů pořadatele', () => {
 });
 
 test.describe('tábory', () => {
-  test('nový tábor průvodcem (4 kroky) s fotkou a podmínkami, otevření registrace a plakát v PDF', async ({ page, problems, request }) => {
+  test('nový tábor průvodcem s fotkou a podmínkami, otevření registrace a plakát v PDF', async ({ page, problems, request }) => {
     const org = await api.seedOrganizerReadyToOpen(request);
     const name = api.e2eName('Průvodce tábor');
     const start = new Date(Date.now() + 70 * 864e5);
@@ -186,7 +187,7 @@ test.describe('tábory', () => {
     await waitForAppReady(page);
     await expect.soft(page.getByRole('heading', { level: 1 }).first(), 'průvodce má nadpis h1').toBeVisible();
 
-    // Krok 1 – základní informace (nejdřív validace prázdného názvu).
+    // Základní informace (nejdřív validace prázdného názvu).
     await expect(page.getByRole('heading', { name: 'Základní informace' })).toBeVisible();
     await page.getByRole('button', { name: 'Další' }).click();
     await expect(page.getByText('Název tábora je povinný')).toBeVisible();
@@ -196,28 +197,25 @@ test.describe('tábory', () => {
     await expect(page.getByAltText('Náhled')).toBeVisible();
     await page.getByLabel(/^Vyžadovat souhlas s podmínkami tábora/).check();
     await page.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
-    await page.getByRole('button', { name: 'Další' }).click();
-
-    // Krok 2 – termíny a místo.
-    await expect(page.getByRole('heading', { name: 'Termíny a logistika' })).toBeVisible();
+    await nextCampStep(page, 'Termíny a logistika');
     await page.getByLabel(/^Datum zahájení/).fill(isoDate(start));
     await page.getByLabel(/^Datum ukončení/).fill(isoDate(end));
     await page.getByLabel(/^Místo konání/).fill('Sázava, Středočeský kraj');
-    await page.getByRole('button', { name: 'Další' }).click();
-
-    // Krok 3 – publikum a kapacita.
-    await expect(page.getByRole('heading', { name: 'Publikum a kapacita' })).toBeVisible();
+    await nextCampStep(page, 'Publikum a kapacita');
     await page.getByLabel(/^Kapacita/).fill('30');
     await page.getByLabel(/^Kapacita/).press('Tab');
     await page.getByLabel(/^Minimální věk/).fill('6');
     await page.getByLabel(/^Minimální věk/).press('Tab');
     await page.getByLabel(/^Maximální věk/).fill('15');
     await page.getByLabel(/^Maximální věk/).press('Tab');
-    await page.getByRole('button', { name: 'Další' }).click();
 
-    // Krok 4 – cena (B-027: nic nepublikuje). Pořadatel se zásadami splňuje všechny podmínky otevření registrace,
+    // Přihláška ve výchozím nastavení: to, co se ptala verze 1.0.0.
+    await nextCampStep(page, 'Přihláška');
+    await expect(applicationField(page, 'child.birthNumber').getByRole('radio', { name: 'Povinné', exact: true })).toBeChecked();
+
+    // Cena (B-027: nic nepublikuje). Pořadatel se zásadami splňuje všechny podmínky otevření registrace,
     // takže krok žádný box „Než otevřete registraci“ neukáže.
-    await expect(page.getByRole('heading', { level: 1, name: 'Cena', exact: true })).toBeVisible();
+    await nextCampStep(page, 'Cena');
     await expect(page.locator('[data-before-opening]')).toHaveCount(0);
     await page.getByLabel(/^Cena/).fill('4500');
     await page.getByLabel(/^Cena/).press('Tab');
@@ -265,12 +263,13 @@ test.describe('tábory', () => {
 
     await expect(page.getByLabel(/^Název tábora/)).toHaveValue(camp.name);
     await page.getByLabel(/^Název tábora/).fill(newName);
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Termíny a logistika');
     await expect(page.getByLabel(/^Místo konání/)).toHaveValue('Sázava, Středočeský kraj');
     await page.getByLabel(/^Místo konání/).fill('Lipno nad Vltavou');
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Publikum a kapacita');
     await expect(page.getByLabel(/^Kapacita/)).toHaveValue('1000');
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Přihláška');
+    await nextCampStep(page, 'Cena');
     await page.getByLabel(/^Cena/).fill('5200');
     await page.getByLabel(/^Cena/).press('Tab');
     await page.getByRole('button', { name: 'Uložit změny', exact: true }).click();
@@ -289,7 +288,7 @@ test.describe('tábory', () => {
   // přilepený i stepper kroků. Pole, na které pořadatel přejde Tabem, pod nimi nesmí zůstat schované (WCAG 2.2 2.4.11), ani když
   // chybový souhrn lištu zvětší; axe ani matice obrazovek (fotí výchozí stav) to nepoznají.
   test('úprava tábora: Tab nenechá pole schované pod lištou průvodce ani pod stepperem', async ({ page, problems, request }) => {
-    test.slow(); // tři šířky obrazovky, v každé dva kroky formuláře a krok s chybou
+    test.slow(); // tři šířky obrazovky, v každé tři kroky formuláře a krok s chybou
     const org = await api.seedOrganizerReadyToOpen(request);
     const camp = await api.createCamp(request, org);
     await useSession(page, org);
@@ -323,6 +322,12 @@ test.describe('tábory', () => {
       await page.getByRole('button', { name: 'Další' }).click();
       await expect(page.locator('[data-wizard-invalid-summary]')).toBeVisible();
       await expectTabKeepsFieldsVisible(page, page.getByLabel(/^Datum zahájení/), `Termíny a logistika s chybou ${size}`);
+
+      // Krok Přihláška: volby polí jsou sr-only přepínače, fokus je na popisku vybrané volby.
+      await page.getByLabel(/^Místo konání/).fill('Sázava');
+      await nextCampStep(page, 'Publikum a kapacita');
+      await nextCampStep(page, 'Přihláška');
+      await expectTabKeepsFieldsVisible(page, applicationField(page, 'child.dateOfBirth').getByRole('radio', { checked: true }), `Přihláška ${size}`);
     }
     problems.assertClean();
   });
@@ -355,7 +360,8 @@ test.describe('tábory', () => {
     await page.getByLabel(/^Otevřít registraci do/).fill(`${closes}T20:00`);
     await page.getByRole('button', { name: 'Další' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Publikum a kapacita' })).toBeVisible();
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Přihláška');
+    await nextCampStep(page, 'Cena');
     await page.getByRole('button', { name: 'Uložit změny', exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`/organizer/camps/${camp.campId}$`));

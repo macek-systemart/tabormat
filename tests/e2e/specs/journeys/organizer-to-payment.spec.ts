@@ -4,6 +4,7 @@ import { apiLogin, type Session } from '../../support/auth';
 import { newContextLikeProject } from '../../support/contexts';
 import { E2E, uniqueEmail } from '../../support/env';
 import { expect, test } from '../../support/fixtures';
+import { nextCampStep } from '../../support/campForm';
 import { scaled } from '../../support/timeouts';
 import { countMails, mailAttachment, waitForMail, waitForNewMail, waitForVerificationCode } from '../../support/mailpit';
 import { watchForProblems } from '../../support/problems';
@@ -104,7 +105,7 @@ test('pořadatel → tábor → rodič v průvodci → přihláška → faktura 
     await expect(toast(org, 'Texty souhlasů byly uloženy.')).toBeVisible();
   });
 
-  await test.step('nový tábor průvodcem o čtyřech krocích (s podmínkami tábora)', async () => {
+  await test.step('nový tábor průvodcem (s podmínkami tábora, přihláška ve výchozím nastavení)', async () => {
     await openMenuLink(org, 'Tábory');
     await waitForAppReady(org);
     await org.getByRole('link', { name: /Vytvořit nový tábor/ }).click();
@@ -116,22 +117,17 @@ test('pořadatel → tábor → rodič v průvodci → přihláška → faktura 
     await org.getByLabel(/^Popis/).fill('Týden v přírodě: hry, táboráky a výlety. Vytvořeno e2e testem.');
     await org.getByLabel(/^Vyžadovat souhlas s podmínkami tábora/).check();
     await org.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
-    await org.getByRole('button', { name: 'Další' }).click();
-
-    await expect(org.getByRole('heading', { name: 'Termíny a logistika' })).toBeVisible();
+    await nextCampStep(org, 'Termíny a logistika');
     await org.getByLabel(/^Datum zahájení/).fill(isoDate(start));
     await org.getByLabel(/^Datum ukončení/).fill(isoDate(end));
     await org.getByLabel(/^Místo konání/).fill('Sázava, Středočeský kraj');
-    await org.getByRole('button', { name: 'Další' }).click();
-
-    await expect(org.getByRole('heading', { name: 'Publikum a kapacita' })).toBeVisible();
+    await nextCampStep(org, 'Publikum a kapacita');
     for (const [label, value] of [[/^Kapacita/, '30'], [/^Minimální věk/, '6'], [/^Maximální věk/, '15']] as const) {
       await org.getByLabel(label).fill(value);
       await org.getByLabel(label).press('Tab');
     }
-    await org.getByRole('button', { name: 'Další' }).click();
-
-    await expect(org.getByRole('heading', { level: 1, name: 'Cena', exact: true })).toBeVisible();
+    await nextCampStep(org, 'Přihláška');
+    await nextCampStep(org, 'Cena');
     await org.getByLabel(/^Cena/).fill('4500');
     await org.getByLabel(/^Cena/).press('Tab');
     await org.getByRole('button', { name: 'Vytvořit tábor', exact: true }).click();

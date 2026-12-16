@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import * as api from '../../support/api';
 import { useSession } from '../../support/auth';
+import { nextCampStep } from '../../support/campForm';
 import { expect, test } from '../../support/fixtures';
 import { waitForAppReady } from '../../support/ready';
 import { captureDownload, isoDate, toast } from '../../support/ui';
@@ -36,31 +37,29 @@ test.describe('jednodenní akce', () => {
     await expect(page).toHaveURL(/\/organizer\/camps\/create$/);
     await waitForAppReady(page);
 
-    // Krok 1 – název a typ „Jiná akce“ (popisky se pak skloňují jako „akce“).
+    // Základní informace – název a typ „Jiná akce“ (popisky se pak skloňují jako „akce“).
     await expect(page.getByRole('heading', { name: 'Základní informace' })).toBeVisible();
     await page.getByLabel(/^Název tábora/).fill(name);
     await page.getByLabel(/^Typ akce/).selectOption('Other');
     await expect(page.getByLabel(/^Název akce/)).toHaveValue(name);
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Termíny a logistika');
 
-    // Krok 2 – konec před začátkem průvodce odmítne, konec v den začátku přijme.
-    await expect(page.getByRole('heading', { name: 'Termíny a logistika' })).toBeVisible();
+    // Termíny – konec před začátkem průvodce odmítne, konec v den začátku přijme.
     await page.getByLabel(/^Datum zahájení/).fill(isoDate(day));
     await page.getByLabel(/^Datum ukončení/).fill(isoDate(dayBefore));
     await page.getByLabel(/^Místo konání/).fill('Brno, Lužánky');
     await page.getByRole('button', { name: 'Další' }).click();
     await expect(page.getByText('Datum ukončení nesmí být před datem zahájení')).toBeVisible();
     await page.getByLabel(/^Datum ukončení/).fill(isoDate(day));
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Publikum a kapacita');
 
-    // Krok 3 – kapacita.
-    await expect(page.getByRole('heading', { name: 'Publikum a kapacita' })).toBeVisible();
+    // Publikum – kapacita; krok Přihláška zůstane ve výchozím nastavení.
     await page.getByLabel(/^Kapacita/).fill('20');
     await page.getByLabel(/^Kapacita/).press('Tab');
-    await page.getByRole('button', { name: 'Další' }).click();
+    await nextCampStep(page, 'Přihláška');
 
-    // Krok 4 – cena a vytvoření.
-    await expect(page.getByRole('heading', { level: 1, name: 'Cena', exact: true })).toBeVisible();
+    // Cena a vytvoření.
+    await nextCampStep(page, 'Cena');
     await page.getByLabel(/^Cena/).fill('250');
     await page.getByLabel(/^Cena/).press('Tab');
     await page.getByRole('button', { name: 'Vytvořit akci', exact: true }).click();

@@ -3,7 +3,8 @@ import type * as api from './api';
 import type { Session } from './auth';
 import { isoDate } from './ui';
 
-// Kroky průvodce přihláškou (Pages/Parent/ApplicationWizard.razor), sdílené specs/flows/parent.spec.ts a legal.spec.ts.
+// Kroky průvodce přihláškou (Pages/Parent/ApplicationWizard.razor) akce s výchozími poli přihlášky, sdílené specs/flows a journeys.
+// Přihlášku s jinými poli vyplňuje specs/flows/application-fields.spec.ts.
 
 export const next = (page: Page) => page.getByRole('button', { name: 'Další', exact: true }).click();
 
@@ -35,19 +36,25 @@ export async function fillGuardian(page: Page, parent: Session) {
   await primary.getByLabel(/^Adresa/).fill('U Lesa 12, Praha');
 }
 
-/** Krok „Souhlasy“: všechny povinné souhlasy. */
-export async function checkAllConsents(page: Page) {
+/** Krok „Souhlasy“: všechny povinné souhlasy; akce bez podmínek (`terms: false`) jejich souhlas nemá. */
+export async function checkAllConsents(page: Page, { terms = true } = {}) {
   await expect(page.getByRole('heading', { level: 1, name: 'Souhlasy' })).toBeVisible();
-  for (const hook of ['processing', 'terms', 'organizer-privacy']) {
+  await expect(page.locator('[data-consent-terms]')).toHaveCount(terms ? 1 : 0);
+  for (const hook of ['processing', ...(terms ? ['terms'] : []), 'organizer-privacy']) {
     await page.locator(`[data-consent-${hook}] input[type=checkbox]`).check();
   }
 }
 
-export async function submitWizard(page: Page): Promise<string> {
+/** Odeslání z kroku „Kontrola“ i s potvrzením, bez čekání na výsledek. */
+export async function confirmSubmission(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Kontrola a odeslání' })).toBeVisible();
   await page.getByRole('button', { name: 'Odeslat', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Odeslat přihlášku' });
   await dialog.getByRole('button', { name: 'Odeslat přihlášku' }).click();
+}
+
+export async function submitWizard(page: Page): Promise<string> {
+  await confirmSubmission(page);
   const success = page.locator('[data-submit-success]');
   await expect(success.getByRole('heading', { level: 1, name: 'Přihláška byla úspěšně odeslána' })).toBeVisible();
   const id = (await success.locator('p.break-all').innerText()).trim();
