@@ -1,3 +1,4 @@
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
@@ -417,12 +418,24 @@ public class GuardianServiceTests
         Assert.That(response.SecondaryGuardian!.Relationship, Is.EqualTo(relationship));
     }
 
-    // The second guardian is optional: blank fields are not validated, partial data is kept as entered
+    // Without settings a second guardian the parent adds needs both contacts, as the wizard of 1.0.0 wanted them.
+    [Test]
+    public async Task UpsertGuardiansAsync_SecondaryGuardianWithoutContacts_IsRefused()
+    {
+        _validRequest.SecondaryGuardian = new SecondaryGuardianRequest { FirstName = "Petr", LastName = "Novák", Relationship = Relationship.Father };
+
+        var (_, error, statusCode) = await UpsertAsync();
+
+        Assert.That((statusCode, error), Is.EqualTo((400, "Telefon druhého zákonného zástupce je povinný. E-mail druhého zákonného zástupce je povinný.")));
+    }
+
+    // Where the event does not require the contacts, blank fields are not validated and partial data is kept as entered
     [TestCase(null, null, null, null, Description = "all fields null")]
     [TestCase("   ", "   ", "   ", "   ", Description = "all fields blank")]
     [TestCase("Petr", null, null, null, Description = "only the first name")]
     public async Task UpsertGuardiansAsync_PartialSecondaryGuardian_IsAccepted(string? firstName, string? lastName, string? email, string? phone)
     {
+        _validApplication.Camp.FieldSettings = new() { [ApplicationFieldCatalog.SecondaryGuardianPhone] = "Optional", [ApplicationFieldCatalog.SecondaryGuardianEmail] = "Optional" };
         _validRequest.SecondaryGuardian = new SecondaryGuardianRequest
         {
             FirstName = firstName, LastName = lastName, Relationship = null, Email = email, Phone = phone

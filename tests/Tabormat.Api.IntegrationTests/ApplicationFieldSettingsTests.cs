@@ -277,12 +277,17 @@ public class ApplicationFieldSettingsTests
         Assert.That(await PutAsync("guardians", new { primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "" } }),
             Is.EqualTo("Telefon zákonného zástupce je povinný."));
 
-        // The least a parent could send from it: a second guardian with a phone only, no address, no note.
-        Assert.That(await PutAsync("child", new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", gender = "Female", birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" }), Is.Null);
         Assert.That(await PutAsync("guardians", new
         {
             primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "777123456" },
             secondaryGuardian = new { phone = "777333444" },
+        }), Is.EqualTo("E-mail druhého zákonného zástupce je povinný."));
+
+        // The least a parent could send from it: no second guardian, no address, no note.
+        Assert.That(await PutAsync("child", new { firstName = "Eliška", lastName = "Malá", nationality = "CZ", gender = "Female", birthNumber = CampFlow.ValidBirthNumber, healthInsuranceCompanyOther = "VZP" }), Is.Null);
+        Assert.That(await PutAsync("guardians", new
+        {
+            primaryGuardian = new { firstName = "Jana", lastName = "Malá", email = parent.Email, relationship = "Mother", phone = "777123456" },
         }), Is.Null);
         await parent.PutConsentsAsync(applicationId);
         await CampFlow.EnsureAsync(await parent.SubmitResponseAsync(applicationId), HttpStatusCode.OK, "submit");
@@ -392,12 +397,13 @@ public class ApplicationFieldSettingsTests
         var asked = await organizer.Client.PatchAsJsonAsync($"/api/applications/{applicationId}/status", new UpdateApplicationStatusRequest { NewStatus = ApplicationStatus.PendingCompletion, CompletionMessage = "Doplňte prosím." });
         await CampFlow.EnsureAsync(asked, HttpStatusCode.OK, "request completion");
         var refused = await parent.SubmitResponseAsync(applicationId);
-        Assert.That((refused.StatusCode, await refused.ErrorAsync()), Is.EqualTo((HttpStatusCode.BadRequest, (string?)"Jméno, příjmení a vztah druhého zákonného zástupce k dítěti jsou povinné.")));
+        Assert.That((refused.StatusCode, await refused.ErrorAsync()), Is.EqualTo((HttpStatusCode.BadRequest,
+            (string?)"Jméno, příjmení a vztah druhého zákonného zástupce k dítěti jsou povinné. Telefon druhého zákonného zástupce je povinný. E-mail druhého zákonného zástupce je povinný.")));
 
         await CampFlow.EnsureAsync(await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/guardians", new
         {
             primaryGuardian = new { firstName = "Jana", lastName = "Testovací", relationship = "Mother", email = parent.Email, phone = "777123456" },
-            secondaryGuardian = new { firstName = "Petr", lastName = "Testovací", relationship = "Father", address = "Lipová 2, Tábor" },
+            secondaryGuardian = new { firstName = "Petr", lastName = "Testovací", relationship = "Father", phone = "777333444", email = "petr@rodic.test", address = "Lipová 2, Tábor" },
         }), HttpStatusCode.OK, "guardians");
         await CampFlow.EnsureAsync(await parent.SubmitResponseAsync(applicationId), HttpStatusCode.OK, "submit again");
 

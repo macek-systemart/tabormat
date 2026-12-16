@@ -479,11 +479,12 @@ public class ApplicationFieldEnforcementTests
         // The server of 1.0.0 took these without a word, its wizard did not.
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ChildGender)).Error, Is.EqualTo("Pohlaví dítěte je povinné."));
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.PrimaryGuardian)).Error,
-            Is.EqualTo("Vztah zákonného zástupce k dítěti je povinný. Telefon zákonného zástupce je povinný."));
+            Is.EqualTo("Vztah zákonného zástupce k dítěti je povinný. Telefon zákonného zástupce je povinný. E-mail druhého zákonného zástupce je povinný."));
 
-        // The least a parent could send: no health restrictions, no address, a part of the second guardian, no note.
+        // The least a parent could send: no health restrictions, no address, no second guardian, no note.
         requests.Child.Gender = Gender.Female;
         (requests.Guardians.PrimaryGuardian!.Relationship, requests.Guardians.PrimaryGuardian.Phone) = (Relationship.Mother, "777111222");
+        requests.Guardians.SecondaryGuardian = null;
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ChildGender)).Error, Is.Null);
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.PrimaryGuardian)).Error, Is.Null);
         Assert.That((await SaveAsync(requests, ApplicationFieldCatalog.ParentNote)).Error, Is.Null);

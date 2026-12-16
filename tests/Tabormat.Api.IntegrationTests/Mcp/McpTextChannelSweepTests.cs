@@ -315,7 +315,15 @@ public class McpTextChannelSweepTests
             return new JsonObject { ["emailId"] = (await _world.AddFamilyMailAsync()).ToString() };
         }
 
-        return JsonSerializer.SerializeToNode(await McpWriteCases.All.Single(c => c.Tool == tool).FreshArguments!.Invoke(_world, actor))!.AsObject();
+        var arguments = JsonSerializer.SerializeToNode(await McpWriteCases.All.Single(c => c.Tool == tool).FreshArguments!.Invoke(_world, actor))!.AsObject();
+        if (tool == "update_application_guardians")
+        {
+            // The names of a second guardian come with his contacts: an event requires them of one the parent adds, unless the organizer turned them off.
+            arguments["secondEmail"] = "druhy@example.test";
+            arguments["secondPhone"] = "777123457";
+        }
+
+        return arguments;
     }
 
     private IReadOnlyList<Step> Phase1Steps()
@@ -970,7 +978,7 @@ public class McpTextChannelSweepTests
     /// <summary>A parent writes any address as the e-mail of his second guardian, and nobody checks it (D-121): through MCP, as an assistant of the parent does.</summary>
     private async Task DeclareSecondGuardianAsync(Run run, Guid applicationId, string address, string what) =>
         await StrangerCallAsync(run, "update_application_guardians",
-            new { applicationId, secondFirstName = "Petr", secondLastName = "Druhy", secondRelationship = "Father", secondEmail = address }, what);
+            new { applicationId, secondFirstName = "Petr", secondLastName = "Druhy", secondRelationship = "Father", secondEmail = address, secondPhone = "777333444" }, what);
 
     /// <summary>
     /// The first phase of the third class, in the order that finds what the other classes could not (the fifth correction round): the ordinary first phase, then the parent writes the address of a stranger

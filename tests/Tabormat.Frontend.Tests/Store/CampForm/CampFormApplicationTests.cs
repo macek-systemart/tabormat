@@ -158,7 +158,7 @@ public class CampFormApplicationTests
         {
             Assert.That(form.FieldModes[ApplicationFieldCatalog.ChildBirthNumber], Is.EqualTo(Optional));
             Assert.That(form.FieldModes[ApplicationFieldCatalog.SecondaryGuardian], Is.EqualTo(Hidden));
-            Assert.That(form.FieldModes[ApplicationFieldCatalog.SecondaryGuardianPhone], Is.EqualTo(Optional), "shown again it starts from the default");
+            Assert.That(form.FieldModes[ApplicationFieldCatalog.SecondaryGuardianPhone], Is.EqualTo(Required), "shown again it starts from the default");
             Assert.That(form.Fields.IsHidden(ApplicationFieldCatalog.SecondaryGuardianPhone), Is.True);
         });
     }

@@ -276,7 +276,9 @@ public class McpSubmissionChecklistParityTests
             await db.SaveChangesAsync();
         }));
 
-        Assert.That((status, error), Is.EqualTo((HttpStatusCode.BadRequest, (string?)ApplicationFieldRules.MissingMessage(key))));
+        // A whole second guardian who is missing lacks his required contacts too; the checklist says it as one part.
+        string[] missing = key == ApplicationFieldCatalog.SecondaryGuardian ? [key, ApplicationFieldCatalog.SecondaryGuardianPhone, ApplicationFieldCatalog.SecondaryGuardianEmail] : [key];
+        Assert.That((status, error), Is.EqualTo((HttpStatusCode.BadRequest, (string?)string.Join(" ", missing.Select(ApplicationFieldRules.MissingMessage)))));
         Assert.That(CodesOf(tool), Is.EqualTo(new[] { expectedGap }));
     }
 

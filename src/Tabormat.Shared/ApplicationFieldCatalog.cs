@@ -71,8 +71,8 @@ public static class ApplicationFieldCatalog
         new(PrimaryGuardianPhone, "Telefon", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Required, PrimaryGuardian),
         new(PrimaryGuardianAddress, "Adresa", ApplicationFieldGroup.PrimaryGuardian, ApplicationFieldMode.Optional, PrimaryGuardian),
         new(SecondaryGuardian, "Druhý zákonný zástupce", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Optional),
-        new(SecondaryGuardianPhone, "Telefon", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Optional, SecondaryGuardian),
-        new(SecondaryGuardianEmail, "E-mail", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Optional, SecondaryGuardian),
+        new(SecondaryGuardianPhone, "Telefon", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Required, SecondaryGuardian),
+        new(SecondaryGuardianEmail, "E-mail", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Required, SecondaryGuardian),
         new(SecondaryGuardianAddress, "Adresa", ApplicationFieldGroup.SecondaryGuardian, ApplicationFieldMode.Optional, SecondaryGuardian),
         new(ParentNote, "Poznámka rodiče", ApplicationFieldGroup.Note, ApplicationFieldMode.Optional),
     ];

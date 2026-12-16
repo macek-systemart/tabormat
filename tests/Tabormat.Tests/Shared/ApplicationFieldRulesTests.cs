@@ -117,14 +117,14 @@ public class ApplicationFieldRulesTests
     }
 
     [Test]
-    public void TheSecondGuardian_OptionalTakesAnyPart_RequiredNeedsNameAndRelationship()
+    public void TheSecondGuardian_OptionalNeedsItsRequiredFieldsOnceStarted_RequiredNeedsNameAndRelationship()
     {
         var onlyPhone = new GuardianFieldValues(null, null, null, "777123456", null, null);
 
         Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(), null), Is.Empty);
-        Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(), onlyPhone), Is.Empty, "the server of 1.0.0 took a second guardian with a phone alone");
-        Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(("guardian2.email", Required)), onlyPhone), Is.EqualTo(new[] { "guardian2.email" }));
-        Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(("guardian2", Required)), null), Is.EqualTo(new[] { "guardian2" }));
+        Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(), onlyPhone), Is.EqualTo(new[] { "guardian2.email" }), "the wizard of 1.0.0 wanted both contacts");
+        Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(("guardian2.email", Optional)), onlyPhone), Is.Empty);
+        Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(("guardian2", Required)), null), Is.EqualTo(new[] { "guardian2", "guardian2.phone", "guardian2.email" }));
         Assert.That(ApplicationFieldRules.MissingOfSecondaryGuardian(Modes(("guardian2", Required)), WholeGuardian with { Relationship = null }), Is.EqualTo(new[] { "guardian2" }));
     }
 

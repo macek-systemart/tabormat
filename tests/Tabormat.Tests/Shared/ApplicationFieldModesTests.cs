@@ -45,6 +45,8 @@ public class ApplicationFieldModesTests
         {
             "account.email", "child.firstName", "child.lastName", "child.dateOfBirth", "child.gender", "child.nationality", "child.birthNumber", "child.insurance",
             "guardian1", "guardian1.name", "guardian1.relationship", "guardian1.phone",
+            // Only of a second guardian the parent adds: the guardian himself is optional.
+            "guardian2.phone", "guardian2.email",
         }));
         Assert.That(modes.ToDictionary().Values, Has.None.EqualTo(Hidden));
     }

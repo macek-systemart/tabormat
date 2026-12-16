@@ -85,13 +85,13 @@ public class McpInboxAttachmentSenderTests
         if (!throughTheForm)
         {
             var set = await _world.CallAsync(Actor.ParentA, "update_application_guardians",
-                new { applicationId, secondFirstName = "Petr", secondLastName = "Druhý", secondRelationship = "Father", secondEmail = address });
+                new { applicationId, secondFirstName = "Petr", secondLastName = "Druhý", secondRelationship = "Father", secondEmail = address, secondPhone = "777333444" });
             Assert.That(McpReadWorld.IsError(set), Is.False, set.Body);
             return;
         }
 
         var current = await parent.Client.GetFromJsonAsync<GetGuardiansResponse>($"/api/applications/{applicationId}/guardians");
-        var (request, problem) = ParentWriteTools.BuildGuardians(current!, parent.Email, null, null, null, null, "Pavel", "Nový", null, address, null, false);
+        var (request, problem) = ParentWriteTools.BuildGuardians(current!, parent.Email, null, null, null, null, "Pavel", "Nový", null, address, "777333444", false);
         Assert.That(problem, Is.Null);
         var put = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/guardians", request);
         Assert.That((int)put.StatusCode, Is.EqualTo(200), "the form of the app takes any address as the second guardian's");
