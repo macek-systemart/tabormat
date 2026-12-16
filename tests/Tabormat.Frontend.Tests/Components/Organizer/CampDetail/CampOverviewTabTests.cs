@@ -295,6 +295,21 @@ public class CampOverviewTabTests : CampDetailTestBase
         Assert.Throws<Bunit.ElementNotFoundException>(() => cut.Find("[data-gender-breakdown]"));
     }
 
+    // The event does not ask for the gender: one plain bar and no empty row under it.
+    [Test]
+    public void OverviewTab_WithoutAnyGender_HasAPlainBarAndNoBreakdown()
+    {
+        var cut = RenderOverview(c =>
+        {
+            c.TotalApplications = 12;
+            c.GenderBreakdown = new GenderBreakdownResponse();
+        });
+
+        Assert.That(cut.FindAll("[data-gender-breakdown]"), Is.Empty);
+        Assert.That(cut.FindAll("[data-segmented='true']"), Is.Empty);
+        Assert.That(cut.Find("[role='progressbar'][aria-label='Obsazenost']").GetAttribute("aria-valuenow"), Is.EqualTo("12"));
+    }
+
     [Test]
     public void OverviewTab_ShowsDetailsGrid()
     {

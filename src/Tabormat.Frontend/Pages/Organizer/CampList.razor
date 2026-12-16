@@ -177,7 +177,7 @@
                                             <span>@CzechPlural.Format(camp.CurrentApplicationCount, "přihláška", "přihlášky", "přihlášek")</span>
                                             <span>@CzechPlural.Format(camp.Capacity, "místo", "místa", "míst")</span>
                                         </div>
-                                        @{ var segments = ProgressBar.GenderSegments(camp.GenderBreakdown, camp.Capacity); }
+                                        @{ var segments = ProgressBar.GenderSegments(camp.GenderBreakdown, camp.CurrentApplicationCount, camp.Capacity); }
                                         @if (segments != null)
                                         {
                                             <div class="h-2 w-full bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden flex" role="progressbar" aria-label="@($"Obsazenost – {camp.Name}")" aria-valuenow="@camp.CurrentApplicationCount" aria-valuemin="0" aria-valuemax="@camp.Capacity" data-segmented="true">
@@ -194,10 +194,10 @@
                                                 <div class="h-full rounded-full transition-all duration-300 @GetCapacityBarColor(camp.CurrentApplicationCount, camp.Capacity)" style="width: @(camp.Capacity > 0 ? (int)Math.Round((double)camp.CurrentApplicationCount / camp.Capacity * 100) : 0)%"></div>
                                             </div>
                                         }
-                                        @if (camp.GenderBreakdown != null)
+                                        @if (camp.GenderBreakdown is { } breakdown && CzechPlural.GenderBreakdown(breakdown) is { Length: > 0 } genders)
                                         {
                                             <div class="text-[10px] text-text-muted mt-0.5" data-gender-breakdown>
-                                                @CzechPlural.GenderBreakdown(camp.GenderBreakdown)
+                                                @genders
                                             </div>
                                         }
                                     </div>

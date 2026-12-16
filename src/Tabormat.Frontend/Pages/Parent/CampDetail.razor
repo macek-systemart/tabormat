@@ -219,7 +219,7 @@
             <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-capacity-card>
                 <h2 class="text-base font-bold text-text-primary mb-3">Obsazenost</h2>
                 <ProgressBar AriaLabel="Obsazenost" Value="@_camp.TotalApplications.Value" Max="@_camp.Capacity" ShowLabel="true"
-                             Segments="@ProgressBar.GenderSegments(_camp.GenderBreakdown, _camp.Capacity)" />
+                             Segments="@ProgressBar.GenderSegments(_camp.GenderBreakdown, _camp.TotalApplications.Value, _camp.Capacity)" />
                 @if (_camp.GenderBreakdown != null && HasGenderData(_camp.GenderBreakdown))
                 {
                     <div class="text-xs text-text-muted mt-2" data-gender-breakdown>

@@ -85,11 +85,11 @@
         <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
             <h2 class="text-lg font-bold text-text-primary mb-3">Obsazenost</h2>
             <ProgressBar AriaLabel="Obsazenost" Value="@Camp.TotalApplications.Value" Max="@Camp.Capacity" ShowLabel="true"
-                         Segments="@ProgressBar.GenderSegments(Camp.GenderBreakdown, Camp.Capacity)" />
-            @if (Camp.GenderBreakdown != null)
+                         Segments="@ProgressBar.GenderSegments(Camp.GenderBreakdown, Camp.TotalApplications.Value, Camp.Capacity)" />
+            @if (Camp.GenderBreakdown is { } breakdown && CzechPlural.GenderBreakdown(breakdown) is { Length: > 0 } genders)
             {
                 <div class="text-xs text-text-muted mt-2" data-gender-breakdown>
-                    @CzechPlural.GenderBreakdown(Camp.GenderBreakdown)
+                    @genders
                 </div>
             }
         </div>

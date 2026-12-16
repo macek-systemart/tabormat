@@ -94,10 +94,11 @@
 
     /// <summary>
     /// The occupancy of a camp split by the children's gender (boys blue, girls pink, others amber; <c>data-segment</c>
-    /// male / female / other), shared by the dashboard, the camp list and both camp details (audit A22). Null without
-    /// a breakdown, capacity or children: the bar is then one plain fill.
+    /// male / female / other), shared by the dashboard, the camp list and both camp details (audit A22). The occupied places
+    /// without a gender (the event need not ask for it) are the grey rest, so the bar is as long as the occupancy. Null without
+    /// a breakdown, capacity or a known gender: the bar is then one plain fill.
     /// </summary>
-    public static List<ProgressBarSegment>? GenderSegments(Tabormat.Shared.DTOs.GenderBreakdownResponse? breakdown, int capacity)
+    public static List<ProgressBarSegment>? GenderSegments(Tabormat.Shared.DTOs.GenderBreakdownResponse? breakdown, int occupied, int capacity)
     {
         if (breakdown == null || capacity <= 0) return null;
         var total = breakdown.MaleCount + breakdown.FemaleCount + breakdown.OtherCount;
@@ -109,6 +110,8 @@
             segments.Add(new ProgressBarSegment { Value = breakdown.FemaleCount, CssClass = "bg-pink-500", Label = "female" });
         if (breakdown.OtherCount > 0)
             segments.Add(new ProgressBarSegment { Value = breakdown.OtherCount, CssClass = "bg-amber-500", Label = "other" });
+        if (occupied > total)
+            segments.Add(new ProgressBarSegment { Value = occupied - total, CssClass = "bg-gray-400", Label = "unknown" });
         return segments;
     }
 }

@@ -47,7 +47,7 @@ public class UiLabelsAndFormatsTests
     [Test]
     public void GenderSegments_OnePerGenderWithChildren_InTheBarsColours()
     {
-        var segments = ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 3, FemaleCount = 0, OtherCount = 1 }, 20);
+        var segments = ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 3, FemaleCount = 0, OtherCount = 1 }, 4, 20);
 
         Assert.That(segments!.Select(s => (s.Value, s.CssClass, s.Label)), Is.EqualTo(new[]
         {
@@ -59,10 +59,19 @@ public class UiLabelsAndFormatsTests
     [Test]
     public void GenderSegments_AllThree_InTheOrderBoysGirlsOthers()
     {
-        var segments = ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 1, FemaleCount = 2, OtherCount = 3 }, 10);
+        var segments = ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 1, FemaleCount = 2, OtherCount = 3 }, 6, 10);
 
         Assert.That(segments!.Select(s => s.Label), Is.EqualTo(new[] { "male", "female", "other" }));
         Assert.That(segments!.Select(s => s.CssClass), Is.EqualTo(new[] { "bg-blue-500", "bg-pink-500", "bg-amber-500" }));
+    }
+
+    // An event whose gender is optional: one boy and four children without a gender are five taken places, not one.
+    [Test]
+    public void GenderSegments_PlacesWithoutAGender_AreTheRestOfTheOccupancy()
+    {
+        var segments = ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 1 }, 5, 10);
+
+        Assert.That(segments!.Select(s => (s.Label, s.Value)), Is.EqualTo(new[] { ("male", 1), ("unknown", 4) }));
     }
 
     [Test]
@@ -70,9 +79,9 @@ public class UiLabelsAndFormatsTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(ProgressBar.GenderSegments(null, 20), Is.Null);
-            Assert.That(ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 2 }, 0), Is.Null);
-            Assert.That(ProgressBar.GenderSegments(new GenderBreakdownResponse(), 20), Is.Null);
+            Assert.That(ProgressBar.GenderSegments(null, 2, 20), Is.Null);
+            Assert.That(ProgressBar.GenderSegments(new GenderBreakdownResponse { MaleCount = 2 }, 2, 0), Is.Null);
+            Assert.That(ProgressBar.GenderSegments(new GenderBreakdownResponse(), 5, 20), Is.Null);
         });
     }
 }

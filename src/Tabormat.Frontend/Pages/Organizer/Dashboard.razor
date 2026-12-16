@@ -247,11 +247,11 @@
                                             <div class="flex items-center gap-3 min-w-[140px]">
                                                 <div class="flex-1">
                                                     <ProgressBar AriaLabel="@($"Obsazenost – {camp.Name}")" Value="@camp.CurrentApplicationCount" Max="@camp.Capacity" ShowLabel="true"
-                                                                 Segments="@ProgressBar.GenderSegments(camp.GenderBreakdown, camp.Capacity)" />
-                                                    @if (camp.GenderBreakdown != null)
+                                                                 Segments="@ProgressBar.GenderSegments(camp.GenderBreakdown, camp.CurrentApplicationCount, camp.Capacity)" />
+                                                    @if (camp.GenderBreakdown is { } breakdown && CzechPlural.GenderBreakdown(breakdown) is { Length: > 0 } genders)
                                                     {
                                                         <div class="text-xs text-text-muted mt-0.5" data-gender-breakdown>
-                                                            @CzechPlural.GenderBreakdown(camp.GenderBreakdown)
+                                                            @genders
                                                         </div>
                                                     }
                                                 </div>
