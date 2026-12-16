@@ -38,8 +38,8 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
   Je fail-closed: backendový soubor bez shody spustí všechny integrační testy, frontendový bez shody celou matici obrazovek `desktop-light`,
   infrastruktura e2e (`deploy/e2e`, `Dockerfile`, `e2e-stack.sh`) navíc specy dema. Specy `specs/demo/` jdou do projektu `demo`, ne do `desktop-light`.
   Strážci běží vždy, když se sáhne na to, co hlídají: `AuthorizationMatrixTests` (controllery), MCP matice a zametací test (`Api/Mcp`),
-  migrační testy (`Migrations/`), `DemoSeederTests` (Application, Domain, Infrastructure mimo migrace: demo se seeduje přes služby), `routes-coverage`
-  (`@page`), drift EF (Domain, Infrastructure) a OpenAPI (Api, Shared); test skriptu (soubor `test-*.sh` s řádkem `# changed-tests: <soubory>`,
+  migrační testy (`Migrations/`), `DemoSeederTests` a `DemoOrganizersTests` (Application, Domain, Infrastructure mimo migrace: demo se seeduje
+  přes služby a zkušební organizace je volá v jedné otevřené transakci), `routes-coverage` (`@page`), drift EF (Domain, Infrastructure) a OpenAPI (Api, Shared); test skriptu (soubor `test-*.sh` s řádkem `# changed-tests: <soubory>`,
   s `linux` jen na Linuxu) po souboru, který pokrývá, nebo po sobě. Testy krabice s Dockerem (`tools/test-install.sh`, `tools/test-upgrade.sh`) brána
   nespouští, jejich změna to jen poznamená. E2E stack nechá běžet:
   na konci úkolu `bash tools/e2e-stack.sh down` (na Linuxu běžící stack ubírá paměť profilu stroje).
@@ -142,7 +142,7 @@ a integrační testy (`CampFlow.ConsentTexts`).
   `DemoOrganizersTests` (obsah, izolace dvou zkušebních organizací navzájem i od ukázkové, značka, limit, strop, selhání uprostřed, reset a další start).
 - **Testy:** `DemoSeederTests` (přesné počty stavů, data akcí ve dvou dnech kolem hranice 4. července, přihlášení všech účtů přihlašovací
   stránky, druhý start nic nepřidá, právní texty jen zástupné), `DemoResetTests` (kódy 0–3, co reset smaže a co nechá) a unit `DemoDataTests` (termíny a věkové hranice
-  pro každý den tří let, platná rodná čísla; IČO a účet organizace záměrně neprojdou kontrolním součtem a telefony začínají +420 0). Brána `changed` pouští `DemoSeederTests` při každé změně Application, Domain a Infrastructure (mimo migrace).
+  pro každý den tří let, platná rodná čísla; IČO a účet organizace záměrně neprojdou kontrolním součtem a telefony začínají +420 0). Brána `changed` pouští `DemoSeederTests` a `DemoOrganizersTests` při každé změně Application, Domain a Infrastructure (mimo migrace).
 
 ## 4. UX review (`ux-review`)
 Při změně UI projde agent `.claude/agents/ux-review.md` dotčené obrazovky na 1440, 1366 a 390 px, světle i tmavě, opraví funkční UX

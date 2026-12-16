@@ -244,11 +244,11 @@ public class ChangedTestsTests
     [TestCase("src/Tabormat.Application/Services/WaitlistOfferService.cs")]
     [TestCase("src/Tabormat.Domain/Entities/Camp.cs")]
     [TestCase("src/Tabormat.Infrastructure/Services/ZzqxQqqq.cs")]
-    public void AChangeOfTheServicesOrTheModel_AlwaysRunsTheDemoSeed(string file)
+    public void AChangeOfTheServicesOrTheModel_AlwaysRunsTheDemoSeedAndTheTrialOrganizations(string file)
     {
         var selection = Select(file);
 
-        Assert.That(selection.ItClasses, Does.Contain(Integration + "DemoSeederTests"));
+        Assert.That(selection.ItClasses, Does.Contain(Integration + "DemoSeederTests").And.Contain(Integration + "DemoOrganizersTests"));
     }
 
     [Test]

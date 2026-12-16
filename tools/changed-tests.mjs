@@ -265,8 +265,9 @@ function select({ files, base = null, it = null, e2e = null }) {
       }
       if (!isMigration && ['Tabormat.Application', 'Tabormat.Domain', 'Tabormat.Infrastructure'].includes(project)) {
         // The demo is seeded through the services, so a change of them or of the model can break the seed of the demo and its nightly reset
-        // (a migration alone runs the migration classes; the change of the model that comes with it runs this guard).
-        for (const c of itNamed('DemoSeederTests')) addIt(c, `strážce: demo seed (${file})`);
+        // (a migration alone runs the migration classes; the change of the model that comes with it runs this guard). A trial organization runs the same
+        // services in one open transaction, which the seed does not.
+        for (const n of ['DemoSeederTests', 'DemoOrganizersTests']) for (const c of itNamed(n)) addIt(c, `strážce: data dema (${file})`);
       }
       if (['Tabormat.Domain', 'Tabormat.Infrastructure'].includes(project)) flags.ef = true;
       if (project === 'Tabormat.Api') flags.openapi = true;
