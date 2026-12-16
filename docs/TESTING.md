@@ -31,7 +31,7 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 `full` 25 min (unit 2:56 ‖ integrační 2 658 testů ve 4 shardech 5:25, pak Playwright 14:30 na 344 testů se 2 workery).
 
 - **`step`:** secrety v trackovaných souborech → brána proti úniku (`tools/leak-check.sh --git .` nad vším, co jde commitnout; bez gitignored
-  `.leak-denylist` se viditelně přeskočí a kontroluje ji CI) → build testovacích projektů (`tools/gate-step.slnf`, 0 varování) → unit ‖ bUnit.
+  `.leak-denylist` se viditelně přeskočí a kontroluje ji CI) → návod odpovídá aplikaci (§5.1) → build testovacích projektů (`tools/gate-step.slnf`, 0 varování) → unit ‖ bUnit.
 - **`changed [--base <ref>] [--it "<filtr NUnit>"] [--e2e "<argumenty playwright test>"]`:** build celého řešení, unit ‖ bUnit celé, k tomu
   integrační třídy, e2e specy, strážci a drifty vybrané `tools/changed-tests.mjs` z diffu vůči poslední zelené značce `changed`/`full`
   (jinak `origin/main`), včetně necommitnutých souborů. Výběr páruje jména změněných souborů s třídami a specy a vypíše proč.
@@ -182,6 +182,20 @@ v `artifacts/ux/`. Náhled frontendu z worktree proti běžícímu stacku: `bash
 - **Pošta:** IMAP a POP3 v unit testech přes skriptované servery `ScriptedImapServer`/`ScriptedPop3Server` po pojmenované rouře (antivirus na
   vývojovém stroji filtruje i loopback), integračně skutečný GreenMail v Testcontaineru; nic se neporovnává bajt po bajtu.
 - Že nový test bez opravy selhává, se ověřuje exportem commitu před opravou (`git archive`), nikdy stashem sdíleným s ostatními worktrees.
+
+### 5.1 Návod a jeho screenshoty
+Návod na webu (`web/src/content/docs/dokumentace`) popisuje každou obrazovku a ukazuje ji na skutečném screenshotu.
+- Kapitola má ve front matter `obrazovky:` se šablonami z `tests/e2e/routes.ts` a aspoň jeden `<DemoScreenshot name="…" alt="…" />`.
+  Obrázek je `web/src/assets/screenshots/<jméno>.webp`; bez něj build webu spadne.
+- Obrázek dělá jen scénář v `tests/e2e/specs/manual/*.spec.ts` voláním `shot(page, '<jméno>', { of, mark })` (`support/manual.ts`), nikdy ručně.
+  `bash tools/manual-screenshots.sh` udělá všechny na čerstvém stacku, `-g "<název>"` jen vybrané. Data jsou z dema; co demo neukáže
+  (`/setup`, registrace, souhlas AI, klíče), z hlavní instance stacku. Každý změněný obrázek si před commitem prohlédni.
+- Na obrázku nesmí být rodné číslo (`shot` ho odmítne), zdravotní údaj, pojišťovna ani obsah souboru dítěte, ani smyšlený: takovou část vynech
+  výřezem `of`.
+- `node tools/manual.mjs --check` (brána `step` a výš, CI): každá routa má kapitolu nebo zdůvodněnou výjimku ve `web/src/data/manual.json`, každý
+  obrázek soubor, právě jeden scénář a použití. `--changed` (brána `changed`, CI u pull requestu): se změněnou obrazovkou nebo komponentou se změní
+  i kapitola nebo obrázek aspoň jedné stránky, která ji používá.
+- Když se změna na obrazovce neprojeví (refaktoring, oprava chyby), řekne to trailer commitu `Manual-Unchanged: <důvod>`.
 
 ## 6. Review checklist (review diffu v čerstvém kontextu)
 Před sloučením větší změny: `/code-review high` nebo adversariální review advisorem. Nález = `soubor:řádek · CONFIRMED|PLAUSIBLE · Blocker|

@@ -182,6 +182,8 @@ services:
       E2E_WORKERS:
       E2E_GLOBAL_TIMEOUT_MIN:
       TABORMAT_TIMEOUT_FACTOR:
+      # Screenshoty návodu místo testů (tools/manual-screenshots.sh).
+      E2E_MANUAL:
     volumes:
       - ../..:/repo
     entrypoint: ["node", "/repo/tools/e2e-forward.mjs"]

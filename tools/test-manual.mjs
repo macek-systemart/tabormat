@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changed, check, routesOf, screensOf } from './manual.mjs';
 
-const CHAPTER = 'web/src/content/docs/navod/akce.mdx';
+const CHAPTER = 'web/src/content/docs/dokumentace/akce.mdx';
 const manual = (patch = {}) => {
   const chapter = { path: CHAPTER, screens: ['/camps'], shots: ['akce'] };
   return {

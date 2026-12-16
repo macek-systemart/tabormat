@@ -17,6 +17,8 @@ bash tools/e2e-stack.sh down                        # vlastní dočasný stack p
 bash tools/gen-api-client.sh --client               # OpenAPI a klient NSwag
 cd web && npm ci && npm run build                   # web tabormat.cz (Starlight, výstup web/dist)
 node tools/gen-support.mjs [--check]                # FUNDING.yml a bloky README z web/src/data/support.json
+bash tools/manual-screenshots.sh [-g "<scénář>"]    # screenshoty návodu z e2e stacku
+node tools/manual.mjs --check                       # každá obrazovka má kapitolu návodu se screenshotem
 ```
 
 Předpoklady, testovací vrstvy, zámek CPU a UX review: [TESTING](docs/TESTING.md). Během práce spusť dotčenou třídu
@@ -42,6 +44,10 @@ chyb konzole. Nová logika má test, oprava začíná regresním testem.
   `.trufflehog-allowlist` s komentářem, proč není tajná; skutečný nález se odstraní ze zdroje.
 
 ## Dokumenty ukazují současný stav
+
+**Návod pro uživatele** (`web/src/content/docs/dokumentace`) se mění s aplikací, ve stejném pull requestu: nová obrazovka
+dostane kapitolu se screenshotem, změněná nový text a nové screenshoty. Brána i CI to hlídají (`tools/manual.mjs`);
+pravidla a výjimka jsou v [TESTING §5.1](docs/TESTING.md#51-návod-a-jeho-screenshoty).
 
 Úpravu funkce zapiš ve stejném commitu do [FEATURES](docs/FEATURES.md), změnu architektury do
 [ARCHITECTURE](docs/ARCHITECTURE.md), trvalé pravidlo do [DECISIONS](docs/DECISIONS.md). Otevřený dluh má jeden řádek

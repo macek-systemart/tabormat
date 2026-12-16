@@ -21,6 +21,7 @@ const PLATFORM_WIDE = /flows[\\/](one-day-event|ai-settings)\.spec\.ts/;
 const SCREENS_DEEP_LINK = /specs[\\/]screens\.spec\.ts/;
 const SCREENS_SPA = /spa[\\/]screens\.spec\.ts/;
 const DEMO = /specs[\\/]demo[\\/]/;
+const MANUAL = /specs[\\/]manual[\\/]/;
 
 const common = {
   locale: 'cs-CZ',
@@ -31,11 +32,22 @@ const common = {
   screenshot: 'only-on-failure' as const,
 };
 
+// Screenshoty uživatelského návodu (tools/manual-screenshots.sh, E2E_MANUAL=1): nejsou testy a přepisují soubory webu, proto je běžný běh nezná.
+// Obrázky z dema mají vlastní adresu ve scénáři. Okno je užší a ostřejší než u testů, aby byl text čitelný i po zmenšení do sloupce návodu.
+const manualProjects: Project[] = [
+  {
+    name: 'manual',
+    testMatch: MANUAL,
+    fullyParallel: false,
+    use: { ...devices['Desktop Chrome'], viewport: { width: 1200, height: 750 }, deviceScaleFactor: 1.5, colorScheme: 'light', reducedMotion: 'reduce' },
+  },
+];
+
 const localProjects: Project[] = [
   { name: 'meta', testMatch: /routes-coverage\.spec\.ts/ },
   {
     name: 'desktop-light',
-    testIgnore: [/routes-coverage\.spec\.ts/, DEMO_SMOKE, PLATFORM_WIDE, SCREENS_SPA, DEMO],
+    testIgnore: [/routes-coverage\.spec\.ts/, DEMO_SMOKE, PLATFORM_WIDE, SCREENS_SPA, DEMO, MANUAL],
     use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: 'light' },
   },
   {
@@ -103,5 +115,5 @@ export default defineConfig({
   workers: workersFromEnv() ?? (E2E.isLocal ? localWorkers() : 1),
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: { baseURL: E2E.baseUrl, ...common },
-  projects: E2E.isLocal ? localProjects : demoSmokeProjects,
+  projects: !E2E.isLocal ? demoSmokeProjects : process.env.E2E_MANUAL === '1' ? manualProjects : localProjects,
 });

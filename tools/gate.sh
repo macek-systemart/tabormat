@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lokální quality gate (docs/TESTING.md). Jediné závazné ověření před commitem; CI je jen pojistka.
-#   bash tools/gate.sh step                   — secrety → build testovacích projektů (0 varování) → unit testy backendu ‖ frontendu
+#   bash tools/gate.sh step                   — secrety → návod → build testovacích projektů (0 varování) → unit testy backendu ‖ frontendu
 #   bash tools/gate.sh changed [--base <ref>] [--it "<filtr NUnit>"] [--e2e "<argumenty playwright test>"]
 #                                             — jako step, ale build celého řešení; k tomu jen to, co se změnilo od posledního zeleného běhu
 #                                               (tools/changed-tests.mjs): integrační třídy, e2e specy, strážci, drifty, testy skriptů serveru.
@@ -254,6 +254,13 @@ leak_check() {
   bash tools/leak-check.sh --git .
 }
 
+# Uživatelský návod (tools/manual.mjs): každá obrazovka má kapitolu se screenshotem; v `changed` se změněnou obrazovkou se mění i návod.
+manual_check() {
+  node --test tools/test-manual.mjs >/dev/null || { node --test tools/test-manual.mjs >&2; return 1; }
+  node tools/manual.mjs --check || return 1
+  [ "$mode" != changed ] || node tools/manual.mjs --changed ${BASE:+--base "$BASE"}
+}
+
 # Těžké běhy berou zámek CPU (D-148): build a testy sdílený (smějí běžet spolu), Playwright výhradní (tools/e2e-stack.sh test), takže cizí
 # build nebo testy neběží vedle Playwrightu jiného agenta. Zámek drží jen krátký obal každého příkazu; větve brány se mezi sebou neblokují.
 limit_s() { awk -v m="$1" -v f="${TABORMAT_TIMEOUT_FACTOR:-1}" 'BEGIN { printf "%d", m * f * 60 }'; }
@@ -430,6 +437,7 @@ fi
 phase "tools + npm" prepare
 phase "secrety v trackovaných souborech" secrets
 phase "brána proti úniku (leak-check)" leak_check
+phase "návod odpovídá aplikaci" manual_check
 phase "$BUILD_LABEL" build
 
 if [ "$mode" = "step" ]; then

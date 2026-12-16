@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -46,6 +48,12 @@ jobs:
         run: |
           node tools/gen-support.mjs --check
           node --test tools/test-gen-support.mjs
+      # Změna obrazovky bez změny návodu (docs/TESTING.md §5.1); úplnost návodu kontroluje už gate.sh step.
+      - name: Návod se mění s aplikací
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node tools/manual.mjs --changed --base "$BASE"
 
   # Celé řešení (včetně AppHostu) bez varování, licence balíčků, drift EF modelu a OpenAPI kontraktu, integrační testy v shardech.
   # Každý shard má vlastní PostgreSQL v Testcontaineru (Docker runneru); shardů je tolik, kolik má runner CPU (nejvýš 6).

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The user manual (web/src/content/docs/navod) covers every screen and shows it.
+// The user manual (web/src/content/docs/dokumentace) covers every screen and shows it.
 //
 //   node tools/manual.mjs --check                  every route of tests/e2e/routes.ts has a chapter, every chapter a screenshot,
 //                                                  every screenshot a file, a scenario and a use
@@ -18,7 +18,7 @@ export const PATHS = {
   routes: 'tests/e2e/routes.ts',
   exceptions: 'web/src/data/manual.json',
   docs: 'web/src/content/docs',
-  manual: 'web/src/content/docs/navod',
+  manual: 'web/src/content/docs/dokumentace',
   shots: 'web/src/assets/screenshots',
   scenarios: 'tests/e2e/specs/manual',
   frontend: 'src/Tabormat.Frontend',

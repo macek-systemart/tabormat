@@ -75,6 +75,9 @@ konzole.
 Dokumenty popisují, jak věci jsou, ne jak se k nim došlo:
 
 - změna funkce upraví její řádek v [docs/FEATURES.md](docs/FEATURES.md) ve stejném commitu,
+- změna obrazovky upraví i její kapitolu v návodu na webu (`web/src/content/docs/dokumentace`) a screenshoty
+  (`bash tools/manual-screenshots.sh`), nová obrazovka dostane kapitolu; kontroluje to brána i CI, postup je
+  v [docs/TESTING.md](docs/TESTING.md#51-návod-a-jeho-screenshoty),
 - změna architektury patří do [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), nové trvalé pravidlo je krátký řádek
   v [docs/DECISIONS.md](docs/DECISIONS.md),
 - odložená věc nebo otevřená otázka je jeden řádek `B-nnn` s defaultem v [docs/BACKLOG.md](docs/BACKLOG.md) a hotová
