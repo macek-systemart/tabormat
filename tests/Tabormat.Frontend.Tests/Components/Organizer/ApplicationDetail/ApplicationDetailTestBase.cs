@@ -227,15 +227,16 @@ public abstract class ApplicationDetailTestBase
                 : Task.FromException<ICollection<ApplicationChangeLogItemResponse>>(ChangeLogFailure);
         }
 
-        /// <summary>The messages of the mailbox assigned to the application (the mailbox view, not the archive).</summary>
-        public List<InboxListItemResponse> InboxResult { get; set; } = new();
-        /// <summary>The archived messages assigned to the application (the archive view).</summary>
-        public List<InboxListItemResponse> InboxArchivedResult { get; set; } = new();
+        /// <summary>
+        /// The messages of the conversations of the application that are not in <see cref="EmailLogsResult"/>: what came to the mailbox and the answers to it. Every line of the history is a
+        /// message of its conversation (<c>ThreadId</c>) too, as on the server.
+        /// </summary>
+        public List<(Guid ThreadId, MailThreadMessageResponse Message)> MailMessages { get; } = new();
 
-        /// <summary>The full e-mails the E-maily tab opens (B-292), by id; one made from the list item when none is set.</summary>
+        /// <summary>The full e-mails of the mailbox, by id; one made from the message of the conversation when none is set.</summary>
         public Dictionary<Guid, InboxMessageDetailResponse> InboxDetails { get; } = new();
         public Exception? InboxDetailFailure { get; set; }
-        /// <summary>When set, opening an e-mail completes only together with this task (the text is still loading).</summary>
+        /// <summary>When set, reading an e-mail completes only together with this task.</summary>
         public TaskCompletionSource? InboxDetailGate { get; set; }
         public List<Guid> InboxDetailCalls { get; } = new();
         public List<(Guid EmailId, UpdateInboxMessageRequest Request)> InboxUpdates { get; } = new();
@@ -248,20 +249,21 @@ public abstract class ApplicationDetailTestBase
             if (InboxDetailFailure is not null) throw InboxDetailFailure;
             if (InboxDetails.TryGetValue(emailId, out var detail)) return detail;
 
-            var item = InboxResult.Concat(InboxArchivedResult).First(i => i.Id == emailId);
+            var message = MailMessages.Select(m => m.Message).First(m => m.Id == emailId);
             return new InboxMessageDetailResponse
             {
-                Id = item.Id,
-                FromAddress = item.FromAddress,
-                FromName = item.FromName,
-                Subject = item.Subject,
-                ReceivedAt = item.ReceivedAt,
-                IsRead = item.IsRead,
-                IsAutomatic = item.IsAutomatic,
-                CanReply = !item.IsAutomatic,
-                ReplyAddress = item.FromAddress,
-                TextBody = $"Celý text zprávy {item.Subject}.",
-                ApplicationId = item.ApplicationId,
+                Id = message.Id,
+                FromAddress = message.FromAddress,
+                FromName = message.FromName,
+                Subject = message.Subject,
+                ReceivedAt = message.At,
+                IsRead = message.IsRead,
+                IsAutomatic = message.IsAutomatic,
+                CanReply = message.CanReply,
+                ReplyAddress = message.ReplyAddress,
+                TextBody = message.TextBody ?? string.Empty,
+                ApplicationId = message.ApplicationId,
+                Attachments = [.. message.Attachments.Select(a => new InboxAttachmentResponse { Id = a.Id ?? Guid.NewGuid(), FileName = a.FileName, ContentType = a.ContentType ?? string.Empty, Size = a.Size ?? 0 })],
             };
         }
 
@@ -271,30 +273,64 @@ public abstract class ApplicationDetailTestBase
             if (InboxUpdateFailure is not null) return Task.FromException<InboxMessageStateResponse>(InboxUpdateFailure);
             return Task.FromResult(new InboxMessageStateResponse { Id = emailId, IsRead = body.IsRead ?? false });
         }
-        public Exception? InboxFailure { get; set; }
-        /// <summary>The first page of a view the failure hits (1: every call fails); the pages before it answer.</summary>
-        public int InboxFailureFromPage { get; set; } = 1;
-        /// <summary>Every call of the mailbox list: who asked for which view and page.</summary>
-        public List<(Guid OrganizerId, Guid? ApplicationId, bool? Archived, int? Page, int? PageSize)> InboxCalls { get; } = new();
 
-        /// <summary>When set, the mailbox list completes only together with this task (the conversation keeps loading).</summary>
-        public TaskCompletionSource? InboxGate { get; set; }
+        public Exception? ThreadsFailure { get; set; }
+        /// <summary>The first page of the conversations the failure hits (1: every call fails); the pages before it answer.</summary>
+        public int ThreadsFailureFromPage { get; set; } = 1;
+        /// <summary>When set, the list of the conversations completes only together with this task (the tab keeps loading).</summary>
+        public TaskCompletionSource? ThreadsGate { get; set; }
+        public List<(Guid ApplicationId, int? Page, int? PageSize)> ThreadsCalls { get; } = new();
 
-        public override async Task<PaginatedResponseOfInboxListItemResponse> ListInboxAsync(Guid organizerId, Guid? campId = null, Guid? applicationId = null, bool? unassigned = null, bool? unread = null, bool? archived = null, string search = null!, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default)
+        /// <summary>Reading one conversation fails.</summary>
+        public Exception? ThreadFailure { get; set; }
+        public List<Guid> ThreadReads { get; } = new();
+
+        private IEnumerable<(Guid ThreadId, List<MailThreadMessageResponse> Messages)> Conversations => EmailLogsResult
+            .Select(log => (log.ThreadId, Message: new MailThreadMessageResponse
+            {
+                Id = log.Id, Direction = MailDirection.Sent, At = log.SentAt, To = "marie@example.com", Subject = log.Subject, TextBody = log.BodyText, IsTextStored = log.IsBodyStored,
+                EmailType = log.EmailType, SentByUserName = log.SentByUserName, DeliveryStatus = log.DeliveryStatus,
+                Attachments = [.. log.AttachmentNames.Select(name => new MailThreadAttachmentResponse { FileName = name })],
+            }))
+            .Concat(MailMessages)
+            .GroupBy(m => m.ThreadId, m => m.Message)
+            .Select(messages => (messages.Key, messages.OrderByDescending(m => m.At).ToList()))
+            .OrderByDescending(thread => thread.Item2[0].At);
+
+        private static MailThreadSummaryResponse Summary(Guid threadId, List<MailThreadMessageResponse> messages)
         {
-            InboxCalls.Add((organizerId, applicationId, archived, page, pageSize));
-            if (InboxGate != null) await InboxGate.Task.WaitAsync(cancellationToken);
-            var all = archived == true ? InboxArchivedResult : InboxResult;
+            var received = messages.Where(m => m.Direction == MailDirection.Received).ToList();
+            return new MailThreadSummaryResponse
+            {
+                Id = threadId, Subject = messages[^1].Subject, MessageCount = messages.Count, UnreadCount = received.Count(m => !m.IsRead),
+                CounterpartyAddress = received.Count > 0 ? received[0].FromAddress : messages[0].To, CounterpartyName = received.Count > 0 ? received[0].FromName : string.Empty,
+                IsArchived = received.Count > 0 && received.All(m => m.IsArchived), IsAutomatic = received.Count > 0 && received[0].IsAutomatic,
+                LastMessageAt = messages[0].At, LastMessageDirection = messages[0].Direction, LastMessagePreview = messages[0].TextBody ?? string.Empty,
+                HasAttachments = messages.Any(m => m.Attachments.Count > 0), ApplicationId = TestApplicationId, ReceivedMessageIds = [.. received.Select(m => m.Id)],
+            };
+        }
+
+        public override async Task<PaginatedResponseOfMailThreadSummaryResponse> ListApplicationMailThreadsAsync(Guid applicationId, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default)
+        {
+            ThreadsCalls.Add((applicationId, page, pageSize));
+            if (ThreadsGate != null) await ThreadsGate.Task.WaitAsync(cancellationToken);
             var size = pageSize ?? 20;
             var number = page ?? 1;
-            if (InboxFailure is not null && number >= InboxFailureFromPage) throw InboxFailure;
-            return new PaginatedResponseOfInboxListItemResponse
+            if (ThreadsFailure is not null && number >= ThreadsFailureFromPage) throw ThreadsFailure;
+            var all = Conversations.Select(thread => Summary(thread.ThreadId, thread.Messages)).ToList();
+            return new PaginatedResponseOfMailThreadSummaryResponse { Items = all.Skip((number - 1) * size).Take(size).ToList(), Page = number, PageSize = size, TotalCount = all.Count };
+        }
+
+        public override Task<MailThreadResponse> GetApplicationMailThreadAsync(Guid applicationId, Guid threadId, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default)
+        {
+            ThreadReads.Add(threadId);
+            if (ThreadFailure is not null) return Task.FromException<MailThreadResponse>(ThreadFailure);
+            var messages = Conversations.First(thread => thread.ThreadId == threadId).Messages;
+            return Task.FromResult(new MailThreadResponse
             {
-                Items = all.Skip((number - 1) * size).Take(size).ToList(),
-                Page = number,
-                PageSize = size,
-                TotalCount = all.Count,
-            };
+                Thread = Summary(threadId, messages),
+                Messages = new PaginatedResponse<MailThreadMessageResponse> { Items = messages, Page = 1, PageSize = pageSize ?? 20, TotalCount = messages.Count },
+            });
         }
 
         public List<ApplicationFileResponse> FilesResult { get; set; } = new();

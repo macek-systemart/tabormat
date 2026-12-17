@@ -121,6 +121,13 @@ window.Tabormat = {
         // page brings the section to the top of the view once it stands; "instant", like the other reveals.
         if (element && element.scrollIntoView) element.scrollIntoView({ block: 'start', behavior: 'instant' });
     },
+    revealIfBelow: function (element) {
+        // A conversation opens at its newest message (or at the linked one), which stands under the older ones: when it would start in the
+        // lower part of the view or under it, it is brought to the top; a short conversation stays with its heading and actions in view.
+        if (element && element.scrollIntoView && element.getBoundingClientRect().top > window.innerHeight * 0.6) {
+            element.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
+    },
     placeMenu: function (trigger, menu) {
         // A floating menu (DropdownMenu Floating, B-103) is position: fixed: under its trigger and right-aligned with it,
         // above the trigger when there is no room below, always inside the viewport.

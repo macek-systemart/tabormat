@@ -14,12 +14,12 @@
 @inject IState<InboxState> InboxState
 @inject IDispatcher Dispatcher
 @inject INotificationService NotificationService
-@inject IFileDownloadService FileDownloadService
 
-@* One e-mail of the organizer's mailbox (E3b-1, D-101). Opening it marks it read (the API's GET does not: PATCH does). The body is
-   the text by default; the formatted view is the API's sanitized HTML in a sandboxed frame without scripts. Everything the
-   organizer can do with the e-mail is here: reply, assign it, file the attachments into an application, archive, delete. The
-   way back (the header's "Pošta" crumb and the phone's back link) leads to the list as it was left, from the Inbox store. *@
+@* One conversation of the organizer's mailbox (E3b-1, D-101), opened at one of its e-mails: the list leads to the newest received one, a notification or the tab
+   of an application to a particular one. The e-mail says which conversation it is in; MailThreadConversation shows the messages, the assignment and the reply.
+   The actions up here are of the whole conversation, like those of the list, whose rows are conversations: archiving one message of several would leave the row where it was.
+   What belongs to one message (its source, deleting only it, answering it) is at that message. The way back (the header's "Pošta" crumb and the phone's back link)
+   leads to the list as it was left, from the Inbox store. *@
 
 <AppPageTitle Text="@TitleText" />
 
@@ -52,125 +52,65 @@
     }
     else
     {
-        <div class="space-y-4">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0">
-                    <h1 class="text-2xl md:text-3xl font-black tracking-[-0.033em] text-text-primary break-words" data-inbox-subject>@TitleText</h1>
-                    @if (_message.IsArchived)
-                    {
-                        <p class="mt-1" data-inbox-archived-flag><Badge Text="V archivu" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" /></p>
-                    }
-                </div>
-                <div class="flex flex-wrap items-center gap-2" data-inbox-actions>
-                    <button type="button" class="@ActionClass" disabled="@_isBusy" data-inbox-action="read" @onclick="ToggleReadAsync">
-                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(_message.IsRead ? "mark_email_unread" : "mark_email_read")</span>
-                        @(_message.IsRead ? "Označit jako nepřečtenou" : "Označit jako přečtenou")
-                    </button>
-                    <button type="button" class="@ActionClass" disabled="@_isBusy" data-inbox-action="archive" @onclick="ToggleArchiveAsync">
-                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(_message.IsArchived ? "unarchive" : "archive")</span>
-                        @(_message.IsArchived ? "Vrátit z archivu" : "Archivovat")
-                    </button>
-                    <button type="button" class="@DangerActionClass" disabled="@_isBusy" data-inbox-action="spam" @onclick="() => _confirm = ConfirmKind.Spam">
-                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">report</span>
-                        Spam
-                    </button>
-                    <button type="button" class="@DangerActionClass" disabled="@_isBusy" data-inbox-action="delete" @onclick="() => _confirm = ConfirmKind.Delete">
-                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
-                        Smazat
-                    </button>
-                </div>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h1 class="text-2xl md:text-3xl font-black tracking-[-0.033em] text-text-primary break-words" data-inbox-subject>@TitleText</h1>
+                @if (_thread is not null && (_thread.Thread.MessageCount > 1 || _thread.Thread.IsArchived))
+                {
+                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
+                        @if (_thread.Thread.MessageCount > 1)
+                        {
+                            <span data-thread-count>@InboxLabels.Messages(_thread.Thread.MessageCount)@(_thread.Thread.UnreadCount > 0 ? $", {InboxLabels.UnreadShort(_thread.Thread.UnreadCount)}" : string.Empty)</span>
+                        }
+                        @if (_thread.Thread.IsArchived)
+                        {
+                            <span data-inbox-archived-flag><Badge Text="V archivu" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" /></span>
+                        }
+                    </p>
+                }
             </div>
-
-            @* The source of the e-mail belongs to its headers (a technical copy for an IT helper), not among the actions the organizer
-               takes on the message: there it was one more button of the same weight as Archivovat. *@
-            <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <dl class="min-w-0 grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr] text-sm" data-inbox-headers>
-                    <dt class="font-semibold text-text-muted">Od</dt>
-                    <dd class="min-w-0 break-words text-text-primary" data-inbox-from>@FromText</dd>
-                    <dt class="font-semibold text-text-muted">Komu</dt>
-                    <dd class="min-w-0 break-words text-text-primary" data-inbox-to>@_message.To</dd>
-                    @if (!string.IsNullOrWhiteSpace(_message.Cc))
-                    {
-                        <dt class="font-semibold text-text-muted">Kopie</dt>
-                        <dd class="min-w-0 break-words text-text-primary" data-inbox-cc>@_message.Cc</dd>
-                    }
-                    <dt class="font-semibold text-text-muted">Přijato</dt>
-                    <dd class="text-text-primary" data-inbox-received>@PragueTime.FormatDateTime(_message.ReceivedAt)</dd>
-                    @if (_message.SentDate is { } sent)
-                    {
-                        <dt class="font-semibold text-text-muted">Odesláno</dt>
-                        <dd class="text-text-primary" data-inbox-sent>@PragueTime.FormatDateTime(sent)</dd>
-                    }
-                </dl>
-                <button type="button" class="@SourceClass" disabled="@_isBusy" data-inbox-action="source" @onclick="DownloadSourceAsync">
-                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">code</span>
-                    Zdroj (.eml)
+            <div class="flex flex-wrap items-center gap-2" data-inbox-actions>
+                <button type="button" class="@ActionClass" disabled="@IsWaiting" data-inbox-action="read" @onclick="ToggleReadAsync">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(HasUnread ? "mark_email_read" : "mark_email_unread")</span>
+                    @(HasUnread ? "Označit jako přečtenou" : "Označit jako nepřečtenou")
+                </button>
+                <button type="button" class="@ActionClass" disabled="@IsWaiting" data-inbox-action="archive" @onclick="ToggleArchiveAsync">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(IsArchived ? "unarchive" : "archive")</span>
+                    @(IsArchived ? "Vrátit z archivu" : "Archivovat")
+                </button>
+                <button type="button" class="@DangerActionClass" disabled="@IsWaiting" data-inbox-action="spam" @onclick="() => _confirm = ConfirmKind.Spam">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">report</span>
+                    Spam
+                </button>
+                <button type="button" class="@DangerActionClass" disabled="@IsWaiting" data-inbox-action="delete" @onclick="() => _confirm = ConfirmKind.Delete">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                    Smazat
                 </button>
             </div>
         </div>
 
-        <div class="grid gap-6 lg:grid-cols-3 lg:items-start">
-            <div class="space-y-4 min-w-0 lg:col-span-2">
-                @if (_message.AiReplyDraft is not null)
-                {
-                    @* On a phone the box of the draft is a screen or two below the e-mail, and nothing above says it is there; from lg up the two columns
-                       show it right under the e-mail (B-403). A button, not a #fragment link: the app has a base address and its own scrolling region. *@
-                    <button type="button" class="@AiDraftBarClass" data-inbox-ai-draft-bar @onclick="ShowAiDraftAsync">
-                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">smart_toy</span>
-                        <span class="flex-1">Koncept odpovědi od AI asistenta čeká</span>
-                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_downward</span>
-                    </button>
-                }
-                <InboxSenderNotices Message="_message" />
-                <InboxMessageBody @key="_message.Id"
-                                  TextBody="@_message.TextBody"
-                                  SafeHtml="@_message.SafeHtml"
-                                  AllowLinks="@(_message.SenderVerification == SenderVerificationStatus.Verified)" />
-                <InboxSentReplies Replies="_message.Replies" />
-            </div>
-
-            <div class="space-y-6 min-w-0 lg:col-span-1 lg:row-span-2">
-                <InboxAssignmentPanel @ref="_assignmentPanel" OrganizerId="OrganizerId" Message="_message" OnAssigned="OnAssigned" />
-                <InboxAttachmentList OrganizerId="OrganizerId" Message="_message" />
-            </div>
-
-            <div class="min-w-0 lg:col-span-2 space-y-6">
-                @* While a draft of the assistant waits, it is the only form of a reply: two forms with two "Odeslat odpověď" buttons a screen apart read as a mistake
-                   (B-400). The ordinary form is behind "Napsat vlastní odpověď" (it is the one with attachments), and it is there as soon as the draft is gone. *@
-                @if (_message.AiReplyDraft is { } aiDraft)
-                {
-                    <InboxAiReplyDraft @key="AiDraftKey" @ref="_aiDraft" OrganizerId="OrganizerId" Message="_message" Draft="aiDraft" OnSent="OnReplySentAsync" OnDiscarded="OnAiDraftDiscarded" OnAssignRequested="OpenAssignmentFromDraft" />
-                    @if (!_ownReply && _message.CanReply)
-                    {
-                        <div>
-                            <button type="button" class="@ActionClass" data-inbox-own-reply @onclick="ShowOwnReply">
-                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
-                                Napsat vlastní odpověď
-                            </button>
-                        </div>
-                    }
-                }
-                @if (_message.AiReplyDraft is null || _ownReply)
-                {
-                    <InboxReplyForm @key="_message.Id" @ref="_replyForm" OrganizerId="OrganizerId" Message="_message" OnSent="OnReplySentAsync" />
-                }
-            </div>
-        </div>
+        <MailThreadConversation @key="_message.Id"
+                                @ref="_conversation"
+                                OrganizerId="OrganizerId"
+                                ThreadId="_message.ThreadId"
+                                Linked="_message"
+                                OnChanged="@((MailThreadResponse thread) => _thread = thread)"
+                                OnMessageDeleted="OnMessageDeletedAsync" />
 
         <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Spam)"
                        IsOpenChanged="OnConfirmOpenChanged"
                        Title="Označit jako spam"
-                       Message="Zpráva se smaže i s přílohami a nejde vrátit. Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde."
+                       Message="@($"{DeletedText} Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
                        ConfirmText="Smazat jako spam"
                        Danger="true"
-                       OnConfirm="SpamAsync" />
+                       OnConfirm="@(() => RemoveAsync(InboxBulkAction.Spam))" />
         <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Delete)"
                        IsOpenChanged="OnConfirmOpenChanged"
-                       Title="Smazat zprávu"
-                       Message="Zpráva se smaže i s přílohami a nejde vrátit."
-                       ConfirmText="Smazat zprávu"
+                       Title="@(IsConversation ? "Smazat konverzaci" : "Smazat zprávu")"
+                       Message="@DeletedText"
+                       ConfirmText="@(IsConversation ? "Smazat konverzaci" : "Smazat zprávu")"
                        Danger="true"
-                       OnConfirm="DeleteAsync" />
+                       OnConfirm="@(() => RemoveAsync(InboxBulkAction.Delete))" />
     }
 </div>
 
@@ -183,13 +123,6 @@
     private const string DangerActionClass =
         "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg bg-bg-input border border-border text-status-error-text text-sm font-medium hover:bg-status-error-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
-    private const string SourceClass =
-        "self-start shrink-0 -ml-3 sm:ml-0 sm:-mr-3 inline-flex items-center gap-2 min-h-11 sm:min-h-9 px-3 rounded-lg text-text-secondary text-sm font-medium hover:bg-bg-input hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
-
-    // The phone's bar to the draft of the assistant: the colour of an information, the whole width of the thread, the size of a finger.
-    private const string AiDraftBarClass =
-        "lg:hidden flex w-full items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-status-info-bg text-status-info-text text-sm font-medium text-left";
-
     private enum ConfirmKind { None, Spam, Delete }
 
     [Parameter]
@@ -197,16 +130,9 @@
 
     private InboxMessageDetailResponse? _message;
 
-    // Siblings need keys that differ: the reply form below is keyed by the id of the message too.
-    private object AiDraftKey => ("ai-draft", _message!.Id);
-    private InboxReplyForm? _replyForm;
-    private InboxAiReplyDraft? _aiDraft;
-    private InboxAssignmentPanel? _assignmentPanel;
-    private bool _focusReplyForm;
-    private bool _focusAiDraft;
-
-    // The organizer chose to write his own reply although a draft of the assistant waits: the ordinary form shows next to it (B-400). Per message.
-    private bool _ownReply;
+    // The conversation as MailThreadConversation has it now; null until it is read for the first time.
+    private MailThreadResponse? _thread;
+    private MailThreadConversation? _conversation;
     private bool _isNotFound;
     private bool _isNetworkError;
     private bool _isBusy;
@@ -222,13 +148,23 @@
 
     private string ListUri => InboxState.Value.ListUri is { Length: > 0 } uri ? uri : "/organizer/inbox";
 
-    private string TitleText => _message is null ? "Zpráva" : InboxLabels.Subject(_message.Subject);
+    private string TitleText => _message is null ? "Zpráva" : InboxLabels.Subject(_thread?.Thread.Subject ?? _message.Subject);
 
-    private string FromText =>
-        _message is null ? string.Empty
-        : string.IsNullOrWhiteSpace(_message.FromName) ? InboxLabels.Sender(null, _message.FromAddress)
-        : string.IsNullOrWhiteSpace(_message.FromAddress) ? _message.FromName.Trim()
-        : $"{_message.FromName.Trim()} <{_message.FromAddress.Trim()}>";
+    private bool IsWaiting => _isBusy || _thread is null;
+
+    /// <summary>The received messages, the newest first: what the actions of the mailbox take.</summary>
+    private List<Guid> ReceivedIds => _thread?.Thread.ReceivedMessageIds ?? [];
+
+    private bool IsConversation => ReceivedIds.Count > 1;
+
+    private bool IsArchived => _thread?.Thread.IsArchived ?? _message?.IsArchived == true;
+
+    // The count of the API leaves the archived messages out; the ones on the page are asked too, so an archived conversation can be marked both ways.
+    private bool HasUnread => _thread is not null && (_thread.Thread.UnreadCount > 0 || _thread.Messages.Items.Any(m => m.Direction == MailDirection.Received && !m.IsRead));
+
+    private string DeletedText => IsConversation
+        ? $"Smaže se celá konverzace: {CzechPlural.Format(ReceivedIds.Count, "přijatá zpráva", "přijaté zprávy", "přijatých zpráv")} i s přílohami a s texty vašich odpovědí. Nejde to vrátit."
+        : "Zpráva se smaže i s přílohami a s textem vašich odpovědí na ni a nejde vrátit.";
 
     protected override void OnInitialized()
     {
@@ -249,7 +185,7 @@
 
         _loadedEmailId = EmailId;
         _message = null;
-        _ownReply = false;
+        _thread = null;
         await LoadAsync();
     }
 
@@ -294,8 +230,6 @@
                 _message = null;
                 _isNotFound = true;
             }
-
-            return;
         }
         catch (Exception ex)
         {
@@ -303,147 +237,100 @@
             {
                 (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst zprávu.");
             }
-
-            return;
-        }
-
-        // Opening is reading (GET does not mark it): a failure leaves the e-mail unread in the list, which is true.
-        if (_message is { IsRead: false })
-        {
-            await SetReadAsync(true, showFailure: false);
         }
     }
 
-    private async Task<bool> SetReadAsync(bool isRead, bool showFailure)
+    // One action for the whole conversation. Null when it failed (the organizer was told), otherwise how many messages the server found.
+    private async Task<int?> ApplyAsync(InboxBulkAction action, List<Guid> ids, string failure)
     {
-        try
-        {
-            var state = await ApiClient.UpdateInboxMessageAsync(OrganizerId, EmailId, new UpdateInboxMessageRequest { IsRead = isRead });
-            if (_message is not null)
-            {
-                _message.IsRead = state.IsRead;
-            }
-
-            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-            return true;
-        }
-        catch (Exception ex)
-        {
-            if (showFailure)
-            {
-                NotificationService.ShowError(InboxLabels.Failure(ex, "Zprávu se nepodařilo změnit."));
-            }
-
-            return false;
-        }
-    }
-
-    private async Task ToggleReadAsync()
-    {
-        if (_message is null)
-        {
-            return;
-        }
-
         _isBusy = true;
         try
         {
-            await SetReadAsync(!_message.IsRead, showFailure: true);
+            var result = await ApiClient.BulkUpdateInboxMessagesAsync(OrganizerId, new InboxBulkRequest { Ids = ids, Action = action });
+            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+            return result.Affected;
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, failure));
+            return null;
         }
         finally
         {
             _isBusy = false;
+        }
+    }
+
+    // Unread again is the newest received message, not all of them: the conversation stands out in the list and the number says one.
+    private async Task ToggleReadAsync()
+    {
+        var read = HasUnread;
+        if (await ApplyAsync(read ? InboxBulkAction.Read : InboxBulkAction.Unread, read ? ReceivedIds : [.. ReceivedIds.Take(1)], "Zprávu se nepodařilo změnit.") is not null)
+        {
+            await RefreshAsync();
         }
     }
 
     private async Task ToggleArchiveAsync()
     {
-        if (_message is null)
+        var archive = !IsArchived;
+        if (await ApplyAsync(archive ? InboxBulkAction.Archive : InboxBulkAction.Unarchive, ReceivedIds, "Zprávu se nepodařilo archivovat.") is null)
         {
             return;
         }
 
-        var archive = !_message.IsArchived;
-        _isBusy = true;
-        try
+        NotificationService.ShowSuccess($"{(IsConversation ? "Konverzace" : "Zpráva")} byla {(archive ? "archivována" : "vrácena z archivu")}.");
+        if (archive)
         {
-            var state = await ApiClient.UpdateInboxMessageAsync(OrganizerId, EmailId, new UpdateInboxMessageRequest { IsArchived = archive });
-            _message.IsArchived = state.IsArchived;
-            _message.IsRead = state.IsRead;
-            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-            NotificationService.ShowSuccess(archive ? "Zpráva byla archivována." : "Zpráva byla vrácena z archivu.");
-            if (archive)
-            {
-                Navigation.NavigateTo(ListUri);
-            }
+            Navigation.NavigateTo(ListUri);
+            return;
         }
-        catch (Exception ex)
-        {
-            NotificationService.ShowError(InboxLabels.Failure(ex, "Zprávu se nepodařilo archivovat."));
-        }
-        finally
-        {
-            _isBusy = false;
-        }
-    }
 
-    private async Task DownloadSourceAsync()
-    {
-        _isBusy = true;
-        try
-        {
-            await FileDownloadService.DownloadFileAsync($"api/organizers/{OrganizerId}/inbox/{EmailId}/source", $"zprava-{EmailId}.eml");
-        }
-        catch (Exception ex)
-        {
-            NotificationService.ShowError(InboxLabels.Failure(ex, "Zdroj zprávy se nepodařilo stáhnout."));
-        }
-        finally
-        {
-            _isBusy = false;
-        }
+        await RefreshAsync();
     }
 
     // "Spam" deletes at once (D-098: the platform keeps no spam list), like "Smazat": the two differ in the wording of the question.
-    private async Task SpamAsync()
+    private async Task RemoveAsync(InboxBulkAction action)
     {
-        await RemoveAsync(
-            () => ApiClient.UpdateInboxMessageAsync(OrganizerId, EmailId, new UpdateInboxMessageRequest { IsSpam = true }),
-            "Zpráva byla smazána jako spam.",
-            "Zprávu se nepodařilo smazat.");
+        var what = IsConversation ? "Konverzace" : "Zpráva";
+        if (await ApplyAsync(action, ReceivedIds, IsConversation ? "Konverzaci se nepodařilo smazat." : "Zprávu se nepodařilo smazat.") is not { } affected)
+        {
+            return;
+        }
+
+        // Nothing found is already gone (another tab, another click): the aim is reached.
+        if (affected > 0)
+        {
+            NotificationService.ShowSuccess($"{what} byla smazána{(action == InboxBulkAction.Spam ? " jako spam" : string.Empty)}.");
+        }
+
+        Navigation.NavigateTo(ListUri);
     }
 
-    private async Task DeleteAsync()
+    // The conversation went away meanwhile (deleted in another tab): nothing is left to show here.
+    private async Task RefreshAsync()
     {
-        await RemoveAsync(
-            () => ApiClient.DeleteInboxMessageAsync(OrganizerId, EmailId),
-            "Zpráva byla smazána.",
-            "Zprávu se nepodařilo smazat.");
+        if (_conversation is not null && !await _conversation.RefreshAsync())
+        {
+            Navigation.NavigateTo(ListUri);
+        }
     }
 
-    private async Task RemoveAsync(Func<Task> remove, string success, string failure)
+    // One message of several was deleted. The address names the message the page was opened with: when it was this one, the page moves to the newest that is left.
+    private async Task OnMessageDeletedAsync(Guid id)
     {
-        _isBusy = true;
-        try
+        var left = ReceivedIds.Where(other => other != id).ToList();
+        if (left.Count == 0)
         {
-            await remove();
-            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-            NotificationService.ShowSuccess(success);
             Navigation.NavigateTo(ListUri);
         }
-        catch (ApiException ex) when (ex.StatusCode == 404)
+        else if (id == EmailId)
         {
-            // Already gone (another tab, another click): the aim is reached.
-            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-            Navigation.NavigateTo(ListUri);
+            Navigation.NavigateTo($"/organizer/inbox/{left[0]}", replace: true);
         }
-        catch (Exception ex)
+        else
         {
-            NotificationService.ShowError(InboxLabels.Failure(ex, failure));
-        }
-        finally
-        {
-            _isBusy = false;
+            await RefreshAsync();
         }
     }
 
@@ -452,77 +339,6 @@
         if (!open)
         {
             _confirm = ConfirmKind.None;
-        }
-    }
-
-    // The server returned the e-mail as the detail has it now (the assigned application, the event, the suggestions, the warnings of the draft counted again).
-    // Assigned from the warning of the draft: the button that opened the dialog went away with the warning, so the focus goes to the heading of the draft,
-    // where the organizer reads what is left to check (UX review B-417). Saved with "Jen k akci" the message stays without an application and the warning stays: the focus stays too.
-    private void OnAssigned(InboxMessageDetailResponse detail)
-    {
-        _message = detail;
-        _focusAiDraft = _assignmentPanel?.OpenedFromOutside == true && detail.ApplicationId is not null && detail.AiReplyDraft is not null;
-    }
-
-    // "Přiřaďte ji k přihlášce" in the warning of the draft about a message without an application opens the dialog of the panel (UX review B-417).
-    private void OpenAssignmentFromDraft() => _assignmentPanel?.OpenAssignDialog();
-
-    // The organizer discarded the draft of the AI assistant: the box goes, the e-mail stays as it was. The focus was on Zahodit, which goes with the box,
-    // so it moves to the ordinary form of a reply right below, the place to go on from (UX review M3).
-    private void OnAiDraftDiscarded()
-    {
-        if (_message is not null)
-        {
-            _message.AiReplyDraft = null;
-            _focusReplyForm = true;
-        }
-    }
-
-    // "Napsat vlastní odpověď": the ordinary form shows under the draft and takes the focus, which was on the button that goes away with this click.
-    private void ShowOwnReply()
-    {
-        _ownReply = true;
-        _focusReplyForm = true;
-    }
-
-    private async Task ShowAiDraftAsync()
-    {
-        if (_aiDraft is not null)
-        {
-            await _aiDraft.FocusHeadingAsync();
-        }
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_focusReplyForm && _replyForm is not null)
-        {
-            _focusReplyForm = false;
-            await _replyForm.FocusHeadingAsync();
-        }
-
-        if (_focusAiDraft && _aiDraft is not null)
-        {
-            _focusAiDraft = false;
-            await _aiDraft.FocusHeadingAsync();
-        }
-    }
-
-    // The answer is sent and the form says so: the e-mail is read again, so the answer shows under it (B-282). A failure of this read is
-    // not worth a message (the answer is sent); the list of answers is there the next time the e-mail is opened.
-    private async Task OnReplySentAsync()
-    {
-        try
-        {
-            var detail = await ApiClient.GetInboxMessageAsync(OrganizerId, EmailId);
-            if (_message is not null && detail.Id == _message.Id)
-            {
-                _message = detail;
-            }
-        }
-        catch (Exception)
-        {
-            // Nothing to show.
         }
     }
 

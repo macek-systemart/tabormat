@@ -227,9 +227,9 @@ public class InboxReplyFormTests
         Assert.That(section.QuerySelector("h2")!.TextContent, Is.EqualTo("Odpovědět"));
     }
 
-    // In the conversation of an application (B-292) the form stands inside its card, under its h2: no card in a card, and an h3.
+    // In the conversation of an application (B-292) the form stands inside its card, under the headings of the conversation: no card in a card, and an h4.
     [Test]
-    public void Embedded_HasNoCardOfItsOwn_AndAnH3()
+    public void Embedded_HasNoCardOfItsOwn_AndAnH4ThatCanTakeTheFocus()
     {
         var cut = _ctx.Render<InboxReplyForm>(p => p
             .Add(x => x.OrganizerId, InboxDetail.OrganizerId)
@@ -240,9 +240,10 @@ public class InboxReplyFormTests
         Assert.Multiple(() =>
         {
             Assert.That(section.ClassList, Does.Not.Contain("bg-bg-card").And.Not.Contain("shadow-sm"));
-            Assert.That(section.QuerySelector("h3")!.TextContent, Is.EqualTo("Odpovědět"));
+            Assert.That(section.QuerySelector("h4")!.TextContent, Is.EqualTo("Odpovědět"));
+            Assert.That(section.QuerySelector("h4")!.GetAttribute("tabindex"), Is.EqualTo("-1"));
             Assert.That(section.QuerySelector("h2"), Is.Null);
-            Assert.That(section.GetAttribute("aria-labelledby"), Is.EqualTo(section.QuerySelector("h3")!.Id));
+            Assert.That(section.GetAttribute("aria-labelledby"), Is.EqualTo(section.QuerySelector("h4")!.Id));
         });
     }
 

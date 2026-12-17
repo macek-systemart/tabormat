@@ -2,14 +2,15 @@
 
 @inject TimeProvider TimeProvider
 
-@* One e-mail in the list of the mailbox (D-101): the row is the link to the detail, with a box in front of it to select the e-mail for an action
-   on several at once (B-283). The box stands beside the link, not in it: a control inside a link is not allowed. An unread e-mail is bold,
-   has a dot and says so to a screen reader. Under the subject stands the start of the text (B-280), a plain text the API made when the e-mail
-   came; the flags under it are what the organizer decides by: attachments, where the e-mail belongs (application or camp) or "Nepřiřazeno",
-   that it was answered (B-282), an automatic message and a sender that failed the check. The date is the time for today, the day for this
-   year, the whole date for an older one (B-293); the whole date and time are in the tooltip and for a screen reader. The box and the link keep
-   a scroll margin taller than the sticky bar of a selection (three to four lines on a phone, two on a tablet), so focus never lands under it. *@
-<li class="@RowClass" data-inbox-row data-email-id="@Item.Id" data-unread="@(Item.IsRead ? "false" : "true")">
+@* One conversation in the list of the mailbox (D-101): the row is the link to its newest received message, with a box in front of it to select the conversation
+   for an action on several at once (B-283). The box stands beside the link, not in it: a control inside a link is not allowed. A conversation with an unread
+   message is bold, has a dot and says so to a screen reader. The number behind the name is how many messages it has, received and sent; under the subject (of
+   its first message) stands the start of the last one (B-280), a plain text. The flags under it are what the organizer decides by: how many messages are
+   unread, where the conversation belongs (application or camp) or "Nepřiřazeno", attachments, that the last word is the organizer's (B-282), an automatic
+   message and a sender that failed the check. The date is the one of the last message: the time for today, the day for this year, the whole date for an older
+   one (B-293); the whole date and time are in the tooltip and for a screen reader. The box and the link keep a scroll margin taller than the sticky bar of a
+   selection (three to four lines on a phone, two on a tablet), so focus never lands under it. *@
+<li class="@RowClass" data-inbox-row data-thread-id="@Item.Id" data-email-id="@OpensAt" data-unread="@(IsUnread ? "true" : "false")">
     <div class="flex items-stretch">
         <label class="flex w-11 shrink-0 cursor-pointer items-start justify-center pt-[1.125rem]">
             <input type="checkbox"
@@ -19,30 +20,43 @@
                    data-inbox-row-select
                    @onchange="OnSelectChanged" />
         </label>
-        <a href="@($"/organizer/inbox/{Item.Id}")"
+        <a href="@($"/organizer/inbox/{OpensAt}")"
            class="flex min-w-0 flex-1 items-start gap-3 py-3 pl-1 pr-4 scroll-mt-56 sm:scroll-mt-24 hover:bg-bg-page dark:hover:bg-white/5 focus-visible:bg-bg-page focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-strong transition-colors"
            data-inbox-row-link>
             <span class="@DotClass" aria-hidden="true"></span>
             <span class="min-w-0 flex-1">
                 <span class="flex items-baseline justify-between gap-3">
-                    <span class="@($"min-w-0 truncate text-text-primary {(Item.IsRead ? "font-medium" : "font-bold")}")" data-inbox-sender>
-                        @if (!Item.IsRead)
+                    <span class="flex min-w-0 items-baseline gap-2">
+                        <span class="@($"min-w-0 truncate text-text-primary {(IsUnread ? "font-bold" : "font-medium")}")" data-inbox-sender>
+                            @if (IsUnread)
+                            {
+                                <span class="sr-only">@(Item.MessageCount > 1 ? "Nepřečtená konverzace. " : "Nepřečtená zpráva. ")</span>
+                            }
+                            @InboxLabels.Sender(Item.CounterpartyName, Item.CounterpartyAddress)
+                        </span>
+                        @if (Item.MessageCount > 1)
                         {
-                            <span class="sr-only">Nepřečtená zpráva. </span>
+                            <span class="shrink-0 text-xs text-text-muted tabular-nums" data-inbox-message-count title="@InboxLabels.Messages(Item.MessageCount)">
+                                <span aria-hidden="true">@Item.MessageCount</span>
+                                <span class="sr-only">@InboxLabels.Messages(Item.MessageCount)</span>
+                            </span>
                         }
-                        @InboxLabels.Sender(Item.FromName, Item.FromAddress)
                     </span>
                     <span class="shrink-0 text-xs text-text-muted tabular-nums whitespace-nowrap" data-inbox-date title="@FullDate">
-                        <span aria-hidden="true">@InboxLabels.ListDate(Item.ReceivedAt, TimeProvider.GetUtcNow())</span>
+                        <span aria-hidden="true">@InboxLabels.ListDate(Item.LastMessageAt, TimeProvider.GetUtcNow())</span>
                         <span class="sr-only">@FullDate</span>
                     </span>
                 </span>
-                <span class="@($"block truncate text-sm text-text-primary {(Item.IsRead ? string.Empty : "font-semibold")}")" data-inbox-subject>@InboxLabels.Subject(Item.Subject)</span>
-                @if (!string.IsNullOrWhiteSpace(Item.Preview))
+                <span class="@($"block truncate text-sm text-text-primary {(IsUnread ? "font-semibold" : string.Empty)}")" data-inbox-subject>@InboxLabels.Subject(Item.Subject)</span>
+                @if (InboxLabels.LastMessage(Item) is { Length: > 0 } preview)
                 {
-                    <span class="block truncate text-sm text-text-muted" data-inbox-preview>@Item.Preview</span>
+                    <span class="block truncate text-sm text-text-muted" data-inbox-preview>@preview</span>
                 }
                 <span class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted" data-inbox-flags>
+                    @if (IsUnread && Item.MessageCount > 1)
+                    {
+                        <span class="inline-flex" data-inbox-unread-count><Badge Text="@InboxLabels.UnreadShort(Item.UnreadCount)" Variant="Badge.BadgeVariant.Info" Size="Badge.BadgeSize.Sm" /></span>
+                    }
                     @if (Item.ApplicationId is not null)
                     {
                         <span class="inline-flex items-center gap-1 min-w-0" data-inbox-assignment="application">
@@ -60,17 +74,21 @@
                     }
                     else
                     {
-                        <span data-inbox-assignment="none"><Badge Text="Nepřiřazeno" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" /></span>
+                        <span class="inline-flex" data-inbox-assignment="none"><Badge Text="Nepřiřazeno" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" /></span>
                     }
-                    @if (Item.AttachmentCount > 0)
+                    @if (Item.CampId is not null && Item.UnassignedCount > 0)
                     {
-                        <span class="inline-flex items-center gap-1" data-inbox-attachments>
+                        @* Why a conversation that belongs somewhere is in the view "Nepřiřazené": some of its messages do not. *@
+                        <span class="inline-flex" data-inbox-unassigned-count><Badge Text="@InboxLabels.Unassigned(Item.UnassignedCount)" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" /></span>
+                    }
+                    @if (Item.HasAttachments)
+                    {
+                        <span class="inline-flex items-center" data-inbox-attachments title="S přílohami">
                             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">attach_file</span>
-                            <span aria-hidden="true">@Item.AttachmentCount</span>
-                            <span class="sr-only">@InboxLabels.Attachments(Item.AttachmentCount)</span>
+                            <span class="sr-only">S přílohami</span>
                         </span>
                     }
-                    @if (Item.IsReplied)
+                    @if (Item.LastMessageDirection == MailDirection.Sent)
                     {
                         <span class="inline-flex items-center gap-1" data-inbox-replied>
                             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">reply</span>
@@ -93,25 +111,30 @@
 
 @code {
     [Parameter, EditorRequired]
-    public InboxListItemResponse Item { get; set; } = null!;
+    public MailThreadSummaryResponse Item { get; set; } = null!;
 
-    /// <summary>The e-mail is selected for an action on several (the page keeps the selection, the row only shows it).</summary>
+    /// <summary>The conversation is selected for an action on several (the page keeps the selection, the row only shows it).</summary>
     [Parameter]
     public bool Selected { get; set; }
 
     [Parameter]
     public EventCallback<bool> SelectedChanged { get; set; }
 
-    private string RowClass => Item.IsRead ? "bg-bg-card" : "bg-primary-5";
+    private bool IsUnread => Item.UnreadCount > 0;
 
-    private string DotClass => $"mt-2 size-2.5 shrink-0 rounded-full {(Item.IsRead ? "bg-transparent" : "bg-primary-strong")}";
+    // The detail is opened at a message; a conversation of the mailbox has a received one, otherwise the list would not have it.
+    private Guid OpensAt => Item.ReceivedMessageIds.FirstOrDefault();
+
+    private string RowClass => IsUnread ? "bg-primary-5" : "bg-bg-card";
+
+    private string DotClass => $"mt-2 size-2.5 shrink-0 rounded-full {(IsUnread ? "bg-primary-strong" : "bg-transparent")}";
 
     // "Jan Novák · Letní tábor" (the child; the camp follows the application).
     private string AssignmentText => InboxLabels.ChildAndCamp(Item.ApplicationChildName, Item.CampName);
 
-    private string FullDate => PragueTime.FormatDateTime(Item.ReceivedAt);
+    private string FullDate => PragueTime.FormatDateTime(Item.LastMessageAt);
 
-    private string SelectLabel => $"Vybrat zprávu: {InboxLabels.Sender(Item.FromName, Item.FromAddress)}, {InboxLabels.Subject(Item.Subject)}";
+    private string SelectLabel => $"Vybrat konverzaci: {InboxLabels.Sender(Item.CounterpartyName, Item.CounterpartyAddress)}, {InboxLabels.Subject(Item.Subject)}";
 
     private Task OnSelectChanged(ChangeEventArgs e) => SelectedChanged.InvokeAsync(e.Value is true);
 }

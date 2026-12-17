@@ -146,6 +146,22 @@ public class MailThreadServiceTests
         }
     }
 
+    // An auto-reply that came last is nothing to answer: the row says so. An answer of a person after it takes the mark away.
+    [Test]
+    public async Task TheSummary_SaysThatTheNewestReceivedMessageIsAutomatic()
+    {
+        var thread = Guid.NewGuid();
+        await _f.AddEmailAsync(e => { e.ThreadKey = thread; e.ReceivedAt = At(9); });
+        Assert.That((await ListAsync()).Items.Single().IsAutomatic, Is.False);
+
+        var automatic = await _f.AddEmailAsync(e => { e.ThreadKey = thread; e.ReceivedAt = At(10); e.IsAutomatic = true; });
+        await _f.AddReplyAsync(automatic, r => r.SentAt = At(11));
+        Assert.That((await ListAsync()).Items.Single().IsAutomatic, Is.True, "a sent message after it changes nothing");
+
+        await _f.AddEmailAsync(e => { e.ThreadKey = thread; e.ReceivedAt = At(12); });
+        Assert.That((await ListAsync()).Items.Single().IsAutomatic, Is.False);
+    }
+
     // One bulk e-mail to a parent of two children is one message: each application shows it, the mailbox shows it once.
     [Test]
     public async Task ABulkEmailAboutTwoApplications_IsOneMessage()

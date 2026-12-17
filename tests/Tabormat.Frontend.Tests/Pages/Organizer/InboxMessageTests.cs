@@ -15,7 +15,10 @@ using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Pages.Organizer;
 
-/// <summary>/organizer/inbox/{id} (E3b-1, D-101): one e-mail of the mailbox, what opening it does and the actions of the page.</summary>
+/// <summary>
+/// /organizer/inbox/{id} (E3b-1, D-101): the conversation of one e-mail of the mailbox, what opening it does and the actions of the page. Most tests have a conversation of
+/// one message; how several of them behave together is in the last part and in MailThreadConversationTests.
+/// </summary>
 [TestFixture]
 public class InboxMessageTests
 {
@@ -47,6 +50,9 @@ public class InboxMessageTests
         _ctx.Services.AddSingleton<IInboxReplyClient>(new FakeInboxReplyClient());
         _ctx.Services.AddSingleton<TimeProvider>(new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 2, 12, 10, 0, 0, TimeSpan.Zero)));
         _navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        // What scrolls and what moves a lost focus is the browser's: e2e.
+        _ctx.JSInterop.SetupVoid("Tabormat.revealIfBelow", _ => true).SetVoidResult();
+        _ctx.JSInterop.SetupVoid("Tabormat.focusIfLost", _ => true).SetVoidResult();
     }
 
     [TearDown]
@@ -82,7 +88,7 @@ public class InboxMessageTests
             Assert.That(Text(cut, "[data-inbox-from]"), Is.EqualTo("Jana Nováková <matka@rodic.test>"));
             Assert.That(Text(cut, "[data-inbox-to]"), Is.EqualTo("tabor@pripravy.test"));
             Assert.That(Text(cut, "[data-inbox-cc]"), Is.EqualTo("otec@rodic.test"));
-            Assert.That(Text(cut, "[data-inbox-received]"), Is.EqualTo("01.12.2026 15:05"), "shown in the time of Prague");
+            Assert.That(Text(cut, "[data-thread-message-date]"), Is.EqualTo("01.12.2026 15:05"), "shown in the time of Prague");
             Assert.That(cut.FindAll("[data-inbox-sent]"), Is.Empty, "the sender wrote no Date");
             Assert.That(Text(cut, "[data-inbox-text]"), Does.Contain("posílám potvrzení od lékaře."));
         });
@@ -121,11 +127,15 @@ public class InboxMessageTests
     }
 
     [Test]
-    public void Loading_AsksForTheMessageOfThatOrganizer()
+    public void Loading_AsksForTheMessageOnce_AndForTheConversationItSaysItIsIn()
     {
         Render();
 
-        Assert.That(_api.GetCount, Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.DetailReads, Is.EqualTo(new[] { InboxDetail.EmailId }));
+            Assert.That(_api.ThreadReads, Is.EqualTo(new[] { (InboxDetail.ThreadId, (Guid?)null, 1) }));
+        });
     }
 
     [Test]
@@ -201,16 +211,18 @@ public class InboxMessageTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Updates.Single().IsRead, Is.False);
+            Assert.That(_api.Bulks.Single().Action, Is.EqualTo(InboxBulkAction.Unread));
+            Assert.That(_api.Bulks.Single().Ids, Is.EqualTo(new[] { InboxDetail.EmailId }));
             Assert.That(Text(cut, "[data-inbox-action='read']"), Does.Contain("Označit jako přečtenou"));
             Assert.That(ForcedRefresh, Is.True);
+            Assert.That(_api.Updates, Is.Empty, "reading the conversation again does not mark it read again");
         });
 
         ClickAction(cut, "read");
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Updates[1].IsRead, Is.True);
+            Assert.That(_api.Bulks[1].Action, Is.EqualTo(InboxBulkAction.Read));
             Assert.That(Text(cut, "[data-inbox-action='read']"), Does.Contain("Označit jako nepřečtenou"));
         });
     }
@@ -219,7 +231,7 @@ public class InboxMessageTests
     public void ToggleRead_WhenItFails_ToastsTheServersMessage_AndKeepsTheState()
     {
         var cut = Render();
-        _api.UpdateError = ApiErrorResponses.ServiceError(404, "Zpráva nebyla nalezena.");
+        _api.BulkError = ApiErrorResponses.ServiceError(404, "Zpráva nebyla nalezena.");
 
         ClickAction(cut, "read");
 
@@ -242,7 +254,7 @@ public class InboxMessageTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Updates.Single(), Has.Property(nameof(UpdateInboxMessageRequest.IsArchived)).True);
+            Assert.That(_api.Bulks.Single().Action, Is.EqualTo(InboxBulkAction.Archive));
             Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Zpráva byla archivována."));
             Assert.That(CurrentAddress, Is.EqualTo("/organizer/inbox?view=unread"));
             Assert.That(ForcedRefresh, Is.True);
@@ -260,7 +272,7 @@ public class InboxMessageTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Updates.Single().IsArchived, Is.False);
+            Assert.That(_api.Bulks.Single().Action, Is.EqualTo(InboxBulkAction.Unarchive));
             Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Zpráva byla vrácena z archivu."));
             Assert.That(CurrentAddress, Is.EqualTo($"/organizer/inbox/{InboxDetail.EmailId}"));
             Assert.That(cut.FindAll("[data-inbox-archived-flag]"), Is.Empty);
@@ -272,7 +284,7 @@ public class InboxMessageTests
     public void Archive_WhenItFails_ToastsAnError_AndStays()
     {
         var cut = Render();
-        _api.UpdateError = new HttpRequestException("offline");
+        _api.BulkError = new HttpRequestException("offline");
 
         ClickAction(cut, "archive");
 
@@ -296,15 +308,15 @@ public class InboxMessageTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Updates, Is.Empty);
+            Assert.That(_api.Bulks, Is.Empty);
             Assert.That(_api.Deletes, Is.Empty);
             Assert.That(cut.FindAll("[data-confirm]"), Is.Empty, "the question is closed");
         });
     }
 
-    // D-098: "spam" deletes at once (the platform keeps no spam), through PATCH with isSpam.
+    // D-098: "spam" deletes at once (the platform keeps no spam).
     [Test]
-    public void Spam_Confirmed_DeletesViaPatch_AndLeadsBackToTheList()
+    public void Spam_Confirmed_DeletesIt_AndLeadsBackToTheList()
     {
         _inbox.Value = new InboxState { ListUri = "/organizer/inbox?campId=" + InboxDetail.CampId };
         var cut = Render();
@@ -314,8 +326,7 @@ public class InboxMessageTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Updates.Single().IsSpam, Is.True);
-            Assert.That(_api.Deletes, Is.Empty);
+            Assert.That(_api.Bulks.Single().Action, Is.EqualTo(InboxBulkAction.Spam));
             Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Zpráva byla smazána jako spam."));
             Assert.That(CurrentAddress, Is.EqualTo("/organizer/inbox?campId=" + InboxDetail.CampId));
             Assert.That(ForcedRefresh, Is.True);
@@ -328,12 +339,13 @@ public class InboxMessageTests
         var cut = Render();
 
         ClickAction(cut, "delete");
-        Assert.That(_api.Deletes, Is.Empty, "nothing before the confirmation");
+        Assert.That(_api.Bulks, Is.Empty, "nothing before the confirmation");
         cut.Find("[data-confirm]").Click();
 
         Assert.Multiple(() =>
         {
-            Assert.That(_api.Deletes.Single(), Is.EqualTo(InboxDetail.EmailId));
+            Assert.That(_api.Bulks.Single().Action, Is.EqualTo(InboxBulkAction.Delete));
+            Assert.That(_api.Bulks.Single().Ids, Is.EqualTo(new[] { InboxDetail.EmailId }));
             Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Zpráva byla smazána."));
             Assert.That(CurrentAddress, Is.EqualTo("/organizer/inbox"));
         });
@@ -343,7 +355,7 @@ public class InboxMessageTests
     public void Delete_OfAMessageThatIsAlreadyGone_JustLeadsBack()
     {
         var cut = Render();
-        _api.DeleteError = InboxDetail.NotFound();
+        _api.BulkAffected = 0;
 
         ClickAction(cut, "delete");
         cut.Find("[data-confirm]").Click();
@@ -359,7 +371,7 @@ public class InboxMessageTests
     public void Delete_WhenItFails_ToastsTheError_AndStaysOnTheMessage()
     {
         var cut = Render();
-        _api.DeleteError = new HttpRequestException("offline");
+        _api.BulkError = new HttpRequestException("offline");
 
         ClickAction(cut, "delete");
         cut.Find("[data-confirm]").Click();
@@ -488,37 +500,32 @@ public class InboxMessageTests
 
     // ===== Answers sent (B-282, D-103) =====
 
-    private static InboxSentReplyResponse SentReply(string subject = "Re: Potvrzení od lékaře") => new()
-    {
-        Id = Guid.NewGuid(),
-        SentAt = new DateTime(2026, 12, 2, 8, 30, 0, DateTimeKind.Utc),
-        Recipient = "matka@rodic.test",
-        Subject = subject,
-        Body = "Děkujeme, potvrzení jsme přijali.",
-        DeliveryStatus = EmailDeliveryStatus.Sent,
-    };
+    private static InboxSentReplyResponse SentReply(string subject = "Re: Potvrzení od lékaře") => InboxDetail.SentReply(r => r.Subject = subject);
+
+    private static string[] SentSubjects(IRenderedComponent<InboxMessage> cut) =>
+        [.. cut.FindAll("[data-direction='outgoing'] [data-thread-message-subject]").Select(s => s.TextContent.Trim())];
 
     [Test]
-    public void TheAnswersSent_ShowUnderTheMessage_AndBeforeTheFormOfANewOne()
+    public void TheAnswersSent_AreMessagesOfTheConversation_BeforeTheFormOfANewOne()
     {
         _api.Detail = InboxDetail.Message(m => m.Replies = [SentReply()]);
 
         var cut = Render();
 
-        var replies = cut.Find("[data-inbox-replies]");
         Assert.Multiple(() =>
         {
-            Assert.That(replies.QuerySelector("[data-inbox-reply-subject]")!.TextContent, Is.EqualTo("Re: Potvrzení od lékaře"));
-            Assert.That(cut.Find("[data-inbox-body]").NextElementSibling!.HasAttribute("data-inbox-replies"), Is.True, "right under the message it answers");
+            Assert.That(cut.FindAll("[data-thread-message]").Select(m => m.GetAttribute("data-direction")), Is.EqualTo(new[] { "incoming", "outgoing" }), "in the order they were sent");
+            Assert.That(SentSubjects(cut), Is.EqualTo(new[] { "Re: Potvrzení od lékaře" }), "the answer is the newest message, so it is open");
+            Assert.That(cut.Find("[data-mail-thread]").LastElementChild!.QuerySelector("[data-inbox-reply]"), Is.Not.Null, "the form is under the messages");
         });
     }
 
     [Test]
-    public void WithoutAnswersSent_NothingIsShown()
+    public void WithoutAnswersSent_TheMessageIsAlone()
     {
         var cut = Render();
 
-        Assert.That(cut.FindAll("[data-inbox-replies]"), Is.Empty);
+        Assert.That(cut.FindAll("[data-thread-message]"), Has.Count.EqualTo(1));
     }
 
     // ===== The draft of an AI assistant (D-120) =====
@@ -634,7 +641,7 @@ public class InboxMessageTests
         Assert.Multiple(() =>
         {
             Assert.That(bar.TextContent, Does.Contain("Koncept odpovědi od AI asistenta čeká"));
-            Assert.That(bar.GetAttribute("class"), Does.Contain("lg:hidden"), "from lg up the draft is right under the e-mail");
+            Assert.That(bar.GetAttribute("class"), Does.Not.Contain("hidden"), "a long conversation puts the draft out of sight on a desktop too");
             Assert.That(cut.Find("[data-inbox-ai-draft] h2").GetAttribute("tabindex"), Is.EqualTo("-1"), "the heading can take the focus by script");
             Assert.That(focusCalls(), Is.Zero, "opening the message moves no focus");
         });
@@ -680,7 +687,7 @@ public class InboxMessageTests
     }
 
     [Test]
-    public void SendingTheDraft_ReadsTheMessageAgain_SoTheAnswerShowsAndTheDraftIsGone()
+    public void SendingTheDraft_ReadsTheConversationAgain_SoTheAnswerShowsAndTheDraftIsGone()
     {
         _api.Detail = InboxDetail.Message(m => m.AiReplyDraft = AiDraft());
         var cut = Render();
@@ -688,10 +695,10 @@ public class InboxMessageTests
 
         cut.Find("[data-inbox-ai-draft-send]").Click();
 
-        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-inbox-reply-subject]").TextContent, Is.EqualTo("Re: z konceptu")));
+        cut.WaitForAssertion(() => Assert.That(SentSubjects(cut), Is.EqualTo(new[] { "Re: z konceptu" })));
         Assert.Multiple(() =>
         {
-            Assert.That(_api.GetCount, Is.EqualTo(2));
+            Assert.That(_api.ThreadReads, Has.Count.EqualTo(2));
             Assert.That(cut.FindAll("[data-inbox-ai-draft]"), Is.Empty, "the server removed the draft when the answer was sent");
         });
     }
@@ -710,34 +717,35 @@ public class InboxMessageTests
     }
 
     [Test]
-    public void SendingAReply_ReadsTheMessageAgain_SoTheAnswerShowsUnderIt()
+    public void SendingAReply_ReadsTheConversationAgain_SoTheAnswerShowsUnderTheMessage()
     {
         var cut = Render();
-        Assert.That(cut.FindAll("[data-inbox-replies]"), Is.Empty);
+        Assert.That(cut.FindAll("[data-direction='outgoing']"), Is.Empty);
         _api.Detail = InboxDetail.Message(m => m.Replies = [SentReply("Re: odpověď z formuláře")]);
         cut.Find("[data-inbox-reply] textarea").Input("Děkujeme, potvrzení jsme přijali.");
 
         cut.Find("[data-inbox-reply-send]").Click();
 
-        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-inbox-reply-subject]").TextContent, Is.EqualTo("Re: odpověď z formuláře")));
+        cut.WaitForAssertion(() => Assert.That(SentSubjects(cut), Is.EqualTo(new[] { "Re: odpověď z formuláře" }), "the answer is open, the parent's message stays as it was"));
         Assert.Multiple(() =>
         {
-            Assert.That(_api.GetCount, Is.EqualTo(2));
+            Assert.That(_api.ThreadReads, Has.Count.EqualTo(2));
+            Assert.That(cut.FindAll("[data-expanded='true']"), Has.Count.EqualTo(2));
             Assert.That(cut.FindAll("[data-inbox-reply-sent]"), Has.Count.EqualTo(1), "the form still says where the answer went");
         });
     }
 
     // The answer is sent already: when the page cannot read the message again, the form says so and the page stays as it was.
     [Test]
-    public void SendingAReply_WhenTheMessageCannotBeReadAgain_KeepsThePageAsItWas()
+    public void SendingAReply_WhenTheConversationCannotBeReadAgain_KeepsThePageAsItWas()
     {
         var cut = Render();
-        _api.GetError = new HttpRequestException("down");
+        _api.ThreadError = new HttpRequestException("down");
         cut.Find("[data-inbox-reply] textarea").Input("Děkujeme.");
 
         cut.Find("[data-inbox-reply-send]").Click();
 
-        cut.WaitForAssertion(() => Assert.That(_api.GetCount, Is.EqualTo(2)));
+        cut.WaitForAssertion(() => Assert.That(_api.ThreadReads, Has.Count.EqualTo(2)));
         Assert.Multiple(() =>
         {
             Assert.That(cut.FindAll("[data-inbox-reply-sent]"), Has.Count.EqualTo(1));
@@ -866,6 +874,173 @@ public class InboxMessageTests
             Assert.That(cut.FindAll("[data-inbox-assign]"), Is.Empty, "the dialog is closed");
             Assert.That(cut.FindAll("[data-inbox-ai-draft-warning='RecipientNotGuardian']"), Has.Count.EqualTo(1), "the message has no application, so the warning is counted again as it was");
             Assert.That(focusCalls() - before, Is.Zero, "the focus stays where the dialog script gave it back");
+        });
+    }
+
+    // ===== A conversation of several messages =====
+
+    private static readonly Guid OlderId = Guid.Parse("23232323-2323-2323-2323-232323232323");
+
+    private static InboxMessageDetailResponse Older(Action<InboxMessageDetailResponse>? customize = null) => InboxDetail.Message(m =>
+    {
+        m.Id = OlderId;
+        m.ReceivedAt = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
+        m.Subject = "Dotaz na doklady";
+        m.TextBody = "Co je potřeba dodat?";
+        customize?.Invoke(m);
+    });
+
+    [Test]
+    public void TheHeading_IsTheSubjectTheConversationBeganWith_AndSaysHowManyMessagesItHas()
+    {
+        _api.Others.Add(Older(m => { m.IsRead = false; m.Replies = [SentReply()]; }));
+
+        var cut = Render();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Text(cut, "h1"), Is.EqualTo("Dotaz na doklady"));
+            Assert.That(Text(cut, "[data-thread-count]"), Is.EqualTo("3 zprávy, 1 nepřečtená"));
+        });
+    }
+
+    [Test]
+    public void AConversationOfOneMessage_HasNoCount()
+    {
+        var cut = Render();
+
+        Assert.That(cut.FindAll("[data-thread-count]"), Is.Empty);
+    }
+
+    [Test]
+    public void TheActions_AreForTheWholeConversation_AndSaySo()
+    {
+        _api.Others.Add(Older());
+        var cut = Render();
+
+        ClickAction(cut, "archive");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.Bulks.Single().Ids, Is.EqualTo(new[] { InboxDetail.EmailId, OlderId }));
+            Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Konverzace byla archivována."));
+        });
+    }
+
+    [Test]
+    public void DeletingAConversation_SaysHowMuchGoes_BeforeItGoes()
+    {
+        _api.Others.Add(Older());
+        var cut = Render();
+
+        ClickAction(cut, "delete");
+        var question = cut.Find("[role='dialog']").TextContent;
+        cut.Find("[data-confirm]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(question, Does.Contain("Smazat konverzaci").And.Contain("2 přijaté zprávy").And.Contain("s texty vašich odpovědí"));
+            Assert.That(_api.Bulks.Single().Action, Is.EqualTo(InboxBulkAction.Delete));
+            Assert.That(_api.Bulks.Single().Ids, Is.EqualTo(new[] { InboxDetail.EmailId, OlderId }));
+            Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Konverzace byla smazána."));
+        });
+    }
+
+    // All the old messages turned unread would make the number in the menu jump; one is enough for the conversation to stand out.
+    [Test]
+    public void MarkingAConversationUnread_MarksOnlyItsNewestMessage()
+    {
+        _api.Others.Add(Older());
+        var cut = Render();
+
+        ClickAction(cut, "read");
+
+        Assert.That(_api.Bulks.Single().Ids, Is.EqualTo(new[] { InboxDetail.EmailId }));
+    }
+
+    // Opening reads what is open; the older message that stayed collapsed is still unread, so the button of the page offers to read it.
+    [Test]
+    public void AnOlderUnreadMessage_StaysUnread_UntilThePageMarksTheConversation()
+    {
+        _api.Detail.IsRead = false;
+        _api.Others.Add(Older(m => m.IsRead = false));
+        var cut = Render();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.UpdatedIds, Is.EqualTo(new[] { InboxDetail.EmailId }), "only the open one was read");
+            Assert.That(Text(cut, "[data-thread-count]"), Is.EqualTo("2 zprávy, 1 nepřečtená"));
+            Assert.That(Text(cut, "[data-inbox-action='read']"), Does.Contain("Označit jako přečtenou"));
+        });
+
+        ClickAction(cut, "read");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.Bulks.Single().Ids, Is.EqualTo(new[] { InboxDetail.EmailId, OlderId }));
+            Assert.That(Text(cut, "[data-thread-count]"), Is.EqualTo("2 zprávy"));
+        });
+    }
+
+    // The address names the older message: it is open besides the newest one.
+    [Test]
+    public void ALinkToAnOlderMessage_OpensIt_BesidesTheNewestOne()
+    {
+        _api.Others.Add(Older());
+        _api.Others.Add(Older(m => { m.Id = Guid.NewGuid(); m.ReceivedAt = new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Utc); }));
+
+        var cut = Render(OlderId);
+
+        Assert.That(cut.FindAll("[data-expanded='true']").Select(m => m.GetAttribute("data-message-id")), Is.EqualTo(new[] { OlderId.ToString(), InboxDetail.EmailId.ToString() }));
+    }
+
+    [Test]
+    public void DeletingTheMessageOfTheAddress_MovesThePageToTheNewestOneThatIsLeft()
+    {
+        _api.Others.Add(Older());
+        var cut = Render(OlderId);
+
+        cut.Find($"[data-message-id='{OlderId}'] [data-thread-message-action='delete']").Click();
+        cut.Find("[data-confirm]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.Deletes, Is.EqualTo(new[] { OlderId }));
+            Assert.That(_api.Bulks, Is.Empty);
+            Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Zpráva byla smazána."));
+            Assert.That(CurrentAddress, Is.EqualTo($"/organizer/inbox/{InboxDetail.EmailId}"));
+        });
+    }
+
+    [Test]
+    public void DeletingAnotherMessage_StaysOnThePage_AndTheMessageIsGone()
+    {
+        _api.Others.Add(Older());
+        var cut = Render();
+        cut.Find($"[data-message-id='{OlderId}'] [data-thread-message-toggle]").Click();
+
+        cut.Find($"[data-message-id='{OlderId}'] [data-thread-message-action='delete']").Click();
+        cut.Find("[data-confirm]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CurrentAddress, Is.EqualTo($"/organizer/inbox/{InboxDetail.EmailId}"));
+            Assert.That(cut.FindAll("[data-thread-message]").Select(m => m.GetAttribute("data-message-id")), Is.EqualTo(new[] { InboxDetail.EmailId.ToString() }));
+        });
+    }
+
+    // The actions need to know what they act on: they wait for the conversation.
+    [Test]
+    public void BeforeTheConversationIsLoaded_TheActionsWait()
+    {
+        _api.PendingThreads.Enqueue(new TaskCompletionSource<MailThreadResponse>());
+
+        var cut = Render();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Text(cut, "h1"), Is.EqualTo("Potvrzení od lékaře"), "the e-mail itself is known");
+            Assert.That(cut.FindAll("[data-inbox-actions] button").All(b => b.HasAttribute("disabled")), Is.True);
+            Assert.That(cut.FindAll("[data-mail-thread-loading]"), Has.Count.EqualTo(1));
         });
     }
 

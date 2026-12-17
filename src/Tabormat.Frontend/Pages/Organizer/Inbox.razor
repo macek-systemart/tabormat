@@ -18,13 +18,14 @@
 @inject INotificationService NotificationService
 @inject IJSRuntime JS
 
-@* The organizer's mailbox (E3b-1, D-101): what parents and others wrote to the organizer's and his events' addresses, newest first.
+@* The organizer's mailbox (E3b-1, D-101): what parents and others wrote to the organizer's and his events' addresses, by conversations, the one with the newest
+   message (received or sent) first. The filters choose messages, and the list has the conversations they are in, whole.
    The filters (event, view, search, page) live in the query string, like the other lists, so the link "Pošta akce" of an event
    and "Zpět" from the detail open the list as it was. The address of the list is remembered in the Inbox store for the
    detail's way back. Nothing here is polled: "Obnovit" asks again, and the unread count in the menu follows the changes.
-   Several e-mails at once (B-283, D-103): a box in front of every row and one for the page select e-mails of the page that is shown (the
+   Several conversations at once (B-283, D-103): a box in front of every row and one for the page select conversations of the page that is shown (the
    selection is dropped when the page or a filter changes); the bar then offers the actions of the detail for all of them, delete and spam
-   after a question. "Označit vše jako přečtené" marks every unread e-mail of the filters of the list, not only the page. While e-mails are selected the bar
+   after a question. "Označit vše jako přečtené" marks every unread e-mail of the filters of the list, not only the page. While something is selected the bar
    sticks to the top of the page, so a selection far down a long page still sees its actions (without one it scrolls away: on a phone it is
    two rows tall). After an action the list is read again without the skeleton (the page keeps its place) and the focus, which the disabled
    button dropped, goes back to the bar, which sticks while it holds the focus, so the focus stays in view. *@
@@ -226,14 +227,14 @@
             </div>
             <p class="sr-only" role="status" aria-live="polite" data-inbox-selection-status>@(_selected.Count > 0 ? InboxLabels.Selected(_selected.Count) : string.Empty)</p>
             @* While an action runs and the list is read again, the rows still shown may be gone (deleted, archived): dimmed and not clickable. *@
-            <ul class="@($"divide-y divide-border transition-opacity {(_isBusy ? "pointer-events-none opacity-60" : string.Empty)}")"
-                aria-label="Zprávy ve schránce"
+            <ul class="@($"relative divide-y divide-border transition-opacity {(_isBusy ? "pointer-events-none opacity-60" : string.Empty)}")"
+                aria-label="Konverzace ve schránce"
                 aria-busy="@(_isBusy ? "true" : null)"
                 data-inbox-list>
                 @foreach (var item in _items)
                 {
-                    var itemId = item.Id;
-                    <InboxListRow @key="item.Id" Item="item" Selected="@_selected.Contains(itemId)" SelectedChanged="@(on => OnRowSelected(itemId, on))" />
+                    var threadId = item.Id;
+                    <InboxListRow @key="item.Id" Item="item" Selected="@_selected.Contains(threadId)" SelectedChanged="@(on => OnRowSelected(threadId, on))" />
                 }
             </ul>
 
@@ -253,15 +254,15 @@
     <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Spam)"
                    IsOpenChanged="OnConfirmOpenChanged"
                    Title="Označit jako spam"
-                   Message="@($"Vybrané zprávy ({_selected.Count}) se smažou i s přílohami a nejde to vrátit. Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
+                   Message="@($"{DeletedText} Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
                    ConfirmText="Smazat jako spam"
                    Danger="true"
                    OnConfirm="() => BulkAsync(InboxBulkAction.Spam)" />
     <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Delete)"
                    IsOpenChanged="OnConfirmOpenChanged"
-                   Title="Smazat vybrané zprávy"
-                   Message="@($"Vybrané zprávy ({_selected.Count}) se smažou i s přílohami a nejde to vrátit.")"
-                   ConfirmText="@($"Smazat zprávy ({_selected.Count})")"
+                   Title="Smazat vybrané konverzace"
+                   Message="@DeletedText"
+                   ConfirmText="@($"Smazat konverzace ({_selected.Count})")"
                    Danger="true"
                    OnConfirm="() => BulkAsync(InboxBulkAction.Delete)" />
 </div>
@@ -304,7 +305,7 @@
     [SupplyParameterFromQuery(Name = "page")]
     public string? PageQuery { get; set; }
 
-    private List<InboxListItemResponse> _items = new();
+    private List<MailThreadSummaryResponse> _items = new();
     private List<CampListItemResponse> _camps = new();
     private int _totalCount;
     private int _totalPages;
@@ -319,7 +320,7 @@
     private string? _searchText;
     private int _page = 1;
 
-    // The e-mails of the page that are selected for an action on several (B-283); dropped when the page or a filter changes.
+    // The conversations of the page that are selected for an action on several (B-283); dropped when the page or a filter changes.
     private readonly HashSet<Guid> _selected = new();
     private ConfirmKind _confirm;
     private bool _isBusy;
@@ -346,12 +347,24 @@
 
     private string EmptyKind => HasActiveFilters && !IsPlainView ? "filtered" : _view ?? "mailbox";
 
-    // Checked only when every e-mail of the page is. A part of them is not drawn as "half": aria-checked="mixed" on a native checkbox needs its
+    // Checked only when every conversation of the page is. A part of them is not drawn as "half": aria-checked="mixed" on a native checkbox needs its
     // indeterminate property (script only) and axe refuses it otherwise (aria-conditional-attr); the count beside the box says how many.
     private bool AllSelected => _items.Count > 0 && _selected.Count == _items.Count;
 
     // Unread e-mails are on this page, or the list goes on to other pages that may hold some.
-    private bool HasUnreadToMark => _items.Any(i => !i.IsRead) || _totalPages > 1;
+    private bool HasUnreadToMark => _items.Any(i => i.UnreadCount > 0) || _totalPages > 1;
+
+    // The whole conversations go, also the messages the filter of the list does not match, so the question says how many there are.
+    private string DeletedText
+    {
+        get
+        {
+            var messages = SelectedItems.Sum(i => i.ReceivedMessageIds.Count);
+            return $"Smažou se celé vybrané konverzace ({_selected.Count}): {CzechPlural.Format(messages, "přijatá zpráva", "přijaté zprávy", "přijatých zpráv")} i s přílohami a s texty vašich odpovědí. Nejde to vrátit.";
+        }
+    }
+
+    private IEnumerable<MailThreadSummaryResponse> SelectedItems => _items.Where(i => _selected.Contains(i.Id));
 
     private string Summary
     {
@@ -424,7 +437,7 @@
         try
         {
             var campsTask = LoadCampsAsync(organizerId);
-            var response = await ApiClient.ListInboxAsync(
+            var response = await ApiClient.ListInboxThreadsAsync(
                 organizerId,
                 campId: _campId,
                 unassigned: _view == ViewUnassigned ? true : null,
@@ -439,10 +452,10 @@
                 return; // a newer request (another filter) is on its way: only the last one shows
             }
 
-            _items = response.Items?.ToList() ?? new List<InboxListItemResponse>();
+            _items = response.Items?.ToList() ?? new List<MailThreadSummaryResponse>();
             _totalCount = response.TotalCount;
             _totalPages = response.TotalPages;
-            _selected.IntersectWith(_items.Select(i => i.Id)); // a refresh keeps the selection of the e-mails that are still there
+            _selected.IntersectWith(_items.Select(i => i.Id)); // a refresh keeps the selection of what is still there
         }
         catch (Exception ex)
         {
@@ -485,19 +498,19 @@
         await LoadAsync();
     }
 
-    private void OnRowSelected(Guid emailId, bool selected)
+    private void OnRowSelected(Guid threadId, bool selected)
     {
         if (selected)
         {
-            _selected.Add(emailId);
+            _selected.Add(threadId);
         }
         else
         {
-            _selected.Remove(emailId);
+            _selected.Remove(threadId);
         }
     }
 
-    // "Vybrat vše na stránce": the e-mails of the page that is shown, not of the whole list.
+    // "Vybrat vše na stránce": the conversations of the page that is shown, not of the whole list.
     private void OnSelectAllChanged(bool selected)
     {
         _selected.Clear();
@@ -515,7 +528,8 @@
         }
     }
 
-    // One action for the selected e-mails (B-283). Delete and spam delete at once (D-098), so they come here after the question. What the
+    // One action for the selected conversations (B-283): for all their received messages, only "Nepřečtené" for the newest of each, so a conversation stands out
+    // again without turning all of its old messages into unread ones. Delete and spam delete at once (D-098), so they come here after the question. What the
     // server touched is counted in its answer: an e-mail that was deleted meanwhile (another tab) is not an error.
     private async Task BulkAsync(InboxBulkAction action)
     {
@@ -524,19 +538,32 @@
             return;
         }
 
-        var ids = _items.Where(i => _selected.Contains(i.Id)).Select(i => i.Id).ToList();
+        var count = _selected.Count;
+        var ids = SelectedItems.SelectMany(i => action == InboxBulkAction.Unread ? i.ReceivedMessageIds.Take(1) : i.ReceivedMessageIds).ToList();
+        var affected = 0;
         _isBusy = true;
         try
         {
-            var result = await ApiClient.BulkUpdateInboxMessagesAsync(organizerId, new InboxBulkRequest { Ids = ids, Action = action });
+            // The endpoint takes a limited number of messages; a page of long conversations can have more.
+            foreach (var chunk in ids.Chunk(InboxBulkRequest.MaxIds))
+            {
+                affected += (await ApiClient.BulkUpdateInboxMessagesAsync(organizerId, new InboxBulkRequest { Ids = [.. chunk], Action = action })).Affected;
+            }
+
             _selected.Clear();
             Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-            NotificationService.ShowSuccess(BulkSuccess(action, result.Affected));
+            NotificationService.ShowSuccess(BulkSuccess(action, affected, count));
             await ReloadAfterChangeAsync();
         }
         catch (Exception ex)
         {
             NotificationService.ShowError(InboxLabels.Failure(ex, "Zprávy se nepodařilo změnit."));
+            if (affected > 0)
+            {
+                // A part of the messages was changed before the failure: the list shows what is true now, what is left stays selected.
+                Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+                await ReloadAfterChangeAsync();
+            }
         }
         finally
         {
@@ -593,14 +620,14 @@
         }
     }
 
-    private static string BulkSuccess(InboxBulkAction action, int affected)
+    private static string BulkSuccess(InboxBulkAction action, int affected, int conversations)
     {
         if (affected == 0)
         {
             return "Žádná ze zpráv už neexistuje.";
         }
 
-        var what = InboxLabels.Messages(affected);
+        var what = InboxLabels.Conversations(conversations);
         return action switch
         {
             InboxBulkAction.Read => $"Označeno jako přečtené: {what}.",

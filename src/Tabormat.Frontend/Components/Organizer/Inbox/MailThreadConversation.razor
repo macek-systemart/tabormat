@@ -1,0 +1,753 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@using Fluxor
+@using Tabormat.Frontend.Components.Organizer.ApplicationDetail
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.Inbox
+
+@implements IDisposable
+
+@inject ITabormatApiClient ApiClient
+@inject IDispatcher Dispatcher
+@inject INotificationService NotificationService
+@inject IFileDownloadService FileDownloadService
+@inject IJSRuntime JS
+
+@* One conversation: its messages in the order they came, received and sent, and the reply under them. The page of the mailbox shows it whole, with the
+   assignment and the related conversations beside it; the E-maily tab of an application shows it embedded under the line of the conversation
+   (ApplicationId is set: only the messages that belong to the application, as the API gives them).
+   The newest message is open, and so is the one the address names (Linked); the older ones are a line each. Opening a received message is reading it
+   (the API's GET does not mark it, PATCH does), a message that stays collapsed stays unread and says so.
+   The reply answers the newest message that can be answered; "Odpovědět" at another message chooses that one. The choice is kept while the
+   conversation is read again, so a message that has just come does not throw away a text that is being written. *@
+@if (_thread is null)
+{
+    @if (_error is not null)
+    {
+        <InlineLoadError Message="@_error" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <div class="@(Embedded ? "p-4" : "bg-bg-card rounded-xl border border-border shadow-sm p-6")" data-mail-thread-loading>
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Count="3" />
+        </div>
+    }
+}
+else
+{
+    @* "relative": the texts for a screen reader (sr-only) are absolute, and without a positioned parent inside the scrolling region they would make
+       the whole document longer than the window; bringing a message into view then scrolls the header of the app away. *@
+    <div class="relative @(Embedded ? "space-y-4" : "grid gap-6 lg:grid-cols-3 lg:items-start")" data-mail-thread data-thread-id="@ThreadId">
+        <div class="space-y-4 min-w-0 lg:col-span-2">
+            @if (_error is not null)
+            {
+                @* The e-mail the page was opened with is there, the rest of its conversation is not: that must not read as "there is nothing else". *@
+                <InlineLoadError Message="@_error" OnRetry="LoadAsync" />
+            }
+            @if (DraftMessage is { } waiting)
+            {
+                @if (Embedded)
+                {
+                    <a href="@($"/organizer/inbox/{waiting.Id}")" class="@AiDraftBarClass" data-inbox-ai-draft-bar>
+                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">smart_toy</span>
+                        <span class="flex-1">Koncept odpovědi od AI asistenta čeká v Poště</span>
+                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
+                    </a>
+                }
+                else if (DraftDetail is not null)
+                {
+                    @* The box of the draft is under the messages, and nothing above says it is there (B-403). A button, not a #fragment link: the app
+                       has a base address and its own scrolling region. *@
+                    <button type="button" class="@AiDraftBarClass" data-inbox-ai-draft-bar @onclick="ShowAiDraftAsync">
+                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">smart_toy</span>
+                        <span class="flex-1">Koncept odpovědi od AI asistenta čeká</span>
+                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_downward</span>
+                    </button>
+                }
+            }
+
+            <div class="@(Embedded ? "border-y border-border" : "bg-bg-card rounded-xl border border-border shadow-sm overflow-clip") focus:outline-none" tabindex="-1" @ref="_timeline">
+                @if (HasOlder || _olderError is not null)
+                {
+                    <div class="px-4 sm:px-6 py-2 border-b border-border space-y-2">
+                        @if (_olderError is not null)
+                        {
+                            <InlineLoadError Message="@_olderError" OnRetry="LoadOlderAsync" />
+                        }
+                        else
+                        {
+                            <button type="button" class="@QuietActionClass" disabled="@_isLoadingOlder" data-thread-older @onclick="LoadOlderAsync">
+                                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span>
+                                Zobrazit starší zprávy (@(_total - _messages.Count))
+                            </button>
+                        }
+                    </div>
+                }
+                <ol class="divide-y divide-border" aria-label="Zprávy konverzace od nejstarší" data-thread-messages>
+                    @foreach (var message in Enumerable.Reverse(_messages))
+                    {
+                        <MailThreadMessage @key="message.Id"
+                                           OrganizerId="OrganizerId"
+                                           Message="message"
+                                           ThreadSubject="@_thread.Thread.Subject"
+                                           IsExpanded="@_expanded.Contains(message.Id)"
+                                           OnToggle="@(() => ToggleAsync(message))"
+                                           Detail="@DetailOf(message.Id)"
+                                           DetailError="@_detailErrors.GetValueOrDefault(message.Id)"
+                                           OnDetailRetry="@(() => LoadDetailAsync(message.Id))"
+                                           Assignment="@(IsElsewhere(message) ? AssignmentOf(message) : null)"
+                                           Actions="@(message.Direction == MailDirection.Received ? ActionsOf(message) : null)"
+                                           HeadingLevel="@(Embedded ? 4 : 2)"
+                                           Reveal="@(!Embedded && message.Id == _revealId)" />
+                    }
+                </ol>
+            </div>
+        </div>
+
+        @if (!Embedded)
+        {
+            <div class="space-y-6 min-w-0 lg:col-span-1 lg:row-span-2">
+                @if (PanelDetail is { } assigned)
+                {
+                    <InboxAssignmentPanel @ref="_assignmentPanel" OrganizerId="OrganizerId" Message="assigned" OnAssigned="OnAssignedAsync" />
+                }
+                @if (_thread.Related.Count > 0)
+                {
+                    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-3" aria-labelledby="@_relatedId" data-thread-related>
+                        <h2 id="@_relatedId" class="text-lg font-bold text-text-primary">Související konverzace</h2>
+                        <p class="text-xs text-text-muted">Stejný předmět a stejná adresa. Poštovní program protistrany je neoznačil jako odpověď, proto stojí zvlášť.</p>
+                        <ul class="space-y-2">
+                            @foreach (var related in _thread.Related)
+                            {
+                                <li class="text-sm">
+                                    @if (RelatedHref(related) is { } href)
+                                    {
+                                        <a href="@href" class="font-semibold text-link hover:underline break-words">@InboxLabels.Subject(related.Subject)</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="font-semibold text-text-primary break-words">@InboxLabels.Subject(related.Subject)</span>
+                                    }
+                                    <span class="block text-xs text-text-muted">@InboxLabels.Messages(related.MessageCount) · @PragueTime.FormatDateTime(related.LastMessageAt)</span>
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </div>
+        }
+
+        <div class="@(Embedded ? "px-4 sm:px-6 pb-4" : "min-w-0 lg:col-span-2 space-y-6")">
+            @* While a draft of the assistant waits, it is the only form of a reply: two forms with two "Odeslat odpověď" buttons a screen apart read as a mistake
+               (B-400). The ordinary form is behind "Napsat vlastní odpověď" (it is the one with attachments), and it is there as soon as the draft is gone. *@
+            @if (!Embedded && DraftDetail is { AiReplyDraft: { } draft } drafted)
+            {
+                @if (DraftMessage is { } answered && Received.First().Id != answered.Id)
+                {
+                    <p class="text-sm text-text-secondary" data-inbox-ai-draft-older>
+                        Koncept odpovídá na zprávu z @PragueTime.FormatDateTime(answered.At). Od té doby přišla další zpráva, kterou asistent při psaní neznal.
+                    </p>
+                }
+                <InboxAiReplyDraft @key="@(("ai-draft", drafted.Id))" @ref="_aiDraft" OrganizerId="OrganizerId" Message="drafted" Draft="draft" OnSent="OnReplySentAsync" OnDiscarded="OnAiDraftDiscarded" OnAssignRequested="OpenAssignmentFromDraft" />
+                @if (!_ownReply && ReplyMessage is { CanReply: true })
+                {
+                    <div>
+                        <button type="button" class="@ActionClass" data-inbox-own-reply @onclick="ShowOwnReply">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+                            Napsat vlastní odpověď
+                        </button>
+                    </div>
+                }
+            }
+            @if (ShowsReplyForm && ReplyMessage is { } target)
+            {
+                @if (DetailOf(target.Id) is { } detail)
+                {
+                    <div class="space-y-3">
+                        @if (NewestAnswerable is { } newest && newest.Id != target.Id)
+                        {
+                            <p class="text-sm text-text-secondary" data-reply-older>
+                                Odpovídáte na starší zprávu z @PragueTime.FormatDateTime(target.At). <button type="button" class="font-semibold text-link hover:underline" data-reply-newest @onclick="() => ReplyToAsync(newest)">Odpovědět na nejnovější</button>
+                            </p>
+                        }
+                        <InboxReplyForm @key="detail.Id" @ref="_replyForm" OrganizerId="OrganizerId" Message="detail" Embedded="Embedded" OnSent="OnReplySentAsync" />
+                    </div>
+                }
+                else if (_detailErrors.GetValueOrDefault(target.Id) is { } failure)
+                {
+                    <InlineLoadError Message="@failure" OnRetry="@(() => LoadDetailAsync(target.Id))" />
+                }
+            }
+        </div>
+    </div>
+
+    <ConfirmDialog IsOpen="@_confirmDelete"
+                   IsOpenChanged="@((bool open) => _confirmDelete = open)"
+                   Title="Smazat jednu zprávu"
+                   Message="@DeleteQuestion"
+                   ConfirmText="Smazat zprávu"
+                   Danger="true"
+                   OnConfirm="DeleteMessageAsync" />
+    @if (_assigning is not null)
+    {
+        <InboxAssignDialog OrganizerId="OrganizerId" Message="_assigning" IsOpen="true" OnClose="@(() => _assigning = null)" OnAssigned="OnMessageAssignedAsync" />
+    }
+}
+
+@code {
+    /// <summary>The messages of one page, as the API gives them by default.</summary>
+    public const int PageSize = 20;
+
+    private const string ActionClass =
+        "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    // The actions at one message are quieter than those of the whole conversation above it.
+    private const string QuietActionClass =
+        "inline-flex items-center gap-2 min-h-11 sm:min-h-9 px-3 rounded-lg text-text-secondary text-sm font-medium hover:bg-bg-input hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string QuietDangerClass =
+        "inline-flex items-center gap-2 min-h-11 sm:min-h-9 px-3 rounded-lg text-status-error-text text-sm font-medium hover:bg-status-error-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    // The bar to the draft of the assistant: the colour of an information, the whole width of the conversation, the size of a finger.
+    private const string AiDraftBarClass =
+        "flex w-full items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-status-info-bg text-status-info-text text-sm font-medium text-left";
+
+    private readonly string _relatedId = $"thread-related-{Guid.NewGuid():N}";
+
+    // The newest first, as the API pages them: the pages read so far, without a gap.
+    private List<MailThreadMessageResponse> _messages = [];
+    private readonly HashSet<Guid> _expanded = [];
+    private readonly Dictionary<Guid, InboxMessageDetailResponse> _details = [];
+    private readonly Dictionary<Guid, string> _detailErrors = [];
+    private MailThreadResponse? _thread;
+    private int _pages = 1;
+    private int _total;
+    private string? _error;
+    private string? _olderError;
+    private bool _isLoadingOlder;
+    private bool _isDisposed;
+    private Guid? _revealId;
+
+    private Guid? _replyTo;
+    private bool _ownReply;
+    private bool _isBusy;
+    private MailThreadMessageResponse? _deleting;
+    private bool _confirmDelete;
+    private InboxMessageDetailResponse? _assigning;
+
+    private ElementReference _timeline;
+    private InboxReplyForm? _replyForm;
+    private InboxAiReplyDraft? _aiDraft;
+    private InboxAssignmentPanel? _assignmentPanel;
+    private bool _focusReplyForm;
+    private bool _focusAiDraft;
+    private bool _focusTimeline;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid ThreadId { get; set; }
+
+    /// <summary>The application whose tab shows the conversation; null in the mailbox.</summary>
+    [Parameter]
+    public Guid? ApplicationId { get; set; }
+
+    /// <summary>The e-mail the page was opened with: it is expanded whatever its place, and it is all there is when the conversation does not load.</summary>
+    [Parameter]
+    public InboxMessageDetailResponse? Linked { get; set; }
+
+    /// <summary>The conversation was read or something in it changed; <see cref="MailThreadResponse.Messages"/> has the messages read so far.</summary>
+    [Parameter]
+    public EventCallback<MailThreadResponse> OnChanged { get; set; }
+
+    /// <summary>The organizer deleted one message of the conversation.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnMessageDeleted { get; set; }
+
+    /// <summary>An answer was sent and the conversation read again.</summary>
+    [Parameter]
+    public EventCallback OnReplySent { get; set; }
+
+    private bool Embedded => ApplicationId is not null;
+
+    private bool HasOlder => _messages.Count < _total;
+
+    private IEnumerable<MailThreadMessageResponse> Received => _messages.Where(m => m.Direction == MailDirection.Received);
+
+    private MailThreadMessageResponse? NewestAnswerable => Received.FirstOrDefault(m => m.CanReply);
+
+    private MailThreadMessageResponse? ReplyMessage => Received.FirstOrDefault(m => m.Id == _replyTo) ?? NewestAnswerable ?? Received.FirstOrDefault();
+
+    private MailThreadMessageResponse? DraftMessage => Received.FirstOrDefault(m => m.HasAiReplyDraft);
+
+    private InboxMessageDetailResponse? DraftDetail => DraftMessage is { } message && DetailOf(message.Id) is { AiReplyDraft: not null } detail ? detail : null;
+
+    private bool ShowsReplyForm => Embedded || DraftMessage is null || _ownReply;
+
+    // The warning of the draft opens the dialog of the panel, so the panel is about the message the draft answers.
+    private InboxMessageDetailResponse? PanelDetail => DraftDetail ?? (ReplyMessage is { } message ? DetailOf(message.Id) : null);
+
+    private string DeleteQuestion => _deleting is null
+        ? string.Empty
+        : $"Zpráva z {PragueTime.FormatDateTime(_deleting.At)} se smaže i s přílohami a s textem vašich odpovědí na ni a nejde vrátit. Ostatní zprávy konverzace zůstanou.";
+
+    private InboxMessageDetailResponse? DetailOf(Guid id) => _details.GetValueOrDefault(id);
+
+    // The messages of one conversation belong together as a rule; the one that does not (a stranger who joined, a message assigned by hand) says where it is.
+    private bool IsElsewhere(MailThreadMessageResponse message) =>
+        !Embedded && message.Direction == MailDirection.Received && PanelDetail is { } place && place.Id != message.Id
+        && (message.ApplicationId, message.CampId) != (place.ApplicationId, place.CampId);
+
+    private RenderFragment AssignmentOf(MailThreadMessageResponse message) =>
+        @<span class="flex flex-wrap items-center gap-x-3" data-thread-message-assignment>
+            @if (message.ApplicationId is { } applicationId && message.CampId is { } campId)
+            {
+                <a href="@ApplicationDetailLink.For(campId, applicationId)" class="text-link hover:underline">@InboxLabels.ChildAndCamp(message.ApplicationChildName, message.CampName)</a>
+            }
+            else
+            {
+                <span>@(message.CampId is null ? "Nepřiřazeno" : message.CampName)</span>
+            }
+            <button type="button" class="min-h-11 sm:min-h-0 text-sm font-medium text-link hover:underline disabled:opacity-50" disabled="@(DetailOf(message.Id) is null)" data-thread-message-assign @onclick="() => _assigning = DetailOf(message.Id)">
+                Změnit přiřazení
+            </button>
+        </span>;
+
+    private RenderFragment ActionsOf(MailThreadMessageResponse message) =>
+        @<text>
+            @if (message.CanReply && message.Id != ReplyMessage?.Id)
+            {
+                <button type="button" class="@QuietActionClass" data-thread-message-action="reply" @onclick="() => ReplyToAsync(message)">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">reply</span>
+                    Odpovědět na tuto zprávu
+                </button>
+            }
+            @if (Embedded)
+            {
+                <a href="@($"/organizer/inbox/{message.Id}")" class="@QuietActionClass" data-open-in-inbox>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+                    Otevřít v Poště
+                </a>
+            }
+            else
+            {
+                @* The source is a technical copy for an IT helper, so it is the last of the quiet actions of its message. *@
+                <button type="button" class="@QuietActionClass" disabled="@_isBusy" data-inbox-action="source" @onclick="() => DownloadSourceAsync(message.Id)">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">code</span>
+                    Zdroj (.eml)
+                </button>
+                @if (_thread!.Thread.ReceivedMessageIds.Count > 1)
+                {
+                    <button type="button" class="@QuietDangerClass" disabled="@_isBusy" data-thread-message-action="delete" @onclick="() => AskToDelete(message)">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                        Smazat jen tuto zprávu
+                    </button>
+                }
+            }
+        </text>;
+
+    private static string? RelatedHref(MailThreadSummaryResponse related) =>
+        related.ReceivedMessageIds.Count > 0 ? $"/organizer/inbox/{related.ReceivedMessageIds[0]}"
+        : related is { CampId: { } campId, ApplicationId: { } applicationId } ? ApplicationDetailLink.For(campId, applicationId, "emails")
+        : null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task<MailThreadResponse> FetchAsync(int page) => ApplicationId is { } applicationId
+        ? ApiClient.GetApplicationMailThreadAsync(applicationId, ThreadId, page, PageSize)
+        : ApiClient.GetInboxThreadAsync(OrganizerId, ThreadId, page, PageSize);
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        if (Linked is not null)
+        {
+            _details[Linked.Id] = Linked;
+        }
+
+        try
+        {
+            await ReadAsync(1, again: true);
+            while (Linked is not null && HasOlder && _messages.All(m => m.Id != Linked.Id))
+            {
+                var before = _messages.Count;
+                await ReadAsync(_pages + 1);
+                if (_messages.Count == before)
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, Linked is null ? "Konverzaci se nepodařilo načíst." : "Ostatní zprávy konverzace se nepodařilo načíst.").Message;
+            if (Linked is null)
+            {
+                return;
+            }
+
+            _thread = Linked.ToThread();
+            _messages = _thread.Messages.Items;
+            _total = _messages.Count;
+        }
+
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        var opened = _messages.Where((m, i) => i == 0 || m.Id == Linked?.Id).ToList();
+        _expanded.UnionWith(opened.Select(m => m.Id));
+        _replyTo ??= NewestAnswerable?.Id;
+        _revealId = _messages.Count > 1 ? Linked?.Id ?? opened[0].Id : null;
+        StateHasChanged();
+
+        await Task.WhenAll(opened.Select(OpenedAsync));
+        await LoadReplyDetailsAsync();
+        await NotifyAsync();
+    }
+
+    // Reads the conversation to the given page: the pages before it stay as they are unless all of them are asked for again.
+    private async Task ReadAsync(int page, bool again = false)
+    {
+        var messages = again ? [] : _messages;
+        for (var number = again ? 1 : page; number <= page; number++)
+        {
+            var response = await FetchAsync(number);
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            // A message that came between two pages pushes the last one of the page before to this one.
+            messages = [.. messages, .. response.Messages.Items.Where(m => messages.All(known => known.Id != m.Id))];
+            _thread = response;
+            _total = response.Messages.TotalCount;
+        }
+
+        _messages = messages;
+        _pages = page;
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        _olderError = null;
+        _isLoadingOlder = true;
+        try
+        {
+            await ReadAsync(_pages + 1);
+            _focusTimeline = true;
+        }
+        catch (Exception ex)
+        {
+            _olderError = ApiServerError.Describe(ex, "Starší zprávy se nepodařilo načíst.").Message;
+        }
+        finally
+        {
+            _isLoadingOlder = false;
+        }
+
+        await NotifyAsync();
+    }
+
+    /// <summary>
+    /// Reads the conversation again after something in it changed, without the loading state. A failure leaves it as it was: what the organizer did has succeeded, and the next opening reads it.
+    /// Returns false when the conversation is not there any more.
+    /// </summary>
+    public async Task<bool> RefreshAsync()
+    {
+        try
+        {
+            await ReadAsync(_pages, again: true);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+
+        _error = null;
+        foreach (var message in Received.Where(m => !m.HasAiReplyDraft))
+        {
+            if (DetailOf(message.Id) is { } detail)
+            {
+                detail.AiReplyDraft = null; // sent or discarded meanwhile: a later draft is read anew
+            }
+        }
+
+        await LoadReplyDetailsAsync();
+        await NotifyAsync();
+        StateHasChanged();
+        return true;
+    }
+
+    private Task NotifyAsync()
+    {
+        if (_isDisposed || _thread is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _thread.Messages.Items = _messages;
+        return OnChanged.InvokeAsync(_thread);
+    }
+
+    private async Task ToggleAsync(MailThreadMessageResponse message)
+    {
+        if (_expanded.Remove(message.Id))
+        {
+            return;
+        }
+
+        _expanded.Add(message.Id);
+        if (await OpenedAsync(message))
+        {
+            await NotifyAsync();
+        }
+    }
+
+    // What opening a received message brings: the rest of the e-mail and the mark that it is read. True when it was unread.
+    private async Task<bool> OpenedAsync(MailThreadMessageResponse message)
+    {
+        if (message.Direction != MailDirection.Received)
+        {
+            return false;
+        }
+
+        var detail = DetailOf(message.Id) is null ? LoadDetailAsync(message.Id) : Task.CompletedTask;
+        var read = !message.IsRead && await MarkReadAsync(message);
+        await detail;
+        return read;
+    }
+
+    private async Task<bool> MarkReadAsync(MailThreadMessageResponse message)
+    {
+        try
+        {
+            var state = await ApiClient.UpdateInboxMessageAsync(OrganizerId, message.Id, new UpdateInboxMessageRequest { IsRead = true });
+            message.IsRead = state.IsRead;
+            if (message.IsRead && !message.IsArchived && _thread is { Thread.UnreadCount: > 0 })
+            {
+                _thread.Thread.UnreadCount--;
+            }
+
+            Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+            return true;
+        }
+        catch (Exception)
+        {
+            // Not worth a message: the e-mail stays unread in the mailbox, which is true.
+            return false;
+        }
+    }
+
+    private async Task LoadDetailAsync(Guid id)
+    {
+        _detailErrors.Remove(id);
+        try
+        {
+            _details[id] = await ApiClient.GetInboxMessageAsync(OrganizerId, id);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            _detailErrors[id] = "Zpráva už neexistuje, mohla být smazána.";
+        }
+        catch (Exception ex)
+        {
+            _detailErrors[id] = ApiServerError.Describe(ex, "Zprávu se nepodařilo načíst.").Message;
+        }
+    }
+
+    // The forms need the whole e-mail they answer: the suggested applications, the address, the draft.
+    private Task LoadReplyDetailsAsync()
+    {
+        var needed = new[] { ReplyMessage, Embedded ? null : DraftMessage }
+            .OfType<MailThreadMessageResponse>()
+            .Where(m => DetailOf(m.Id) is not { } detail || (m.HasAiReplyDraft && detail.AiReplyDraft is null))
+            .Select(m => m.Id)
+            .Distinct();
+        return Task.WhenAll(needed.Select(LoadDetailAsync));
+    }
+
+    private async Task ReplyToAsync(MailThreadMessageResponse message)
+    {
+        _replyTo = message.Id;
+        _ownReply = true;
+        await LoadReplyDetailsAsync();
+        _focusReplyForm = true;
+    }
+
+    // "Napsat vlastní odpověď": the ordinary form shows under the draft and takes the focus, which was on the button that goes away with this click.
+    private void ShowOwnReply()
+    {
+        _ownReply = true;
+        _focusReplyForm = true;
+    }
+
+    private async Task ShowAiDraftAsync()
+    {
+        if (_aiDraft is not null)
+        {
+            await _aiDraft.FocusHeadingAsync();
+        }
+    }
+
+    // The organizer discarded the draft of the AI assistant: the box goes, the conversation stays as it was. The focus was on Zahodit, which goes with the box,
+    // so it moves to the ordinary form of a reply right below, the place to go on from (UX review M3).
+    private async Task OnAiDraftDiscarded()
+    {
+        if (DraftMessage is { } message)
+        {
+            message.HasAiReplyDraft = false;
+            if (DetailOf(message.Id) is { } detail)
+            {
+                detail.AiReplyDraft = null;
+            }
+        }
+
+        _focusReplyForm = DraftMessage is null;
+        await LoadReplyDetailsAsync();
+    }
+
+    // The server took the answer and the form says so: the conversation is read again and the answer, now its newest message, is open in it.
+    private async Task OnReplySentAsync()
+    {
+        await RefreshAsync();
+        if (_messages.Count > 0)
+        {
+            _expanded.Add(_messages[0].Id);
+        }
+
+        await OnReplySent.InvokeAsync();
+    }
+
+    // "Přiřaďte ji k přihlášce" in the warning of the draft about a message without an application opens the dialog of the panel (UX review B-417).
+    private void OpenAssignmentFromDraft() => _assignmentPanel?.OpenAssignDialog();
+
+    // The panel speaks for the conversation: the other messages of the same sender that were where this one was go with it. A message of somebody else who joined
+    // the conversation does not: only what the organizer sees in the panel is assigned, the rest he decides at the message.
+    // Assigned from the warning of the draft: the button that opened the dialog went away with the warning, so the focus goes to the heading of the draft,
+    // where the organizer reads what is left to check (UX review B-417). Saved with "Jen k akci" the message stays without an application and the warning stays: the focus stays too.
+    private async Task OnAssignedAsync(InboxMessageDetailResponse detail)
+    {
+        _details[detail.Id] = detail;
+        _focusAiDraft = _assignmentPanel?.OpenedFromOutside == true && detail.ApplicationId is not null && detail.AiReplyDraft is not null;
+
+        var others = new List<MailThreadMessageResponse>();
+        if (_messages.FirstOrDefault(m => m.Id == detail.Id) is { } before)
+        {
+            others = [.. Received.Where(m => m.Id != before.Id && (m.ApplicationId, m.CampId) == (before.ApplicationId, before.CampId)
+                && string.Equals(m.FromAddress, before.FromAddress, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        var request = detail.ApplicationId is { } applicationId ? new AssignInboxMessageRequest { ApplicationId = applicationId } : new AssignInboxMessageRequest { CampId = detail.CampId };
+        try
+        {
+            foreach (var message in others)
+            {
+                _details[message.Id] = await ApiClient.AssignInboxMessageAsync(OrganizerId, message.Id, request);
+            }
+
+            if (others.Count > 0)
+            {
+                NotificationService.ShowSuccess($"Stejně se změnilo přiřazení dalších zpráv odesílatele v konverzaci ({others.Count}).");
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, "Další zprávy konverzace se nepodařilo přiřadit."));
+        }
+
+        await RefreshAsync();
+    }
+
+    private async Task OnMessageAssignedAsync(InboxMessageDetailResponse detail)
+    {
+        _assigning = null;
+        _details[detail.Id] = detail;
+        await RefreshAsync();
+    }
+
+    private async Task DownloadSourceAsync(Guid emailId)
+    {
+        _isBusy = true;
+        try
+        {
+            await FileDownloadService.DownloadFileAsync($"api/organizers/{OrganizerId}/inbox/{emailId}/source", $"zprava-{emailId}.eml");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, "Zdroj zprávy se nepodařilo stáhnout."));
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private void AskToDelete(MailThreadMessageResponse message)
+    {
+        _deleting = message;
+        _confirmDelete = true;
+    }
+
+    private async Task DeleteMessageAsync()
+    {
+        if (_deleting is not { Id: var id })
+        {
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            await ApiClient.DeleteInboxMessageAsync(OrganizerId, id);
+            NotificationService.ShowSuccess("Zpráva byla smazána.");
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // Already gone (another tab, another click): the aim is reached.
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError(InboxLabels.Failure(ex, "Zprávu se nepodařilo smazat."));
+            return;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+
+        Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+        _focusTimeline = true;
+        await OnMessageDeleted.InvokeAsync(id);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusReplyForm && _replyForm is not null)
+        {
+            _focusReplyForm = false;
+            await _replyForm.FocusHeadingAsync();
+        }
+
+        if (_focusAiDraft && _aiDraft is not null)
+        {
+            _focusAiDraft = false;
+            await _aiDraft.FocusHeadingAsync();
+        }
+
+        if (_focusTimeline)
+        {
+            // The button that was pressed is gone (the last older messages, the deleted message): the focus goes to the messages, unless the user has moved on.
+            _focusTimeline = false;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", _timeline);
+        }
+    }
+
+    public void Dispose() => _isDisposed = true;
+}

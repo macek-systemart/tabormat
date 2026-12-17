@@ -77,6 +77,7 @@ public class MailThreadRepository : IMailThreadRepository
                 Text = e.Preview,
                 IsRead = e.ReadAt != null,
                 IsArchived = e.ArchivedAt != null,
+                IsAutomatic = e.IsAutomatic,
                 HasAttachments = e.Attachments.Any(a => !a.IsInline),
                 SenderVerification = e.SenderVerification,
                 CampId = e.CampId,

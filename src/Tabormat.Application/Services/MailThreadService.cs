@@ -163,6 +163,7 @@ public class MailThreadService : IMailThreadService
             UnreadCount = received.Count(row => !row.IsRead && row.IsArchived == archive),
             UnassignedCount = received.Count(row => row.ApplicationId is null && row.CampId is null),
             IsArchived = received.Count > 0 && received.All(row => row.IsArchived),
+            IsAutomatic = received.FirstOrDefault()?.IsAutomatic == true,
             LastMessageAt = last.At,
             LastMessageDirection = DirectionOf(last),
             LastMessagePreview = last.Source == MailThreadMessageSource.Received ? last.Text : InboundPreview.Of(last.Text),

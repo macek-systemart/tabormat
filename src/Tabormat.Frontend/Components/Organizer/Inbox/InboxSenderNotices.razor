@@ -7,40 +7,44 @@
    page, not events: no role=alert. *@
 @if (Message.SenderVerification == SenderVerificationStatus.Failed)
 {
-    <Alert Variant="Alert.AlertVariant.Error" Note="true" TitleLevel="2" Title="Odesílatel neprošel ověřením"
+    <Alert Variant="Alert.AlertVariant.Error" Note="true" TitleLevel="TitleLevel" Title="Odesílatel neprošel ověřením"
            Message="@(Reason ?? "Zpráva se může vydávat za jiného odesílatele. Neposílejte na ni citlivé údaje a nic neschvalujte jen podle ní.")"
            data-inbox-notice="verification-failed" />
 }
 else if (Message.SenderVerification == SenderVerificationStatus.Unverified)
 {
-    <Alert Variant="Alert.AlertVariant.Warning" Note="true" TitleLevel="2" Title="Odesílatel není ověřen"
+    <Alert Variant="Alert.AlertVariant.Warning" Note="true" TitleLevel="TitleLevel" Title="Odesílatel není ověřen"
            Message="@(Reason ?? "Nic nedokazuje, kdo zprávu poslal, ani že ji nepodvrhl někdo jiný.")"
            data-inbox-notice="verification-unverified" />
 }
 else if (Message.SenderVerification == SenderVerificationStatus.Unknown && Reason is not null)
 {
-    <Alert Variant="Alert.AlertVariant.Info" Note="true" TitleLevel="2" Title="Odesílatele se nepodařilo ověřit"
+    <Alert Variant="Alert.AlertVariant.Info" Note="true" TitleLevel="TitleLevel" Title="Odesílatele se nepodařilo ověřit"
            Message="@Reason"
            data-inbox-notice="verification-unknown" />
 }
 
 @if (Message.HasMessageIdConflict)
 {
-    <Alert Variant="Alert.AlertVariant.Warning" Note="true" TitleLevel="2" Title="Opakované Message-ID"
+    <Alert Variant="Alert.AlertVariant.Warning" Note="true" TitleLevel="TitleLevel" Title="Opakované Message-ID"
            Message="Jiná zpráva ve vaší schránce má stejné Message-ID. Může jít o kopii nebo o padělek, proto se odpověď na tuto zprávu nepřipojí k vláknu původní zprávy."
            data-inbox-notice="message-id-conflict" />
 }
 
 @if (Message.IsAutomatic)
 {
-    <Alert Variant="Alert.AlertVariant.Info" Note="true" TitleLevel="2" Title="Automatická zpráva"
+    <Alert Variant="Alert.AlertVariant.Info" Note="true" TitleLevel="TitleLevel" Title="Automatická zpráva"
            Message="Zpráva vznikla automaticky (například nedoručitelná zpráva nebo automatická odpověď), proto na ni nejde odpovědět."
            data-inbox-notice="automatic" />
 }
 
 @code {
     [Parameter, EditorRequired]
-    public InboxMessageDetailResponse Message { get; set; } = null!;
+    public MailThreadMessageResponse Message { get; set; } = null!;
+
+    /// <summary>The heading level of the titles: one under the heading of the message.</summary>
+    [Parameter]
+    public int TitleLevel { get; set; } = 3;
 
     private string? Reason => string.IsNullOrWhiteSpace(Message.SenderVerificationReason) ? null : Message.SenderVerificationReason;
 }

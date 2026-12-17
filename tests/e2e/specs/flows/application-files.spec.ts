@@ -6,6 +6,7 @@ import { deliverToInbox } from '../../support/inbox';
 import { messageIdOf, waitForMail } from '../../support/mailpit';
 import { expectNoHorizontalOverflow, seriousA11yViolations } from '../../support/quality';
 import { waitForAppReady } from '../../support/ready';
+import { threadMessages } from '../../support/thread';
 import { captureDownload, toast } from '../../support/ui';
 
 // D-098, D-102 (E3b-2): rodič odpoví s přílohami na e-mail, který dostal; odpověď dojde do schránky pořadatele (stažení z jeho
@@ -14,8 +15,8 @@ import { captureDownload, toast } from '../../support/ui';
 // dokumentu, stažení a smazání souboru) a co rodič (dokument a „Další soubory“ bez poznámky, jen ke stažení).
 // Uložení příloh jde přes API schránky (UI schránky je jiný krok, E3b-1); tady se ověřují stránky přihlášky.
 // Dál (D-103, balík C): rodič přidá k odeslané přihlášce vlastní soubor a smaže ho (B-290), pořadatel přidá soubor ručně
-// s poznámkou a u souboru od rodiče vidí „Přidal rodič“ (B-291), v záložce E-maily má přijatý e-mail náhled, celý text a
-// odpověď přímo pod sebou (B-292).
+// s poznámkou a u souboru od rodiče vidí „Přidal rodič“ (B-291), v záložce E-maily má konverzace náhled,
+// po otevření celé texty a odpověď přímo pod nimi (B-292).
 // Každý test má vlastního pořadatele, tábor a přihlášku (seed přes API a schránku v GreenMailu).
 
 interface MailAttachment {
@@ -112,28 +113,36 @@ test.describe('e-mail rodiče s přílohami u přihlášky', () => {
   test('konverzace: odeslaný e-mail, přijatý e-mail s odkazem do Pošty a odpověď pořadatele', async ({ page, problems, request }) => {
     const m = await seedMailedApplication(request);
     await openOrganizerTab(page, m, 'emails');
-    const conversation = page.locator('[data-conversation]');
-    const entries = conversation.locator('[data-conversation-entry]');
+    const entry = page.locator('[data-conversation-entry]');
+    const messages = threadMessages(entry);
 
-    await test.step('přijatý e-mail je nad odeslaným potvrzením a vede do Pošty', async () => {
-      await expect(entries).toHaveCount(2);
-      const incoming = entries.first();
-      await expect(incoming).toHaveAttribute('data-direction', 'incoming');
-      await expect(incoming).toContainText(m.subject);
-      await expect(incoming).toContainText(`Od: ${m.app.parent.email}`);
-      await expect(incoming).toContainText('Nepřečteno');
-      await expect(incoming.locator('[data-attachment-count]')).toContainText('2 přílohy');
-      await expect(incoming.locator('a[data-open-in-inbox]')).toHaveAttribute('href', `/organizer/inbox/${m.emailId}`);
-
-      const sent = entries.nth(1);
-      await expect(sent).toHaveAttribute('data-direction', 'outgoing');
-      await expect(sent).toContainText('Přihláška přijata ke zpracování');
+    await test.step('odeslané potvrzení a e-mail rodiče jsou jedna konverzace s nepřečtenou zprávou', async () => {
+      await expect(entry).toHaveCount(1);
+      await expect(entry.locator('[data-conversation-subject]')).toContainText('Přihláška přijata ke zpracování');
+      await expect(entry.locator('[data-conversation-with]')).toContainText(m.app.parent.email);
+      await expect(entry.locator('[data-conversation-count]')).toHaveText('2 zprávy');
+      await expect(entry.locator('[data-conversation-unread]')).toContainText('1 nepřečtená');
+      await expect(entry.locator('[data-conversation-attachments]')).toBeVisible();
       // Stav doručení je „co víme“: předáno k odeslání nebo odesláno (e2e stack odesílá do Mailpitu), nikdy „doručeno“.
-      await expect(sent.locator('[data-delivery-status]')).toContainText(/Předáno k odeslání|Odesláno/);
-      await expect(sent.locator('[data-delivery-hint]')).toHaveCount(0);
+      await expect(entry.locator('[data-delivery-status]')).toContainText(/Předáno k odeslání|Odesláno/);
+      await expect(entry.locator('[data-delivery-hint]')).toHaveCount(0);
     });
 
-    await test.step('odpověď pořadatele ze Pošty přibude do konverzace jako odeslaný e-mail', async () => {
+    await test.step('po otevření je přijatý e-mail rozbalený pod sbaleným potvrzením a vede do Pošty', async () => {
+      await entry.locator('[data-conversation-toggle]').click();
+      await expect(messages).toHaveCount(2);
+      await expect(messages.first()).toHaveAttribute('data-direction', 'outgoing');
+      await expect(messages.first()).toHaveAttribute('data-expanded', 'false');
+      const incoming = messages.last();
+      await expect(incoming).toHaveAttribute('data-direction', 'incoming');
+      await expect(incoming).toHaveAttribute('data-expanded', 'true');
+      await expect(incoming.locator('[data-thread-message-subject]')).toHaveText(m.subject);
+      await expect(incoming.locator('[data-inbox-from]')).toContainText(m.app.parent.email);
+      await expect(incoming.locator('[data-inbox-attachment]')).toHaveCount(2);
+      await expect(incoming.locator('a[data-open-in-inbox]')).toHaveAttribute('href', `/organizer/inbox/${m.emailId}`);
+    });
+
+    await test.step('odpověď pořadatele ze Pošty je v konverzaci jednou, jako odeslaná zpráva', async () => {
       await api.call(request, 'POST', `/api/organizers/${m.org.organizerId}/inbox/${m.emailId}/reply`, {
         session: m.org,
         multipart: { Body: 'Dobry den, dekujeme, soubory mame.' },
@@ -145,11 +154,15 @@ test.describe('e-mail rodiče s přílohami u přihlášky', () => {
       // Záložka načítá při každém zobrazení: přepnutí pryč a zpět ukáže odpověď.
       await page.getByRole('tablist', { name: 'Záložky' }).getByRole('tab', { name: /Dokumenty/ }).click();
       await page.getByRole('tablist', { name: 'Záložky' }).getByRole('tab', { name: /E-maily/ }).click();
-      await expect(entries).toHaveCount(3);
-      const answer = entries.filter({ hasText: `Re: ${m.subject}` });
-      await expect(answer).toHaveCount(1);
+      await expect(entry.locator('[data-conversation-count]')).toHaveText('3 zprávy');
+      await expect(entry.locator('[data-conversation-preview]')).toHaveText('Odchozí: Dobry den, dekujeme, soubory mame.');
+      await expect(entry.locator('[data-delivery-status]')).toContainText(/Předáno k odeslání|Odesláno/);
+      await entry.locator('[data-conversation-toggle]').click();
+      await expect(messages).toHaveCount(3);
+      const answer = messages.last();
       await expect(answer).toHaveAttribute('data-direction', 'outgoing');
-      await expect(answer.locator('[data-delivery-status]')).toContainText(/Předáno k odeslání|Odesláno/);
+      await expect(answer.locator('[data-thread-message-subject]')).toHaveText(`Re: ${m.subject}`);
+      await expect(answer.locator('[data-inbox-text]')).toHaveText('Dobry den, dekujeme, soubory mame.');
     });
 
     expect(await seriousA11yViolations(page), 'axe na konverzaci').toEqual([]);
@@ -422,44 +435,50 @@ test.describe('e-mail rodiče s přílohami u přihlášky', () => {
   test('e-maily: náhled, celý text a odpověď přímo v záložce, odpověď se hned ukáže', async ({ page, problems, request }) => {
     const m = await seedMailedApplication(request);
     await openOrganizerTab(page, m, 'emails');
-    const incoming = page.locator('[data-conversation-entry][data-direction="incoming"]');
+    const entry = page.locator('[data-conversation-entry]');
+    const incoming = entry.locator(`[data-message-id="${m.emailId}"]`);
     const reply = `Dobry den, dekujeme, ockovani mame ${api.uid()}.`;
 
-    await test.step('přijatý e-mail má náhled textu a je nepřečtený', async () => {
-      await expect(incoming).toHaveCount(1);
-      await expect(incoming.locator('[data-incoming-preview]')).toContainText('Dobry den, posilam ockovani a informaci o alergii.');
-      await expect(incoming).toContainText('Nepřečteno');
-    });
-
-    await test.step('„Zobrazit celý text“ otevře text, označí e-mail za přečtený a nabídne odpověď', async () => {
-      await incoming.locator('[data-expand-text]').click();
-      await expect(incoming.locator('[data-incoming-text]')).toContainText('Dobry den, posilam ockovani a informaci o alergii.');
-      await expect(incoming.locator('[data-incoming-preview]')).toHaveCount(0);
-      await expect(incoming).not.toContainText('Nepřečteno');
+    await test.step('konverzace má náhled poslední zprávy a příchod na záložku ji nepřečte', async () => {
+      await expect(entry).toHaveCount(1);
+      await expect(entry.locator('[data-conversation-preview]')).toContainText('Dobry den, posilam ockovani a informaci o alergii.');
+      await expect(entry.locator('[data-conversation-unread]')).toBeVisible();
       const detail = await (await api.call(request, 'GET', `/api/organizers/${m.org.organizerId}/inbox/${m.emailId}`, { session: m.org })).json();
-      expect(detail.isRead, 'otevření ve schránce přihlášky e-mail označilo za přečtený').toBe(true);
-      await expect(incoming.locator('[data-inbox-reply-address]')).toHaveText(m.app.parent.email);
+      expect(detail.isRead, 'záložka sama e-mail nepřečte').toBe(false);
     });
 
-    expect(await seriousA11yViolations(page), 'axe na rozbalené zprávě s formulářem odpovědi').toEqual([]);
-    await expectNoHorizontalOverflow(page, 'detail přihlášky, záložka E-maily, rozbalená zpráva');
+    await test.step('otevření konverzace ukáže celý text, označí e-mail za přečtený a nabídne odpověď', async () => {
+      await entry.locator('[data-conversation-toggle]').click();
+      await expect(incoming.locator('[data-inbox-text]')).toContainText('Dobry den, posilam ockovani a informaci o alergii.');
+      await expect(entry.locator('[data-conversation-unread]')).toHaveCount(0);
+      await expect(entry.locator('[data-inbox-reply-address]')).toHaveText(m.app.parent.email);
+      const detail = await (await api.call(request, 'GET', `/api/organizers/${m.org.organizerId}/inbox/${m.emailId}`, { session: m.org })).json();
+      expect(detail.isRead, 'otevření u přihlášky e-mail označilo za přečtený').toBe(true);
+    });
 
-    await test.step('odpověď odejde rodiči a ukáže se pod zprávou i v časovém sledu bez načtení stránky', async () => {
-      await incoming.locator('[data-inbox-reply] textarea').fill(reply);
-      await incoming.locator('[data-inbox-reply-send]').click();
-      await expect(incoming.locator('[data-inbox-reply-sent]')).toContainText(`Odpověď byla odeslána na adresu ${m.app.parent.email}.`);
+    expect(await seriousA11yViolations(page), 'axe na otevřené konverzaci s formulářem odpovědi').toEqual([]);
+    await expectNoHorizontalOverflow(page, 'detail přihlášky, záložka E-maily, otevřená konverzace');
+
+    await test.step('odpověď odejde rodiči a ukáže se pod zprávou, jednou a bez načtení stránky', async () => {
+      await entry.locator('[data-inbox-reply] textarea').fill(reply);
+      await entry.locator('[data-inbox-reply-send]').click();
+      await expect(entry.locator('[data-inbox-reply-sent]')).toContainText(`Odpověď byla odeslána na adresu ${m.app.parent.email}.`);
       const mail = await waitForMail(request, m.app.parent.email, `Re: ${m.subject}`);
       expect(mail.Text, 'odpověď došla rodiči').toContain('ockovani mame');
 
-      await expect(incoming.locator('[data-inbox-replies] [data-inbox-reply-body]')).toContainText(reply);
-      await expect(page.locator('[data-conversation-entry][data-direction="outgoing"]').filter({ hasText: `Re: ${m.subject}` })).toHaveCount(1);
-      await expect(incoming.locator('[data-incoming-text]'), 'zpráva zůstala otevřená').toBeVisible();
+      await expect(threadMessages(entry)).toHaveCount(3);
+      const sent = threadMessages(entry).last();
+      await expect(sent).toHaveAttribute('data-direction', 'outgoing');
+      await expect(sent.locator('[data-thread-message-subject]')).toHaveText(`Re: ${m.subject}`);
+      await expect(sent.locator('[data-inbox-text]')).toHaveText(reply);
+      await expect(entry.locator('[data-conversation-count]')).toHaveText('3 zprávy');
+      await expect(incoming.locator('[data-inbox-text]'), 'zpráva zůstala otevřená').toBeVisible();
     });
 
-    await test.step('„Skrýt text“ vrátí náhled', async () => {
-      await incoming.locator('[data-expand-text]').click();
-      await expect(incoming.locator('[data-incoming-expanded]')).toHaveCount(0);
-      await expect(incoming.locator('[data-incoming-preview]')).toBeVisible();
+    await test.step('zavřená konverzace má v náhledu odpověď', async () => {
+      await entry.locator('[data-conversation-toggle]').click();
+      await expect(threadMessages(entry)).toHaveCount(0);
+      await expect(entry.locator('[data-conversation-preview]')).toHaveText(`Odchozí: ${reply}`);
     });
 
     problems.assertClean();

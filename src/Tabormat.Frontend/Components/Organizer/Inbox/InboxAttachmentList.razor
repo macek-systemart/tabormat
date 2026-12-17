@@ -3,23 +3,23 @@
 @inject IFileDownloadService FileDownloadService
 @inject INotificationService NotificationService
 
-@* The attachments of an e-mail (D-101). What the sender attached is never opened in the page: "Stáhnout" saves it (the API sends it as
+@* The attachments of a received message of a conversation (D-101), inside that message. What the sender attached is never opened in the page: "Stáhnout" saves it (the API sends it as
    a download with nosniff), and the two "Uložit ..." buttons file it into an application (D-098). Parts of the body (images the
    HTML refers to) are listed apart, with the download only: they are not documents of the sender. The list owns the dialogs. *@
 @if (Message.Attachments.Count > 0)
 {
-    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-inbox-attachments>
-        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">
+    <section class="space-y-3" aria-labelledby="@_headingId" data-inbox-attachments>
+        <p id="@_headingId" class="text-sm font-bold text-text-primary">
             Přílohy
             @if (Files.Count > 0)
             {
-                <span class="text-sm font-medium text-text-muted" data-inbox-attachment-count>(@Files.Count)</span>
+                <span class="font-medium text-text-muted" data-inbox-attachment-count>(@Files.Count)</span>
             }
-        </h2>
+        </p>
 
         @if (Files.Count > 0)
         {
-            <ul class="space-y-3">
+            <ul class="grid gap-3 lg:grid-cols-2">
                 @foreach (var attachment in Files)
                 {
                     <li class="rounded-lg border border-border p-3 space-y-3" data-inbox-attachment data-attachment-id="@attachment.Id">
@@ -54,7 +54,7 @@
         @if (Inline.Count > 0)
         {
             <div class="space-y-2" data-inbox-inline-parts>
-                <h3 class="text-sm font-semibold text-text-primary">Součásti zprávy</h3>
+                <p class="text-sm font-semibold text-text-primary">Součásti zprávy</p>
                 <p class="text-xs text-text-muted">Obrázky, na které se zpráva odvolává. V zobrazení zprávy se neukazují.</p>
                 <ul class="space-y-1">
                     @foreach (var part in Inline)

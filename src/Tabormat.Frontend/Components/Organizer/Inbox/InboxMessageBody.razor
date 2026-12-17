@@ -2,24 +2,21 @@
 
 @using Tabormat.Frontend.Components.Feedback
 
-@* The body of an e-mail of the mailbox (D-101, D-098 point 5). The default is the plain text, which Blazor escapes. "Zobrazit
+@* The body of one message of a conversation (D-101, D-098 point 5). The default is the plain text, which Blazor escapes, with its quotations collapsed. "Zobrazit
    formátovaně" puts what the API left of the HTML (SafeHtml: no images, scripts, forms, limited styles) into an iframe whose sandbox
    allows no scripts, no same-origin (the document gets a throwaway origin and cannot reach the application) and no forms. The
    page's CSP (frame-src data:) does not apply to a srcdoc frame but its policy is inherited, so inline styles work. Links (B-281, D-103):
    the sandbox is EMPTY for a sender who did not pass the check, so his links do not open (a target=_blank link needs allow-popups; checked in
    Chromium) and the text view shows their addresses; for a VERIFIED sender it is "allow-popups allow-popups-to-escape-sandbox", so a link
    opens in a new window that is no part of the sandbox (the sanitizer gives every link target=_blank and rel=noopener noreferrer). *@
-<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-inbox-body>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Zpráva</h2>
-        @if (HasHtml)
-        {
-            <button type="button" class="@DialogButton.Secondary" data-inbox-toggle-format @onclick="Toggle">
-                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(_formatted ? "notes" : "web")</span>
-                @(_formatted ? "Zobrazit jako text" : "Zobrazit formátovaně")
-            </button>
-        }
-    </div>
+<div class="space-y-3" data-inbox-body>
+    @if (HasHtml)
+    {
+        <button type="button" class="@DialogButton.Secondary" data-inbox-toggle-format @onclick="Toggle">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">@(_formatted ? "notes" : "web")</span>
+            @(_formatted ? "Zobrazit jako text" : "Zobrazit formátovaně")
+        </button>
+    }
 
     @if (_formatted && HasHtml)
     {
@@ -36,22 +33,48 @@
         <iframe sandbox="@Sandbox"
                 srcdoc="@FrameDocument(SafeHtml!)"
                 referrerpolicy="no-referrer"
-                title="Formátovaný obsah zprávy"
+                title="@FrameTitle"
                 class="w-full h-[28rem] rounded-lg border border-border bg-white resize-y"
                 data-inbox-html-frame></iframe>
     }
-    else if (string.IsNullOrWhiteSpace(TextBody))
+    else if (_parts.Count == 0)
     {
         <p class="text-sm text-text-muted" data-inbox-text-empty>Zpráva nemá žádný text.</p>
     }
     else
     {
-        <pre class="whitespace-pre-wrap break-words font-sans text-sm text-text-primary" data-inbox-text>@TextBody</pre>
+        @* A quotation is collapsed where it stands: an answer written between the quoted lines stays between them. Open from the start when the
+           message is nothing but a quotation, otherwise it would look empty. *@
+        <div class="space-y-3" data-inbox-text>
+            @foreach (var part in _parts)
+            {
+                @if (part.IsQuoted)
+                {
+                    <details open="@(!_hasOwnText)" data-inbox-quote>
+                        <summary class="@QuoteSummaryClass">
+                            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">format_quote</span>
+                            Citovaná zpráva
+                        </summary>
+                        <pre class="mt-2 border-l-2 border-border-input pl-3 whitespace-pre-wrap break-words font-sans text-sm text-text-secondary" data-inbox-quote-text>@part.Text</pre>
+                    </details>
+                }
+                else
+                {
+                    <pre class="whitespace-pre-wrap break-words font-sans text-sm text-text-primary">@part.Text</pre>
+                }
+            }
+        </div>
     }
-</section>
+</div>
 
 @code {
-    private readonly string _headingId = $"inbox-body-{Guid.NewGuid():N}";
+    private const string QuoteSummaryClass =
+        "inline-flex items-center gap-1 min-h-11 sm:min-h-8 px-2 -ml-2 rounded-lg cursor-pointer list-none [&::-webkit-details-marker]:hidden text-sm font-medium text-text-secondary " +
+        "hover:bg-bg-input hover:text-text-primary transition-colors focus-visible:outline-2 focus-visible:outline-primary-strong";
+
+    private IReadOnlyList<MailTextPart> _parts = [];
+    private string? _splitText;
+    private bool _hasOwnText;
     private bool _formatted;
 
     [Parameter]
@@ -65,12 +88,28 @@
     [Parameter]
     public bool AllowLinks { get; set; }
 
+    /// <summary>The name of the frame for a screen reader; a page with several formatted messages gives each a name of its own.</summary>
+    [Parameter]
+    public string FrameTitle { get; set; } = "Formátovaný obsah zprávy";
+
     /// <summary>Empty (nothing is allowed) unless the links may open; even then no scripts, no same-origin and no forms.</summary>
     public const string LinkSandbox = "allow-popups allow-popups-to-escape-sandbox";
 
     private string Sandbox => AllowLinks ? LinkSandbox : string.Empty;
 
     private bool HasHtml => !string.IsNullOrWhiteSpace(SafeHtml);
+
+    protected override void OnParametersSet()
+    {
+        if (_splitText == TextBody)
+        {
+            return;
+        }
+
+        _splitText = TextBody;
+        _parts = MailQuotation.Split(TextBody);
+        _hasOwnText = _parts.Any(part => !part.IsQuoted);
+    }
 
     private void Toggle() => _formatted = !_formatted;
 

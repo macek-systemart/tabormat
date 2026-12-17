@@ -263,16 +263,13 @@ export async function mcpInitializeStatus(request: APIRequestContext, accessToke
   return res.status();
 }
 
-/**
- * Přihlášený klient zavolá nástroj MCP serveru (`tools/call`, bezstavový režim): vrací stav HTTP a to, zda nástroj ohlásil chybu. Odpověď serveru je
- * JSON, nebo proud událostí s jednou zprávou `data:`; test z ní potřebuje jen příznak chyby, obsah dat se tu nečte.
- */
-export async function callMcpTool(
-  request: APIRequestContext,
-  accessToken: string,
-  tool: string,
-  args: Record<string, unknown>,
-): Promise<{ status: number; isError: boolean }> {
+interface McpToolAnswer {
+  status: number;
+  result?: { isError?: boolean; structuredContent?: unknown };
+}
+
+/** `tools/call` v bezstavovém režimu. Odpověď serveru je JSON, nebo proud událostí s jednou zprávou `data:`. */
+async function mcpToolCall(request: APIRequestContext, accessToken: string, tool: string, args: Record<string, unknown>): Promise<McpToolAnswer> {
   const res = await request.post(MCP_RESOURCE, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -284,12 +281,31 @@ export async function callMcpTool(
   });
   const text = await res.text();
   const payload = text.trimStart().startsWith('{') ? text : (text.split('\n').find((line) => line.startsWith('data:')) ?? 'data: {}').slice(5);
-  let reply: { result?: { isError?: boolean } } = {};
+  let reply: { result?: McpToolAnswer['result'] } = {};
   try {
     reply = JSON.parse(payload) as typeof reply;
   } catch {
     // Odmítnuté volání nemusí mít tělo JSON: pak je z odpovědi k dispozici jen stav.
   }
 
-  return { status: res.status(), isError: reply.result?.isError === true };
+  return { status: res.status(), result: reply.result };
+}
+
+/** Přihlášený klient zavolá nástroj MCP serveru: vrací stav HTTP a to, zda nástroj ohlásil chybu; obsah dat se tu nečte. */
+export async function callMcpTool(
+  request: APIRequestContext,
+  accessToken: string,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<{ status: number; isError: boolean }> {
+  const { status, result } = await mcpToolCall(request, accessToken, tool, args);
+  return { status, isError: result?.isError === true };
+}
+
+/** Přihlášený klient zavolá čtecí nástroj MCP serveru a dostane jeho data (`structuredContent`); chyba nástroje test shodí. */
+export async function readMcpTool<T>(request: APIRequestContext, accessToken: string, tool: string, args: Record<string, unknown>): Promise<T> {
+  const { status, result } = await mcpToolCall(request, accessToken, tool, args);
+  expect({ status, isError: result?.isError === true }, `nástroj ${tool}`).toEqual({ status: 200, isError: false });
+  expect(result?.structuredContent, `nástroj ${tool} vrací data`).toBeTruthy();
+  return result!.structuredContent as T;
 }

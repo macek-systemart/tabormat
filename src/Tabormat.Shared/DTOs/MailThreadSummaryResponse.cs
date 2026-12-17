@@ -29,6 +29,9 @@ public class MailThreadSummaryResponse
     /// <summary>Every received message of the thread is in the archive (false for a thread without any).</summary>
     public bool IsArchived { get; set; }
 
+    /// <summary>The newest received message is an automatic one (a bounce, an auto-reply, bulk mail); false for a thread without any.</summary>
+    public bool IsAutomatic { get; set; }
+
     public DateTime LastMessageAt { get; set; }
 
     public MailDirection LastMessageDirection { get; set; }

@@ -46,6 +46,8 @@ public sealed class MailThreadRow
 
     public bool IsArchived { get; init; }
 
+    public bool IsAutomatic { get; init; }
+
     public bool HasAttachments { get; init; }
 
     public SenderVerificationStatus? SenderVerification { get; init; }

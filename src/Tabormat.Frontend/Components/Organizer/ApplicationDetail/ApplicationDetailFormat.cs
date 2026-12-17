@@ -28,6 +28,15 @@ internal static class ApplicationDetailFormat
         ? ApiServerError.ConnectionFailed
         : $"{what} se nepodařilo načíst. {apiErrorHandler.GetErrorMessage(ex)}";
 
+    /// <summary>The kind of an e-mail sent about an application.</summary>
+    public static (string Text, Badge.BadgeVariant Variant) EmailTypeBadge(ApplicationEmailType type) => type switch
+    {
+        ApplicationEmailType.System => ("Systém", Badge.BadgeVariant.Info),
+        ApplicationEmailType.Invoice => ("Fakturace", Badge.BadgeVariant.Warning),
+        ApplicationEmailType.Custom => ("Vlastní", Badge.BadgeVariant.Success),
+        _ => (type.ToString(), Badge.BadgeVariant.Neutral),
+    };
+
     /// <summary>
     /// What the e-mail worker reported about a sent e-mail (D-097), worded for the organizer. "Odesláno" says the server took the e-mail over,
     /// never that it arrived (the report is not a delivery receipt); a report that did not come (<c>Queued</c>, "Předáno k odeslání") is not a

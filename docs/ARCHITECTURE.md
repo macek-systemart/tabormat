@@ -576,6 +576,11 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
   `GET api/setup/status` pamatuje na dobu relace; chyba čtení = „není otevřeno“, jen `/setup` samo ji ukáže s opakováním). Po `complete` se
   vlastník přihlásí (`EmailVerifiedAction`) a poslední dva kroky běží s ním na stávajících endpointech pořadatele (karta schránky z Nastavení pošty,
   nahrání loga, profil s barvou `BrandColorField`, sdíleným s profilem); konec kroku načte značku znovu (`IBrandStyles.ApplySavedAsync`). Odkaz `SetupOpenNotice` na `/setup` je na přihlášení, registraci a úvodu jen anonymovi a jen dokud je nastavení otevřené.
+- **Konverzace pošty** (`Components/Organizer/Inbox/MailThreadConversation`) je jedna komponenta pro detail Pošty i záložku E-maily: stránky po 20
+  zprávách, nejnovější dole, přijatou zprávu po rozbalení dočte z `GET inbox/{id}` (kopie, uložení příloh, koncept AI) a označí za přečtenou (`PATCH`).
+  Zprávu kreslí `MailThreadMessage` (sbalená = jedno tlačítko), citace odděluje `Shared/MailQuotation`, tentýž kód jako náhled na serveru. Adresa
+  `/organizer/inbox/{EmailId}` jmenuje zprávu, ne vlákno: stránka načte ji, pak její konverzaci, a když se konverzace nenačte, zůstane zpráva
+  s odpověďmi a `InlineLoadError`. Záložka načítá vlákna a historii odeslaných e-mailů (stav doručení) zvlášť; správce a chyba vláken mají jen historii.
 - **Cizí obsah** (HTML z pošty, návrhy AI) jen v `iframe sandbox=""`, nikdy přímo v DOM aplikace.
 - **Styly:** Tailwind 4 (`Styles/app.css` → `wwwroot/css/app.css`, gitignored, potřebuje `npm ci`), tokeny v `@theme`
   (`--color-primary` jen jako pozadí; barvy značky za běhu přebije `api/system/branding.css`, §3.8), dark mode třídou `.dark` ze `wwwroot/js/theme-boot.js` před prvním vykreslením, fonty

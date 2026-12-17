@@ -1,5 +1,5 @@
 using System.Text;
-using System.Text.RegularExpressions;
+using Tabormat.Shared;
 
 namespace Tabormat.Application.Services.InboundMail;
 
@@ -17,20 +17,12 @@ namespace Tabormat.Application.Services.InboundMail;
 /// an ellipsis is added when something was cut.</item>
 /// </list>
 /// </summary>
-public static partial class InboundPreview
+public static class InboundPreview
 {
     /// <summary>The characters of the text the preview keeps (the ellipsis of a cut preview comes on top).</summary>
     public const int MaxLength = 140;
 
     public const string Ellipsis = "…";
-
-    // "Dne 2. 12. 2026 10:00, Jan Novák <jan@x.cz> napsal(a):", "On Wed, Dec 2, 2026 at 10:00 AM Jan <jan@x.cz> wrote:"; "Am 02.12.2026 schrieb Jan:" is not
-    // recognised. The sentence ends with a colon and is not too long (a line of the sender's own text rarely does both).
-    [GeneratedRegex(@"^(On\s.{1,250}\swrote|.{1,250}\snapsal(\(a\)|a|o)?)\s*:$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex AttributionLine();
-
-    [GeneratedRegex(@"^\s*-{2,}\s*(Original Message|Původní (zpráva|e-mail))\s*-{2,}\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex OriginalMessageSeparator();
 
     /// <summary>The preview of a text body; empty when nothing of it is left (an empty body, only quotations, a body that starts with the signature).</summary>
     public static string Of(string? textBody) => Of(textBody, MaxLength);
@@ -49,13 +41,13 @@ public static partial class InboundPreview
         foreach (var lineSpan in textBody.AsSpan().EnumerateLines())
         {
             var line = lineSpan.TrimEnd();
-            if (IsSignatureDelimiter(line) || OriginalMessageSeparator().IsMatch(line))
+            if (IsSignatureDelimiter(line) || MailQuotation.IsOriginalMessageSeparator(line))
             {
                 break;
             }
 
             var trimmed = line.TrimStart();
-            if (trimmed.IsEmpty || trimmed[0] == '>' || AttributionLine().IsMatch(trimmed))
+            if (trimmed.IsEmpty || trimmed[0] == '>' || MailQuotation.IsAttribution(trimmed))
             {
                 continue;
             }

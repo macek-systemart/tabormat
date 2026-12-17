@@ -42,6 +42,9 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   poště. Odpověď rodiče na odpověď ze schránky se nově přiřadí k přihlášce.
 - MCP: nástroj `get_mail_thread` přečte celou konverzaci včetně odeslaných zpráv a seznamu příloh, dlouhé texty po
   částech. `list_application_emails` vrací skutečný text odeslaných e-mailů místo náhledu (`bodyPreview` odpadl).
+- Pošta ukazuje celé konverzace: seznam má řádek na konverzaci s počtem zpráv, nepřečtenými a začátkem poslední zprávy,
+  detail je časová osa přijatých i odeslaných zpráv s přílohami u své zprávy, sbalenými citacemi a odpovědí dole. Odpovědět
+  jde i na starší zprávu a konverzace se stejným předmětem a adresou se nabídnou jako související.
 - Demo: ve schránce pořadatele jsou dvě konverzace o více zprávách, jedna o faktuře přihlášky a druhá mimo přihlášky.
 
 ### Změněno
@@ -57,6 +60,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Rodné číslo poslané přes API k akci, která se na něj neptá, server neuloží (dřív ho uložil, i když ho pořadatel
   neviděl). Formulář ho u takové akce nenabízel.
 - Smazání účtu rodiče datum narození dítěte smaže, místo aby ho nahradilo 1. 1. 1900.
+- Pošta: archiv, spam, smazání a hromadné akce platí pro celou konverzaci (jednu zprávu jde smazat u ní) a přiřazení
+  k přihlášce i pro ostatní zprávy téhož odesílatele v konverzaci. Starší nepřečtená zpráva zůstane nepřečtená, dokud ji
+  nerozbalíte.
+- Záložka E-maily u přihlášky ukazuje tytéž konverzace jako Pošta, každou zprávu jednou a odeslané e-maily s celým textem.
+  U starších e-mailů, jejichž text uložený není, to řekne.
 - Schválení připojení AI aplikace výslovně vyzývá zamítnout připojení, na které odkaz poslal někdo jiný, i u ověřené
   aplikace (Claude, ChatGPT).
 

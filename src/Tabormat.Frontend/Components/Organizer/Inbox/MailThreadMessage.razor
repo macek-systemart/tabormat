@@ -1,0 +1,278 @@
+@namespace Tabormat.Frontend.Components.Organizer.Inbox
+
+@using Tabormat.Frontend.Components.Organizer.ApplicationDetail
+@using Tabormat.Frontend.Components.Organizer.Overview
+
+@inject IJSRuntime JS
+
+@* One message of a conversation, received or sent (the mailbox and the E-maily tab of an application). Collapsed it is one button: who wrote it, when and
+   how the text starts. Expanded it has its headers, the text with the quotations collapsed, its own attachments and, for a received one, the notices about
+   the sender. The HTML of a received message goes only into the sandboxed frame of InboxMessageBody and its links open only when THIS sender passed the
+   check. What the list of messages does (loading, reading, answering) is the page's: the component only shows and reports. *@
+<li @ref="_element" class="scroll-mt-4" data-thread-message data-message-id="@Message.Id" data-direction="@(IsReceived ? "incoming" : "outgoing")" data-expanded="@(IsExpanded ? "true" : "false")">
+    <div role="heading" aria-level="@HeadingLevel">
+        <button type="button"
+                class="@ToggleClass"
+                aria-expanded="@(IsExpanded ? "true" : "false")"
+                aria-controls="@_panelId"
+                data-thread-message-toggle
+                @onclick="OnToggle">
+            <span class="@($"material-symbols-outlined text-[20px] shrink-0 {(IsReceived ? "text-status-info-text" : "text-text-muted")}")" aria-hidden="true">@(IsReceived ? "call_received" : "call_made")</span>
+            <span class="min-w-0 flex-1">
+                <span class="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span class="@($"min-w-0 max-w-full truncate text-sm text-text-primary {(IsUnread ? "font-bold" : "font-semibold")}")">
+                        <span class="sr-only">@(IsReceived ? "Příchozí zpráva, od:" : "Odchozí zpráva, odesílatel:") </span><span data-thread-message-sender>@Sender</span>
+                    </span>
+                    <span class="shrink-0 text-xs text-text-muted tabular-nums" data-thread-message-date>@PragueTime.FormatDateTime(Message.At)</span>
+                </span>
+                @if (!IsExpanded)
+                {
+                    <span class="block truncate text-sm text-text-muted" data-thread-message-preview>@Preview</span>
+                }
+                @if (HasFlags)
+                {
+                    <span class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        @if (IsUnread)
+                        {
+                            <span class="inline-flex" data-thread-message-unread><Badge Text="Nepřečteno" Variant="Badge.BadgeVariant.Info" Size="Badge.BadgeSize.Sm" /></span>
+                        }
+                        @if (Message.IsArchived)
+                        {
+                            <Badge Text="Archivováno" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" />
+                        }
+                        @if (Message.IsAutomatic)
+                        {
+                            <Badge Text="Automatická zpráva" Variant="Badge.BadgeVariant.Neutral" Size="Badge.BadgeSize.Sm" />
+                        }
+                        @if (Message.EmailType is { } type)
+                        {
+                            var (typeText, typeVariant) = ApplicationDetailFormat.EmailTypeBadge(type);
+                            <Badge Text="@typeText" Variant="@typeVariant" Size="Badge.BadgeSize.Sm" />
+                        }
+                        @if (Delivery is { } delivery)
+                        {
+                            <span class="inline-flex" data-message-delivery="@Message.DeliveryStatus"><Badge Text="@delivery.Text" Variant="@delivery.Variant" Size="Badge.BadgeSize.Sm" /></span>
+                        }
+                        @if (!IsExpanded && FileCount > 0)
+                        {
+                            <span class="inline-flex items-center gap-1 text-xs text-text-muted" data-thread-message-files>
+                                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">attach_file</span>
+                                @InboxLabels.Attachments(FileCount)
+                            </span>
+                        }
+                    </span>
+                }
+            </span>
+            <span class="material-symbols-outlined text-[20px] shrink-0 text-text-muted" aria-hidden="true">@(IsExpanded ? "expand_less" : "expand_more")</span>
+        </button>
+    </div>
+
+    @if (IsExpanded)
+    {
+        <div id="@_panelId" class="@PanelClass" data-thread-message-body>
+            @if (IsReceived)
+            {
+                <InboxSenderNotices Message="Message" TitleLevel="@Math.Min(HeadingLevel + 1, 6)" />
+            }
+            else if (ApplicationDetailFormat.DeliveryHint(Message.DeliveryStatus ?? EmailDeliveryStatus.Unknown) is { } hint)
+            {
+                <p class="text-sm text-text-secondary" data-message-delivery-hint>@hint</p>
+            }
+
+            <dl class="min-w-0 grid gap-x-6 gap-y-1 grid-cols-[max-content_minmax(0,1fr)] text-sm" data-inbox-headers>
+                @if (IsReceived)
+                {
+                    <dt class="font-semibold text-text-muted">Od</dt>
+                    <dd class="min-w-0 break-words text-text-primary" data-inbox-from>@FromText</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(Message.To))
+                {
+                    <dt class="font-semibold text-text-muted">Komu</dt>
+                    <dd class="min-w-0 break-words text-text-primary" data-inbox-to>@Message.To</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(Detail?.Cc))
+                {
+                    <dt class="font-semibold text-text-muted">Kopie</dt>
+                    <dd class="min-w-0 break-words text-text-primary" data-inbox-cc>@Detail.Cc</dd>
+                }
+                @if (!string.Equals(Message.Subject.Trim(), ThreadSubject?.Trim(), StringComparison.Ordinal))
+                {
+                    <dt class="font-semibold text-text-muted">Předmět</dt>
+                    <dd class="min-w-0 break-words text-text-primary" data-thread-message-subject>@InboxLabels.Subject(Message.Subject)</dd>
+                }
+                @if (Detail?.SentDate is { } sent)
+                {
+                    @* The moment in the heading is when the message was received; this one wrote the sender's computer. *@
+                    <dt class="font-semibold text-text-muted">Odesláno</dt>
+                    <dd class="text-text-primary" data-inbox-sent>@PragueTime.FormatDateTime(sent)</dd>
+                }
+                @if (Assignment is not null)
+                {
+                    <dt class="font-semibold text-text-muted">Přiřazení</dt>
+                    <dd class="min-w-0 break-words text-text-primary">@Assignment</dd>
+                }
+            </dl>
+
+            @if (!Message.IsTextStored)
+            {
+                <p class="text-sm text-text-muted" data-thread-message-not-stored>
+                    Text tohoto e-mailu není uložený. Tabormat ukládá texty odeslaných e-mailů až od verze 1.1.0 a text odpovědi smaže spolu se zprávou, na kterou odpovídala.
+                </p>
+            }
+            else if (!IsReceived && Message.TextBody is null)
+            {
+                <p class="text-sm text-text-muted" data-thread-message-hidden>Text odpovědi z pošty pořadatele vidí jen pořadatel.</p>
+            }
+            else
+            {
+                <InboxMessageBody TextBody="@Message.TextBody"
+                                  SafeHtml="@Message.SafeHtml"
+                                  AllowLinks="@(Message.SenderVerification == SenderVerificationStatus.Verified)"
+                                  FrameTitle="@($"Formátovaný obsah zprávy, {Sender}, {PragueTime.FormatDateTime(Message.At)}")" />
+            }
+
+            @if (Message.Attachments.Count > 0)
+            {
+                @if (!IsReceived)
+                {
+                    <div class="space-y-1" data-thread-message-sent-files>
+                        <p id="@_filesId" class="text-sm font-bold text-text-primary">Přílohy <span class="font-medium text-text-muted">(@Message.Attachments.Count)</span></p>
+                        <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-secondary" aria-labelledby="@_filesId">
+                            @foreach (var file in Message.Attachments)
+                            {
+                                <li class="inline-flex items-center gap-1 min-w-0">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">attach_file</span>
+                                    <span class="break-all">@file.FileName@(file.Size is { } size ? $" ({FileSize.Format(size)})" : string.Empty)</span>
+                                </li>
+                            }
+                        </ul>
+                        <p class="text-xs text-text-muted">Soubory odeslaných e-mailů Tabormat neukládá.</p>
+                    </div>
+                }
+                else if (Detail is not null)
+                {
+                    <InboxAttachmentList OrganizerId="OrganizerId" Message="Detail" />
+                }
+                else if (DetailError is not null)
+                {
+                    <InlineLoadError Message="@DetailError" OnRetry="OnDetailRetry" />
+                }
+                else
+                {
+                    <p class="text-sm text-text-muted" role="status" aria-busy="true" data-thread-message-files-loading>Načítání příloh…</p>
+                }
+            }
+
+            @if (Actions is not null)
+            {
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 -ml-3" data-thread-message-actions>@Actions</div>
+            }
+        </div>
+    }
+</li>
+
+@code {
+    private const string ToggleClass =
+        "flex w-full items-start gap-3 px-4 sm:px-6 py-3 min-h-11 text-left hover:bg-bg-page dark:hover:bg-white/5 transition-colors " +
+        "focus-visible:bg-bg-page focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-strong";
+
+    // From sm up the content starts under the name of the sender, on a phone it has the whole width.
+    private const string PanelClass = "px-4 sm:pl-[3.5rem] sm:pr-6 pt-1 pb-5 space-y-4";
+
+    // The line of a preview is cut by CSS; more than this is never seen.
+    private const int PreviewLength = 400;
+
+    private readonly string _panelId = $"thread-message-{Guid.NewGuid():N}";
+    private readonly string _filesId = $"thread-message-files-{Guid.NewGuid():N}";
+    private ElementReference _element;
+    private string? _preview;
+
+    /// <summary>The organizer whose mailbox it is; not used for a sent message.</summary>
+    [Parameter]
+    public Guid OrganizerId { get; set; }
+
+    [Parameter, EditorRequired]
+    public MailThreadMessageResponse Message { get; set; } = null!;
+
+    /// <summary>The subject the page shows for the whole conversation: a message with another one says its own.</summary>
+    [Parameter]
+    public string? ThreadSubject { get; set; }
+
+    [Parameter]
+    public bool IsExpanded { get; set; }
+
+    [Parameter]
+    public EventCallback OnToggle { get; set; }
+
+    /// <summary>The whole e-mail of the mailbox, once it is loaded: the copy recipients, the sender's date, and what saving an attachment needs.</summary>
+    [Parameter]
+    public InboxMessageDetailResponse? Detail { get; set; }
+
+    [Parameter]
+    public string? DetailError { get; set; }
+
+    [Parameter]
+    public EventCallback OnDetailRetry { get; set; }
+
+    /// <summary>Where the message belongs, when it is not where the conversation is.</summary>
+    [Parameter]
+    public RenderFragment? Assignment { get; set; }
+
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>The level of the heading the button stands in.</summary>
+    [Parameter]
+    public int HeadingLevel { get; set; } = 2;
+
+    /// <summary>The page opens at this message: brought into view when it would start below the fold.</summary>
+    [Parameter]
+    public bool Reveal { get; set; }
+
+    private bool IsReceived => Message.Direction == MailDirection.Received;
+
+    private bool IsUnread => IsReceived && !Message.IsRead;
+
+    private int FileCount => Message.Attachments.Count(a => !a.IsInline);
+
+    private (string Text, Badge.BadgeVariant Variant)? Delivery => Message.DeliveryStatus is { } status ? ApplicationDetailFormat.DeliveryBadge(status) : null;
+
+    private bool HasFlags => IsUnread || Message.IsArchived || Message.IsAutomatic || Message.EmailType is not null || Delivery is not null || (!IsExpanded && FileCount > 0);
+
+    private string Sender => IsReceived ? InboxLabels.Sender(Message.FromName, Message.FromAddress) : Message.SentByUserName ?? "Systém";
+
+    private string FromText =>
+        string.IsNullOrWhiteSpace(Message.FromName) ? InboxLabels.Sender(null, Message.FromAddress)
+        : string.IsNullOrWhiteSpace(Message.FromAddress) ? Message.FromName.Trim()
+        : $"{Message.FromName.Trim()} <{Message.FromAddress.Trim()}>";
+
+    private string Preview => _preview ??=
+        !Message.IsTextStored ? "Text není uložený."
+        : !IsReceived && Message.TextBody is null ? "Text vidí jen pořadatel."
+        : StartOf(Message.TextBody) is { Length: > 0 } start ? start
+        : "Bez textu.";
+
+    // The start of what the sender wrote; of a message that only quotes, the start of the quotation.
+    private static string StartOf(string? text)
+    {
+        var parts = MailQuotation.Split(text);
+        var part = parts.FirstOrDefault(p => !p.IsQuoted) ?? parts.FirstOrDefault();
+        if (part is null)
+        {
+            return string.Empty;
+        }
+
+        var head = part.Text.Length > PreviewLength ? part.Text[..PreviewLength] : part.Text;
+        return string.Join(' ', head.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    protected override void OnParametersSet() => _preview = null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Reveal)
+        {
+            await JS.InvokeVoidAsync("Tabormat.revealIfBelow", _element);
+        }
+    }
+}

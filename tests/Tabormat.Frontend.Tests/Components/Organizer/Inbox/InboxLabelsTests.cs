@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using Tabormat.Frontend.Components.Organizer.Inbox;
+using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Components.Organizer.Inbox;
 
@@ -48,7 +50,25 @@ public class InboxLabelsTests
     public void Messages_AgreesWithTheNumber(int count, string expected) =>
         Assert.That(InboxLabels.Messages(count), Is.EqualTo(expected));
 
+    [TestCase(1, "1 konverzace")]
+    [TestCase(3, "3 konverzace")]
+    [TestCase(5, "5 konverzací")]
+    public void Conversations_AgreesWithTheNumber(int count, string expected) =>
+        Assert.That(InboxLabels.Conversations(count), Is.EqualTo(expected));
+
     [Test]
     public void Selected_SaysHowManyAreSelected() =>
-        Assert.That(InboxLabels.Selected(3), Is.EqualTo("Vybráno: 3 zprávy"));
+        Assert.That(InboxLabels.Selected(3), Is.EqualTo("Vybráno: 3 konverzace"));
+
+    [TestCase(1, "1 nepřečtená", "1 nepřiřazená zpráva")]
+    [TestCase(2, "2 nepřečtené", "2 nepřiřazené zprávy")]
+    [TestCase(7, "7 nepřečtených", "7 nepřiřazených zpráv")]
+    public void TheCountsInAConversation_AgreeWithTheNumber(int count, string unread, string unassigned) =>
+        Assert.That((InboxLabels.UnreadShort(count), InboxLabels.Unassigned(count)), Is.EqualTo((unread, unassigned)));
+
+    [TestCase(MailDirection.Received, "Dobrý den", "Dobrý den")]
+    [TestCase(MailDirection.Sent, "Dobrý den", "Odchozí: Dobrý den")]
+    [TestCase(MailDirection.Sent, " ", "")]
+    public void LastMessage_SaysWhenItIsTheOrganizersOwn(MailDirection direction, string preview, string expected) =>
+        Assert.That(InboxLabels.LastMessage(new MailThreadSummaryResponse { LastMessageDirection = direction, LastMessagePreview = preview }), Is.EqualTo(expected));
 }

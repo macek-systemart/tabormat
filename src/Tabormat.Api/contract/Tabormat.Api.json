@@ -28781,6 +28781,9 @@
           "isArchived": {
             "type": "boolean"
           },
+          "isAutomatic": {
+            "type": "boolean"
+          },
           "lastMessageAt": {
             "type": "string",
             "format": "date-time"

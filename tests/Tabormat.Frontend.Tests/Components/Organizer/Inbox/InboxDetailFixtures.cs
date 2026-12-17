@@ -11,6 +11,7 @@ internal static class InboxDetail
 {
     public static readonly Guid OrganizerId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid EmailId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    public static readonly Guid ThreadId = Guid.Parse("21212121-2121-2121-2121-212121212121");
     public static readonly Guid CampId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     public static readonly Guid ApplicationId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     public static readonly Guid OtherApplicationId = Guid.Parse("55555555-5555-5555-5555-555555555555");
@@ -37,6 +38,7 @@ internal static class InboxDetail
         var message = new InboxMessageDetailResponse
         {
             Id = EmailId,
+            ThreadId = ThreadId,
             FromAddress = "matka@rodic.test",
             FromName = "Jana Nováková",
             To = "tabor@pripravy.test",
@@ -55,6 +57,73 @@ internal static class InboxDetail
             ApplicationChildName = "Ondřej Testový",
             Attachments = [Attachment()],
             Suggestions = [Candidate()],
+        };
+        customize?.Invoke(message);
+        return message;
+    }
+
+    /// <summary>An answer the organizer sent to a message of the mailbox.</summary>
+    public static InboxSentReplyResponse SentReply(Action<InboxSentReplyResponse>? customize = null)
+    {
+        var reply = new InboxSentReplyResponse
+        {
+            Id = Guid.NewGuid(),
+            SentAt = new DateTime(2026, 12, 2, 8, 30, 0, DateTimeKind.Utc),
+            Recipient = "matka@rodic.test",
+            Subject = "Re: Potvrzení od lékaře",
+            Body = "Děkujeme, potvrzení jsme přijali.",
+            DeliveryStatus = EmailDeliveryStatus.Sent,
+        };
+        customize?.Invoke(reply);
+        return reply;
+    }
+
+    /// <summary>A received message as a conversation has it: the same e-mail as <see cref="Message"/>.</summary>
+    public static MailThreadMessageResponse Received(Action<InboxMessageDetailResponse>? customize = null) => Received(Message(customize));
+
+    public static MailThreadMessageResponse Received(InboxMessageDetailResponse message) => new()
+    {
+        Id = message.Id,
+        Direction = MailDirection.Received,
+        At = message.ReceivedAt,
+        FromAddress = message.FromAddress,
+        FromName = message.FromName,
+        To = message.To,
+        Subject = message.Subject,
+        TextBody = message.TextBody,
+        IsTextStored = true,
+        SafeHtml = message.SafeHtml,
+        Attachments = [.. message.Attachments.Select(a => new MailThreadAttachmentResponse { Id = a.Id, FileName = a.FileName, ContentType = a.ContentType, Size = a.Size, IsInline = a.IsInline })],
+        IsRead = message.IsRead,
+        IsArchived = message.IsArchived,
+        IsAutomatic = message.IsAutomatic,
+        CanReply = message.CanReply,
+        ReplyAddress = message.ReplyAddress,
+        SenderVerification = message.SenderVerification,
+        SenderVerificationReason = message.SenderVerificationReason,
+        HasMessageIdConflict = message.HasMessageIdConflict,
+        HasAiReplyDraft = message.AiReplyDraft is not null,
+        AssignmentSource = message.AssignmentSource,
+        CampId = message.CampId,
+        CampName = message.CampName,
+        ApplicationId = message.ApplicationId,
+        ApplicationChildName = message.ApplicationChildName,
+    };
+
+    /// <summary>A sent message of a conversation: an answer from the mailbox unless the test makes it an e-mail about the application.</summary>
+    public static MailThreadMessageResponse Sent(Action<MailThreadMessageResponse>? customize = null)
+    {
+        var message = new MailThreadMessageResponse
+        {
+            Id = Guid.NewGuid(),
+            Direction = MailDirection.Sent,
+            At = new DateTime(2026, 12, 2, 8, 30, 0, DateTimeKind.Utc),
+            To = "matka@rodic.test",
+            Subject = "Re: Potvrzení od lékaře",
+            TextBody = "Dobrý den,\nděkujeme, potvrzení jsme přijali.",
+            IsTextStored = true,
+            SentByUserName = "Tomáš Testovič",
+            DeliveryStatus = EmailDeliveryStatus.Sent,
         };
         customize?.Invoke(message);
         return message;
@@ -85,15 +154,44 @@ internal sealed class FakeInboxReplyClient : IInboxReplyClient
     }
 }
 
-/// <summary>The API of the mailbox for the detail: records what was asked and answers from the properties; the quick replies of the picker under the text field come from the base.</summary>
+/// <summary>
+/// The API of the mailbox for the detail: records what was asked and answers from the properties; the quick replies of the picker under the text field come from the base.
+/// The conversation is put together from the e-mails, as the server does it: <see cref="Detail"/>, <see cref="Others"/>, the answers of them all and <see cref="SentEmails"/>;
+/// so what an action changed in an e-mail is in the conversation the next time it is read.
+/// </summary>
 internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
 {
     public InboxMessageDetailResponse Detail { get; set; } = InboxDetail.Message();
+
+    /// <summary>The other received messages of the conversation.</summary>
+    public List<InboxMessageDetailResponse> Others { get; } = new();
+
+    /// <summary>The e-mails the platform sent about the application in the same conversation.</summary>
+    public List<MailThreadMessageResponse> SentEmails { get; } = new();
+
+    public List<MailThreadSummaryResponse> Related { get; set; } = new();
+
+    /// <summary>Which messages the conversation of an application has; all of them when null.</summary>
+    public Func<MailThreadMessageResponse, bool>? BelongsToApplication { get; set; }
+
+    public List<(Guid ThreadId, Guid? ApplicationId, int Page)> ThreadReads { get; } = new();
+    public Exception? ThreadError { get; set; }
+    public int ThreadErrorFromPage { get; set; } = 1;
+    public Queue<TaskCompletionSource<MailThreadResponse>> PendingThreads { get; } = new();
+
+    public List<(Guid[] Ids, InboxBulkAction Action)> Bulks { get; } = new();
+    public Exception? BulkError { get; set; }
+
+    /// <summary>What the server says it changed; the number of the messages when null.</summary>
+    public int? BulkAffected { get; set; }
+
+    public List<Guid> DetailReads { get; } = new();
     public Exception? GetError { get; set; }
     public int GetCount { get; private set; }
     public Queue<TaskCompletionSource<InboxMessageDetailResponse>> PendingGets { get; } = new();
 
     public List<UpdateInboxMessageRequest> Updates { get; } = new();
+    public List<Guid> UpdatedIds { get; } = new();
     public Exception? UpdateError { get; set; }
 
     public List<Guid> Deletes { get; } = new();
@@ -103,6 +201,7 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
     public Exception? DraftDiscardError { get; set; }
 
     public List<AssignInboxMessageRequest> Assignments { get; } = new();
+    public List<Guid> AssignedIds { get; } = new();
     public InboxMessageDetailResponse? AssignResult { get; set; }
     public Exception? AssignError { get; set; }
 
@@ -140,12 +239,98 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
     public override Task<InboxMessageDetailResponse> GetInboxMessageAsync(Guid organizerId, Guid emailId, CancellationToken cancellationToken = default)
     {
         GetCount++;
+        DetailReads.Add(emailId);
         if (PendingGets.Count > 0)
         {
             return PendingGets.Dequeue().Task;
         }
 
-        return GetError is not null ? Task.FromException<InboxMessageDetailResponse>(GetError) : Task.FromResult(Detail);
+        return GetError is not null ? Task.FromException<InboxMessageDetailResponse>(GetError) : Task.FromResult(EmailOf(emailId));
+    }
+
+    private IEnumerable<InboxMessageDetailResponse> Emails => Others.Append(Detail);
+
+    private InboxMessageDetailResponse EmailOf(Guid id) => Others.FirstOrDefault(m => m.Id == id) ?? Detail;
+
+    /// <summary>The conversation as the server has it now.</summary>
+    public List<MailThreadMessageResponse> Conversation =>
+    [
+        .. Emails.Select(InboxDetail.Received)
+            .Concat(Emails.SelectMany(m => m.Replies.Select(reply => InboxDetail.Sent(sent =>
+            {
+                sent.Id = reply.Id;
+                sent.At = reply.SentAt;
+                sent.To = reply.Recipient;
+                sent.Subject = reply.Subject;
+                sent.TextBody = reply.Body;
+                sent.DeliveryStatus = reply.DeliveryStatus;
+                sent.AnswersMessageId = m.Id;
+                sent.Attachments = [.. reply.Attachments.Select(a => new MailThreadAttachmentResponse { FileName = a.FileName, Size = a.Size })];
+            }))))
+            .Concat(SentEmails)
+            .OrderByDescending(m => m.At)
+    ];
+
+    public override Task<MailThreadResponse> GetInboxThreadAsync(
+        Guid organizerId, Guid threadId, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default) =>
+        ReadThread(threadId, null, page ?? 1, pageSize ?? 20, Conversation);
+
+    public override Task<MailThreadResponse> GetApplicationMailThreadAsync(
+        Guid applicationId, Guid threadId, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default) =>
+        ReadThread(threadId, applicationId, page ?? 1, pageSize ?? 20, [.. Conversation.Where(m => BelongsToApplication?.Invoke(m) ?? true)]);
+
+    private Task<MailThreadResponse> ReadThread(Guid threadId, Guid? applicationId, int page, int pageSize, List<MailThreadMessageResponse> messages)
+    {
+        ThreadReads.Add((threadId, applicationId, page));
+        if (PendingThreads.Count > 0)
+        {
+            return PendingThreads.Dequeue().Task;
+        }
+
+        if (ThreadError is not null && page >= ThreadErrorFromPage)
+        {
+            return Task.FromException<MailThreadResponse>(ThreadError);
+        }
+
+        var received = messages.Where(m => m.Direction == MailDirection.Received).ToList();
+        return Task.FromResult(new MailThreadResponse
+        {
+            Thread = new MailThreadSummaryResponse
+            {
+                Id = threadId,
+                Subject = messages[^1].Subject,
+                CounterpartyAddress = "matka@rodic.test",
+                CounterpartyName = "Jana Nováková",
+                MessageCount = messages.Count,
+                UnreadCount = received.Count(m => !m.IsRead && !m.IsArchived),
+                IsArchived = received.Count > 0 && received.All(m => m.IsArchived),
+                LastMessageAt = messages[0].At,
+                LastMessageDirection = messages[0].Direction,
+                ReceivedMessageIds = [.. received.Select(m => m.Id)],
+            },
+            Messages = new PaginatedResponse<MailThreadMessageResponse>
+            {
+                Items = [.. messages.Skip((page - 1) * pageSize).Take(pageSize)], Page = page, PageSize = pageSize, TotalCount = messages.Count,
+            },
+            Related = applicationId is null ? Related : [],
+        });
+    }
+
+    public override Task<InboxBulkResponse> BulkUpdateInboxMessagesAsync(Guid organizerId, InboxBulkRequest body, CancellationToken cancellationToken = default)
+    {
+        Bulks.Add((body.Ids.ToArray(), body.Action!.Value));
+        if (BulkError is not null)
+        {
+            return Task.FromException<InboxBulkResponse>(BulkError);
+        }
+
+        foreach (var email in Emails.Where(m => body.Ids.Contains(m.Id)))
+        {
+            email.IsRead = body.Action switch { InboxBulkAction.Read => true, InboxBulkAction.Unread => false, _ => email.IsRead };
+            email.IsArchived = body.Action switch { InboxBulkAction.Archive => true, InboxBulkAction.Unarchive => false, _ => email.IsArchived };
+        }
+
+        return Task.FromResult(new InboxBulkResponse { Affected = BulkAffected ?? body.Ids.Count });
     }
 
     public override Task<InboxMessageStateResponse> UpdateInboxMessageAsync(
@@ -157,11 +342,15 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
             return Task.FromException<InboxMessageStateResponse>(UpdateError);
         }
 
+        var email = EmailOf(emailId);
+        email.IsRead = body.IsRead ?? email.IsRead;
+        email.IsArchived = body.IsArchived ?? email.IsArchived;
+        UpdatedIds.Add(emailId);
         return Task.FromResult(new InboxMessageStateResponse
         {
             Id = emailId,
-            IsRead = body.IsRead ?? Detail.IsRead,
-            IsArchived = body.IsArchived ?? Detail.IsArchived,
+            IsRead = email.IsRead,
+            IsArchived = email.IsArchived,
             Deleted = body.IsSpam == true,
         });
     }
@@ -169,7 +358,18 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
     public override Task DeleteInboxMessageAsync(Guid organizerId, Guid emailId, CancellationToken cancellationToken = default)
     {
         Deletes.Add(emailId);
-        return DeleteError is not null ? Task.FromException(DeleteError) : Task.CompletedTask;
+        if (DeleteError is not null)
+        {
+            return Task.FromException(DeleteError);
+        }
+
+        if (emailId == Detail.Id && Others.Count > 0)
+        {
+            Detail = Others[0];
+        }
+
+        Others.RemoveAll(m => m.Id == emailId || m.Id == Detail.Id);
+        return Task.CompletedTask;
     }
 
     public override Task DiscardInboxReplyDraftAsync(Guid organizerId, Guid emailId, CancellationToken cancellationToken = default)
@@ -182,17 +382,32 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
         Guid organizerId, Guid emailId, AssignInboxMessageRequest body, CancellationToken cancellationToken = default)
     {
         Assignments.Add(body);
+        AssignedIds.Add(emailId);
         if (AssignError is not null)
         {
             return Task.FromException<InboxMessageDetailResponse>(AssignError);
         }
 
-        return Task.FromResult(AssignResult ?? InboxDetail.Message(m =>
+        var before = EmailOf(emailId);
+        var assigned = AssignResult ?? InboxDetail.Message(m =>
         {
+            m.Id = emailId;
+            m.ReceivedAt = before.ReceivedAt;
+            m.TextBody = before.TextBody;
             m.ApplicationId = body.ApplicationId;
             m.CampId = body.CampId ?? (body.ApplicationId is null ? null : InboxDetail.CampId);
             m.AssignmentSource = InboundAssignmentSource.Manual;
-        }));
+        });
+        if (Others.IndexOf(before) is var index and >= 0)
+        {
+            Others[index] = assigned;
+        }
+        else
+        {
+            Detail = assigned;
+        }
+
+        return Task.FromResult(assigned);
     }
 
     public override Task<ICollection<InboxApplicationCandidateResponse>> FindInboxApplicationCandidatesAsync(

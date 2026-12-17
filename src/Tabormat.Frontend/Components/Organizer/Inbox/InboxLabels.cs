@@ -1,6 +1,7 @@
 using System.Globalization;
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Services;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Components.Organizer.Inbox;
@@ -30,8 +31,11 @@ public static class InboxLabels
     /// <summary>"3 zprávy" (the number is part of the text).</summary>
     public static string Messages(int count) => CzechPlural.Format(count, "zpráva", "zprávy", "zpráv");
 
-    /// <summary>"Vybráno: 3 zprávy".</summary>
-    public static string Selected(int count) => $"Vybráno: {Messages(count)}";
+    /// <summary>"2 konverzace" (the number is part of the text).</summary>
+    public static string Conversations(int count) => CzechPlural.Format(count, "konverzace", "konverzace", "konverzací");
+
+    /// <summary>"Vybráno: 2 konverzace".</summary>
+    public static string Selected(int count) => $"Vybráno: {Conversations(count)}";
 
     /// <summary>The sender as a person reads him: the name the sender wrote, otherwise the address.</summary>
     public static string Sender(string? name, string? address) =>
@@ -44,6 +48,18 @@ public static class InboxLabels
     /// <summary>"3 nepřečtené zprávy" (the number is part of the text).</summary>
     public static string Unread(int count) =>
         CzechPlural.Format(count, "nepřečtená zpráva", "nepřečtené zprávy", "nepřečtených zpráv");
+
+    /// <summary>"2 nepřečtené", next to the number of the messages of a conversation.</summary>
+    public static string UnreadShort(int count) => CzechPlural.Format(count, "nepřečtená", "nepřečtené", "nepřečtených");
+
+    /// <summary>"1 nepřiřazená zpráva", of a conversation whose other messages belong somewhere.</summary>
+    public static string Unassigned(int count) => CzechPlural.Format(count, "nepřiřazená zpráva", "nepřiřazené zprávy", "nepřiřazených zpráv");
+
+    /// <summary>The start of the last message of a conversation; a sent one says so ("Odchozí: Dobrý den, …"; not "Odesláno", which is a state of the delivery).</summary>
+    public static string LastMessage(MailThreadSummaryResponse thread) =>
+        string.IsNullOrWhiteSpace(thread.LastMessagePreview) ? string.Empty
+        : thread.LastMessageDirection == MailDirection.Sent ? $"Odchozí: {thread.LastMessagePreview}"
+        : thread.LastMessagePreview;
 
     /// <summary>"2 přílohy".</summary>
     public static string Attachments(int count) => CzechPlural.Format(count, "příloha", "přílohy", "příloh");

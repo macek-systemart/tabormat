@@ -51,6 +51,30 @@ public class InboxMessageBodyTests
         });
     }
 
+    // The quotation of an answer is collapsed where it stands; what the sender wrote himself is in view.
+    [Test]
+    public void AQuotation_IsCollapsed_UnderASummaryOfItsOwn()
+    {
+        var cut = Render("V sobotu ráno.\n\nDne 1. 12. 2026 tábor napsal(a):\n> Kdy přijedete?\n> Děkujeme.", null);
+
+        var quote = cut.Find("details[data-inbox-quote]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(quote.HasAttribute("open"), Is.False);
+            Assert.That(quote.QuerySelector("summary")!.TextContent, Does.Contain("Citovaná zpráva"));
+            Assert.That(cut.Find("[data-inbox-quote-text]").TextContent, Does.Contain("Dne 1. 12. 2026 tábor napsal(a):").And.Contain("> Kdy přijedete?"), "the whole quotation is there, with who wrote it");
+            Assert.That(cut.Find("[data-inbox-text] > pre").TextContent.Trim(), Is.EqualTo("V sobotu ráno."));
+        });
+    }
+
+    [Test]
+    public void AMessageThatOnlyQuotes_IsOpenFromTheStart()
+    {
+        var cut = Render("> Kdy přijedete?", null);
+
+        Assert.That(cut.Find("details[data-inbox-quote]").HasAttribute("open"), Is.True, "a collapsed one would look like an empty message");
+    }
+
     [Test]
     public void EmptyText_SaysSo()
     {
@@ -210,7 +234,7 @@ public class InboxSenderNoticesTests
     public void TearDown() => _ctx.Dispose();
 
     private IRenderedComponent<InboxSenderNotices> Render(Action<InboxMessageDetailResponse>? customize = null) =>
-        _ctx.Render<InboxSenderNotices>(p => p.Add(x => x.Message, InboxDetail.Message(customize)));
+        _ctx.Render<InboxSenderNotices>(p => p.Add(x => x.Message, InboxDetail.Received(customize)));
 
     private static string Kinds(IRenderedComponent<InboxSenderNotices> cut) =>
         string.Join(",", cut.FindAll("[data-inbox-notice]").Select(n => n.GetAttribute("data-inbox-notice")));

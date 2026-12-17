@@ -16,7 +16,7 @@ using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Pages.Organizer;
 
-/// <summary>/organizer/inbox (E3b-1, D-101): the list of the mailbox, its filters in the query string, search, paging and the empty states.</summary>
+/// <summary>/organizer/inbox (E3b-1, D-101): the list of the mailbox by conversations, its filters in the query string, search, paging and the empty states.</summary>
 [TestFixture]
 public class InboxTests
 {
@@ -65,17 +65,28 @@ public class InboxTests
 
     private string CurrentAddress => "/" + _navigation.ToBaseRelativePath(_navigation.Uri);
 
-    private static InboxListItemResponse Message(Action<InboxListItemResponse>? customize = null)
+    /// <summary>A conversation of one read message of a parent, unless the test says otherwise.</summary>
+    private static MailThreadSummaryResponse Message(Action<MailThreadSummaryResponse>? customize = null)
     {
-        var message = new InboxListItemResponse
+        var thread = new MailThreadSummaryResponse
         {
-            Id = Guid.NewGuid(), FromAddress = "matka@rodic.test", FromName = "Jana Nováková", Subject = "Dotaz k táboru",
-            ReceivedAt = new DateTime(2026, 12, 1, 14, 5, 0, DateTimeKind.Utc), IsRead = true,
-            SenderVerification = SenderVerificationStatus.Verified,
+            Id = Guid.NewGuid(), CounterpartyAddress = "matka@rodic.test", CounterpartyName = "Jana Nováková", Subject = "Dotaz k táboru", MessageCount = 1,
+            LastMessageAt = new DateTime(2026, 12, 1, 14, 5, 0, DateTimeKind.Utc), LastMessageDirection = MailDirection.Received,
+            SenderVerification = SenderVerificationStatus.Verified, ReceivedMessageIds = [Guid.NewGuid()],
         };
-        customize?.Invoke(message);
-        return message;
+        customize?.Invoke(thread);
+        return thread;
     }
+
+    /// <summary>A conversation with the given number of received messages, the newest first, and one answer.</summary>
+    private static MailThreadSummaryResponse Conversation(int received, Action<MailThreadSummaryResponse>? customize = null) => Message(t =>
+    {
+        t.ReceivedMessageIds = [.. Enumerable.Range(0, received).Select(_ => Guid.NewGuid())];
+        t.MessageCount = received + 1;
+        customize?.Invoke(t);
+    });
+
+    private static Guid NewestOf(MailThreadSummaryResponse thread) => thread.ReceivedMessageIds[0];
 
     // ===== Request and filters =====
 
@@ -249,7 +260,7 @@ public class InboxTests
 
         var cut = Render();
 
-        var row = cut.Find($"[data-inbox-row][data-email-id='{message.Id}']");
+        var row = cut.Find($"[data-inbox-row][data-email-id='{NewestOf(message)}']");
         Assert.Multiple(() =>
         {
             Assert.That(row.QuerySelector("[data-inbox-sender]")!.TextContent.Trim(), Is.EqualTo("Jana Nováková"));
@@ -257,7 +268,7 @@ public class InboxTests
             Assert.That(row.QuerySelector("[data-inbox-date] [aria-hidden=true]")!.TextContent.Trim(), Is.EqualTo("1. 12."), "this year, so the day");
             Assert.That(row.QuerySelector("[data-inbox-date]")!.GetAttribute("title"), Is.EqualTo("01.12.2026 15:05"), "the whole date in Prague time");
             Assert.That(row.QuerySelector("[data-inbox-date] .sr-only")!.TextContent.Trim(), Is.EqualTo("01.12.2026 15:05"), "and for a screen reader");
-            Assert.That(row.QuerySelector("a")!.GetAttribute("href"), Is.EqualTo($"/organizer/inbox/{message.Id}"));
+            Assert.That(row.QuerySelector("a")!.GetAttribute("href"), Is.EqualTo($"/organizer/inbox/{NewestOf(message)}"));
         });
     }
 
@@ -276,7 +287,7 @@ public class InboxTests
     public void Row_Date_FollowsTheDayOfPrague(string now, string receivedAt, string expected)
     {
         _time.SetUtcNow(DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture));
-        _api.Items = [Message(m => m.ReceivedAt = DateTime.Parse(receivedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal))];
+        _api.Items = [Message(m => m.LastMessageAt = DateTime.Parse(receivedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal))];
 
         var cut = Render();
 
@@ -288,7 +299,7 @@ public class InboxTests
     [Test]
     public void Row_ShowsThePreviewAsPlainText_UnderTheSubject()
     {
-        _api.Items = [Message(m => m.Preview = "Dobrý den, <b>dcera</b> nemůže přijet & prosím o omluvu")];
+        _api.Items = [Message(m => m.LastMessagePreview = "Dobrý den, <b>dcera</b> nemůže přijet & prosím o omluvu")];
 
         var cut = Render();
 
@@ -306,7 +317,7 @@ public class InboxTests
     [TestCase("   ")]
     public void Row_WithoutAPreview_HasNoEmptyLine(string? preview)
     {
-        _api.Items = [Message(m => m.Preview = preview!)];
+        _api.Items = [Message(m => m.LastMessagePreview = preview!)];
 
         var cut = Render();
 
@@ -316,7 +327,7 @@ public class InboxTests
     [Test]
     public void Row_Replied_SaysSo_AndAnUnansweredOneDoesNot()
     {
-        var replied = Message(m => m.IsReplied = true);
+        var replied = Message(m => m.LastMessageDirection = MailDirection.Sent);
         var open = Message();
         _api.Items = [replied, open];
 
@@ -324,14 +335,14 @@ public class InboxTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find($"[data-email-id='{replied.Id}'] [data-inbox-replied]").TextContent, Does.Contain("Odpovězeno"));
-            Assert.That(cut.FindAll($"[data-email-id='{open.Id}'] [data-inbox-replied]"), Is.Empty);
+            Assert.That(cut.Find($"[data-email-id='{NewestOf(replied)}'] [data-inbox-replied]").TextContent, Does.Contain("Odpovězeno"));
+            Assert.That(cut.FindAll($"[data-email-id='{NewestOf(open)}'] [data-inbox-replied]"), Is.Empty);
         });
     }
 
     // axe: nested-interactive. The box is next to the link of the row, never inside it.
     [Test]
-    public void Row_HasASelectBox_ThatIsNotInsideTheLink_AndIsNamedByTheMessage()
+    public void Row_HasASelectBox_ThatIsNotInsideTheLink_AndIsNamedByTheConversation()
     {
         _api.Items = [Message()];
 
@@ -340,7 +351,7 @@ public class InboxTests
         var box = cut.Find("[data-inbox-row-select]");
         Assert.Multiple(() =>
         {
-            Assert.That(box.GetAttribute("aria-label"), Is.EqualTo("Vybrat zprávu: Jana Nováková, Dotaz k táboru"));
+            Assert.That(box.GetAttribute("aria-label"), Is.EqualTo("Vybrat konverzaci: Jana Nováková, Dotaz k táboru"));
             Assert.That(box.Closest("a"), Is.Null);
             Assert.That(cut.FindAll("[data-inbox-row-link] input, [data-inbox-row-link] button"), Is.Empty);
         });
@@ -349,7 +360,7 @@ public class InboxTests
     [Test]
     public void Selecting_ShowsTheCount_AndTheBulkBar_AndNothingSelectedShowsMarkAllRead()
     {
-        _api.Items = [Message(m => m.IsRead = false), Message(), Message()];
+        _api.Items = [Message(m => m.UnreadCount = 1), Message(), Message()];
         var cut = Render();
         Assert.Multiple(() =>
         {
@@ -363,8 +374,8 @@ public class InboxTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 zprávy"));
-            Assert.That(cut.Find("[data-inbox-selection-status]").TextContent, Is.EqualTo("Vybráno: 2 zprávy"));
+            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 konverzace"));
+            Assert.That(cut.Find("[data-inbox-selection-status]").TextContent, Is.EqualTo("Vybráno: 2 konverzace"));
             Assert.That(cut.FindAll("[data-inbox-bulk]").Select(b => b.GetAttribute("data-inbox-bulk")),
                 Is.EqualTo(new[] { "read", "unread", "archive", "spam", "delete" }));
             Assert.That(cut.FindAll("[data-inbox-mark-all-read]"), Is.Empty, "the bar replaces it");
@@ -383,7 +394,7 @@ public class InboxTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 3 zprávy"));
+            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 3 konverzace"));
             Assert.That(cut.FindAll("[data-inbox-row-select]").All(b => b.HasAttribute("checked")), Is.True);
             Assert.That(selectAll().GetAttribute("aria-checked"), Is.EqualTo("true"));
         });
@@ -392,7 +403,7 @@ public class InboxTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 zprávy"));
+            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 konverzace"));
             Assert.That(selectAll().GetAttribute("aria-checked"), Is.EqualTo("false"), "not \"mixed\": axe refuses it on a native checkbox");
         });
 
@@ -401,9 +412,9 @@ public class InboxTests
         Assert.That(cut.FindAll("[data-inbox-bulk-actions]"), Is.Empty);
     }
 
-    [TestCase("read", InboxBulkAction.Read, "Označeno jako přečtené: 2 zprávy.")]
-    [TestCase("unread", InboxBulkAction.Unread, "Označeno jako nepřečtené: 2 zprávy.")]
-    [TestCase("archive", InboxBulkAction.Archive, "Archivováno: 2 zprávy.")]
+    [TestCase("read", InboxBulkAction.Read, "Označeno jako přečtené: 2 konverzace.")]
+    [TestCase("unread", InboxBulkAction.Unread, "Označeno jako nepřečtené: 2 konverzace.")]
+    [TestCase("archive", InboxBulkAction.Archive, "Archivováno: 2 konverzace.")]
     public async Task BulkAction_WithoutAQuestion_CallsTheServerWithTheSelectedIds_AndReloadsTheList(string button, InboxBulkAction action, string toast)
     {
         var first = Message();
@@ -422,7 +433,7 @@ public class InboxTests
         {
             Assert.That(_api.BulkCalls.Single().OrganizerId, Is.EqualTo(OrganizerId));
             Assert.That(_api.BulkCalls.Single().Request.Action, Is.EqualTo(action));
-            Assert.That(_api.BulkCalls.Single().Request.Ids, Is.EquivalentTo(new[] { first.Id, third.Id }));
+            Assert.That(_api.BulkCalls.Single().Request.Ids, Is.EquivalentTo(new[] { NewestOf(first), NewestOf(third) }));
             Assert.That(_notifications.LastSuccessMessage, Is.EqualTo(toast));
             Assert.That(_dispatcher.OfType<InboxUnreadCountRequestedAction>().Single().Force, Is.True, "the unread count of the menu follows");
             Assert.That(cut.FindAll("[data-inbox-bulk-actions]"), Is.Empty, "the selection is gone");
@@ -444,8 +455,8 @@ public class InboxTests
     }
 
     // Delete and spam are final (D-098): the server is not asked before the organizer confirms, and not at all when he cancels.
-    [TestCase("delete", InboxBulkAction.Delete, "Smazáno: 2 zprávy.")]
-    [TestCase("spam", InboxBulkAction.Spam, "Smazáno jako spam: 2 zprávy.")]
+    [TestCase("delete", InboxBulkAction.Delete, "Smazáno: 2 konverzace.")]
+    [TestCase("spam", InboxBulkAction.Spam, "Smazáno jako spam: 2 konverzace.")]
     public async Task DeleteAndSpam_AskFirst_AndCallTheServerOnlyAfterTheConfirmation(string button, InboxBulkAction action, string toast)
     {
         _api.Items = [Message(), Message()];
@@ -457,7 +468,7 @@ public class InboxTests
         Assert.Multiple(() =>
         {
             Assert.That(_api.BulkCalls, Is.Empty, "nothing before the question is answered");
-            Assert.That(cut.Find("[role=alertdialog], [role=dialog]").TextContent, Does.Contain("Vybrané zprávy (2) se smažou i s přílohami a nejde to vrátit."));
+            Assert.That(cut.Find("[role=alertdialog], [role=dialog]").TextContent, Does.Contain("Smažou se celé vybrané konverzace (2): 2 přijaté zprávy i s přílohami a s texty vašich odpovědí. Nejde to vrátit."));
         });
 
         cut.Find("[data-confirm]").Click();
@@ -484,7 +495,7 @@ public class InboxTests
         Assert.Multiple(() =>
         {
             Assert.That(_api.BulkCalls, Is.Empty);
-            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 zprávy"));
+            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 konverzace"));
             Assert.That(cut.FindAll("[role=alertdialog], [role=dialog]"), Is.Empty);
         });
     }
@@ -518,7 +529,7 @@ public class InboxTests
         var bar = cut.Find("[data-inbox-toolbar]").GetAttribute("blazor:elementReference");
         Assert.That(bar, Is.Not.Null.And.Not.Empty, "the id is printed in the render that created the bar");
         cut.FindAll("[data-inbox-row-select]")[1].Change(true);
-        var reload = new TaskCompletionSource<PaginatedResponseOfInboxListItemResponse>();
+        var reload = new TaskCompletionSource<PaginatedResponseOfMailThreadSummaryResponse>();
         _api.Pending.Enqueue(reload);
 
         cut.Find("[data-inbox-bulk='read']").Click();
@@ -545,7 +556,7 @@ public class InboxTests
     [Test]
     public async Task MarkAllRead_GivesTheFocusBackToTheBar_WhoseButtonIsGone()
     {
-        _api.Items = [Message(m => m.IsRead = false)];
+        _api.Items = [Message(m => m.UnreadCount = 1)];
         var cut = Render();
         var bar = cut.Find("[data-inbox-toolbar]").GetAttribute("blazor:elementReference");
         _api.Items = [Message()];
@@ -593,7 +604,7 @@ public class InboxTests
         Assert.Multiple(() =>
         {
             Assert.That(_notifications.LastSuccessMessage, Is.Null);
-            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 1 zpráva"), "the organizer can try again");
+            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 1 konverzace"), "the organizer can try again");
         });
     }
 
@@ -615,7 +626,7 @@ public class InboxTests
     [TestCase("?view=archive")]
     public async Task MarkAllRead_SendsTheFiltersOfTheList_NotThePage(string query)
     {
-        _api.Items = [Message(m => m.IsRead = false)];
+        _api.Items = [Message(m => m.UnreadCount = 1)];
         var cut = Render($"{query}{(query.Length == 0 ? "?" : "&")}campId={SummerCampId}&search=dotaz");
 
         cut.Find("[data-inbox-mark-all-read]").Click();
@@ -649,7 +660,7 @@ public class InboxTests
     [Test]
     public async Task MarkAllRead_WhenNothingWasUnread_SaysSo()
     {
-        _api.Items = [Message(m => m.IsRead = false)];
+        _api.Items = [Message(m => m.UnreadCount = 1)];
         _api.MarkAllReadAffected = 0;
         var cut = Render();
 
@@ -661,7 +672,7 @@ public class InboxTests
     [Test]
     public async Task MarkAllRead_WhenTheServerFails_ShowsTheError_AndTheListStaysAsItWas()
     {
-        _api.Items = [Message(m => m.IsRead = false)];
+        _api.Items = [Message(m => m.UnreadCount = 1)];
         _api.MarkAllReadError = new HttpRequestException("down");
         var cut = Render();
 
@@ -703,7 +714,7 @@ public class InboxTests
         _api.Items = [stays, goes];
         _api.TotalCount = 22;
         var cut = Render("?page=2");
-        selectBoxOf(cut, goes.Id).Change(true);
+        selectBoxOf(cut, NewestOf(goes)).Change(true);
         cut.Find("[data-inbox-bulk='delete']").Click();
         _api.Items = [stays];
         _api.TotalCount = 21;
@@ -743,20 +754,20 @@ public class InboxTests
         _api.Items = [stays];
         cut.Find("[data-inbox-refresh]").Click();
 
-        await cut.WaitForAssertionAsync(() => Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 1 zpráva")));
+        await cut.WaitForAssertionAsync(() => Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 1 konverzace")));
     }
 
     [Test]
     public void Row_Unread_IsBoldMarkedAndSaidToAScreenReader()
     {
         var read = Message();
-        var unread = Message(m => m.IsRead = false);
+        var unread = Message(m => m.UnreadCount = 1);
         _api.Items = [unread, read];
 
         var cut = Render();
 
-        var unreadRow = cut.Find($"[data-email-id='{unread.Id}']");
-        var readRow = cut.Find($"[data-email-id='{read.Id}']");
+        var unreadRow = cut.Find($"[data-email-id='{NewestOf(unread)}']");
+        var readRow = cut.Find($"[data-email-id='{NewestOf(read)}']");
         Assert.Multiple(() =>
         {
             Assert.That(unreadRow.GetAttribute("data-unread"), Is.EqualTo("true"));
@@ -768,10 +779,159 @@ public class InboxTests
         });
     }
 
+    // ===== Conversations =====
+
+    [Test]
+    public void Row_OfAConversation_SaysHowManyMessagesItHas_AndHowManyAreUnread()
+    {
+        var thread = Conversation(3, t => t.UnreadCount = 2);
+        _api.Items = [thread, Message(m => m.UnreadCount = 1)];
+
+        var cut = Render();
+
+        var row = cut.Find($"[data-thread-id='{thread.Id}']");
+        var single = cut.FindAll("[data-inbox-row]")[1];
+        Assert.Multiple(() =>
+        {
+            Assert.That(row.QuerySelector("[data-inbox-message-count] [aria-hidden=true]")!.TextContent, Is.EqualTo("4"));
+            Assert.That(row.QuerySelector("[data-inbox-message-count] .sr-only")!.TextContent, Is.EqualTo("4 zprávy"));
+            Assert.That(row.QuerySelector("[data-inbox-unread-count]")!.TextContent.Trim(), Is.EqualTo("2 nepřečtené"));
+            Assert.That(row.QuerySelector("[data-inbox-sender] .sr-only")!.TextContent, Does.Contain("Nepřečtená konverzace."));
+            Assert.That(row.QuerySelector("a")!.GetAttribute("href"), Is.EqualTo($"/organizer/inbox/{NewestOf(thread)}"), "the detail opens at the newest received message");
+            Assert.That(single.QuerySelector("[data-inbox-message-count], [data-inbox-unread-count]"), Is.Null, "one message needs no numbers");
+        });
+    }
+
+    [Test]
+    public void Row_WhoseLastMessageIsTheOrganizersOwn_SaysItInThePreview()
+    {
+        _api.Items = [Conversation(1, t => { t.LastMessageDirection = MailDirection.Sent; t.LastMessagePreview = "Dobrý den, platí to."; })];
+
+        var cut = Render();
+
+        Assert.That(cut.Find("[data-inbox-preview]").TextContent, Is.EqualTo("Odchozí: Dobrý den, platí to."));
+    }
+
+    // The view "Nepřiřazené" has a conversation as soon as one of its messages belongs nowhere; the row says why it is there.
+    [Test]
+    public void Row_WithAnUnassignedMessage_AmongThoseOfAnApplication_SaysSo()
+    {
+        _api.Items =
+        [
+            Conversation(3, t => { t.CampId = SummerCampId; t.CampName = "Letní tábor Sázava"; t.UnassignedCount = 1; }),
+            Conversation(2, t => t.UnassignedCount = 2),
+        ];
+
+        var cut = Render("?view=unassigned");
+
+        var rows = cut.FindAll("[data-inbox-row]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows[0].QuerySelector("[data-inbox-unassigned-count]")!.TextContent.Trim(), Is.EqualTo("1 nepřiřazená zpráva"));
+            Assert.That(rows[1].QuerySelector("[data-inbox-unassigned-count]"), Is.Null, "\"Nepřiřazeno\" says it already");
+            Assert.That(rows[1].QuerySelector("[data-inbox-assignment=none]"), Is.Not.Null);
+        });
+    }
+
+    [TestCase("read", InboxBulkAction.Read)]
+    [TestCase("archive", InboxBulkAction.Archive)]
+    public async Task BulkAction_TakesEveryReceivedMessageOfTheSelectedConversations(string button, InboxBulkAction action)
+    {
+        var first = Conversation(3);
+        var second = Conversation(2);
+        _api.Items = [first, second, Conversation(4)];
+        var cut = Render();
+        cut.FindAll("[data-inbox-row-select]")[0].Change(true);
+        cut.FindAll("[data-inbox-row-select]")[1].Change(true);
+
+        cut.Find($"[data-inbox-bulk='{button}']").Click();
+
+        await cut.WaitForAssertionAsync(() => Assert.That(_api.BulkCalls, Has.Count.EqualTo(1)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.BulkCalls.Single().Request.Action, Is.EqualTo(action));
+            Assert.That(_api.BulkCalls.Single().Request.Ids, Is.EquivalentTo(first.ReceivedMessageIds.Concat(second.ReceivedMessageIds)));
+        });
+    }
+
+    // All the old messages turned unread would make the number in the menu jump: the newest one is enough for the conversation to stand out again.
+    [Test]
+    public async Task BulkUnread_TakesOnlyTheNewestMessageOfEachConversation()
+    {
+        var first = Conversation(3);
+        var second = Conversation(2);
+        _api.Items = [first, second];
+        var cut = Render();
+        cut.Find("[data-inbox-toolbar] input[type=checkbox]").Change(true);
+
+        cut.Find("[data-inbox-bulk='unread']").Click();
+
+        await cut.WaitForAssertionAsync(() => Assert.That(_api.BulkCalls, Has.Count.EqualTo(1)));
+        Assert.That(_api.BulkCalls.Single().Request.Ids, Is.EquivalentTo(new[] { NewestOf(first), NewestOf(second) }));
+    }
+
+    [Test]
+    public void DeletingConversations_SaysHowManyMessagesGo()
+    {
+        _api.Items = [Conversation(3), Conversation(2), Conversation(1)];
+        var cut = Render();
+        cut.FindAll("[data-inbox-row-select]")[0].Change(true);
+        cut.FindAll("[data-inbox-row-select]")[1].Change(true);
+
+        cut.Find("[data-inbox-bulk='delete']").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[role=alertdialog], [role=dialog]").TextContent, Does.Contain("Smažou se celé vybrané konverzace (2): 5 přijatých zpráv"));
+            Assert.That(cut.Find("[data-confirm]").TextContent, Does.Contain("Smazat konverzace (2)"));
+        });
+    }
+
+    // The endpoint takes 100 messages: a page of long conversations goes in several requests.
+    [Test]
+    public async Task BulkAction_OnMoreMessagesThanTheServerTakesAtOnce_GoesInParts()
+    {
+        var threads = new[] { Conversation(100), Conversation(60) };
+        _api.Items = [.. threads];
+        var cut = Render();
+        cut.Find("[data-inbox-toolbar] input[type=checkbox]").Change(true);
+
+        cut.Find("[data-inbox-bulk='archive']").Click();
+
+        await cut.WaitForAssertionAsync(() => Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Archivováno: 2 konverzace.")));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.BulkCalls.Select(c => c.Request.Ids.Count), Is.EqualTo(new[] { InboxBulkRequest.MaxIds, 60 }));
+            Assert.That(_api.BulkCalls.SelectMany(c => c.Request.Ids), Is.EquivalentTo(threads.SelectMany(t => t.ReceivedMessageIds)));
+        });
+    }
+
+    [Test]
+    public async Task BulkAction_ThatFailsInTheMiddle_SaysSo_AndShowsWhatIsTrueNow()
+    {
+        _api.Items = [Conversation(100), Conversation(60)];
+        _api.BulkError = new HttpRequestException("down");
+        _api.BulkErrorFromCall = 2;
+        var cut = Render();
+        cut.Find("[data-inbox-toolbar] input[type=checkbox]").Change(true);
+        _dispatcher.Clear();
+
+        cut.Find("[data-inbox-bulk='archive']").Click();
+
+        await cut.WaitForAssertionAsync(() => Assert.That(_api.Requests, Has.Count.EqualTo(2), "the list is read again"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_notifications.ErrorMessages, Has.Count.EqualTo(1));
+            Assert.That(_notifications.LastSuccessMessage, Is.Null);
+            Assert.That(cut.Find("[data-inbox-selected-count]").TextContent, Is.EqualTo("Vybráno: 2 konverzace"), "the organizer can try again");
+            Assert.That(_dispatcher.OfType<InboxUnreadCountRequestedAction>().Count(), Is.EqualTo(1));
+        });
+    }
+
     [Test]
     public void Row_WithoutNameOrSubject_FallsBackToTheAddressAndSaysThereIsNoSubject()
     {
-        _api.Items = [Message(m => { m.FromName = ""; m.Subject = " "; })];
+        _api.Items = [Message(m => { m.CounterpartyName = ""; m.Subject = " "; })];
 
         var cut = Render();
 
@@ -785,20 +945,20 @@ public class InboxTests
     [Test]
     public void Row_Flags_SayWhereTheMessageBelongs_AndWhatIsOddAboutIt()
     {
-        var toApplication = Message(m => { m.ApplicationId = Guid.NewGuid(); m.ApplicationChildName = "Ondřej Testový"; m.CampId = SummerCampId; m.CampName = "Letní tábor Sázava"; m.AttachmentCount = 2; });
+        var toApplication = Message(m => { m.ApplicationId = Guid.NewGuid(); m.ApplicationChildName = "Ondřej Testový"; m.CampId = SummerCampId; m.CampName = "Letní tábor Sázava"; m.HasAttachments = true; });
         var toCamp = Message(m => { m.CampId = SummerCampId; m.CampName = "Letní tábor Sázava"; });
         var unassigned = Message(m => { m.IsAutomatic = true; m.SenderVerification = SenderVerificationStatus.Failed; });
         _api.Items = [toApplication, toCamp, unassigned];
 
         var cut = Render();
 
-        var first = cut.Find($"[data-email-id='{toApplication.Id}']");
-        var second = cut.Find($"[data-email-id='{toCamp.Id}']");
-        var third = cut.Find($"[data-email-id='{unassigned.Id}']");
+        var first = cut.Find($"[data-email-id='{NewestOf(toApplication)}']");
+        var second = cut.Find($"[data-email-id='{NewestOf(toCamp)}']");
+        var third = cut.Find($"[data-email-id='{NewestOf(unassigned)}']");
         Assert.Multiple(() =>
         {
             Assert.That(first.QuerySelector("[data-inbox-assignment=application]")!.TextContent, Does.Contain("Ondřej Testový · Letní tábor Sázava"));
-            Assert.That(first.QuerySelector("[data-inbox-attachments]")!.TextContent, Does.Contain("2 přílohy"));
+            Assert.That(first.QuerySelector("[data-inbox-attachments]")!.TextContent, Does.Contain("S přílohami"));
             Assert.That(second.QuerySelector("[data-inbox-assignment=camp]")!.TextContent, Does.Contain("Letní tábor Sázava"));
             Assert.That(second.QuerySelector("[data-inbox-attachments]"), Is.Null, "no attachments, no icon");
             Assert.That(third.QuerySelector("[data-inbox-assignment=none]")!.TextContent, Does.Contain("Nepřiřazeno"));
@@ -948,8 +1108,8 @@ public class InboxTests
     [Test]
     public async Task AnOlderAnswerArrivingLate_DoesNotReplaceTheNewerOne()
     {
-        var older = new TaskCompletionSource<PaginatedResponseOfInboxListItemResponse>();
-        var newer = new TaskCompletionSource<PaginatedResponseOfInboxListItemResponse>();
+        var older = new TaskCompletionSource<PaginatedResponseOfMailThreadSummaryResponse>();
+        var newer = new TaskCompletionSource<PaginatedResponseOfMailThreadSummaryResponse>();
         _api.Pending.Enqueue(older);
         _api.Pending.Enqueue(newer);
         var cut = Render("?search=a");
@@ -975,7 +1135,7 @@ public class InboxTests
         Assert.That((_auth.SubscriberCount, _inbox.SubscriberCount), Is.EqualTo((0, 0)));
     }
 
-    private static PaginatedResponseOfInboxListItemResponse Response(params InboxListItemResponse[] items) =>
+    private static PaginatedResponseOfMailThreadSummaryResponse Response(params MailThreadSummaryResponse[] items) =>
         new() { Items = items.ToList(), Page = 1, PageSize = Inbox.PageSize, TotalCount = items.Length };
 
     public sealed record ListRequest(
@@ -984,14 +1144,15 @@ public class InboxTests
     private sealed class InboxApiClient : FakeTabormatApiClientBase
     {
         public List<ListRequest> Requests { get; } = new();
-        public List<InboxListItemResponse> Items { get; set; } = new();
+        public List<MailThreadSummaryResponse> Items { get; set; } = new();
         public int? TotalCount { get; set; }
         public Exception? ListError { get; set; }
         public Exception? CampsError { get; set; }
-        public Queue<TaskCompletionSource<PaginatedResponseOfInboxListItemResponse>> Pending { get; } = new();
+        public Queue<TaskCompletionSource<PaginatedResponseOfMailThreadSummaryResponse>> Pending { get; } = new();
         public List<(Guid OrganizerId, InboxBulkRequest Request)> BulkCalls { get; } = new();
         public List<(Guid OrganizerId, InboxMarkAllReadRequest Request)> MarkAllReadCalls { get; } = new();
         public Exception? BulkError { get; set; }
+        public int BulkErrorFromCall { get; set; } = 1;
         public Exception? MarkAllReadError { get; set; }
         public int BulkAffected { get; set; } = 2;
         public int MarkAllReadAffected { get; set; } = 3;
@@ -999,7 +1160,7 @@ public class InboxTests
         public override Task<InboxBulkResponse> BulkUpdateInboxMessagesAsync(Guid organizerId, InboxBulkRequest body, CancellationToken cancellationToken = default)
         {
             BulkCalls.Add((organizerId, body));
-            return BulkError is not null
+            return BulkError is not null && BulkCalls.Count >= BulkErrorFromCall
                 ? Task.FromException<InboxBulkResponse>(BulkError)
                 : Task.FromResult(new InboxBulkResponse { Affected = BulkAffected });
         }
@@ -1012,7 +1173,7 @@ public class InboxTests
                 : Task.FromResult(new InboxBulkResponse { Affected = MarkAllReadAffected });
         }
 
-        public override Task<PaginatedResponseOfInboxListItemResponse> ListInboxAsync(Guid organizerId, Guid? campId = null,
+        public override Task<PaginatedResponseOfMailThreadSummaryResponse> ListInboxThreadsAsync(Guid organizerId, Guid? campId = null,
             Guid? applicationId = null, bool? unassigned = null, bool? unread = null, bool? archived = null, string search = null!,
             int? page = null, int? pageSize = null, CancellationToken cancellationToken = default)
         {
@@ -1023,8 +1184,8 @@ public class InboxTests
             }
 
             return ListError is not null
-                ? Task.FromException<PaginatedResponseOfInboxListItemResponse>(ListError)
-                : Task.FromResult(new PaginatedResponseOfInboxListItemResponse
+                ? Task.FromException<PaginatedResponseOfMailThreadSummaryResponse>(ListError)
+                : Task.FromResult(new PaginatedResponseOfMailThreadSummaryResponse
                 {
                     Items = Items, Page = page ?? 1, PageSize = pageSize ?? 20, TotalCount = TotalCount ?? Items.Count,
                 });

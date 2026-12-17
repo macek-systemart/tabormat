@@ -6,9 +6,10 @@ import { E2E } from '../../support/env';
 import { expect, test } from '../../support/fixtures';
 import { aiReplyDraftExists, assignInboxMessage, deliverToInbox, listInbox, listReplies, newInboxSender, seedAiReplyDraft } from '../../support/inbox';
 import { messageIdOf, waitForMail, waitForMailWithSubject } from '../../support/mailpit';
-import { callMcpTool, connectViaApi, disconnectApps } from '../../support/oauth';
+import { callMcpTool, connectViaApi, disconnectApps, readMcpTool } from '../../support/oauth';
 import { expectNoHorizontalOverflow, seriousA11yViolations } from '../../support/quality';
 import { waitForAppReady } from '../../support/ready';
+import { expandMessage, messageTexts, normalized, threadMessages, threadOf } from '../../support/thread';
 import { captureDownload, toast } from '../../support/ui';
 
 // D-098, D-101 (E3b-1): schránka pořadatele v aplikaci. Zprávy se do ní dostávají jen stažením z vlastní schránky pořadatele (GreenMail
@@ -17,7 +18,8 @@ import { captureDownload, toast } from '../../support/ui';
 // uložení přílohy za rodiče (k dokumentu a do „Dalších souborů“), odpověď (dorazí do Mailpitu a zůstane u zprávy), archiv
 // a smazání, hromadné akce (výběr, přečtení, spam, archiv, smazání) a počet nepřečtených u akce. Balík B (D-103): náhled
 // textu v seznamu (B-280), odpovědi u zprávy (B-282), hromadné akce (B-283), počet u „Pošty akce“ (B-284), datum řádku
-// (B-293) a předvolba přihlášky jen při jediném návrhu (B-294).
+// (B-293) a předvolba přihlášky jen při jediném návrhu (B-294). Řádek seznamu je konverzace a detail je její časová osa: čtyři zprávy
+// tam a zpět (GreenMail, Mailpit) jsou jedno vlákno se stejnými texty ve schránce, u přihlášky i v nástroji MCP `get_mail_thread`.
 // Koncept odpovědi od AI asistenta (D-120): vzniká jen nástrojem MCP `reply_to_inbox_message`. Většina testů ho zapíše přímo do databáze
 // (support/inbox.ts `seedAiReplyDraft`) a ověřuje, co s ním pořadatel v UI udělá: přečte ho jako text, upraví a odešle, nebo zahodí;
 // jeden test ho vytvoří skutečným voláním nástroje a ověří celou cestu až po e-mail v Mailpitu s podpisem pořadatele; další ověří varování, která nad
@@ -111,7 +113,7 @@ test.describe('schránka pořadatele', () => {
       await page.locator('[data-inbox-toggle-format]').click();
       const frame = page.locator('iframe[data-inbox-html-frame]');
       await expect(frame).toHaveAttribute('sandbox', '');
-      await expect(frame).toHaveAttribute('title', 'Formátovaný obsah zprávy');
+      await expect(frame).toHaveAttribute('title', /^Formátovaný obsah zprávy, /);
       await expect(page.locator('[data-inbox-frame-note]')).toBeVisible();
       await expect(page.locator('[data-inbox-frame-note]')).toHaveAttribute('data-inbox-frame-links', 'blocked');
       await expect(page.locator('[data-inbox-frame-note]')).toContainText('odkazy se proto z bezpečnostních důvodů neotevírají');
@@ -239,14 +241,16 @@ test.describe('schránka pořadatele', () => {
     expect(`${mail.Text}${mail.HTML}`, 'text odpovědi v e-mailu').toContain(reply);
     expect(mail.Attachments.map((attachment) => attachment.FileName)).toContain('odpoved.pdf');
 
-    await test.step('odpověď zůstane u zprávy: příjemce, text, příloha a stav doručení (B-282)', async () => {
-      const sent = page.locator('[data-inbox-replies] [data-inbox-reply-item]');
-      await expect(sent).toHaveCount(1);
-      await expect(sent.locator('[data-inbox-reply-recipient]')).toHaveText(parentEmail);
-      await expect(sent.locator('[data-inbox-reply-subject]')).toHaveText(`Re: ${subject}`);
-      await expect(sent.locator('[data-inbox-reply-body]')).toHaveText(reply);
-      await expect(sent.locator('[data-inbox-reply-attachments-sent]')).toContainText('odpoved.pdf');
-      await expect(sent.locator('[data-inbox-reply-status]')).toBeVisible();
+    await test.step('odpověď je nejnovější zprávou konverzace: příjemce, text, příloha a stav doručení (B-282)', async () => {
+      await expect(threadMessages(page)).toHaveCount(2);
+      const sent = threadMessages(page).last();
+      await expect(sent).toHaveAttribute('data-direction', 'outgoing');
+      await expect(sent).toHaveAttribute('data-expanded', 'true');
+      await expect(sent.locator('[data-inbox-to]')).toHaveText(parentEmail);
+      await expect(sent.locator('[data-thread-message-subject]')).toHaveText(`Re: ${subject}`);
+      await expect(sent.locator('[data-inbox-text]')).toHaveText(reply);
+      await expect(sent.locator('[data-thread-message-sent-files]')).toContainText('odpoved.pdf');
+      await expect(sent.locator('[data-message-delivery]')).toBeVisible();
       expect(await seriousA11yViolations(page), 'axe-core na detailu s odeslanou odpovědí').toEqual([]);
       await expectNoHorizontalOverflow(page, 'detail zprávy s odeslanou odpovědí');
 
@@ -259,7 +263,10 @@ test.describe('schránka pořadatele', () => {
     await test.step('v seznamu je zpráva označená jako odpovězená', async () => {
       await page.goto('/organizer/inbox');
       await waitForAppReady(page);
-      await expect(page.locator(`[data-inbox-row][data-email-id="${emailId}"] [data-inbox-replied]`)).toContainText('Odpovězeno');
+      const row = page.locator(`[data-inbox-row][data-email-id="${emailId}"]`);
+      await expect(row.locator('[data-inbox-replied]')).toContainText('Odpovězeno');
+      await expect(row.locator('[data-inbox-message-count] [aria-hidden="true"]')).toHaveText('2');
+      await expect(row.locator('[data-inbox-preview]')).toContainText(`Odchozí: ${reply}`);
       expect((await listInbox(request, org)).find((item) => item.id === emailId)?.isReplied, 'API ji má jako odpovězenou').toBe(true);
     });
     problems.assertClean();
@@ -291,16 +298,12 @@ test.describe('schránka pořadatele', () => {
       await expectNoHorizontalOverflow(page, 'detail zprávy s konceptem');
     });
 
-    // Na telefonu je koncept o obrazovku níž, než zpráva: pruh nahoře o něm řekne a vede k němu (B-403); od lg výš je koncept hned pod zprávou a pruh není.
+    // Koncept je až pod zprávami konverzace: pruh nahoře o něm řekne a vede k němu (B-403).
     const bar = page.locator('[data-inbox-ai-draft-bar]');
-    if ((page.viewportSize()?.width ?? 1280) < 1024) {
-      await expect(bar).toContainText('Koncept odpovědi od AI asistenta čeká');
-      await bar.click();
-      await expect(draft.locator('h2')).toBeFocused();
-      await expect(draft.locator('h2')).toBeInViewport();
-    } else {
-      await expect(bar).toBeHidden();
-    }
+    await expect(bar).toContainText('Koncept odpovědi od AI asistenta čeká');
+    await bar.click();
+    await expect(draft.locator('h2')).toBeFocused();
+    await expect(draft.locator('h2')).toBeInViewport();
 
     const edited = `Dobry den, vezmete si kartu pojistovny a obcanku. ${marker}`;
     await draft.getByLabel('Text konceptu').fill(edited);
@@ -311,9 +314,9 @@ test.describe('schránka pořadatele', () => {
     expect(mail.Subject).toContain(`Re: ${subject}`);
     expect(`${mail.Text}${mail.HTML}`, 'odešel upravený text, ne původní koncept').toContain(edited);
     expect(`${mail.Text}${mail.HTML}`).not.toContain('<b>tučně</b>');
-    const sent = page.locator('[data-inbox-replies] [data-inbox-reply-item]');
+    const sent = page.locator('[data-thread-message][data-direction="outgoing"]');
     await expect(sent).toHaveCount(1);
-    await expect(sent.locator('[data-inbox-reply-body]')).toHaveText(edited);
+    await expect(sent.locator('[data-inbox-text]')).toHaveText(edited);
     expect(await aiReplyDraftExists(emailId), 'odeslaná odpověď koncept smazala').toBe(false);
     problems.assertClean();
   });
@@ -507,9 +510,10 @@ test.describe('schránka pořadatele', () => {
       const mail = await waitForMailWithSubject(request, parentEmail, subject);
       expect(`${mail.Text}${mail.HTML}`, 'odešel text konceptu').toContain(body);
       expect(`${mail.Text}${mail.HTML}`, 'e-mail nese podpis pořadatele').toContain(signatureMarker);
-      const sent = page.locator('[data-inbox-replies] [data-inbox-reply-item]');
+      const sent = page.locator('[data-thread-message][data-direction="outgoing"]');
       await expect(sent).toHaveCount(1);
-      await expect(sent.locator('[data-inbox-reply-body]'), 'schránka drží jen to, co pořadatel napsal, bez podpisu').not.toContainText(signatureMarker);
+      await expect(sent.locator('[data-inbox-text]')).toContainText(marker);
+      await expect(sent.locator('[data-inbox-text]'), 'schránka drží jen to, co pořadatel napsal, bez podpisu').not.toContainText(signatureMarker);
       expect(await aiReplyDraftExists(emailId), 'odeslaná odpověď koncept smazala').toBe(false);
       problems.assertClean();
     } finally {
@@ -658,13 +662,211 @@ test.describe('schránka pořadatele', () => {
       await row.locator('[data-inbox-row-link]').click();
       await expect(page).toHaveURL(new RegExp(`/organizer/inbox/${emailId}$`));
       await waitForAppReady(page);
-      await expect(page.locator('[data-inbox-subject]')).toHaveText(subject);
+      // Konverzaci začal potvrzovací e-mail, předmět odpovědi rodiče je u jeho zprávy.
+      await expect(page.locator('[data-inbox-subject]')).toHaveText(confirmation.Subject);
+      await expect(page.locator(`[data-message-id="${emailId}"] [data-thread-message-subject]`)).toHaveText(subject);
       const counted = page.waitForResponse((r) => r.url().includes('/inbox/unread-count') && r.url().includes(`campId=${camp.campId}`));
       await page.goto(`/organizer/camps/${camp.campId}`);
       await waitForAppReady(page);
       expect((await counted).status()).toBe(200);
       await expect(link).toBeVisible();
       await expect(link.locator('[data-camp-inbox-unread]')).toHaveCount(0);
+    });
+    problems.assertClean();
+  });
+
+  test('konverzace: čtyři zprávy tam a zpět jsou jedno vlákno ve schránce, u přihlášky i v MCP, se stejnými texty', async ({ page, problems, request }) => {
+    const { org, camp, application } = await seedMailbox(request);
+    const parentEmail = application.parent.email;
+    const marker = api.uid();
+
+    // 1. e-mail aplikace o přihlášce, 2. odpověď rodiče na něj
+    const confirmation = await waitForMail(request, parentEmail, 'Přihláška přijata ke zpracování');
+    const question = newSubject('Dotaz k prihlasce');
+    const questionId = await deliverToInbox(request, org, {
+      from: parentEmail,
+      subject: question,
+      body: `Dobry den, kdy je odjezd? ${marker}`,
+      inReplyTo: await messageIdOf(request, confirmation),
+    });
+
+    await useSession(page, org);
+    await openDetail(page, questionId, confirmation.Subject);
+    const answer = `Dobry den, odjezd je v sobotu v 9 hodin. ${marker}`;
+
+    await test.step('3. odpověď pořadatele ze schránky dojde rodiči s vazbou na jeho zprávu', async () => {
+      await expect(threadMessages(page)).toHaveCount(2);
+      await page.getByLabel('Text odpovědi').fill(answer);
+      await page.locator('[data-inbox-reply-send]').click();
+      await expect(page.locator('[data-inbox-reply-sent]')).toContainText(parentEmail);
+      await expect(threadMessages(page)).toHaveCount(3);
+    });
+
+    // 4. rodič odpoví na odpověď, s citací pod textem, jak ji přidá poštovní program
+    const answered = await waitForMailWithSubject(request, parentEmail, `Re: ${question}`);
+    const thanks = newSubject('Dekujeme');
+    const own = `Dobry den, dekujeme, prijedeme. ${marker}`;
+    const thanksId = await deliverToInbox(request, org, {
+      from: parentEmail,
+      subject: thanks,
+      body: `${own}\n\nDne 2. 12. 2026 10:00, Tabor <tabor@tabor.example.test> napsal(a):\n> ${answer}`,
+      inReplyTo: await messageIdOf(request, answered),
+    });
+
+    const thread = await threadOf(request, org, thanksId);
+    expect(thread.messages.map((m) => m.direction), 'API: jedno vlákno, každá zpráva jednou').toEqual(['Sent', 'Received', 'Sent', 'Received']);
+    expect(thread.messages.every((m) => m.isTextStored), 'API má texty všech zpráv').toBe(true);
+    const texts = thread.messages.map((m) => normalized(m.textBody ?? ''));
+    expect(texts[0], 'text e-mailu aplikace').toContain(camp.name);
+    expect(texts[1]).toContain(`kdy je odjezd? ${marker}`);
+    expect(texts[2]).toBe(answer);
+    expect(texts[3]).toContain(own);
+
+    await test.step('schránka: jeden řádek se čtyřmi zprávami a jednou nepřečtenou', async () => {
+      await page.goto('/organizer/inbox');
+      await waitForAppReady(page);
+      await expect(page.locator('[data-inbox-row]')).toHaveCount(1);
+      const row = page.locator(`[data-inbox-row][data-thread-id="${thread.id}"]`);
+      await expect(row.locator('[data-inbox-subject]')).toHaveText(confirmation.Subject);
+      await expect(row.locator('[data-inbox-message-count] [aria-hidden="true"]')).toHaveText('4');
+      await expect(row.locator('[data-inbox-unread-count]')).toHaveText('1 nepřečtená');
+      await expect(row.locator('[data-inbox-preview]')).toHaveText(own);
+      await expect(row.locator('[data-inbox-assignment="application"]')).toContainText(camp.name);
+      expect(await seriousA11yViolations(page), 'axe-core na seznamu s konverzací').toEqual([]);
+      await expectNoHorizontalOverflow(page, 'seznam pošty s konverzací');
+      await row.locator('[data-inbox-row-link]').click();
+      await expect(page).toHaveURL(new RegExp(`/organizer/inbox/${thanksId}$`));
+    });
+
+    await test.step('detail: nejnovější zpráva je rozbalená s citací sbalenou, starší jsou sbalené a po rozbalení mají stejné texty', async () => {
+      await expect(threadMessages(page)).toHaveCount(4);
+      const newest = threadMessages(page).last();
+      await expect(newest).toHaveAttribute('data-message-id', thanksId);
+      await expect(newest).toHaveAttribute('data-expanded', 'true');
+      await expect(page.locator('[data-thread-message][data-expanded="true"]')).toHaveCount(1);
+      await expect(newest.locator('[data-inbox-text] > pre')).toContainText(own);
+      await expect(newest.locator('[data-inbox-quote-text]'), 'citace je sbalená').toBeHidden();
+      await newest.locator('[data-inbox-quote] summary').click();
+      await expect(newest.locator('[data-inbox-quote-text]')).toContainText(`> ${answer}`);
+      const oldest = threadMessages(page).first();
+      await expect(oldest.locator('[data-thread-message-sender]')).toHaveText('Systém');
+      await expect(oldest.locator('[data-thread-message-preview]')).toBeVisible();
+      expect(await seriousA11yViolations(page), 'axe-core na konverzaci').toEqual([]);
+      await expectNoHorizontalOverflow(page, 'detail konverzace');
+      expect(await messageTexts(page), 'texty ve schránce').toEqual(texts);
+      expect(await seriousA11yViolations(page), 'axe-core na konverzaci se všemi zprávami rozbalenými').toEqual([]);
+      await expectNoHorizontalOverflow(page, 'detail konverzace se všemi zprávami rozbalenými');
+    });
+
+    await test.step('odkaz na starší zprávu ji rozbalí i s nejnovější', async () => {
+      await openDetail(page, questionId, confirmation.Subject);
+      await expect(page.locator('[data-thread-message][data-expanded="true"]')).toHaveCount(2);
+      await expect(page.locator(`[data-message-id="${questionId}"]`)).toHaveAttribute('data-expanded', 'true');
+    });
+
+    await test.step('na telefonu stránka otevře konverzaci u nejnovější zprávy a hlavička aplikace zůstane na místě', async () => {
+      const desktop = page.viewportSize()!;
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openDetail(page, thanksId, confirmation.Subject);
+      await expect(threadMessages(page).last().locator('[data-thread-message-toggle]')).toBeInViewport();
+      await expect(page.locator('main > header')).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+        'posouvá se jen obsah, ne celé okno',
+      ).toBeLessThanOrEqual(0);
+      await page.setViewportSize(desktop);
+    });
+
+    await test.step('záložka E-maily přihlášky: táž konverzace, odpověď jen jednou a stejné texty', async () => {
+      await page.goto(`/organizer/camps/${camp.campId}/participants/${application.applicationId}?tab=emails`);
+      await waitForAppReady(page);
+      const entry = page.locator(`[data-conversation-entry][data-thread-id="${thread.id}"]`);
+      await expect(page.locator('[data-conversation-entry]')).toHaveCount(1);
+      await expect(entry.locator('[data-conversation-count]')).toHaveText('4 zprávy');
+      await entry.locator('[data-conversation-toggle]').click();
+      await expect(threadMessages(entry)).toHaveCount(4);
+      expect(await messageTexts(entry), 'texty u přihlášky').toEqual(texts);
+      expect(await seriousA11yViolations(page), 'axe-core na konverzaci u přihlášky').toEqual([]);
+      await expectNoHorizontalOverflow(page, 'detail přihlášky, záložka E-maily s konverzací');
+    });
+
+    await test.step('MCP get_mail_thread vrací tytéž zprávy a texty', async () => {
+      const clientName = `Claude e2e ${marker}`.slice(0, 60);
+      try {
+        const { tokens } = await connectViaApi(request, org, clientName, 'Read');
+        const view = await readMcpTool<{ messageCount: number; messages: Array<{ id: string; untrustedText: string | null; textStored: boolean }> }>(
+          request,
+          tokens.access_token,
+          'get_mail_thread',
+          { threadId: thread.id, detail: 'full' },
+        );
+        expect(view.messageCount).toBe(4);
+        const messages = [...view.messages].reverse();
+        expect(messages.map((m) => m.id), 'tytéž zprávy').toEqual(thread.messages.map((m) => m.id));
+        expect(messages.map((m) => normalized(m.untrustedText ?? '')), 'texty v MCP').toEqual(texts);
+      } finally {
+        await disconnectApps(request, org, [clientName]);
+      }
+    });
+    problems.assertClean();
+  });
+
+  test('konverzace: akce platí pro celou, jedna zpráva se smaže zvlášť', async ({ page, problems, request }) => {
+    const { org, application } = await seedMailbox(request);
+    const parentEmail = application.parent.email;
+    const confirmation = await waitForMail(request, parentEmail, 'Přihláška přijata ke zpracování');
+    const inReplyTo = await messageIdOf(request, confirmation);
+    const ids = {
+      older: await deliverToInbox(request, org, { from: parentEmail, subject: newSubject('Prvni dotaz'), body: 'Dobry den, prvni dotaz.', inReplyTo }),
+      middle: await deliverToInbox(request, org, { from: parentEmail, subject: newSubject('Druhy dotaz'), body: 'Dobry den, druhy dotaz.', inReplyTo }),
+      newest: await deliverToInbox(request, org, { from: parentEmail, subject: newSubject('Treti dotaz'), body: 'Dobry den, treti dotaz.', inReplyTo }),
+    };
+    const message = (id: string) => page.locator(`[data-thread-message][data-message-id="${id}"]`);
+
+    await useSession(page, org);
+    await openDetail(page, ids.newest, confirmation.Subject);
+
+    await test.step('otevření přečte jen rozbalenou zprávu, sbalené zůstávají nepřečtené', async () => {
+      await expect(page.locator('[data-thread-count]')).toHaveText('4 zprávy, 2 nepřečtené');
+      await expect(page.locator('[data-nav-badge]')).toHaveText('2');
+      await expect(message(ids.middle).locator('[data-thread-message-unread]')).toBeVisible();
+      await expandMessage(message(ids.middle));
+      await expect(message(ids.middle).locator('[data-thread-message-unread]')).toHaveCount(0);
+      await expect(page.locator('[data-nav-badge]')).toHaveText('1');
+      await page.locator('[data-inbox-action="read"]').click();
+      await expect(page.locator('[data-thread-count]')).toHaveText('4 zprávy');
+      await expect(page.locator('[data-nav-badge]')).toHaveCount(0);
+    });
+
+    await test.step('„Odpovědět na tuto zprávu“ u starší zprávy přepne formulář a vede zpět k nejnovější', async () => {
+      await message(ids.middle).locator('[data-thread-message-action="reply"]').click();
+      await expect(page.locator('[data-inbox-reply] h2')).toBeFocused();
+      await expect(page.locator('[data-reply-older]')).toContainText('Odpovídáte na starší zprávu');
+      await page.locator('[data-reply-newest]').click();
+      await expect(page.locator('[data-reply-older]')).toHaveCount(0);
+    });
+
+    await test.step('smazání jedné zprávy nechá ostatní', async () => {
+      await message(ids.middle).locator('[data-thread-message-action="delete"]').click();
+      const confirm = page.getByRole('dialog', { name: 'Smazat jednu zprávu' });
+      await expect(confirm).toContainText('Ostatní zprávy konverzace zůstanou.');
+      await confirm.locator('[data-confirm]').click();
+      await expect(toast(page, 'Zpráva byla smazána.', 'success')).toBeVisible();
+      await expect(message(ids.middle)).toHaveCount(0);
+      await expect(threadMessages(page)).toHaveCount(3);
+      expect((await listInbox(request, org)).map((item) => item.id).sort()).toEqual([ids.older, ids.newest].sort());
+    });
+
+    await test.step('smazání konverzace řekne, kolik zpráv smaže, a e-mail u přihlášky zůstane', async () => {
+      await page.locator('[data-inbox-action="delete"]').click();
+      const confirm = page.getByRole('dialog', { name: 'Smazat konverzaci' });
+      await expect(confirm).toContainText('Smaže se celá konverzace: 2 přijaté zprávy');
+      await confirm.locator('[data-confirm]').click();
+      await expect(toast(page, 'Konverzace byla smazána.', 'success')).toBeVisible();
+      await expect(page.locator('[data-inbox-empty]')).toBeVisible();
+      expect(await listInbox(request, org)).toEqual([]);
+      const emails = (await (await api.call(request, 'GET', `/api/applications/${application.applicationId}/emails`, { session: org })).json()) as Array<{ subject: string }>;
+      expect(emails.map((email) => email.subject)).toContain(confirmation.Subject);
     });
     problems.assertClean();
   });
@@ -690,11 +892,11 @@ test.describe('schránka pořadatele', () => {
     await page.goto('/organizer/inbox');
     await waitForAppReady(page);
 
-    await test.step('seznam: čtyři nepřečtené, náhled bez citace a podpisu, políčka pojmenovaná zprávou', async () => {
+    await test.step('seznam: čtyři nepřečtené, náhled bez citace a podpisu, políčka pojmenovaná konverzací', async () => {
       await expect(page.locator('[data-inbox-row]')).toHaveCount(4);
       await expect(page.locator('[data-nav-badge]')).toHaveText('4');
       await expect(rowOf(ids.first).locator('[data-inbox-preview]')).toHaveText('Dobry den, prijedeme v patek.');
-      await expect(selectBox(ids.first)).toHaveAccessibleName(new RegExp(`^Vybrat zprávu: .*${first}$`));
+      await expect(selectBox(ids.first)).toHaveAccessibleName(new RegExp(`^Vybrat konverzaci: .*${first}$`));
       await expect(page.locator('[data-inbox-bulk-actions]')).toHaveCount(0);
       await expect(page.locator('[data-inbox-mark-all-read]')).toBeVisible();
     });
@@ -702,14 +904,14 @@ test.describe('schránka pořadatele', () => {
     await test.step('výběr dvou zpráv: počet, lišta s akcemi a přečtení bez dotazu', async () => {
       await selectBox(ids.first).check();
       await selectBox(ids.second).check();
-      await expect(page.locator('[data-inbox-selected-count]')).toHaveText('Vybráno: 2 zprávy');
+      await expect(page.locator('[data-inbox-selected-count]')).toHaveText('Vybráno: 2 konverzace');
       await expect(page.locator('[data-inbox-bulk-actions]')).toBeVisible();
       await expect(page.locator('[data-inbox-mark-all-read]')).toHaveCount(0); // lišta ho nahradí
       expect(await seriousA11yViolations(page), 'axe-core na seznamu s hromadnými akcemi').toEqual([]);
       await expectNoHorizontalOverflow(page, 'seznam pošty s hromadnými akcemi');
 
       await bulk('read').click();
-      await expect(toast(page, 'Označeno jako přečtené: 2 zprávy.', 'success')).toBeVisible();
+      await expect(toast(page, 'Označeno jako přečtené: 2 konverzace.', 'success')).toBeVisible();
       await expect(rowOf(ids.first)).toHaveAttribute('data-unread', 'false');
       await expect(rowOf(ids.second)).toHaveAttribute('data-unread', 'false');
       await expect(rowOf(ids.third)).toHaveAttribute('data-unread', 'true');
@@ -744,7 +946,7 @@ test.describe('schránka pořadatele', () => {
       await bulk('spam').click();
       const confirm = page.getByRole('dialog', { name: 'Označit jako spam' });
       await expect(confirm).toBeVisible();
-      await expect(confirm).toContainText('Vybrané zprávy (1) se smažou i s přílohami a nejde to vrátit.');
+      await expect(confirm).toContainText('Smažou se celé vybrané konverzace (1): 1 přijatá zpráva i s přílohami a s texty vašich odpovědí. Nejde to vrátit.');
       await confirm.locator('[data-cancel]').click();
       await expect(confirm).toBeHidden();
       await expect(rowOf(ids.fourth)).toBeVisible();
@@ -752,19 +954,19 @@ test.describe('schránka pořadatele', () => {
 
       await bulk('spam').click();
       await confirm.locator('[data-confirm]').click();
-      await expect(toast(page, 'Smazáno jako spam: 1 zpráva.', 'success')).toBeVisible();
+      await expect(toast(page, 'Smazáno jako spam: 1 konverzace.', 'success')).toBeVisible();
       await expect(rowOf(ids.fourth)).toHaveCount(0);
       expect((await listInbox(request, org)).map((item) => item.id), 'spam je pryč').not.toContain(ids.fourth);
     });
 
     await test.step('Vybrat vše na stránce a archivovat', async () => {
       await selectAll().check();
-      await expect(page.locator('[data-inbox-selected-count]')).toHaveText('Vybráno: 3 zprávy');
+      await expect(page.locator('[data-inbox-selected-count]')).toHaveText('Vybráno: 3 konverzace');
       await selectBox(ids.second).uncheck();
-      await expect(page.locator('[data-inbox-selected-count]')).toHaveText('Vybráno: 2 zprávy');
+      await expect(page.locator('[data-inbox-selected-count]')).toHaveText('Vybráno: 2 konverzace');
       await selectBox(ids.second).check();
       await bulk('archive').click();
-      await expect(toast(page, 'Archivováno: 3 zprávy.', 'success')).toBeVisible();
+      await expect(toast(page, 'Archivováno: 3 konverzace.', 'success')).toBeVisible();
       await expect(page.locator('[data-inbox-row]')).toHaveCount(0);
       expect((await listInbox(request, org, { archived: 'true' })).map((item) => item.id).sort(), 'všechny tři jsou v archivu').toEqual(
         [ids.first, ids.second, ids.third].sort(),
@@ -777,16 +979,16 @@ test.describe('schránka pořadatele', () => {
       await selectBox(ids.third).check();
       await expect(bulk('archive')).toHaveCount(0);
       await bulk('unarchive').click();
-      await expect(toast(page, 'Vráceno z archivu: 1 zpráva.', 'success')).toBeVisible();
+      await expect(toast(page, 'Vráceno z archivu: 1 konverzace.', 'success')).toBeVisible();
       await expect(rowOf(ids.third)).toHaveCount(0);
       expect((await listInbox(request, org)).map((item) => item.id), 'třetí je zpět v doručených').toEqual([ids.third]);
 
       await selectAll().check();
       await bulk('delete').click();
-      const confirm = page.getByRole('dialog', { name: 'Smazat vybrané zprávy' });
+      const confirm = page.getByRole('dialog', { name: 'Smazat vybrané konverzace' });
       await expect(confirm).toBeVisible();
       await confirm.locator('[data-confirm]').click();
-      await expect(toast(page, 'Smazáno: 2 zprávy.', 'success')).toBeVisible();
+      await expect(toast(page, 'Smazáno: 2 konverzace.', 'success')).toBeVisible();
       await expect(page.locator('[data-inbox-empty="archive"]')).toBeVisible();
       expect(await listInbox(request, org, { archived: 'true' }), 'archiv je prázdný').toEqual([]);
     });

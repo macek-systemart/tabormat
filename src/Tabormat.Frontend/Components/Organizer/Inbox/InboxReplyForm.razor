@@ -5,11 +5,11 @@
 @* The reply to an e-mail of the mailbox (D-101, D-098): a text and attachments, sent from the organizer's address to the address the sender
    wants answers at (Reply-To, otherwise the sender). The address is shown BEFORE sending, because it can differ from the one the
    sender wrote from, and AFTER it as the server states it. An automatic message or one without an address cannot be answered.
-   Embedded: inside the conversation of an application (B-292), which is already a card under its own h2: no card of its own and an h3. *@
+   Embedded: inside the conversation of an application (B-292), which is already a card with headings of its own: no card and an h4. *@
 <section class="@(Embedded ? "space-y-4" : "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4")" aria-labelledby="@_headingId" data-inbox-reply>
     @if (Embedded)
     {
-        <h3 id="@_headingId" class="text-sm font-bold text-text-primary">Odpovědět</h3>
+        <h4 id="@_headingId" class="text-sm font-bold text-text-primary focus:outline-none" tabindex="-1" @ref="_heading">Odpovědět</h4>
     }
     else
     {
@@ -128,14 +128,8 @@
     // The page puts the focus here when the box of an AI draft above it is discarded and disappears with the button that had it (UX review M3).
     private ElementReference _heading;
 
-    /// <summary>Focuses the heading „Odpovědět“ (the form on the page of a message; the embedded form has no focus target).</summary>
-    public async Task FocusHeadingAsync()
-    {
-        if (!Embedded)
-        {
-            await _heading.FocusAsync();
-        }
-    }
+    /// <summary>Focuses the heading „Odpovědět“.</summary>
+    public async Task FocusHeadingAsync() => await _heading.FocusAsync();
 
     // Attachments are read into memory as soon as they are picked: InputFile drops its browser-side file map on every new
     // selection, so a file from an earlier pick could no longer be read at send time (as in the bulk e-mail).
@@ -154,11 +148,11 @@
     [Parameter, EditorRequired]
     public InboxMessageDetailResponse Message { get; set; } = null!;
 
-    /// <summary>The server took the answer: the page reads the e-mail again, so the answer shows under it (B-282).</summary>
+    /// <summary>The server took the answer: the conversation is read again, so the answer shows in it (B-282).</summary>
     [Parameter]
     public EventCallback OnSent { get; set; }
 
-    /// <summary>Inside another card (the conversation of an application): no card of its own, an h3 instead of an h2.</summary>
+    /// <summary>Inside another card (the conversation of an application): no card of its own, an h4 instead of an h2.</summary>
     [Parameter]
     public bool Embedded { get; set; }
 

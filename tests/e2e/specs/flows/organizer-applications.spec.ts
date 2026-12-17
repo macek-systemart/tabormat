@@ -129,7 +129,7 @@ test.describe('seznam a detail přihlášek', () => {
     await detailTab(page, 'Faktura').click();
     await expect(page.getByText('Faktura zatím nebyla vystavena.')).toBeVisible();
     await detailTab(page, 'E-maily').click();
-    await expect(page.locator('[data-conversation-entry][data-direction="outgoing"]').filter({ hasText: /Přihláška přijata ke zpracování/ })).toBeVisible();
+    await expect(page.locator('[data-conversation-subject]').filter({ hasText: /Přihláška přijata ke zpracování/ })).toBeVisible();
 
     await statusSelect(page).selectOption('Approved');
     const confirm = page.getByRole('dialog', { name: 'Potvrzení změny stavu' });
