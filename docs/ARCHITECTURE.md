@@ -311,7 +311,10 @@ objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a ad
   (`FrontendContentSecurityPolicy`: skripty jen `'self'` a `'wasm-unsafe-eval'` a hash importmapy, styly `'unsafe-inline'`, `connect-src 'self'`). Hash
   se počítá za běhu z `index.html`, který API servíruje (SHA-256 těla `<script type="importmap">`, CRLF jako LF), takže odpovídá `dotnet run` i
   publikovanému image. Chybí-li `index.html` nebo importmapa, API to zaloguje a CSP je bez hashe (prohlížeč importmapu zablokuje a aplikace se nespustí, selže bezpečně).
-  `index.html` má `Cache-Control: no-cache`, ostatní soubory výchozí revalidaci.
+  Soubory `_framework` mají otisk v názvu a hlavičku cache nedostávají; všechno ostatní (`index.html`, `css/`, `js/`, fonty, ikony) má
+  `Cache-Control: no-cache`, protože si jméno drží i v nové verzi a prohlížeč by jinak podle `Last-Modified` používal starý skript s novou aplikací.
+  Verze 1.0.0 a 1.1.0 hlavičku neposílaly: první vydání, které po nich změní další takový soubor (`js/rich-text.js`, `js/*-boot.js`,
+  font, ikonu), mu dá novou adresu (`?v=2`) jako `css/app.css` a `js/tabormat.js`.
 - **Značka v `index.html`:** za `css/app.css` stojí `<link id="brand-css" href="api/system/branding.css">` (bloky `:root{…}` a `:root.dark{…}` přebijí
   tokeny `@theme` i `.dark`; bez značky prázdný) a manifest je `api/system/manifest.webmanifest`. Oba endpointy jsou `no-cache` s ETag, takže změna barvy
   platí při dalším načtení stránky; `<title>` je do startu „Načítání…“ a spinner bere `var(--color-primary)`.

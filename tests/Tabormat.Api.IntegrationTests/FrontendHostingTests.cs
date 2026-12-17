@@ -108,12 +108,36 @@ public partial class FrontendHostingTests
             Assert.That(script.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(script.Content.Headers.ContentType?.MediaType, Is.EqualTo("text/javascript"));
             Assert.That(favicon.Headers.GetValues("Content-Security-Policy").Single(), Does.StartWith("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-"));
-            Assert.That(favicon.Headers.CacheControl?.NoCache ?? false, Is.False, "only the page is asked for again, the fingerprinted files are not");
+            Assert.That(script.Headers.CacheControl?.NoCache ?? false, Is.False, "a fingerprinted file is never stale");
         });
         if (icu.Success)
         {
             var data = await client.GetAsync("/" + icu.Groups["path"].Value);
             Assert.That(data.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the ICU data (.dat) of the runtime is served");
+        }
+    }
+
+    // 1.1.0 called a function of tabormat.js that the copy of 1.0.0 in the browser did not have: without Cache-Control the browser guesses how long a copy is good.
+    [Test]
+    public async Task EveryFileWithoutAFingerprint_IsAskedForAgain_SoAnUpdateNeverRunsWithAnOldOne()
+    {
+        using var factory = new FrontendFactory();
+        var client = HttpsClient(factory);
+        var index = await client.GetStringAsync("/");
+        var named = Regex.Matches(index, """(?:src|href)="/?(?<path>(?!_framework/|api/)[^"#:]+\.[^"#:]+)" """.Trim()).Select(m => m.Groups["path"].Value);
+        string[] paths = [.. named, "js/rich-text.js"];
+        Assert.That(paths, Has.Some.StartsWith("js/tabormat.js").And.Some.StartsWith("css/app.css").And.Some.StartsWith("fonts/").And.Some.StartsWith("favicon"));
+
+        foreach (var path in paths)
+        {
+            var response = await client.GetAsync("/" + path);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), path);
+                Assert.That(response.Headers.CacheControl?.NoCache, Is.True, path);
+                Assert.That(response.Headers.ETag, Is.Not.Null, $"{path}: a copy that is still good costs a 304");
+            });
         }
     }
 

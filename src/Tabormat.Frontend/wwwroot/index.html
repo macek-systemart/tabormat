@@ -18,8 +18,9 @@
     <link rel="preload" id="webassembly" />
     <!-- Fonty (Inter, Material Symbols) jsou self-hostované ve wwwroot/fonts a deklarované v css/app.css. -->
     <link rel="preload" href="fonts/material-symbols-outlined.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- Tailwind CSS (built from Styles/app.css) -->
-    <link rel="stylesheet" href="css/app.css" />
+    <!-- Tailwind CSS (built from Styles/app.css). "?v=2" here and at js/tabormat.js: 1.0.0 and 1.1.0 let the browser keep both without asking, so their
+         copies are left behind by a new address. It does not change with a version, the files are revalidated since 1.1.1 (FrontendHosting). -->
+    <link rel="stylesheet" href="css/app.css?v=2" />
     <!-- The colours of the brand of the instance (BrandPalette; empty without one). Right after app.css and render-blocking, so the default green never
          flashes before the brand; tabormat.js reloadStylesheet('brand-css') loads it again after the organization changed its colour. -->
     <link id="brand-css" rel="stylesheet" href="api/system/branding.css" />
@@ -56,7 +57,7 @@
         <a href="." style="margin-left:0.5rem;text-decoration:underline;">Načíst znovu</a>
         <span class="dismiss" style="cursor:pointer;margin-left:1rem;">&#10005;</span>
     </div>
-    <script src="js/tabormat.js"></script>
+    <script src="js/tabormat.js?v=2"></script>
     <!-- autostart="false": js/blazor-boot.js starts Blazor with a retry of the downloads of the app (D-136). -->
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false"></script>
     <script src="js/blazor-boot.js"></script>

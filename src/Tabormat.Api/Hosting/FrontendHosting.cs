@@ -46,9 +46,11 @@ public static class FrontendHosting
             {
                 var headers = context.Context.Response.Headers;
                 headers.ContentSecurityPolicy = policy;
-                if (context.File.Name == FrontendContentSecurityPolicy.IndexFile)
+                if (!context.Context.Request.Path.StartsWithSegments("/_framework"))
                 {
-                    // The page names the files of this build; the browser asks again (a cheap 304) so that a new version shows at once.
+                    // Only the files of the runtime carry a fingerprint in their name. The page, the scripts and the styles keep theirs from version to version:
+                    // the browser asks again (a cheap 304), because without this it guesses from Last-Modified how long its copy is good, and an old script
+                    // under the new application breaks its pages.
                     headers.CacheControl = "no-cache";
                 }
             }

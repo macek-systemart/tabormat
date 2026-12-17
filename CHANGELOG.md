@@ -6,6 +6,15 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-17
+
+### Opraveno
+
+- Po aktualizaci z 1.0.0 mohl prohlížeč dál používat uložený skript a styly staré verze: otevření zprávy v Poště pak
+  skončilo hláškou „Něco se pokazilo“. Prohlížeč teď soubory aplikace při načtení stránky ověřuje a staré kopie zahodí.
+- Přihlášení k účtu, který v databázi už není (v ukázce krátce po obnovení dat, u instance po obnově starší zálohy),
+  aplikace při načtení ukončí; dřív zůstalo a stránky hlásily jen chyby.
+
 ## [1.1.0] - 2026-12-17
 
 ### Upozornění
