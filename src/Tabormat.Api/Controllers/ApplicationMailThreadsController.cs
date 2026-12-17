@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -26,6 +28,7 @@ public class ApplicationMailThreadsController : ControllerBase
 
     /// <summary>The conversations about the application, the one with the newest message first. An answer sent from the mailbox is in its conversation once. Archived messages are there too.</summary>
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Konverzace o přihlášce")]
     [ProducesResponseType(typeof(PaginatedResponse<MailThreadSummaryResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -42,6 +45,7 @@ public class ApplicationMailThreadsController : ControllerBase
 
     /// <summary>One conversation about the application with a page of its messages, the newest first: only the messages that belong to the application. It does not mark anything as read.</summary>
     [HttpGet("{threadId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Konverzace o přihlášce se zprávami")]
     [ProducesResponseType(typeof(MailThreadResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -53,6 +57,6 @@ public class ApplicationMailThreadsController : ControllerBase
 
         var (response, error, statusCode) = await _threads.GetApplicationThreadAsync(
             applicationId, userId, _currentUserService.IsAdmin, threadId, page, pageSize, cancellationToken);
-        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+        return response is null ? this.ServiceError(error, statusCode) : Ok(response.ForCaller(User));
     }
 }

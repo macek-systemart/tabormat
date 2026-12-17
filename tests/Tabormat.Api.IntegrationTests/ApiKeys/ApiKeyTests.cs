@@ -483,7 +483,35 @@ public class ApiKeyTests
         });
     }
 
-    private async Task<Guid> SeedHtmlEmailAsync(Guid organizerId, string html)
+    /// <summary>The conversations return the same e-mails as the mailbox, so the same holds for them: in the mailbox and at the application.</summary>
+    [Test]
+    public async Task AConversationWithAnEmailOfHtmlOnly_IsReadAsMaskedText()
+    {
+        var scenario = await _factory.SeedInvoiceScenarioAsync();
+        var organizer = scenario.Organizer;
+        var emailId = await SeedHtmlEmailAsync(organizer.OrganizerId!.Value, "<p>Dobrý den,</p><p>číslo je 140503<b>/0033</b>.</p>", scenario.CampId, scenario.ApplicationId);
+        var threadId = (await organizer.Client.GetFromJsonAsync<InboxMessageDetailResponse>($"/api/organizers/{organizer.OrganizerId}/inbox/{emailId}"))!.ThreadId;
+        var reader = (await organizer.WithApiKeyAsync(_factory)).Client;
+        var everything = (await organizer.WithApiKeyAsync(_factory, sensitiveData: true)).Client;
+
+        foreach (var url in new[] { $"/api/organizers/{organizer.OrganizerId}/inbox/threads/{threadId}", $"/api/applications/{scenario.ApplicationId}/mail-threads/{threadId}" })
+        {
+            var read = (await reader.GetFromJsonAsync<JsonObject>(url))!["messages"]!["items"]!.AsArray().Single()!.AsObject();
+            var withAccess = (await everything.GetFromJsonAsync<MailThreadResponse>(url))!.Messages.Items.Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(read["textBody"]!.GetValue<string>(), Is.EqualTo($"Dobrý den,\nčíslo je {McpText.BirthNumberMask}."), url);
+                Assert.That(read.ContainsKey("safeHtml"), Is.False, url);
+                Assert.That(read[ApiKeyRedaction.HiddenFieldsProperty]!.AsArray().Select(name => name!.GetValue<string>()), Is.EqualTo(new[] { "safeHtml" }), url);
+                Assert.That(read.ToJsonString(), Does.Not.Contain("140503").And.Not.Contain("0033"), url);
+                Assert.That(string.IsNullOrEmpty(withAccess.TextBody), Is.True, url);
+                Assert.That(withAccess.SafeHtml, Does.Contain("140503"), url);
+            });
+        }
+    }
+
+    private async Task<Guid> SeedHtmlEmailAsync(Guid organizerId, string html, Guid? campId = null, Guid? applicationId = null)
     {
         var now = _time.GetUtcNow().UtcDateTime;
         var message = new InboundMessage
@@ -493,7 +521,7 @@ public class ApiKeyTests
         var email = new InboundEmail
         {
             Id = Guid.NewGuid(), OrganizerId = organizerId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap, FromAddress = "jana@example.test", FromName = "Jana", Subject = "Dotaz",
-            HtmlBody = html, ReceivedAt = now, RawPath = message.RawPath, Size = 40, RawSha256 = new string('c', 64),
+            HtmlBody = html, ReceivedAt = now, RawPath = message.RawPath, Size = 40, RawSha256 = new string('c', 64), CampId = campId, ApplicationId = applicationId,
         };
         await _factory.WithDbAsync(async db =>
         {

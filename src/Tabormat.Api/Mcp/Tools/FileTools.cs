@@ -65,7 +65,7 @@ public sealed class FileTools(
     [McpReadCost(FileCost)]
     public Task<CallToolResult> GetFileContent(
         ClaimsPrincipal user,
-        [Description("ApplicationDocument (list_application_documents), ApplicationFile (list_application_files), CustomFieldFile (get_application_custom_fields) or InboxAttachment (get_inbox_message).")] FileSource source,
+        [Description("ApplicationDocument (list_application_documents), ApplicationFile (list_application_files), CustomFieldFile (get_application_custom_fields) or InboxAttachment (get_inbox_message, get_mail_thread).")] FileSource source,
         [Description("Id of the document, of the file or of the attachment; for CustomFieldFile the customFieldId.")] Guid fileId,
         [Description("Id of the application the file belongs to; required for everything but InboxAttachment.")] Guid? applicationId = null,
         [Description("Id of the e-mail the attachment belongs to; required for InboxAttachment.")] Guid? emailId = null,

@@ -328,7 +328,7 @@ Cizí program volá **tytéž endpointy jako frontend** s klíčem pořadatele; 
 - **Citlivé údaje** bez zaškrtnutí u klíče: soubory, exporty, tisk přihlášky a PDF faktury jsou `[ApiKeySensitive]` (403). Vlastnosti DTO s `[SensitiveData]`
   (`When` = podle jiné vlastnosti, třeba otázka označená jako citlivá) vynechá `ApiKeyRedactionFilter` pro každý controller a jejich jména vypíše v `hiddenFields`
   objektu; rodná čísla v ostatních textech maskuje a neviditelné znaky odebere jako MCP (`McpText.Clean`), kromě čísel dokladů, účtů a adres URL. HTML e-mailu
-  (`SafeHtml`) je citlivé celé, protože značka nebo entita rodné číslo rozdělí; u zprávy, která nic jiného nemá, dostane klíč její text (`McpUntrusted.HtmlToText`). Výsledek, který filtr neumí přepsat, je
+  (`SafeHtml`) je citlivé celé, protože značka nebo entita rodné číslo rozdělí; u zprávy, která nic jiného nemá, dostane klíč její text (`ApiKeyMail`, ve schránce i v konverzacích). Výsledek, který filtr neumí přepsat, je
   500, ne nezakrytá odpověď. Historie změn se čte jako pro AI bez přístupu ke všem údajům a klíč nezruší otázce označení za citlivou.
 - **Správa** (`api/api-keys`, jen JWT pořadatele): založení s heslem (limit `password-check`, e-mail `api_key_created`, audit instance), klíč je jen v té jedné odpovědi; nejvýš
   20 platných. Odvolání platí hned. Změna ani reset hesla klíč neruší, jejich odpověď nese počet platných klíčů (`WorkingApiKeys`) a stránka na ně upozorní; smazaný účet nebo jiná role ho odvolá natrvalo. Poslední použití se zapisuje nejvýš jednou za 5 minut.

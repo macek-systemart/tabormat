@@ -99,6 +99,8 @@ public class ApiKeyCoverageTests
             "ApplicationEditStateResponse.ClosedReason", "UpdateStatusResponse.ReleaseNotesUrl", // texts of the application itself
             "InboxListItemResponse.FromAddress", "InboxMessageDetailResponse.FromAddress", "InboxMessageDetailResponse.ReplyAddress", // addresses of e-mail
             "InboxMessageDetailResponse.SenderVerificationReason",
+            "MailThreadSummaryResponse.CounterpartyAddress", "MailThreadMessageResponse.FromAddress", "MailThreadMessageResponse.ReplyAddress", // the same of a conversation
+            "MailThreadMessageResponse.SenderVerificationReason",
             "MailSettingsResponse.OwnMailboxAddress", "MailboxResponse.DisabledReason",
         ];
         var unmarked = Allowed.Where(action => action.GetCustomAttribute<ApiKeySensitiveAttribute>() is null)

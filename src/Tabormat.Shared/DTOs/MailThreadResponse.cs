@@ -44,7 +44,8 @@ public class MailThreadMessageResponse
     /// <summary>False for an e-mail sent before the version 1.1.0, whose text was not kept, and for an answer to a message deleted from the mailbox.</summary>
     public bool IsTextStored { get; set; }
 
-    /// <summary>Sanitized HTML of a received message for the sandboxed frame; null when it has none.</summary>
+    /// <summary>Sanitized HTML of a received message for the sandboxed frame; null when it has none. Sensitive as a whole like <see cref="InboxMessageDetailResponse.SafeHtml"/>.</summary>
+    [SensitiveData]
     public string? SafeHtml { get; set; }
 
     public List<MailThreadAttachmentResponse> Attachments { get; set; } = [];
