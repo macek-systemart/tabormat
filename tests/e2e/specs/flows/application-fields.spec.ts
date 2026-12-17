@@ -243,6 +243,7 @@ test.describe('pole přihlášky podle akce', () => {
     problems.allowStatus('/api/applications/', 400);
     await confirmSubmission(page);
     await expect(page.locator('[data-questions-changed]')).toContainText('Pořadatel mezitím změnil');
+    await expect(page.locator('[data-questions-changed]')).toBeFocused();
     await expect(step).toBeVisible();
     await expect(step.getByLabel(/^Jméno/)).toHaveValue(child.firstName);
     await expect(step.getByLabel(/^Zdravotní omezení/)).toHaveAttribute('aria-invalid', 'true');

@@ -209,6 +209,8 @@ public class WizardFieldModesTests : ApplicationWizardTestBase
         Assert.That(FieldError.Of(cut, "[data-primary-guardian] input[type='tel']"), Is.EqualTo("Telefon je povinný"));
         Assert.That(cut.Find("[data-questions-changed]").TextContent, Does.Contain("Pořadatel mezitím změnil"));
         Assert.That(_notificationService.LastErrorMessage, Is.Null, "the page says it, a toast would only repeat it");
+        // Which element got the focus checks the e2e flow (toBeFocused).
+        cut.WaitForAssertion(() => _ctx.JSInterop.VerifyFocusAsyncInvoke());
     }
 
     // The organizer hid the citizenship between the save of the child and the submission: the child on the server is foreign, so the wizard must not start to ask for a Czech birth number.
@@ -270,6 +272,7 @@ public class WizardFieldModesTests : ApplicationWizardTestBase
         cut.WaitForAssertion(() => Assert.That(_notificationService.LastErrorMessage, Is.EqualTo("Něco jiného se nepovedlo.")));
         Assert.That(cut.Find("[data-step='review-submit']").TextContent, Does.Contain("Něco jiného se nepovedlo."));
         Assert.That(cut.FindAll("[data-questions-changed]"), Is.Empty);
+        Assert.That(_ctx.JSInterop.Invocations.Where(i => i.Identifier.EndsWith("focus", StringComparison.Ordinal)), Is.Empty);
     }
 
     private static ApiException<ProblemDetails> Refused(string detail) => new("Error", 400, "", null!, new ProblemDetails { Detail = detail }, null!);

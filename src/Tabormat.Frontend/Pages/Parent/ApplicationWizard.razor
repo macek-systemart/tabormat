@@ -24,6 +24,7 @@
 @inject INotificationService NotificationService
 @inject NavigationManager Navigation
 @inject TimeProvider TimeProvider
+@inject IJSRuntime JS
 
 @* The application wizard: the page keeps the frame (states, layout, stepper), the sign-in and loading flow, the step
    navigation and the submission; the steps and what the wizard loaded live in Components/Parent/ApplicationWizard, the
@@ -182,7 +183,7 @@ else
                wizard went back to the first step that lacks something. *@
             @if (_questionsChanged)
             {
-                <div class="mb-6" data-questions-changed>
+                <div class="mb-6 focus:outline-none" tabindex="-1" data-questions-changed @ref="_questionsChangedNotice">
                     <Alert Variant="Alert.AlertVariant.Warning"
                            Title="Přihláška se zatím neodeslala"
                            Message="Pořadatel mezitím změnil, co se v ní vyplňuje. Doplňte označené údaje a odešlete ji znovu, ostatní zůstalo vyplněné." />
@@ -302,6 +303,8 @@ else
     private string? _submitError;
     private SubmitApplicationResponse? _submitResponse;
     private bool _questionsChanged;
+    private ElementReference _questionsChangedNotice;
+    private bool _focusQuestionsChanged;
 
     private bool _isAuthenticatedParent;
     private Guid? _parentUserId;
@@ -793,11 +796,35 @@ else
 
             _submitError = null;
             _questionsChanged = true;
+            _focusQuestionsChanged = true;
             Dispatcher.Dispatch(new SetApplicationWizardStepAction(step));
             ShowStepErrors(errors);
             return true;
         }
 
         return false;
+    }
+
+    // The refused submission replaced the review with another step: the note that says why takes the focus and comes into view, so the
+    // next Tab goes on to the fields. Without it the focus falls to the page and a phone stays scrolled where the review was.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (!_focusQuestionsChanged)
+        {
+            return;
+        }
+
+        _focusQuestionsChanged = false;
+        try
+        {
+            await _questionsChangedNotice.FocusAsync(preventScroll: true);
+            await JS.InvokeVoidAsync("Tabormat.revealCenter", _questionsChangedNotice);
+        }
+        catch
+        {
+            // Without JS (a test host) the note is still read in the page order.
+        }
     }
 }
