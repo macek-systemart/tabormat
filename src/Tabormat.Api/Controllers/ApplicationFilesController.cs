@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.ComponentModel.DataAnnotations;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.RateLimiting;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -30,6 +32,7 @@ public class ApplicationFilesController : ControllerBase
 
     /// <summary>The files of the application, the oldest first. The note of a file is only for the organizer.</summary>
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Soubory přihlášky")]
     [Authorize]
     [ProducesResponseType(typeof(List<ApplicationFileResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -47,6 +50,8 @@ public class ApplicationFilesController : ControllerBase
 
     /// <summary>Downloads the file: always an attachment, with the type of the server-side whitelist.</summary>
     [HttpGet("{fileId:guid}/file")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Obsah souboru přihlášky")]
+    [ApiKeySensitive]
     [Authorize]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/octet-stream")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -68,6 +73,7 @@ public class ApplicationFilesController : ControllerBase
 
     /// <summary>Deletes the file, row and file on the disk; the organizer of the camp only.</summary>
     [HttpDelete("{fileId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat soubor přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -86,6 +92,7 @@ public class ApplicationFilesController : ControllerBase
     /// and an optional note only he sees. 201 with the file; the admin is refused.
     /// </summary>
     [HttpPost]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát soubor k přihlášce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [EnableRateLimiting(ApplicationFileRateLimits.Upload)]
     [ProducesResponseType(typeof(ApplicationFileResponse), StatusCodes.Status201Created)]

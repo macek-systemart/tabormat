@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -24,6 +26,7 @@ public class WaitlistController : ControllerBase
     }
 
     [HttpGet("Camps/{campId}/waitlist")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Náhradníci akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(WaitlistResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -47,6 +50,7 @@ public class WaitlistController : ControllerBase
     }
 
     [HttpPost("Applications/{applicationId}/waitlist-offer")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nabídnout místo náhradníkovi")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(WaitlistOfferResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

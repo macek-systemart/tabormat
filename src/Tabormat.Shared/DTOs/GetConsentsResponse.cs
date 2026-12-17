@@ -6,6 +6,7 @@ public class GetConsentsResponse
     public Guid ApplicationId { get; set; }
     public bool DataProcessingConsent { get; set; }
     public bool CampTermsConsent { get; set; }
+    [SensitiveData]
     public string? ParentNote { get; set; }
     public DateTime? DataProcessingConsentAt { get; set; }
     public DateTime? CampTermsConsentAt { get; set; }

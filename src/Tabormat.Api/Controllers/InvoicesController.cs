@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -28,6 +30,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpGet("{invoiceId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Detail faktury")]
     [Authorize]
     [ProducesResponseType(typeof(InvoiceDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -59,6 +62,8 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpGet("{invoiceId}/file")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Faktura v PDF")]
+    [ApiKeySensitive]
     [Authorize]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -90,6 +95,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpGet("{invoiceId}/qr")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "QR kód platby faktury")]
     [Authorize]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/png")]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -122,6 +128,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("send-bulk")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat faktury rodičům hromadně")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BulkSendInvoiceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -152,6 +159,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{invoiceId}/send")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat fakturu rodiči")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(SendInvoiceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -184,6 +192,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{invoiceId}/payments")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Zapsat platbu faktury")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RecordPaymentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -219,6 +228,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{invoiceId}/send-reminder")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat upomínku platby")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(SendInvoiceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -251,6 +261,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{invoiceId}/cancel")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Stornovat fakturu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CancelInvoiceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -285,6 +296,7 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{invoiceId}/refund")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Zapsat vrácení platby")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RefundPaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

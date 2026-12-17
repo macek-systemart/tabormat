@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -103,6 +105,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpPatch("{applicationId}/status")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit stav přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(UpdateApplicationStatusResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -158,6 +161,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/documents")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Dokumenty přihlášky a jejich stav")]
     [Authorize]
     [ProducesResponseType(typeof(List<ApplicationDocumentListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -332,6 +336,7 @@ public class ApplicationsController : ControllerBase
     /// the document and without an e-mail; 409 for a document the parent uploaded.
     /// </summary>
     [HttpDelete("{applicationId}/documents/{documentId}/uploaded-by-organizer")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat dokument nahraný organizací")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -360,6 +365,7 @@ public class ApplicationsController : ControllerBase
     /// The organizer fills in, corrects or removes (null) the issue date of an uploaded document (D-138); the validity of the document on the last day of the event follows from it.
     /// </summary>
     [HttpPut("{applicationId}/documents/{documentId}/issued-on")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Doplnit datum vystavení dokumentu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ApplicationDocumentListItemResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -392,6 +398,7 @@ public class ApplicationsController : ControllerBase
     /// The organizer records where the paper original of a document is at the entry check (D-141): presented, given back, or not presented (a tick taken back). The times are the server's.
     /// </summary>
     [HttpPut("{applicationId}/documents/{documentId}/original")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Označit, že originál dokumentu dorazil")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ApplicationDocumentListItemResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -421,6 +428,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpPatch("{applicationId}/documents/{documentId}/review")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Schválit nebo vrátit dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ReviewDocumentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -452,6 +460,8 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/documents/{documentId}/file")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Soubor dokumentu přihlášky")]
+    [ApiKeySensitive]
     [Authorize]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf", "image/jpeg", "image/png", "application/octet-stream")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -480,6 +490,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpPost("{applicationId}/invoices/upload")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát k přihlášce vlastní fakturu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(UploadExternalInvoiceResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -531,6 +542,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/child")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Údaje dítěte v přihlášce")]
     [Authorize]
     [ProducesResponseType(typeof(GetChildInfoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -586,6 +598,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/guardians")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Zástupci dítěte v přihlášce")]
     [Authorize]
     [ProducesResponseType(typeof(GetGuardiansResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -642,6 +655,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/consents")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Souhlasy a poznámka rodiče v přihlášce")]
     [Authorize]
     [ProducesResponseType(typeof(GetConsentsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -697,6 +711,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpPost("{applicationId}/invoices/generate")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Vystavit fakturu k přihlášce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(GenerateInvoiceResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -770,6 +785,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/custom-fields")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Odpovědi na vlastní otázky v přihlášce")]
     [Authorize]
     [ProducesResponseType(typeof(GetApplicationCustomFieldValuesResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -797,6 +813,8 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/custom-fields/{customFieldId}/file")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Soubor z odpovědi na vlastní otázku")]
+    [ApiKeySensitive]
     [Authorize]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/octet-stream", "application/pdf", "image/jpeg", "image/png")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -853,6 +871,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/emails")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "E-maily odeslané k přihlášce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(List<ApplicationEmailLogResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -879,6 +898,8 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}/print-form")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přihláška k tisku v PDF")]
+    [ApiKeySensitive]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -908,6 +929,7 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("{applicationId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Detail přihlášky")]
     [Authorize]
     [ProducesResponseType(typeof(ApplicationDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

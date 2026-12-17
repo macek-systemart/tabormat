@@ -23,9 +23,9 @@ public interface IApplicationChangeLogService
     Task NotifyAsync(CampApplication application, ChangeBatch batch, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The history of an application, newest first: the parent who owns it, the organizer of its event and the admin read it (a draft has none, and nobody else sees it). <paramref name="forAssistant"/>
-    /// is the read of an AI assistant: the values of a question that is sensitive <b>now</b> (not when it was answered), of a question that is gone and the address of a representative stay back.
+    /// The history of an application, newest first: the parent who owns it, the organizer of its event and the admin read it (a draft has none, and nobody else sees it). <paramref name="hideSensitive"/>
+    /// is the read of an AI assistant and of a key of the REST API without the access to sensitive data: the values of a question that is sensitive <b>now</b> (not when it was answered), of a question that is gone and the address of a representative stay back.
     /// </summary>
     Task<(List<ApplicationChangeLogItemResponse>? Items, string? Error, int StatusCode)> ListAsync(
-        Guid applicationId, Guid userId, bool isAdmin, bool forAssistant = false, CancellationToken cancellationToken = default);
+        Guid applicationId, Guid userId, bool isAdmin, bool hideSensitive = false, CancellationToken cancellationToken = default);
 }

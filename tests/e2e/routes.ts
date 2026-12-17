@@ -80,6 +80,8 @@ export const ROUTES: RouteSpec[] = [
   { template: '/organizer/mail-settings', role: 'organizer', title: 'Nastavení pošty' },
   // Zálohy instance: stažení celé instance vlastníkem; celý tok projde flows/backups.
   { template: '/organizer/backups', role: 'organizer', title: 'Zálohy' },
+  // Klíče REST API: založení, volání klíčem a odvolání projde flows/api-keys.
+  { template: '/organizer/api', role: 'organizer', title: 'REST API' },
   { template: '/organizer/privacy-policy', role: 'organizer', title: 'Zásady pořadatele' },
 
   // Rodič

@@ -117,6 +117,7 @@ public static class DependencyInjection
         services.AddScoped<IMailboxDisabledNotificationService, MailboxDisabledNotificationService>();
         services.AddScoped<IMcpConnectionNotificationService, McpConnectionNotificationService>();
         services.AddScoped<IAiAutoApplyNotificationService, AiAutoApplyNotificationService>();
+        services.AddScoped<IApiKeyNotificationService, ApiKeyNotificationService>();
         services.AddScoped<IOrganizerMailStatusService, OrganizerMailStatusService>();
         services.AddScoped<IOrganizerOverviewService, OrganizerOverviewService>();
         services.AddScoped<IOrganizerBillingService, OrganizerBillingService>();

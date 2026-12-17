@@ -59,6 +59,7 @@ export default defineConfig({
             { label: 'Zálohy a obnova', link: '/dokumentace/zalohy/' },
             { label: 'Aktualizace', link: '/dokumentace/aktualizace/' },
             { label: 'AI asistent', link: '/dokumentace/ai-asistent/' },
+            { label: 'REST API', link: '/dokumentace/rest-api/' },
             { label: 'Vlastní značka', link: '/dokumentace/vlastni-znacka/' },
             { label: 'Zásady pro pořadatele', link: '/dokumentace/zasady-pro-poradatele/' },
             { label: 'Časté otázky', link: '/dokumentace/caste-otazky/' },

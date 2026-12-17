@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Demo;
 using Tabormat.Api.HealthChecks;
 using Tabormat.Api.Hosting;
@@ -115,11 +116,15 @@ try
         options.AddOperationTransformer<ActionNameOperationIdTransformer>();
         options.AddOperationTransformer<FormRequestBodyTransformer>();
     });
+    builder.Services.AddRestApiDocument();
     builder.Services.AddAuthorization(AuthorizationPolicyConfiguration.ConfigurePolicies);
 
     // MCP server and the OAuth sign-in of AI applications in front of it (D-108): its own authentication scheme (opaque tokens, never the JWT of the
     // SPA), policies, limits, CORS of the protocol endpoints and the tools. Needs PublicUrls:Api (the issuer), PublicUrlsSettings keeps it valid.
     builder.Services.AddTabormatMcp();
+
+    // The keys of the REST API: their own scheme on the paths of the API, chosen by the prefix of the presented value, and the limit of requests of a key.
+    builder.Services.AddApiKeys(builder.Configuration);
 
     // Auth endpointy: limit na klientskou IP (dřív jedno globální okno pro všechny = 10 požadavků za minutu
     // zablokovalo přihlášení celé instanci). IP je za reverzní proxy v X-Forwarded-For (viz UseForwardedHeaders níže);
@@ -273,6 +278,10 @@ try
             {
                 diagnosticContext.Set("UserId", user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty);
                 diagnosticContext.Set("UserRole", user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty);
+                if (ApiKeyAuth.KeyIdOf(user) is { } apiKeyId)
+                {
+                    diagnosticContext.Set("ApiKeyId", apiKeyId);
+                }
             }
         };
 
@@ -301,6 +310,8 @@ try
     app.UseMiddleware<McpOriginMiddleware>();
     // Za autentizací: politika password-check dělí rozpočet podle přihlášeného uživatele.
     app.UseAuthentication();
+    // A request with a key of the REST API: 401 for a key that does not work, its limit, and default deny of every endpoint that is not marked for keys.
+    app.UseMiddleware<ApiKeyGuardMiddleware>();
     app.UseRateLimiter();
     app.UseAuthorization();
     // /mcp: after the authorization the grant is known, the guard adds its budget and the 403 insufficient_scope for a tool that writes (D-108).

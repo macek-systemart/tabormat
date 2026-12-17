@@ -207,6 +207,8 @@ public sealed class BackupRestorer(
             output.WriteLine(
                 $"Účty a údaje smazané {since} (výmaz rodiče, smazání účtu) se obnovou vrátily: smažte je znovu, " +
                 "výmaz na žádost (čl. 17 GDPR) platí i pro obnovenou zálohu.");
+            // Nor what was revoked after it: a key of the REST API revoked because it leaked would work again.
+            output.WriteLine($"Klíče API odvolané {since} po obnově znovu platí: odvolejte je na stránce REST API.");
             output.WriteLine("Obnova je hotová. Restartujte aplikaci.");
             return RestoreExitCodes.Restored;
         }

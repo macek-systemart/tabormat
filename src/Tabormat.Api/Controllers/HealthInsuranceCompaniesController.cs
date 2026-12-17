@@ -1,7 +1,9 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -21,6 +23,7 @@ public class HealthInsuranceCompaniesController : ControllerBase
     }
 
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Číselník zdravotních pojišťoven")]
     [Authorize]
     [ProducesResponseType(typeof(List<HealthInsuranceCompanyResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

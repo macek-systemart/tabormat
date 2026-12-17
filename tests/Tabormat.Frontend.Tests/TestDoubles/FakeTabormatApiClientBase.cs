@@ -72,6 +72,9 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<MessageResponse> RevokeTokenAsync(RevokeTokenRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<BackupOverviewResponse> GetBackupOverviewAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<BackupDownloadLinkResponse> CreateBackupDownloadLinkAsync(CreateBackupDownloadLinkRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ICollection<ApiKeyResponse>> ListApiKeysAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CreateApiKeyResponse> CreateApiKeyAsync(CreateApiKeyRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task RevokeApiKeyAsync(Guid keyId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<PaginatedResponseOfPublicCampListItemResponse> GetPublicCampsAsync(string search = null!, int? minAge = null, int? maxAge = null, DateTimeOffset? dateFrom = null, DateTimeOffset? dateTo = null, string location = null!, int? page = null, int? pageSize = null, string sortBy = null!, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CreateCampResponse> CreateCampAsync(CreateCampRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CampDetailResponse> GetCampDetailAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();

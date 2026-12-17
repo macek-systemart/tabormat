@@ -10,9 +10,13 @@ public class GetChildInfoResponse
     public int? Age { get; set; }
     public Gender? Gender { get; set; }
     public string? Nationality { get; set; }
+    [SensitiveData]
     public string? BirthNumber { get; set; }
+    [SensitiveData]
     public HealthInsuranceCompanyInfo? HealthInsuranceCompany { get; set; }
+    [SensitiveData]
     public string? HealthInsuranceCompanyOther { get; set; }
+    [SensitiveData]
     public string? HealthRestrictions { get; set; }
 }
 

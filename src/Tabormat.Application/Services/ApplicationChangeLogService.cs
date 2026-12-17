@@ -125,7 +125,7 @@ public class ApplicationChangeLogService(
     }
 
     public async Task<(List<ApplicationChangeLogItemResponse>? Items, string? Error, int StatusCode)> ListAsync(
-        Guid applicationId, Guid userId, bool isAdmin, bool forAssistant = false, CancellationToken cancellationToken = default)
+        Guid applicationId, Guid userId, bool isAdmin, bool hideSensitive = false, CancellationToken cancellationToken = default)
     {
         var application = await applications.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
         if (application is null)
@@ -140,16 +140,16 @@ public class ApplicationChangeLogService(
         }
 
         var rows = await changes.GetLogsByApplicationIdAsync(applicationId, cancellationToken);
-        var hidden = forAssistant ? await HiddenFromAssistantAsync(application.CampId, rows, cancellationToken) : [];
+        var hidden = hideSensitive ? await SensitiveRowsAsync(application.CampId, rows, cancellationToken) : [];
         return (rows.Select(r => Map(r, hidden.Contains(r.Id))).ToList(), null, 200);
     }
 
     /// <summary>
-    /// The rows whose values an AI assistant never gets (D-108, D-113), decided when the history is read and not when the row was written: the question that is sensitive today was perhaps not
+    /// The rows whose values an AI assistant and a key of the REST API do not get without the access to sensitive data (D-108, D-113), decided when the history is read and not when the row was written: the question that is sensitive today was perhaps not
     /// sensitive on the day the parent answered it, and a question that was deleted since cannot be judged, so its values are kept back too. The address of a representative is not given out
     /// by the tools of the guardians, so the history does not give it out either. The history in the application shows the values to the people it always did.
     /// </summary>
-    private async Task<HashSet<Guid>> HiddenFromAssistantAsync(Guid campId, IReadOnlyCollection<ApplicationChangeLog> rows, CancellationToken cancellationToken)
+    private async Task<HashSet<Guid>> SensitiveRowsAsync(Guid campId, IReadOnlyCollection<ApplicationChangeLog> rows, CancellationToken cancellationToken)
     {
         var hidden = new HashSet<Guid>();
         var ofAnswers = rows.Where(r => r.FieldKey.StartsWith(CustomFieldKeyPrefix, StringComparison.Ordinal)).ToList();

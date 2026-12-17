@@ -26,12 +26,12 @@ instance ani veřejné demo a do hlášení nikdy nevkládejte skutečné osobn�
 
 ## Co je v rozsahu
 
-- kód v tomto repozitáři: API, webové rozhraní, AI asistent (MCP a OAuth), odesílání a stahování pošty, PDF a exporty,
+- kód v tomto repozitáři: API, webové rozhraní, AI asistent (MCP a OAuth), REST API s klíčem, odesílání a stahování pošty, PDF a exporty,
 - image `ghcr.io/macek-systemart/tabormat`,
 - instalační a aktualizační skripty a šablony nasazení (`deploy/compose`, `render.yaml`, `deploy/railway`),
 - hlavně: přístup k údajům cizí rodiny nebo cizí akce, obejití autorizace pořadatele a rodiče, únik rodného čísla,
-  zdravotních údajů nebo dokumentů dětí (i přes AI asistenta, když k nim pořadatel AI přístup nepovolil, a vždy
-  k údajům cizí rodiny nebo cizí akce), obejití průvodce prvním spuštěním, únik klíčů a hesel k poště.
+  zdravotních údajů nebo dokumentů dětí (i přes AI asistenta nebo klíč API, když k nim pořadatel přístup nepovolil,
+  a vždy k údajům cizí rodiny nebo cizí akce), obejití průvodce prvním spuštěním, únik klíčů a hesel k poště.
 
 ## Co v rozsahu není
 

@@ -250,6 +250,8 @@ public class AccountDeletionService : IAccountDeletionService
         await _db.PasswordResetTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         // The AI applications the user connected (D-108): the grants go, their tokens with them (cascade); nothing of the account may outlive it.
         await _db.McpGrants.Where(g => g.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        // The keys of the REST API act as the account: none outlives it.
+        await _db.ApiKeys.Where(k => k.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         // What those applications did (the audit of D-120) is the user's own record, and the account is only anonymized, so no foreign key takes it along.
         await _db.McpAuditEntries.Where(e => e.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         // The proposals of the AI applications (D-123) are just as much the account's own: nothing of them outlives it.

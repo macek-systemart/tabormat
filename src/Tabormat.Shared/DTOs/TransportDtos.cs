@@ -76,6 +76,7 @@ public class ApplicationLogisticsResponse
 
     public bool ReturnOwnTransport { get; set; }
 
+    [SensitiveData]
     public string? Note { get; set; }
 
     public EarlyPickupStatus EarlyPickupStatus { get; set; }
@@ -85,6 +86,7 @@ public class ApplicationLogisticsResponse
 
     public TimeOnly? EarlyPickupTime { get; set; }
 
+    [SensitiveData]
     public string? EarlyPickupReason { get; set; }
 
     public DateTime? EarlyPickupRequestedAt { get; set; }

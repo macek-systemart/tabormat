@@ -181,6 +181,9 @@ public sealed class BackupService(
         InstanceAuditActions.AiAutoApplyWrongPassword => "Špatné heslo u návrhů AI",
         InstanceAuditActions.AiSensitiveDataOn => "Povolen AI přístup ke všem údajům",
         InstanceAuditActions.AiSensitiveDataOff => "Vypnut AI přístup ke všem údajům",
+        InstanceAuditActions.ApiKeyCreated => "Založen klíč API",
+        InstanceAuditActions.ApiKeyRevoked => "Odvolán klíč API",
+        InstanceAuditActions.ApiKeyWrongPassword => "Špatné heslo u klíče API",
         _ => action,
     };
 

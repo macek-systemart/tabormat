@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -15,6 +17,7 @@ namespace Tabormat.Api.Controllers;
 public class CampTransportController(ICampTransportService transport, ITransportOverviewService overview, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("{campId}/transport-options")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Možnosti dopravy akce")]
     [Authorize]
     [ProducesResponseType(typeof(List<TransportOptionResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -30,6 +33,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
     }
 
     [HttpPost("{campId}/transport-options")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat možnost dopravy")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(TransportOptionResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -47,6 +51,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
     }
 
     [HttpPut("{campId}/transport-options/{optionId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit možnost dopravy")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(TransportOptionResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -64,6 +69,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
     }
 
     [HttpDelete("{campId}/transport-options/{optionId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat možnost dopravy")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -82,6 +88,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
 
     /// <summary>Who comes how: the children of the live applications grouped by the way there and the way back (no note, no adults who may collect a child, D-146).</summary>
     [HttpGet("{campId}/transport-overview")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přehled dopravy akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(TransportOverviewResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -99,6 +106,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
 
     /// <summary>The overview "Kdo jak přijede" as a PDF for the leaders.</summary>
     [HttpGet("{campId}/transport-overview/pdf")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přehled dopravy akce v PDF")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

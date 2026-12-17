@@ -380,7 +380,7 @@ public class EmailSignatureTests
         Assert.That(templates.Select(t => t.Code), Is.EquivalentTo(new[]
         {
             "password-reset", "email-verification", "registration-existing-account", "inbox_new_mail_organizer", "mailbox_download_disabled_organizer",
-            "mcp_connection_created", "mcp_proposal_created", "ai_auto_apply_enabled",
+            "mcp_connection_created", "mcp_proposal_created", "ai_auto_apply_enabled", "api_key_created",
         }));
         foreach (var template in templates)
         {

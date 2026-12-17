@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -30,6 +32,7 @@ public class OrganizerOverviewsController : ControllerBase
     /// <c>_desc</c> descending; newest first by default.
     /// </summary>
     [HttpGet("applications")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přihlášky ze všech akcí")]
     [ProducesResponseType(typeof(PaginatedResponse<OrganizerApplicationListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -61,6 +64,7 @@ public class OrganizerOverviewsController : ControllerBase
     /// <c>camp</c>, with <c>_desc</c> descending; the longest waiting first by default.
     /// </summary>
     [HttpGet("pending-documents")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Dokumenty čekající na kontrolu")]
     [ProducesResponseType(typeof(PaginatedResponse<OrganizerPendingDocumentListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -90,6 +94,7 @@ public class OrganizerOverviewsController : ControllerBase
     /// <c>_desc</c> descending; the earliest due first by default.
     /// </summary>
     [HttpGet("unpaid-invoices")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Neuhrazené faktury")]
     [ProducesResponseType(typeof(PaginatedResponse<OrganizerUnpaidInvoiceListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

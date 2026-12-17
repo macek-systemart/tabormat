@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- OpenAPI dokument (contract/Tabormat.Api.json) se generuje jen na vyžádání: tools/gen-api-client.sh (D-008). -->
+  <!-- OpenAPI dokument (contract/Tabormat.Api.json a Tabormat.Api_rest.json) se generuje jen na vyžádání: tools/gen-api-client.sh (D-008). -->
   <PropertyGroup>
     <OpenApiGenerateDocuments>false</OpenApiGenerateDocuments>
     <OpenApiGenerateDocuments Condition="'$(GenerateOpenApi)' == 'true'">true</OpenApiGenerateDocuments>
@@ -27,6 +27,11 @@
        be taken for content. It never goes into the publish folder (the image keeps its own keys in the /data volume). -->
   <ItemGroup>
     <Content Update="data/**" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <!-- The public description of the REST API (OpenApi/RestApiDocument.cs) is generated with the contract and served by every instance as a file of the assembly. -->
+  <ItemGroup>
+    <EmbeddedResource Include="contract/Tabormat.Api_rest.json" LogicalName="Tabormat.Api.RestApi.json" />
   </ItemGroup>
 
   <ItemGroup>

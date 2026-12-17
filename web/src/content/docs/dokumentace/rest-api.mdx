@@ -1,0 +1,165 @@
+---
+title: REST API
+description: Napojení vlastního programu na Tabormat přístupovým klíčem. Založení a odvolání klíče, co klíč smí, citlivé údaje, příklady v curl, chyby a limity.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Přes REST API čte a zapisuje data Tabormatu vlastní program, tabulka nebo web. Volá stejné adresy `api/…` jako sama
+aplikace a prokazuje se klíčem, který pořadatel založí na stránce **REST API**.
+
+## Založení klíče
+
+<Steps>
+
+1. V menu pořadatele otevřete **REST API** a vyplňte název, podle kterého klíč poznáte.
+2. Zvolte **Jen čtení**, nebo **Čtení i zápis**. Když si nejste jistí, začněte čtením.
+3. **Klíč smí i citlivé údaje** zaškrtněte, jen když je program opravdu potřebuje, viz [níže](#citlivé-údaje).
+4. Vyberte platnost, zadejte heslo k účtu a klikněte na **Založit klíč**.
+5. Klíč zkopírujte a uložte. Aplikace ho ukáže jen jednou, na server se ukládá pouze jeho otisk.
+
+</Steps>
+
+O každém novém klíči přijde pořadateli e-mail a záznam je i v posledních akcích na stránce **Zálohy**.
+
+<Aside type="caution">
+  Klíč otevře data všech vašich akcí. Nedávejte ho do adresy, do kódu webové stránky, do sdílené tabulky ani do
+  repozitáře. Když unikne, hned ho na stránce REST API **odvolejte**: přestane platit okamžitě. Změna hesla k účtu klíče
+  neruší.
+</Aside>
+
+## První volání
+
+Klíč se posílá v hlavičce `Authorization: Bearer`, nebo v hlavičce `X-Api-Key`. V příkladech je v proměnné
+`TABORMAT_KEY` a adresa instance v proměnné `TABORMAT`:
+
+```sh
+export TABORMAT=https://vase-domena.cz
+read -rs TABORMAT_KEY && export TABORMAT_KEY   # vložte klíč a stiskněte Enter
+
+curl -H "Authorization: Bearer $TABORMAT_KEY" "$TABORMAT/api/auth/me"
+```
+
+Odpověď ukáže účet, kterému klíč patří, a v poli `organizerId` ID organizace pro další volání:
+
+```json
+{
+  "userId": "0b7e…",
+  "email": "poradatel@example.cz",
+  "role": "Organizer",
+  "organizerId": "3f25…",
+  "organizerName": "Tábory Modrá hora"
+}
+```
+
+## Příklady
+
+### Akce a jejich přihlášky
+
+```sh
+curl -H "Authorization: Bearer $TABORMAT_KEY" "$TABORMAT/api/organizers/ID_ORGANIZACE/camps"
+
+curl -H "Authorization: Bearer $TABORMAT_KEY" \
+  "$TABORMAT/api/camps/ID_AKCE/participants?status=Approved&page=1&pageSize=100"
+```
+
+Seznamy se stránkují: `items` jsou řádky, `totalPages` počet stránek, `pageSize` nejvýš 100.
+
+### Neuhrazené faktury
+
+```sh
+curl -H "Authorization: Bearer $TABORMAT_KEY" "$TABORMAT/api/organizers/ID_ORGANIZACE/unpaid-invoices?pageSize=100"
+```
+
+### Založení akce
+
+Potřebuje klíč pro **čtení i zápis**. Akce vznikne se zavřeným přihlašováním.
+
+```sh
+curl -X POST "$TABORMAT/api/camps" \
+  -H "Authorization: Bearer $TABORMAT_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "name": "Letní tábor Modrá hora",
+    "startDate": "2027-07-10T00:00:00Z",
+    "endDate": "2027-07-17T00:00:00Z",
+    "capacity": 40,
+    "price": 4900
+  }'
+```
+
+### Schválení přihlášky, faktura a platba
+
+```sh
+curl -X PATCH "$TABORMAT/api/applications/ID_PŘIHLÁŠKY/status" \
+  -H "Authorization: Bearer $TABORMAT_KEY" -H "Content-Type: application/json" \
+  -d '{ "newStatus": "Approved" }'
+
+curl -X POST "$TABORMAT/api/applications/ID_PŘIHLÁŠKY/invoices/generate" \
+  -H "Authorization: Bearer $TABORMAT_KEY" -H "Content-Type: application/json" -d '{}'
+
+curl -X POST "$TABORMAT/api/invoices/ID_FAKTURY/payments" \
+  -H "Authorization: Bearer $TABORMAT_KEY" -H "Content-Type: application/json" \
+  -d '{ "amount": 4900 }'
+```
+
+<Aside type="caution">
+  Zápis platí hned a nikdo ho nepotvrzuje. Schválení přihlášky nebo zapsání platby pošle rodiči e-mail stejně, jako
+  kdybyste to udělali v aplikaci.
+</Aside>
+
+## Co klíč smí a nesmí
+
+- Klíč smí to, co pořadatel, který ho založil: jeho akce, přihlášky, faktury, e-maily a nastavení organizace. K údajům
+  jiné organizace se nedostane.
+- Klíč **jen pro čtení** nic nezmění. Klíč pro zápis zakládá, upravuje, maže a posílá e-maily rodičům.
+- **Nikdy přes klíč nejde:** měnit hesla a účty, stáhnout zálohu, zakládat a rušit klíče, měnit nastavení AI asistenta,
+  nastavovat hesla k poště, smazat účet rodiče a spustit aktualizaci.
+- Na server [AI asistenta](/dokumentace/ai-asistent/) (`/mcp`) klíč neplatí, AI aplikace se připojují přihlášením.
+
+Úplný seznam povolených operací je strojově čitelný popis [OpenAPI](/rest-api/openapi.json). Stejný soubor pro svou
+verzi vydává i vaše instance na adrese `/api/openapi.json`; naimportujete ho do Postmanu a podobných nástrojů. U každé
+operace říká `x-tabormat-access`, jestli stačí čtení (`read`), nebo je potřeba zápis (`write`),
+a `x-tabormat-sensitive`, že potřebuje klíč s citlivými údaji.
+
+## Citlivé údaje
+
+Bez zaškrtnutí **Klíč smí i citlivé údaje** odpovědi vynechají rodné číslo, zdravotní pojišťovnu a omezení, poznámky
+rodičů, adresy zástupců a odpovědi na otázky označené jako citlivé. Objekt, ve kterém něco chybí, to řekne v poli
+`hiddenFields`, takže program pozná „nesmím vidět“ od „není vyplněné“:
+
+```json
+{
+  "firstName": "Anežka",
+  "lastName": "Smyšlená",
+  "hiddenFields": ["birthNumber", "healthInsuranceCompany", "healthRestrictions"]
+}
+```
+
+Nahrané soubory, přílohy e-mailů, exporty, přihlášku k tisku a fakturu v PDF takový klíč nestáhne (403).
+
+- Rodné číslo napsané ve volném textu nebo v e-mailu nahradí text `[rodné číslo skryto]`. Text s touto náhradou
+  nezapisujte zpátky, přepsali byste původní znění.
+- Jiné citlivé věci, které rodič napíše do e-mailu nebo do volného textu, Tabormat nepozná a klíč je přečte.
+- Zaškrtnutí nejde u hotového klíče změnit: založte nový a starý odvolejte.
+
+Za to, kam program údaje dětí a rodičů uloží a kdo je zpracuje, odpovídá pořadatel, viz
+[Zásady pro pořadatele](/dokumentace/zasady-pro-poradatele/).
+
+## Chyby a limity
+
+| Kód | Co znamená |
+| --- | --- |
+| 400, 409, 422 | Požadavek nejde provést, důvod je česky v poli `error`. Chyby jednotlivých polí jsou v `errors`. |
+| 401 | Klíč neplatí: je špatně opsaný, vypršel, nebo byl odvolán. |
+| 403 | Klíč tohle nesmí: operace není pro klíče, klíč jen čte, nemá citlivé údaje, nebo data patří někomu jinému. |
+| 404 | Záznam neexistuje. |
+| 429 | Moc požadavků. Počkejte tolik sekund, kolik říká hlavička `Retry-After`. |
+
+Jeden klíč smí poslat 120 požadavků za minutu. Správce serveru limit změní proměnnou `RateLimiting__ApiKeyPermitLimit`.
+
+Nová verze Tabormatu může operace přidat i změnit; co se mění, píšou [Změny ve verzích](/changelog/). Po aktualizaci
+proto program vyzkoušejte.
+
+<Aside>
+  V [demu](https://demo.tabormat.cz) se klíče nezakládají, stránka REST API tam ukazuje jen příklady.
+</Aside>

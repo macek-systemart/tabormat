@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
@@ -32,6 +33,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
     }
 
     [HttpGet("api/Applications/{applicationId}/change-requests")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Žádosti rodiče o opravu přihlášky")]
     [Authorize]
     [ProducesResponseType(typeof(List<ChangeRequestResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -48,6 +50,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
     }
 
     [HttpGet("api/Camps/{campId}/change-requests")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Čekající žádosti o opravu v akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(PaginatedResponse<ChangeRequestResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -66,6 +69,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
 
     /// <summary>The waiting requests of all the organizer's events (the dashboard tile "Žádosti o opravu"), the longest waiting first.</summary>
     [HttpGet("api/Organizers/{organizerId}/change-requests")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Čekající žádosti o opravu ve všech akcích")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(PaginatedResponse<ChangeRequestResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -83,6 +87,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
     }
 
     [HttpPost("api/ChangeRequests/{requestId}/approve")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Schválit žádost o opravu přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ChangeRequestResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -100,6 +105,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
     }
 
     [HttpPost("api/ChangeRequests/{requestId}/reject")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Zamítnout žádost o opravu přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ChangeRequestResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

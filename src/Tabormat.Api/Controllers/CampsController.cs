@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -28,6 +30,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Veřejný katalog akcí")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(PaginatedResponse<PublicCampListItemResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPublicCamps(
@@ -49,6 +52,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpGet("{campId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Detail akce")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(CampDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -69,6 +73,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpPost]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Založit akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CreateCampResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -98,6 +103,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpPut("{campId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(UpdateCampResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -137,6 +143,7 @@ public class CampsController : ControllerBase
     /// camp form list what is missing; opening checks the same conditions again.
     /// </summary>
     [HttpGet("{campId}/registration-readiness")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Co chybí k otevření přihlašování")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RegistrationReadinessResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -156,6 +163,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpPatch("{campId}/registration")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Otevřít nebo zavřít přihlašování")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ToggleRegistrationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -191,6 +199,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpPost("{campId}/photo")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát fotku akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(UploadCampPhotoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -227,6 +236,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpGet("{campId}/photo")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Fotka akce")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/jpeg", "image/png", "application/octet-stream")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -243,6 +253,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpGet("{campId}/poster")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Plakát akce v PDF")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -269,6 +280,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpDelete("{campId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -296,6 +308,7 @@ public class CampsController : ControllerBase
     }
 
     [HttpGet("{campId}/privacy-policy")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Zásady zpracování údajů organizace, která akci pořádá")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(CampPrivacyInfoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

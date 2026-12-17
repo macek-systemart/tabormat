@@ -4,6 +4,8 @@
 Tabormat.Api.IntegrationTests.AccountEmailCaseTests	7.9
 Tabormat.Api.IntegrationTests.AccountErasureTests	4.4
 Tabormat.Api.IntegrationTests.AnonymousAccessTests	24.7
+Tabormat.Api.IntegrationTests.ApiKeys.ApiKeyMatrixTests	26.0
+Tabormat.Api.IntegrationTests.ApiKeys.ApiKeyTests	50.0
 Tabormat.Api.IntegrationTests.ApplicationCancellationInvoiceTests	6.4
 Tabormat.Api.IntegrationTests.ApplicationCapacityTests	14.7
 Tabormat.Api.IntegrationTests.ApplicationChangeRequestTests	6.9

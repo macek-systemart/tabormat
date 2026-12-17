@@ -24,7 +24,9 @@ public class CampEmailTemplateService : ICampEmailTemplateService
         // An account e-mail that an AI application proposed a change and it waits for the user (D-123).
         "mcp_proposal_created",
         // An account e-mail that the automatic use of AI proposals was turned on.
-        "ai_auto_apply_enabled"
+        "ai_auto_apply_enabled",
+        // An account e-mail that a key of the REST API was made.
+        "api_key_created"
     };
 
     private readonly ICampEmailTemplateRepository _campEmailTemplateRepository;

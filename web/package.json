@@ -7,9 +7,9 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "predev": "node scripts/changelog.mjs",
+    "predev": "node scripts/changelog.mjs && node scripts/openapi.mjs",
     "build": "astro build",
-    "prebuild": "node scripts/changelog.mjs",
+    "prebuild": "node scripts/changelog.mjs && node scripts/openapi.mjs",
     "preview": "astro preview",
     "astro": "astro"
   },

@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Mcp;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -18,6 +20,7 @@ namespace Tabormat.Api.Controllers;
 public class ReplySnippetsController(IReplySnippetService snippets, ICurrentUserService currentUser, ReplySnippetWarnings warnings) : ControllerBase
 {
     [HttpGet("{organizerId}/reply-snippets")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Rychlé odpovědi")]
     [ProducesResponseType(typeof(ReplySnippetListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -40,6 +43,7 @@ public class ReplySnippetsController(IReplySnippetService snippets, ICurrentUser
 
     /// <summary>Adds a quick reply at the end of the list. 400 for an empty or too long name or text, or when the organizer keeps the most he may (100).</summary>
     [HttpPost("{organizerId}/reply-snippets")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat rychlou odpověď")]
     [ProducesResponseType(typeof(ReplySnippetResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -62,6 +66,7 @@ public class ReplySnippetsController(IReplySnippetService snippets, ICurrentUser
     }
 
     [HttpPut("{organizerId}/reply-snippets/{snippetId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit rychlou odpověď")]
     [ProducesResponseType(typeof(ReplySnippetResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -83,6 +88,7 @@ public class ReplySnippetsController(IReplySnippetService snippets, ICurrentUser
     }
 
     [HttpDelete("{organizerId}/reply-snippets/{snippetId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat rychlou odpověď")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -99,6 +105,7 @@ public class ReplySnippetsController(IReplySnippetService snippets, ICurrentUser
 
     /// <summary>Sets the order of the quick replies: the ids are all of them, once each, in the new order (400 otherwise).</summary>
     [HttpPut("{organizerId}/reply-snippets/order")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit pořadí rychlých odpovědí")]
     [ProducesResponseType(typeof(ReplySnippetListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -127,6 +134,7 @@ public class ReplySnippetsController(IReplySnippetService snippets, ICurrentUser
 
     /// <summary>The text of a quick reply with the variables of one application filled in; sends and saves nothing. A variable that cannot be filled in stays in the text.</summary>
     [HttpPost("{organizerId}/reply-snippets/{snippetId:guid}/render")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Rychlá odpověď s doplněnými údaji, nic se neodešle")]
     [ProducesResponseType(typeof(RenderedReplySnippetResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

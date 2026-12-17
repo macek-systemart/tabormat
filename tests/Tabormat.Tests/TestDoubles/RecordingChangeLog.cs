@@ -65,6 +65,6 @@ public sealed class RecordingChangeLog : IApplicationChangeLogService
     }
 
     public Task<(List<ApplicationChangeLogItemResponse>? Items, string? Error, int StatusCode)> ListAsync(
-        Guid applicationId, Guid userId, bool isAdmin, bool forAssistant = false, CancellationToken cancellationToken = default) =>
+        Guid applicationId, Guid userId, bool isAdmin, bool hideSensitive = false, CancellationToken cancellationToken = default) =>
         Task.FromResult<(List<ApplicationChangeLogItemResponse>?, string?, int)>((new List<ApplicationChangeLogItemResponse>(), null, 200));
 }

@@ -672,6 +672,29 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 IsSystem = true,
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            // 25. api_key_created: a key of the REST API was made. An account e-mail to the sign-in address of who made it: a program with the key acts as the organizer, so
+            // a password that leaked does not make one unnoticed. Says the name of the key, what it may do and where to revoke it, never a part of the key.
+            new EmailTemplate
+            {
+                Id = new Guid("a0000000-0000-0000-0000-000000000018"),
+                Code = "api_key_created",
+                Name = "Nový klíč API",
+                Subject = "Tabormat – vznikl nový klíč API",
+                Body = WrapInSystemHtmlLayout(
+                    "<p style=\"margin:0 0 16px 0;\">Dobrý den,</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">ve vašem Tabormatu vznikl klíč API <strong>{{keyName}}</strong> ({{createdAt}}).</p>" +
+                    "<p style=\"margin:0 0 8px 0;\">Co smí: <strong>{{access}}</strong></p>" +
+                    "<p style=\"margin:0 0 16px 0;\">Platí: <strong>{{validUntil}}</strong></p>" +
+                    "<p style=\"margin:0 0 16px 0;\">Program s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.</p>" +
+                    SystemLinkButton("manageUrl", "Zobrazit klíče API") +
+                    "<p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Pokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.</p>" +
+                    "<p style=\"margin:0;\">S pozdravem</p>"),
+                TextBody = "Dobrý den,\n\nve vašem Tabormatu vznikl klíč API {{keyName}} ({{createdAt}}).\n\nCo smí: {{access}}\nPlatí: {{validUntil}}\n\nProgram s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.\n\nZobrazit klíče API:\n{{manageUrl}}\n\nPokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.\n\nS pozdravem\nTabormat",
+                AvailableVariables = new[] { "keyName", "access", "createdAt", "validUntil", "manageUrl", "organizerName" },
+                IsSystem = true,
+                CreatedAt = now,
+                UpdatedAt = now
             }
         );
     }

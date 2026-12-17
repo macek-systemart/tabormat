@@ -18,6 +18,7 @@ public class PrimaryGuardianResponse
     public Relationship? Relationship { get; set; }
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
+    [SensitiveData]
     public string? Address { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -31,6 +32,7 @@ public class SecondaryGuardianResponse
     public Relationship? Relationship { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
+    [SensitiveData]
     public string? Address { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

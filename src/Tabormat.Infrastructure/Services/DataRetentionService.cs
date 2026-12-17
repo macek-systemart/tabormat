@@ -32,6 +32,7 @@ namespace Tabormat.Infrastructure.Services;
 /// <see cref="Domain.Entities.McpGrant.IdleLifetime"/>) a granty smazaných účtů hned; klient bez grantu a bez otevřené žádosti o souhlas se maže
 /// <see cref="UnconsentedClientLifetime"/> po vzniku, pokud ho nikdy nic nepoužilo (registrace je anonymní, tabulka se nesmí plnit), a
 /// <see cref="UsedClientLifetime"/> po posledním použití, pokud už jednou připojen byl (klient si pamatuje své <c>client_id</c>).
+/// Klíče REST API se mažou <see cref="EndedApiKeyRetention"/> po odvolání nebo vypršení a klíče smazaných účtů hned.
 /// Audit instance (zálohy, aktualizace) se maže <see cref="InstanceAuditRetention"/> po zápisu; smazaný účet záznam nebere s sebou (záznam patří instanci).
 /// Dumpy databáze před migracemi a před obnovou v <c>&lt;DataPath&gt;/backups</c> se mažou <see cref="BackupDumpRetention.MaxAge"/> po vzniku (i ten nejnovější).
 /// Fakturační údaje pořadatele (<c>OrganizerBillingInfos</c>) tu nejsou: jsou to údaje organizace a faktury
@@ -65,6 +66,9 @@ public class DataRetentionService : IDataRetentionService
 
     /// <summary>A revoked MCP grant is kept this long (the list of the user hides it at once), then deleted with its tokens (D-108).</summary>
     public static readonly TimeSpan RevokedGrantRetention = TimeSpan.FromDays(30);
+
+    /// <summary>A key of the REST API is kept this long after it was revoked or expired (an expired one is in the list of its owner until then), then deleted.</summary>
+    public static readonly TimeSpan EndedApiKeyRetention = TimeSpan.FromDays(30);
 
     /// <summary>
     /// An OAuth client that nobody has consented to (no grant, no consent request still open) and that no application has ever used (no code was exchanged,
@@ -138,16 +142,20 @@ public class DataRetentionService : IDataRetentionService
         var (mcpRequests, mcpTokens, mcpGrants, mcpClients) = await PurgeMcpAsync(now, cancellationToken);
         var mcpAuditEntries = await PurgeMcpAuditAsync(now, cancellationToken);
         var mcpProposals = await PurgeMcpProposalsAsync(now, cancellationToken);
+        var apiKeysEndedBefore = now - EndedApiKeyRetention;
+        var apiKeys = await _db.ApiKeys
+            .Where(k => k.RevokedAt < apiKeysEndedBefore || k.ExpiresAt < apiKeysEndedBefore || k.User.DeletedAt != null)
+            .ExecuteDeleteAsync(cancellationToken);
         var instanceAuditBefore = now - InstanceAuditRetention;
         var instanceAuditEntries = await _db.InstanceAuditEntries
             .Where(e => e.CreatedAt < instanceAuditBefore)
             .ExecuteDeleteAsync(cancellationToken);
         var oldDumps = _dumps.DeleteOlderThan(now - BackupDumpRetention.MaxAge);
 
-        _logger.LogInformation("Data retention: removed {ResetTokens} password reset token(s), {RefreshTokens} refresh token(s), {DeadEmails} dead outbox e-mail(s) and {AttachmentSets} attachment set(s) older than {Cutoff:o}, {LoginThrottles} expired login throttle(s), {ResetRequests} processed or expired password reset request(s), {VerificationCodes} expired e-mail verification code(s), {InboundMessages} finished inbound message(s) that never became an e-mail, {RawFiles} raw message file(s) of the mailbox, and of the MCP sign-in {McpRequests} consent request(s), {McpTokens} token(s) and document link(s), {McpGrants} grant(s), {McpClients} unused client(s) and {McpAuditEntries} audit entry(ies) of the tools that write and {McpProposals} proposal(s) of AI assistants, {InstanceAuditEntries} entry(ies) of the audit of the instance and {OldDumps} dump(s) of the database before migrations or a restore.",
-            resetTokens, refreshTokens, deadEmails, attachmentSets, cutoff, loginThrottles, resetRequests, verificationCodes, inboundMessages, rawFiles, mcpRequests, mcpTokens, mcpGrants, mcpClients, mcpAuditEntries, mcpProposals, instanceAuditEntries, oldDumps);
+        _logger.LogInformation("Data retention: removed {ResetTokens} password reset token(s), {RefreshTokens} refresh token(s), {DeadEmails} dead outbox e-mail(s) and {AttachmentSets} attachment set(s) older than {Cutoff:o}, {LoginThrottles} expired login throttle(s), {ResetRequests} processed or expired password reset request(s), {VerificationCodes} expired e-mail verification code(s), {InboundMessages} finished inbound message(s) that never became an e-mail, {RawFiles} raw message file(s) of the mailbox, and of the MCP sign-in {McpRequests} consent request(s), {McpTokens} token(s) and document link(s), {McpGrants} grant(s), {McpClients} unused client(s) and {McpAuditEntries} audit entry(ies) of the tools that write and {McpProposals} proposal(s) of AI assistants, {ApiKeys} ended key(s) of the REST API, {InstanceAuditEntries} entry(ies) of the audit of the instance and {OldDumps} dump(s) of the database before migrations or a restore.",
+            resetTokens, refreshTokens, deadEmails, attachmentSets, cutoff, loginThrottles, resetRequests, verificationCodes, inboundMessages, rawFiles, mcpRequests, mcpTokens, mcpGrants, mcpClients, mcpAuditEntries, mcpProposals, apiKeys, instanceAuditEntries, oldDumps);
         return resetTokens + refreshTokens + deadEmails + attachmentSets + loginThrottles + resetRequests + verificationCodes + inboundMessages + rawFiles
-            + mcpRequests + mcpTokens + mcpGrants + mcpClients + mcpAuditEntries + mcpProposals + instanceAuditEntries + oldDumps;
+            + mcpRequests + mcpTokens + mcpGrants + mcpClients + mcpAuditEntries + mcpProposals + apiKeys + instanceAuditEntries + oldDumps;
     }
 
     // The proposals of AI assistants (D-123): kept McpProposal.RetentionDays days from their making, waiting, used or thrown away alike; at once for a deleted account.

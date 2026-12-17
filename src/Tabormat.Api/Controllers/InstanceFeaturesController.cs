@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Mcp;
 using Tabormat.Application.Demo;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -16,6 +18,7 @@ namespace Tabormat.Api.Controllers;
 public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo) : ControllerBase
 {
     [HttpGet("features")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Které funkce má instance zapnuté")]
     [ProducesResponseType(typeof(InstanceFeaturesResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetInstanceFeatures(CancellationToken cancellationToken)
     {

@@ -45,4 +45,13 @@ public static class InstanceAuditActions
 
     /// <summary>The access of AI applications to every value of the data was turned off.</summary>
     public const string AiSensitiveDataOff = "ai.sensitive-data.off";
+
+    /// <summary>A key of the REST API was made (the detail says what it may do).</summary>
+    public const string ApiKeyCreated = "api-key.created";
+
+    /// <summary>A key of the REST API was revoked.</summary>
+    public const string ApiKeyRevoked = "api-key.revoked";
+
+    /// <summary>A wrong password was given for a new key of the REST API.</summary>
+    public const string ApiKeyWrongPassword = "api-key.wrong-password";
 }

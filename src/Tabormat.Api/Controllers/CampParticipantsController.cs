@@ -1,3 +1,4 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Mcp.Proposals;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Models;
@@ -6,6 +7,7 @@ using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -39,6 +41,7 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpGet("{campId}/participants")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přihlášky akce s filtrem a stránkováním")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(PaginatedResponse<ParticipantListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -76,6 +79,8 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpGet("{campId}/participants/export")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Export přihlášek do CSV")]
+    [ApiKeySensitive]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "text/csv")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -108,6 +113,8 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpGet("{campId}/participants/export-excel")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Export přihlášek do Excelu")]
+    [ApiKeySensitive]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -140,6 +147,8 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpPost("{campId}/participants/export-selected")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Export vybraných přihlášek do CSV")]
+    [ApiKeySensitive]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "text/csv")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -170,6 +179,8 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpPost("{campId}/participants/export-selected-excel")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Export vybraných přihlášek do Excelu")]
+    [ApiKeySensitive]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -200,6 +211,8 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpPost("{campId}/participants/export-print-forms")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Vybrané přihlášky k tisku v ZIP")]
+    [ApiKeySensitive]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/zip")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -229,6 +242,7 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpPost("{campId}/participants/bulk-status")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit stav více přihlášek")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BulkStatusChangeResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -264,6 +278,7 @@ public class CampParticipantsController : ControllerBase
     }
 
     [HttpPost("{campId}/participants/bulk-email")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat hromadný e-mail rodičům")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(BulkEmailResponse), StatusCodes.Status202Accepted)]
@@ -337,6 +352,7 @@ public class CampParticipantsController : ControllerBase
 
     /// <summary>The applications of the event among the selected ones, as the form of the bulk e-mail offers them for the preview, and how many e-mails they make (D-126); sends nothing.</summary>
     [HttpPost("{campId}/participants/bulk-email/recipients")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Příjemci hromadného e-mailu, nic se neodešle")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BulkEmailRecipientsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -366,6 +382,7 @@ public class CampParticipantsController : ControllerBase
 
     /// <summary>What the urge of a missing document would do (W1, D-142): who gets the e-mail, how many e-mails it makes and what the first parent would read; sends nothing.</summary>
     [HttpGet("{campId}/participants/missing-documents-reminder")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Kdo dostane upomínku chybějících dokumentů")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(MissingDocumentsReminderPreviewResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -392,6 +409,7 @@ public class CampParticipantsController : ControllerBase
     /// server, only the document is chosen here; the organizer sends it (D-017).
     /// </summary>
     [HttpPost("{campId}/participants/missing-documents-reminder")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat upomínku chybějících dokumentů")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BulkEmailResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -421,6 +439,7 @@ public class CampParticipantsController : ControllerBase
 
     /// <summary>What the parent of one application would get of a text with variables (D-125); sends nothing.</summary>
     [HttpPost("{campId}/participants/bulk-email/preview")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Náhled hromadného e-mailu, nic se neodešle")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BulkEmailPreviewResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

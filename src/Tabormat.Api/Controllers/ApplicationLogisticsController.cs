@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -15,6 +17,7 @@ namespace Tabormat.Api.Controllers;
 public class ApplicationLogisticsController(IApplicationLogisticsService logistics, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("api/Applications/{applicationId}/logistics")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Doprava a vyzvedávání dítěte")]
     [Authorize]
     [ProducesResponseType(typeof(ApplicationLogisticsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -31,6 +34,7 @@ public class ApplicationLogisticsController(IApplicationLogisticsService logisti
     }
 
     [HttpPut("api/Applications/{applicationId}/logistics")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit dopravu a vyzvedávání dítěte")]
     [Authorize]
     [ProducesResponseType(typeof(ApplicationLogisticsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -83,6 +87,7 @@ public class ApplicationLogisticsController(IApplicationLogisticsService logisti
     }
 
     [HttpPost("api/Applications/{applicationId}/early-pickup/confirm")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Potvrdit dřívější vyzvednutí dítěte")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ApplicationLogisticsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

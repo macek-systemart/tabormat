@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Přegeneruje OpenAPI dokument API (src/Tabormat.Api/contract/Tabormat.Api.json, D-008).
-#   bash tools/gen-api-client.sh            — jen OpenAPI dokument (kontrakt API, hlídá gate)
+# Přegeneruje OpenAPI dokumenty API: kontrakt frontendu (src/Tabormat.Api/contract/Tabormat.Api.json, D-008) a veřejný popis REST API
+# pro klíče (src/Tabormat.Api/contract/Tabormat.Api_rest.json, jen operace s [ApiKeyAllowed]).
+#   bash tools/gen-api-client.sh            — jen OpenAPI dokumenty (hlídá gate)
 #   bash tools/gen-api-client.sh --client   — navíc NSwag klient frontendu (TabormatApiClient.Generated.cs, hlídá gate full)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,4 +16,4 @@ if [ "${1:-}" = "--client" ]; then
   # NSwag píše na Windows CRLF; repo drží LF (.gitattributes), jinak by brána nechala strom „změněný“ a push-main odmítl.
   sed -i 's/$//' src/Tabormat.Frontend/ApiClient/TabormatApiClient.Generated.cs
 fi
-echo "OK: src/Tabormat.Api/contract/Tabormat.Api.json${1:+ + NSwag klient}"
+echo "OK: src/Tabormat.Api/contract/Tabormat.Api.json a Tabormat.Api_rest.json${1:+ + NSwag klient}"

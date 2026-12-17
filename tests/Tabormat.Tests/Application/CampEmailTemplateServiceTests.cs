@@ -852,6 +852,7 @@ public class CampEmailTemplateServiceTests
     [TestCase("mailbox_download_disabled_organizer")]
     [TestCase("mcp_connection_created")]
     [TestCase("ai_auto_apply_enabled")]
+    [TestCase("api_key_created")]
     public async Task GetByCodeAsync_NonEditableTemplate_Returns403(string templateCode)
     {
         var (response, error, statusCode) = await _service.GetByCodeAsync(_campId, templateCode, _userId, false);
@@ -868,6 +869,7 @@ public class CampEmailTemplateServiceTests
     [TestCase("mailbox_download_disabled_organizer")]
     [TestCase("mcp_connection_created")]
     [TestCase("ai_auto_apply_enabled")]
+    [TestCase("api_key_created")]
     public async Task UpsertAsync_NonEditableTemplate_Returns403AndStoresNothing(string templateCode)
     {
         var (response, error, statusCode) = await _service.UpsertAsync(

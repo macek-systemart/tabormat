@@ -57,4 +57,7 @@ public interface IEmailTemplateRenderer
 
     /// <summary>The page of the AI assistant with the connected applications, where a connection is ended (<c>/ai-asistent</c>, all three roles; D-107).</summary>
     string BuildAiAssistantUrl();
+
+    /// <summary>The page with the keys of the REST API, where a key is revoked (<c>/organizer/api</c>).</summary>
+    string BuildApiKeysUrl();
 }

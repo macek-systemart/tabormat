@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -30,6 +32,7 @@ public class CampInvoicesController : ControllerBase
     }
 
     [HttpGet("{campId}/invoices")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Faktury akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(PaginatedResponse<CampInvoiceListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -64,6 +67,7 @@ public class CampInvoicesController : ControllerBase
     }
 
     [HttpPost("{campId}/invoices/generate-bulk")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Vystavit faktury hromadně")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BulkGenerateInvoiceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -103,6 +107,7 @@ public class CampInvoicesController : ControllerBase
     /// the year (default the current year in Prague; the dialogs pass the year of the chosen issue date). The admin reads.
     /// </summary>
     [HttpGet("{campId}/invoice-numbering")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Číselná řada faktur akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampInvoiceNumberingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -127,6 +132,7 @@ public class CampInvoicesController : ControllerBase
     /// next number would repeat an issued invoice.
     /// </summary>
     [HttpPut("{campId}/invoice-numbering")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit číselnou řadu faktur akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampInvoiceNumberingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

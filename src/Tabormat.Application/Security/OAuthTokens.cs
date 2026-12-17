@@ -18,6 +18,9 @@ public static class OAuthTokens
     /// <summary>The token of a signed document link (<c>/api/mcp/links/{token}</c>, D-113): 256 random bits, the same shape as the other secrets.</summary>
     public const string LinkPrefix = "tmatl_";
 
+    /// <summary>The prefix of a key of the REST API (<c>tbm_…</c>): not of the OAuth sign-in, but a secret of the same shape kept the same way.</summary>
+    public const string ApiKeyPrefix = "tbm_";
+
     /// <summary>Length of 256 bits in base64url without padding.</summary>
     public const int SecretLength = 43;
 
@@ -41,6 +44,8 @@ public static class OAuthTokens
     public static bool IsCodeShape(string? value) => HasShape(value, CodePrefix);
 
     public static bool IsLinkShape(string? value) => HasShape(value, LinkPrefix);
+
+    public static bool IsApiKeyShape(string? value) => HasShape(value, ApiKeyPrefix);
 
     private static bool HasShape(string? value, string prefix) =>
         value is not null && value.Length == prefix.Length + SecretLength && value.StartsWith(prefix, StringComparison.Ordinal)

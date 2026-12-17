@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -16,6 +18,7 @@ namespace Tabormat.Api.Controllers;
 public class CampParentInfoController(ICampParentInfoService parentInfo, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("{campId}/parent-info")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Informace pro rodiče u akce")]
     [Authorize]
     [ProducesResponseType(typeof(CampParentInfoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -31,6 +34,7 @@ public class CampParentInfoController(ICampParentInfoService parentInfo, ICurren
     }
 
     [HttpPut("{campId}/parent-info")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit informace pro rodiče u akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampParentInfoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

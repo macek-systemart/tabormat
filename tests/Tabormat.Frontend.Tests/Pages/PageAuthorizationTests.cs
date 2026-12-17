@@ -26,6 +26,8 @@ public class PageAuthorizationTests
     {
         // The backups of the instance: only its owner; the admin never downloads the data of the organizer.
         [typeof(OrganizerPages.Backups)] = "Organizer",
+        // The keys of the REST API belong to the organizer who made them; the admin has none.
+        [typeof(OrganizerPages.ApiKeys)] = "Organizer",
         [typeof(OrganizerPages.ApplicationDetail)] = "Admin,Organizer",
         [typeof(OrganizerPages.ApplicationList)] = "Admin,Organizer",
         [typeof(OrganizerPages.PendingDocumentList)] = "Admin,Organizer",

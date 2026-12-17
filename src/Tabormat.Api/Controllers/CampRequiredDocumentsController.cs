@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -24,6 +26,7 @@ public class CampRequiredDocumentsController : ControllerBase
     }
 
     [HttpPost("{campId}/required-documents")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat požadovaný dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RequiredDocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -59,6 +62,7 @@ public class CampRequiredDocumentsController : ControllerBase
     }
 
     [HttpGet("{campId}/required-documents")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Požadované dokumenty akce")]
     [Authorize]
     [ProducesResponseType(typeof(List<RequiredDocumentResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -82,6 +86,7 @@ public class CampRequiredDocumentsController : ControllerBase
     }
 
     [HttpPut("{campId}/required-documents/{documentId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit požadovaný dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RequiredDocumentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -118,6 +123,7 @@ public class CampRequiredDocumentsController : ControllerBase
     }
 
     [HttpDelete("{campId}/required-documents/{documentId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat požadovaný dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -149,6 +155,7 @@ public class CampRequiredDocumentsController : ControllerBase
 
     /// <summary>How the event treats the documents of the parents: whether the parent is told by e-mail that a document arrived (D-139). The admin reads.</summary>
     [HttpGet("{campId}/document-settings")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Zda rodič dostane e-mail o přijatém dokumentu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampDocumentSettingsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -169,6 +176,7 @@ public class CampRequiredDocumentsController : ControllerBase
 
     /// <summary>Switches the confirmation of a received document on or off for the event (D-139). The admin does not write (D-050).</summary>
     [HttpPut("{campId}/document-settings")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nastavit e-mail o přijatém dokumentu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampDocumentSettingsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

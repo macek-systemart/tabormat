@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -27,6 +29,7 @@ public class OrganizerMailStatusController : ControllerBase
     /// to parents failed in the last 30 days. Only the organizer it belongs to and the admin (who reads, D-050) get it.
     /// </summary>
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Stav odesílání e-mailů organizace")]
     [ProducesResponseType(typeof(OrganizerMailStatusResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

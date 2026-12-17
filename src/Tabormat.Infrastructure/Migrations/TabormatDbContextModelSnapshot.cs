@@ -23,6 +23,55 @@ namespace Tabormat.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.ApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Access")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("SensitiveData")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ApiKeys", (string)null);
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.Application", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1725,6 +1774,19 @@ namespace Tabormat.Infrastructure.Migrations
                             Name = "Zapnuté automatické použití návrhů AI",
                             Subject = "Tabormat – návrhy AI se teď použijí automaticky",
                             TextBody = "Dobrý den,\n\nve vašem Tabormatu se zapnulo automatické použití návrhů AI ({{enabledAt}}).\n\nNávrh AI asistenta, který mění jen texty a ve kterém kontrola nenašla nic podezřelého, se od teď použije bez vašeho kliknutí a k rodičům a na veřejnou stránku akce se dostane bez kontroly člověka. Ceny, čísla, data, platby a návrhy s varováním dál čekají na vás.\n\nOtevřít nastavení AI asistenta:\n{{settingsUrl}}\n\nPokud jste to nezapnuli vy, vypněte to hned v nastavení AI asistenta a změňte si heslo. Tento e-mail chodí při každém zapnutí.\n\nS pozdravem\nTabormat",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000018"),
+                            AvailableVariables = new[] { "keyName", "access", "createdAt", "validUntil", "manageUrl", "organizerName" },
+                            Body = "<!DOCTYPE html><html lang=\"cs\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"><title>{{organizerName}}</title></head><body style=\"margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"background-color:#f4f5f7;\"><tr><td align=\"center\" style=\"padding:24px 16px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"600\" style=\"max-width:600px;width:100%;background-color:#ffffff;border-radius:8px;overflow:hidden;\"><tr><td style=\"background-color:#1e3a5f;padding:24px 32px;text-align:center;\"><h1 style=\"margin:0;color:#ffffff;font-size:20px;font-weight:700;line-height:1.4;\">{{organizerName}}</h1></td></tr><tr><td style=\"padding:32px;color:#1a1a1a;font-size:15px;line-height:1.6;\"><p style=\"margin:0 0 16px 0;\">Dobrý den,</p><p style=\"margin:0 0 16px 0;\">ve vašem Tabormatu vznikl klíč API <strong>{{keyName}}</strong> ({{createdAt}}).</p><p style=\"margin:0 0 8px 0;\">Co smí: <strong>{{access}}</strong></p><p style=\"margin:0 0 16px 0;\">Platí: <strong>{{validUntil}}</strong></p><p style=\"margin:0 0 16px 0;\">Program s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 auto 16px auto;\"><tr><td align=\"center\" style=\"background-color:#1e3a5f;border-radius:6px;\"><a href=\"{{manageUrl}}\" style=\"display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;\">Zobrazit klíče API</a></td></tr></table><p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Pokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.</p><p style=\"margin:0;\">S pozdravem</p></td></tr><tr><td style=\"background-color:#f8f9fa;padding:24px 32px;border-top:1px solid #e5e7eb;\"><p style=\"margin:0;color:#6b7280;font-size:13px;line-height:1.5;text-align:center;\">Tento e-mail byl odeslán automaticky systémem Tabormat.</p></td></tr></table></td></tr></table></body></html>",
+                            Code = "api_key_created",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsSystem = true,
+                            Name = "Nový klíč API",
+                            Subject = "Tabormat – vznikl nový klíč API",
+                            TextBody = "Dobrý den,\n\nve vašem Tabormatu vznikl klíč API {{keyName}} ({{createdAt}}).\n\nCo smí: {{access}}\nPlatí: {{validUntil}}\n\nProgram s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.\n\nZobrazit klíče API:\n{{manageUrl}}\n\nPokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.\n\nS pozdravem\nTabormat",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
@@ -3747,6 +3809,17 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasFilter("\"Status\" = 'Pending'");
 
                     b.ToTable("WaitlistOffers", (string)null);
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ApiKey", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.Application", b =>

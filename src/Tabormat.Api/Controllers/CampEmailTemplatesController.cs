@@ -1,8 +1,10 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -24,6 +26,7 @@ public class CampEmailTemplatesController : ControllerBase
     }
 
     [HttpGet("{campId}/email-templates")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Šablony e-mailů akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(List<CampEmailTemplateListResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -50,6 +53,7 @@ public class CampEmailTemplatesController : ControllerBase
     }
 
     [HttpGet("{campId}/email-templates/{templateCode}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Detail šablony e-mailu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampEmailTemplateDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -76,6 +80,7 @@ public class CampEmailTemplatesController : ControllerBase
     }
 
     [HttpPut("{campId}/email-templates/{templateCode}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit šablonu e-mailu akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampEmailTemplateDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -112,6 +117,7 @@ public class CampEmailTemplatesController : ControllerBase
     }
 
     [HttpDelete("{campId}/email-templates/{templateCode}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Vrátit šablonu e-mailu na výchozí znění")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -141,6 +147,7 @@ public class CampEmailTemplatesController : ControllerBase
     }
 
     [HttpGet("{campId}/email-templates/{templateCode}/preview")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Náhled šablony e-mailu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RenderedEmailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

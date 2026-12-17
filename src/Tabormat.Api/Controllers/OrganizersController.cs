@@ -1,3 +1,4 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Shared;
 using Tabormat.Api.Demo;
 using Tabormat.Application.Authorization;
@@ -6,6 +7,7 @@ using Tabormat.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -49,6 +51,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpGet("{organizerId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Profil organizace")]
     [Authorize]
     [ProducesResponseType(typeof(OrganizerProfileResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -75,6 +78,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpGet("{organizerId}/dashboard")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Souhrn organizace")]
     [Authorize]
     [ProducesResponseType(typeof(DashboardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -101,6 +105,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpGet("{organizerId}/camps")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Akce organizace")]
     [Authorize]
     [ProducesResponseType(typeof(PaginatedResponse<CampListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -136,6 +141,7 @@ public class OrganizersController : ControllerBase
     /// camp form lists what is missing before the camp exists (no slot yet).
     /// </summary>
     [HttpGet("{organizerId}/registration-readiness")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Co chybí, aby nová akce mohla otevřít přihlašování")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(RegistrationReadinessResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -156,6 +162,7 @@ public class OrganizersController : ControllerBase
 
     /// <summary>Numbering of the organizer's invoices to parents: template and next number (D-054). The admin reads.</summary>
     [HttpGet("{organizerId}/invoice-numbering")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Číselná řada faktur organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(InvoiceNumberingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -179,6 +186,7 @@ public class OrganizersController : ControllerBase
     /// number, 409 when the next number would repeat an issued invoice.
     /// </summary>
     [HttpPut("{organizerId}/invoice-numbering")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit číselnou řadu faktur organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(InvoiceNumberingResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -207,6 +215,7 @@ public class OrganizersController : ControllerBase
     /// returned, only whether one is stored. The admin reads.
     /// </summary>
     [HttpGet("{organizerId}/mail-settings")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Nastavení odesílání e-mailů, bez hesla")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(MailSettingsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -287,6 +296,7 @@ public class OrganizersController : ControllerBase
     /// is saved, with the switch of the block of the event and the address of the logo. The admin reads. Own endpoints, because the mail settings are saved whole.
     /// </summary>
     [HttpGet("{organizerId}/mail-settings/signature")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Podpis e-mailů organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(EmailSignatureResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -310,6 +320,7 @@ public class OrganizersController : ControllerBase
     /// saved as it stands is saved as „the default“ (it follows the profile); an empty text is a signature of nothing.
     /// </summary>
     [HttpPut("{organizerId}/mail-settings/signature")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit podpis e-mailů organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(EmailSignatureResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -335,6 +346,7 @@ public class OrganizersController : ControllerBase
 
     /// <summary>The default signature as it is built now from the profile and the billing details (what „Obnovit výchozí“ loads into the editor). The admin reads.</summary>
     [HttpGet("{organizerId}/mail-settings/signature/default")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Výchozí podpis e-mailů")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(EmailSignatureHtmlResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -358,6 +370,7 @@ public class OrganizersController : ControllerBase
     /// but it only reads, so the admin may ask for it too.
     /// </summary>
     [HttpPost("{organizerId}/mail-settings/signature/preview")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Náhled podpisu e-mailů, nic se neuloží")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(EmailSignatureHtmlResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -385,6 +398,7 @@ public class OrganizersController : ControllerBase
     /// stored. Everything about the mailbox is for its owner only: the admin gets 403 here too (the admin sees the summary of the state of the mail).
     /// </summary>
     [HttpGet("{organizerId}/mail-settings/mailbox")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Nastavení poštovní schránky, bez hesla")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(MailboxResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -483,6 +497,7 @@ public class OrganizersController : ControllerBase
 
     /// <summary>Asks for the mailbox to be downloaded now instead of at the next round; 409 when it is not enabled and tested. Limited per user.</summary>
     [HttpPost("{organizerId}/mail-settings/mailbox/poll-now")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Zkontrolovat poštovní schránku hned")]
     [DemoBlocked(DemoTexts.MailSettings)]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [EnableRateLimiting("mailbox-test")]
@@ -506,6 +521,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpPut("{organizerId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit profil organizace")]
     [Authorize]
     [ProducesResponseType(typeof(UpdateOrganizerResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -541,6 +557,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpPut("{organizerId}/billing")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit fakturační údaje organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(BillingInfoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -577,6 +594,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpPost("{organizerId}/logo")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát logo organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(UploadOrganizerLogoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -613,6 +631,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpGet("{organizerId}/logo")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Logo organizace")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/jpeg", "image/png", "application/octet-stream")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -629,6 +648,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpGet("{organizerId}/privacy-policy")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Zásady zpracování údajů organizace")]
     [Authorize]
     [ProducesResponseType(typeof(OrganizerPrivacyPolicyResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -653,6 +673,7 @@ public class OrganizersController : ControllerBase
     }
 
     [HttpPut("{organizerId}/privacy-policy")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit zásady zpracování údajů organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(OrganizerPrivacyPolicyResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

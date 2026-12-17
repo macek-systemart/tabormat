@@ -1,4 +1,5 @@
 using Microsoft.Net.Http.Headers;
+using Tabormat.Api.ApiKeys;
 
 namespace Tabormat.Api.Middleware;
 
@@ -49,7 +50,7 @@ public class SecurityHeadersMiddleware
             headers.StrictTransportSecurity = StrictTransportSecurity;
         }
 
-        if (context.Request.Headers.ContainsKey(HeaderNames.Authorization))
+        if (context.Request.Headers.ContainsKey(HeaderNames.Authorization) || context.Request.Headers.ContainsKey(ApiKeyAuth.Header))
         {
             headers.CacheControl = "no-store";
         }

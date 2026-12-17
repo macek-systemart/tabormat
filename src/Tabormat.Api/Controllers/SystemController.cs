@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Settings;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -17,6 +19,7 @@ namespace Tabormat.Api.Controllers;
 public class SystemController(ICampService campService, IAppVersion appVersion, IOptions<BrandingSettings> branding, IBrandingService brand, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("version")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Verze Tabormatu")]
     [ProducesResponseType(typeof(SystemVersionResponse), StatusCodes.Status200OK)]
     public IActionResult GetVersion() => Ok(new SystemVersionResponse(appVersion.Version, appVersion.GitSha));
 
@@ -26,6 +29,7 @@ public class SystemController(ICampService campService, IAppVersion appVersion, 
     /// přihlášeného: účet zkušební organizace dostane její značku, proto se frontend po přihlášení a odhlášení ptá znovu.
     /// </summary>
     [HttpGet("instance")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Název a značka instance")]
     [ProducesResponseType(typeof(InstanceInfoResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetInstance(CancellationToken cancellationToken)
     {
@@ -41,6 +45,7 @@ public class SystemController(ICampService campService, IAppVersion appVersion, 
     }
 
     [HttpGet("catalog")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Typy akcí ve veřejném katalogu")]
     [ProducesResponseType(typeof(CatalogInfoResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCatalog(CancellationToken cancellationToken) =>
         Ok(new CatalogInfoResponse(await campService.GetCatalogEventTypesAsync(cancellationToken)));

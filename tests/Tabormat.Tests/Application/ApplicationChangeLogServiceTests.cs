@@ -366,7 +366,7 @@ public class ApplicationChangeLogServiceTests
         _customFields.Setup(f => f.GetByCampIdAsync(_application.CampId, It.IsAny<CancellationToken>())).ReturnsAsync([field]);
         GiveHistory(Row($"customField:{field.Id}", "Alergie", "ANSWER-BEFORE-0001", "ANSWER-AFTER-0002"));
 
-        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, forAssistant: true);
+        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, hideSensitive: true);
         var (person, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false);
 
         Assert.Multiple(() =>
@@ -386,7 +386,7 @@ public class ApplicationChangeLogServiceTests
         _customFields.Setup(f => f.GetByCampIdAsync(_application.CampId, It.IsAny<CancellationToken>())).ReturnsAsync([field]);
         GiveHistory(Row($"customField:{field.Id}", "Velikost trička", "S", "M"));
 
-        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, forAssistant: true);
+        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, hideSensitive: true);
 
         Assert.That(assistant!.Single().NewValue, Is.EqualTo("M"));
         Assert.That(assistant!.Single().ValuesHidden, Is.False);
@@ -398,7 +398,7 @@ public class ApplicationChangeLogServiceTests
         _customFields.Setup(f => f.GetByCampIdAsync(_application.CampId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         GiveHistory(Row($"customField:{Guid.NewGuid()}", "Smazaná otázka", "GONE-BEFORE", "GONE-AFTER"));
 
-        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, forAssistant: true);
+        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, hideSensitive: true);
 
         Assert.That(assistant!.Single().NewValue, Is.Null);
         Assert.That(assistant!.Single().ValuesHidden, Is.True);
@@ -412,7 +412,7 @@ public class ApplicationChangeLogServiceTests
             Row("guardian.primary.address", "Adresa zástupce", "ADDRESS-BEFORE-1", "ADDRESS-AFTER-2"),
             Row("guardian.primary.phone", "Telefon zástupce", "111", "222"));
 
-        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, forAssistant: true);
+        var (assistant, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false, hideSensitive: true);
         var (person, _, _) = await _service.ListAsync(_application.Id, _organizer.UserId, isAdmin: false);
 
         Assert.Multiple(() =>

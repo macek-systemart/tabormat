@@ -107,6 +107,9 @@ public class TabormatDbContext : DbContext
 
     public DbSet<McpToken> McpTokens => Set<McpToken>();
 
+    // The keys of the REST API.
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
     // The short-lived links to the documents Tabormat generated (D-108, D-113).
     public DbSet<McpDocumentLink> McpDocumentLinks => Set<McpDocumentLink>();
 
@@ -153,6 +156,11 @@ public class TabormatDbContext : DbContext
             RevokeMcpGrants(McpGrants.Where(g => changed.Contains(g.UserId) && g.RevokedAt == null).ToList());
         }
 
+        if (UsersWhoseKeysEnd() is { Count: > 0 } ended)
+        {
+            RevokeApiKeys(ApiKeys.Where(k => ended.Contains(k.UserId) && k.RevokedAt == null).ToList());
+        }
+
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -162,6 +170,11 @@ public class TabormatDbContext : DbContext
         if (UsersWhoseAccessChanged() is { Count: > 0 } changed)
         {
             RevokeMcpGrants(await McpGrants.Where(g => changed.Contains(g.UserId) && g.RevokedAt == null).ToListAsync(cancellationToken));
+        }
+
+        if (UsersWhoseKeysEnd() is { Count: > 0 } ended)
+        {
+            RevokeApiKeys(await ApiKeys.Where(k => ended.Contains(k.UserId) && k.RevokedAt == null).ToListAsync(cancellationToken));
         }
 
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -187,6 +200,24 @@ public class TabormatDbContext : DbContext
         {
             grant.RevokedAt = now;
             grant.RevokedReason = McpGrant.AccountChangedReason;
+        }
+    }
+
+    /// <summary>
+    /// The users this save gives another role to or deletes: their keys of the REST API end with the same save, so a role changed back does not bring a key back to life. A new password
+    /// (another security stamp) leaves the keys alone on purpose.
+    /// </summary>
+    private List<Guid> UsersWhoseKeysEnd() =>
+        [.. ChangeTracker.Entries<User>()
+            .Where(e => e.State == EntityState.Modified && (HasChanged(e.Property(u => u.Role)) || HasChanged(e.Property(u => u.DeletedAt))))
+            .Select(e => e.Entity.Id)];
+
+    private static void RevokeApiKeys(List<ApiKey> keys)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var key in keys)
+        {
+            key.RevokedAt = now;
         }
     }
 

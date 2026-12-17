@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -19,6 +21,7 @@ public class LegalController : ControllerBase
 
     /// <summary>The privacy policy the organization of the instance saved; 404 while it has saved none and while the instance is not set up (two texts, see InstancePrivacyPolicy).</summary>
     [HttpGet("privacy-policy")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Zásady zpracování údajů instance")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(InstancePrivacyPolicyResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

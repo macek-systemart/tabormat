@@ -25,3 +25,5 @@ pnpm-debug.log*
 
 # generated from ../CHANGELOG.md by scripts/changelog.mjs
 src/content/docs/changelog.md
+# copied from ../src/Tabormat.Api/contract by scripts/openapi.mjs
+public/rest-api/

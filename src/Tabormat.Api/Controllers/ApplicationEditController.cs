@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -14,6 +16,7 @@ namespace Tabormat.Api.Controllers;
 public class ApplicationEditController(IApplicationEditService edit, IApplicationChangeLogService changeLog, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("api/Applications/{applicationId}/edit-state")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Co smí rodič v přihlášce upravit")]
     [Authorize]
     [ProducesResponseType(typeof(ApplicationEditStateResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -30,6 +33,7 @@ public class ApplicationEditController(IApplicationEditService edit, IApplicatio
     }
 
     [HttpGet("api/Applications/{applicationId}/change-log")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Historie změn přihlášky")]
     [Authorize]
     [ProducesResponseType(typeof(List<ApplicationChangeLogItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -41,11 +45,13 @@ public class ApplicationEditController(IApplicationEditService edit, IApplicatio
             return Forbid();
         }
 
-        var (items, error, statusCode) = await changeLog.ListAsync(applicationId, userId, currentUser.IsAdmin, cancellationToken: cancellationToken);
+        var (items, error, statusCode) = await changeLog.ListAsync(
+            applicationId, userId, currentUser.IsAdmin, hideSensitive: ApiKeyAuth.HidesSensitiveData(User), cancellationToken: cancellationToken);
         return items is null ? this.ServiceError(error, statusCode) : Ok(items);
     }
 
     [HttpGet("api/Camps/{campId}/parent-edit-deadline")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Do kdy smí rodiče upravovat přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ParentEditDeadlineResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -62,6 +68,7 @@ public class ApplicationEditController(IApplicationEditService edit, IApplicatio
     }
 
     [HttpPut("api/Camps/{campId}/parent-edit-deadline")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit, do kdy smí rodiče upravovat přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(ParentEditDeadlineResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

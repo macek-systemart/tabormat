@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Shared.DTOs;
@@ -39,8 +40,14 @@ public class ChangeRequestFieldResponse
 
     public string Label { get; set; } = string.Empty;
 
+    /// <summary>The field is the birth number or the health insurance company, whatever state the request is in (a key of the REST API without the sensitive data does not get its values).</summary>
+    [JsonIgnore]
+    public bool IsSensitive => Key is "birthNumber" or "healthInsurance";
+
+    [SensitiveData(When = nameof(IsSensitive))]
     public string? CurrentValue { get; set; }
 
+    [SensitiveData(When = nameof(IsSensitive))]
     public string? RequestedValue { get; set; }
 
     /// <summary>The birth number is shown only to the organizer while the request waits (he compares it with the document and the application shows it to him anyway); everywhere else it is hidden.</summary>
@@ -62,12 +69,14 @@ public class ChangeRequestResponse
 
     public ChangeRequestStatus Status { get; set; }
 
+    [SensitiveData]
     public string? Note { get; set; }
 
     public DateTime CreatedAt { get; set; }
 
     public DateTime? DecidedAt { get; set; }
 
+    [SensitiveData]
     public string? DecisionNote { get; set; }
 
     public List<ChangeRequestFieldResponse> Fields { get; set; } = [];

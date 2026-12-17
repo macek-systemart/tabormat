@@ -257,6 +257,8 @@ public sealed class AuthzScenario
                 return (await StartOAuthRequestAsync()).RequestId;
             case "mcpGrant!":
                 return (await CreateMcpGrantOfOrganizerAAsync()).ToString();
+            case "apiKey!":
+                return (await OrganizerA.CreateApiKeyAsync()).Key.Id.ToString();
             case "mcpProposal!":
                 return (await SeedMcpProposalOfOrganizerAAsync(campId)).ToString();
             case "snippet!":

@@ -1,3 +1,4 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
@@ -16,6 +17,7 @@ namespace Tabormat.Api.Controllers;
 public class ReadinessController(IApplicationReadinessService readiness, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("api/Applications/{applicationId}/readiness")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Co přihlášce chybí")]
     [Authorize]
     [ProducesResponseType(typeof(ApplicationReadinessResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -35,6 +37,7 @@ public class ReadinessController(IApplicationReadinessService readiness, ICurren
     /// <param name="kinds">Only applications with an item of one of these kinds (comma separated names of <see cref="ReadinessItemKind"/>); all when empty.</param>
     /// <param name="status">Only applications in this status.</param>
     [HttpGet("api/Camps/{campId}/readiness")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Co přihláškám akce chybí")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampReadinessResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -81,6 +84,7 @@ public class ReadinessController(IApplicationReadinessService readiness, ICurren
     }
 
     [HttpGet("api/organizers/{organizerId}/readiness-soon")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Nedodělky u blížících se akcí")]
     [Authorize]
     [ProducesResponseType(typeof(ReadinessSoonResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

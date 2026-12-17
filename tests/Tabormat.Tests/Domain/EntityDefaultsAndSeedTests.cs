@@ -68,7 +68,9 @@ public class EntityDefaultsAndSeedTests
             // An AI application proposed a change and it waits for the user (D-123).
             "mcp_proposal_created",
             // The automatic use of AI proposals was turned on.
-            "ai_auto_apply_enabled"
+            "ai_auto_apply_enabled",
+            // A key of the REST API was made.
+            "api_key_created"
         }));
         Assert.That(seed.Select(row => row["IsSystem"]), Is.All.EqualTo(true));
         Assert.That(seed.Select(row => row["TextBody"] as string), Is.All.Not.Null.And.Not.Empty);
@@ -198,6 +200,7 @@ public class EntityDefaultsAndSeedTests
     // se musí do tabulky doplnit.
     private static readonly Dictionary<Type, string[]> StringStoredEnums = new()
     {
+        [typeof(ApiKeyAccess)] = ["Read", "Write"],
         [typeof(ApplicationStatus)] = ["New", "PendingCompletion", "Approved", "Rejected", "Cancelled", "Waitlisted"],
         [typeof(ApplicationDocumentStatus)] = ["PendingReview", "Approved", "Rejected"],
         [typeof(ApplicationEmailType)] = ["System", "Invoice", "Custom"],

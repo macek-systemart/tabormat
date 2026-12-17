@@ -28,6 +28,9 @@ public static class ProjectLinks
     /// <summary>The documentation of the updates.</summary>
     public const string DocsUpdates = Website + "/dokumentace/aktualizace/";
 
+    /// <summary>The documentation of the REST API and its keys.</summary>
+    public const string DocsRestApi = Website + "/dokumentace/rest-api/";
+
     /// <summary>The notes of the release <paramref name="version"/> (a SemVer without <c>v</c>, e.g. <c>1.2.3</c>).</summary>
     public static string ReleaseNotes(string version) => $"{Source}/releases/tag/v{Uri.EscapeDataString(version)}";
 }

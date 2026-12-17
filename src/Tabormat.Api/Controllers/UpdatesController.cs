@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Demo;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -19,6 +21,7 @@ public class UpdatesController(IUpdateService updates, ICurrentUserService curre
 {
     /// <summary>The state of the update: the running and the newest version, where the instance runs and whether the owner can start the deploy hook.</summary>
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Dostupná aktualizace Tabormatu")]
     [ProducesResponseType(typeof(UpdateStatusResponse), StatusCodes.Status200OK)]
     public IActionResult GetUpdateStatus() => Ok(updates.GetStatus());
 

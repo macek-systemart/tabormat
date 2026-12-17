@@ -50,6 +50,8 @@ public class RoleRouteGuardTests
     {
         // The backups of the instance: only its owner downloads its data; the API refuses the admin first (D-050).
         ["Organizer.Backups"] = ["Organizer"],
+        // The keys of the REST API belong to the organizer who made them.
+        ["Organizer.ApiKeys"] = ["Organizer"],
     };
 
     private static IEnumerable<TestCaseData> RoutedPages() =>

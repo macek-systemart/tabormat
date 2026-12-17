@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Api.RateLimiting;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -45,6 +47,7 @@ public class InboxController : ControllerBase
     /// an application nor to a camp. <c>search</c> looks into the subject and the sender, without regard to case and diacritics.
     /// </summary>
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přijaté e-maily")]
     [ProducesResponseType(typeof(PaginatedResponse<InboxListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -124,6 +127,7 @@ public class InboxController : ControllerBase
     /// of its overview); a camp that is not the organizer's counts nothing.
     /// </summary>
     [HttpGet("unread-count")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Počet nepřečtených e-mailů")]
     [ProducesResponseType(typeof(InboxUnreadCountResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -142,6 +146,7 @@ public class InboxController : ControllerBase
     /// the e-mails touched.
     /// </summary>
     [HttpPost("bulk")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit stav více přijatých e-mailů")]
     [ProducesResponseType(typeof(InboxBulkResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -160,6 +165,7 @@ public class InboxController : ControllerBase
     /// <c>search</c>) as read, not only the page that is on the screen. The answer counts the e-mails marked.
     /// </summary>
     [HttpPost("mark-all-read")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Označit přijaté e-maily jako přečtené")]
     [ProducesResponseType(typeof(InboxBulkResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -177,6 +183,7 @@ public class InboxController : ControllerBase
     /// the sender and the applications the sender is the parent or a guardian of. It does not mark the e-mail as read (PATCH does).
     /// </summary>
     [HttpGet("{emailId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Detail přijatého e-mailu")]
     [ProducesResponseType(typeof(InboxMessageDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -194,6 +201,7 @@ public class InboxController : ControllerBase
     /// <c>deleted: true</c>), <c>isSpam: false</c> is 400.
     /// </summary>
     [HttpPatch("{emailId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit stav přijatého e-mailu")]
     [ProducesResponseType(typeof(InboxMessageStateResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -214,6 +222,7 @@ public class InboxController : ControllerBase
     /// this organizer: another one is 404; 400 when it is not of the given camp. Returns the e-mail as the detail does.
     /// </summary>
     [HttpPut("{emailId:guid}/assignment")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Přiřadit e-mail k přihlášce nebo akci")]
     [ProducesResponseType(typeof(InboxMessageDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -234,6 +243,7 @@ public class InboxController : ControllerBase
     /// e-mail is assigned to), with it those that match the child, the first guardian or the parent. At most 20.
     /// </summary>
     [HttpGet("{emailId:guid}/application-candidates")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Přihlášky, ke kterým e-mail může patřit")]
     [ProducesResponseType(typeof(List<InboxApplicationCandidateResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -253,6 +263,8 @@ public class InboxController : ControllerBase
     /// name; a type a browser would run or render as a page goes out as <c>application/octet-stream</c>.
     /// </summary>
     [HttpGet("{emailId:guid}/attachments/{attachmentId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Příloha přijatého e-mailu")]
+    [ApiKeySensitive]
     [EnableRateLimiting(InboxRateLimits.Download)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/octet-stream")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -276,6 +288,7 @@ public class InboxController : ControllerBase
     /// a <c>Warning</c>.
     /// </summary>
     [HttpPost("{emailId:guid}/attachments/{attachmentId:guid}/save-as-document")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Uložit přílohu e-mailu jako dokument přihlášky")]
     [EnableRateLimiting(InboxRateLimits.Download)]
     [ProducesResponseType(typeof(SaveInboxAttachmentAsDocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -296,6 +309,7 @@ public class InboxController : ControllerBase
 
     /// <summary>Saves the attachment among the "Další soubory" of the application (types of a file custom field, 20 MB, the content has to match the type).</summary>
     [HttpPost("{emailId:guid}/attachments/{attachmentId:guid}/save-as-file")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Uložit přílohu e-mailu k souborům přihlášky")]
     [EnableRateLimiting(InboxRateLimits.Download)]
     [ProducesResponseType(typeof(ApplicationFileResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -320,6 +334,7 @@ public class InboxController : ControllerBase
     /// the e-mail is assigned to an application it is also a line of its history of e-mails. 202: the answer is queued. An automatic message is 400.
     /// </summary>
     [HttpPost("{emailId:guid}/reply")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Odpovědět na přijatý e-mail")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(InboxReplyResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -360,6 +375,8 @@ public class InboxController : ControllerBase
 
     /// <summary>The raw message as a <c>.eml</c> download ("show the source").</summary>
     [HttpGet("{emailId:guid}/source")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Zdroj přijatého e-mailu (EML)")]
+    [ApiKeySensitive]
     [EnableRateLimiting(InboxRateLimits.Download)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "message/rfc822")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -375,6 +392,7 @@ public class InboxController : ControllerBase
 
     /// <summary>Deletes the e-mail with its attachments and its raw file; it cannot be taken back.</summary>
     [HttpDelete("{emailId:guid}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat přijatý e-mail")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -392,6 +410,7 @@ public class InboxController : ControllerBase
     /// removes it, so there is no endpoint that sends a draft; the assistant writes drafts through its tool, so there is none that writes one either.
     /// </summary>
     [HttpDelete("{emailId:guid}/reply-draft")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Zahodit koncept odpovědi od AI")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

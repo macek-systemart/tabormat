@@ -1,3 +1,4 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Shared;
 using Tabormat.Api.Demo;
 using Tabormat.Shared.DTOs;
@@ -7,6 +8,7 @@ using Tabormat.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -231,6 +233,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpGet("me")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Účet, kterému klíč patří, a ID jeho organizace")]
     [Authorize]
     [ProducesResponseType(typeof(CurrentUserResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

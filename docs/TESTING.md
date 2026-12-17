@@ -168,6 +168,9 @@ v `artifacts/ux/`. Náhled frontendu z worktree proti běžícímu stacku: `bash
   a vlastník. Admin jen čte: zápis dostane 403 `ResourceAccess.AdminCannotAct`. Sweep `EveryEndpoint_HasARow_OrAnExplicitAllowListEntry`
   selže, když endpoint nemá řádek ani záznam v `CoveredElsewhere`/`AnonymousByDesign`. **Nový endpoint = řádek v `AuthzMatrix.Rows`.**
   `NestedIdRows` hlídá smíšená id (vlastní tábor, cizí potomek v URL nebo těle).
+- **REST API s klíčem:** každá operace kontraktu má `[ApiKeyAllowed]`, nebo důvod v `ApiKeyCoverage`, a každé textové pole, které zní citlivě, značku `[SensitiveData]`, nebo
+  důvod (`ApiKeyCoverageTests`, step). `ApiKeyMatrixTests` pošle každý řádek `AuthzMatrix.Rows` čtyřmi klíči (čtení, zápis, s citlivými údaji a bez) a hledá v odpovědích klíče bez
+  citlivých údajů (i v ZIP a PDF) značky vložené do všech citlivých polí; `ApiKeyTests` hlídají vypršení, odvolání, změnu role, `/mcp`, limit, demo a log bez klíče. **Nový endpoint = rozhodnutí, jestli ho klíč smí.**
 - **MCP:** každá operace REST má v `McpCoverage` nástroj nebo výjimku s důvodem; každý nástroj má záznam v `McpToolCases` (role a odmítnutí cizího tenanta; `McpReadToolMatrixTests`, `McpWriteToolMatrixTests`),
   zápisový nástroj navíc v `McpWriteReach` (`Closed`/`Opens`) a každý jeho argument v `McpTextChannels`; bez záznamu je červený
   `McpToolCatalogTests` (step) nebo zametací test. **Zametací test** `McpTextChannelSweepTests` vloží marker do každého textového argumentu

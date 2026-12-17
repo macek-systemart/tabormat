@@ -266,6 +266,8 @@ public partial class EmailTemplateRendererService : IEmailTemplateRenderer
 
     public string BuildAiAssistantUrl() => $"{_frontendBaseUrl}/ai-asistent";
 
+    public string BuildApiKeysUrl() => $"{_frontendBaseUrl}/organizer/api";
+
     /// <summary>
     /// Proměnné, jejichž hodnota je záměrně HTML: tělo hromadného e-mailu (text pořadatele převedený na HTML
     /// v <c>BulkEmailService</c>), podpis pořadatele (D-107) a informace pro rodiče u akce (<see cref="CampEmailVariables.ParentInfoVariable"/>, D-123).

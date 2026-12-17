@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -25,6 +27,7 @@ public class OrganizerConsentTextsController : ControllerBase
 
     /// <summary>The saved texts and their versions; empty texts with version 0 while the organizer has saved none. The admin reads.</summary>
     [HttpGet]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Texty souhlasů organizace")]
     [Authorize]
     [ProducesResponseType(typeof(OrganizerConsentTextsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -44,6 +47,7 @@ public class OrganizerConsentTextsController : ControllerBase
     /// confirmed again in drafts, while a sent application keeps the wording it agreed to. The admin does not act for the organizer (403).
     /// </summary>
     [HttpPut]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit texty souhlasů organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(OrganizerConsentTextsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

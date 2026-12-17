@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Settings;
+using Tabormat.Infrastructure.ApiKeys;
 using Tabormat.Infrastructure.Audit;
 using Tabormat.Infrastructure.Backups;
 using Tabormat.Infrastructure.Data;
@@ -198,6 +199,7 @@ public static class DependencyInjection
 
         // The audit of the instance: what a person did with the instance as a whole (backups, updates).
         services.AddInstanceAudit();
+        services.AddScoped<IApiKeyService, ApiKeyService>();
 
         // The check of a new version (latest.json, no telemetry) and the update of the instance by its owner (the deploy hook of Render).
         services.AddUpdates(configuration);

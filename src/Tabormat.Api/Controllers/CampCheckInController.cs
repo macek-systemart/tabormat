@@ -1,9 +1,11 @@
+using Tabormat.Api.ApiKeys;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Shared.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
@@ -19,6 +21,7 @@ public class CampCheckInController(
     ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("{campId}/check-in")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Seznam k příjezdu na akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(CampCheckInResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -37,6 +40,7 @@ public class CampCheckInController(
     /// <param name="campId">The event.</param>
     /// <param name="mode"><c>entry</c> (the list for the door, default) or <c>return</c> (the originals that were presented and are to be given back).</param>
     [HttpGet("{campId}/check-in/pdf")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Seznam k příjezdu v PDF")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
     [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf")]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

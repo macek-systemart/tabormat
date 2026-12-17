@@ -87,7 +87,7 @@ public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicatio
                 return McpToolResult.Error(error);
             }
 
-            var answer = await changeLog.ListAsync(applicationId, caller.UserId, caller.IsAdmin, forAssistant: !McpDataAccess.AllowsSensitive, cancellationToken: cancellationToken);
+            var answer = await changeLog.ListAsync(applicationId, caller.UserId, caller.IsAdmin, hideSensitive: !McpDataAccess.AllowsSensitive, cancellationToken: cancellationToken);
             return McpToolResult.From(answer, list => McpPaging.Slice<ChangeLogItemView>(
                 [.. list.Select(i => new ChangeLogItemView(i.Id, i.ChangedAt, i.Actor, i.FieldLabel, i.OldValue, i.NewValue, i.ValuesHidden))], page, pageSize));
         });

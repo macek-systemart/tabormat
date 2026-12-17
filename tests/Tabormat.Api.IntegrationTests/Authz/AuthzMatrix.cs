@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Tabormat.Api.IntegrationTests.Infrastructure;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Services;
+using Tabormat.Infrastructure.ApiKeys;
 using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
@@ -67,6 +68,7 @@ internal static partial class AuthzMatrix
         ("GET api/system/branding.css", "the colours of the brand of the instance (CSS variables of the one organization, empty without it), loaded by every page before sign-in; all of it public"),
         ("GET api/system/manifest.webmanifest", "the manifest of the installed application with the name of the organization of the instance; all of it public"),
         ("GET api/system/catalog", "the types of the events the public catalog offers, which the frontend names it after before sign-in"),
+        ("GET api/openapi.json", "the description of the REST API for its programs (the operations a key may call), the same file the documentation web publishes; nothing of the instance"),
         ("GET api/system/features", "what the instance offers before sign-in: whether an AI application can be connected and, on a demo, the public demo accounts"),
         ("POST api/demo/organizers", "only on the public demo (404 elsewhere, before the body is read): a visitor without an account makes his own trial organization, which the nightly reset deletes; no e-mail or personal data asked, rate limited by network and capped by the instance"),
         ("GET .well-known/oauth-protected-resource/mcp", "RFC 9728 metadata of the MCP server: where an AI client signs in (D-108)"),
@@ -114,6 +116,18 @@ internal static partial class AuthzMatrix
         OrgInstance("GET api/mcp/settings"),
         OrgInstance("PUT api/mcp/settings", Json(new UpdateMcpSettingsRequest { Enabled = true, AutoApplyProposals = false })),
         OrgInstance("PUT api/mcp/settings/tools", Json(new UpdateMcpToolsRequest { Tools = [] })),
+
+        // ---- The keys of the REST API -------------------------------------------------------------------------------
+        // A key is its organizer's own: the list shows only the own ones and the revocation of somebody else's is a 404 (the attack rows of NestedIdRows). The admin passes the policy and the
+        // service refuses him. The row of the new key sends no password, so it makes none (ApiKeyTests do).
+        OrgInstance("GET api/api-keys") with { AdminRefusal = ApiKeyService.NoOrganizerError },
+        OrgInstance("POST api/api-keys", Json(new CreateApiKeyRequest { Name = "Matice", Password = "spatne-heslo" })) with { AdminRefusal = ApiKeyService.NoOrganizerError },
+        Org("DELETE api/api-keys/{apiKey!}") with
+        {
+            Denial = Denial.NotFound,
+            AdminRefusal = ApiKeyService.NoOrganizerError,
+            Note = "the throwaway key is organizer A's; another organizer gets the same 404 as for a missing key",
+        },
 
         // ---- Proposals of AI assistants (D-123) ---------------------------------------------------------------------
         // A proposal is its user's own: the list shows only the own ones, and a proposal of another user is a 404 for everybody else, the attack rows of NestedIdRows pin it.
@@ -738,6 +752,10 @@ internal static partial class AuthzMatrix
         Attack(ParentA, "DELETE mcp/grants/{mcpGrant!}", Expectation.Refusal(404)),
         Attack(Admin, "DELETE mcp/grants/{mcpGrant!}", Expectation.Refusal(404)),
         Control(OrganizerA, "DELETE mcp/grants/{mcpGrant!}", Expectation.Exactly(204)),
+
+        // The keys of the REST API: the key is organizer A's, another organizer does not revoke it and does not learn it exists.
+        Attack(OrganizerB, "DELETE api-keys/{apiKey!}", Expectation.Refusal(404)),
+        Control(OrganizerA, "DELETE api-keys/{apiKey!}", Expectation.Exactly(204)),
 
         // The proposals of AI assistants (D-123): the proposal is organizer A's; nobody else reads, uses or discards it, and the refusal does not tell it exists. The controls are A's own.
         Attack(OrganizerB, "GET mcp/proposals/{mcpProposal!}", Expectation.Refusal(404)),

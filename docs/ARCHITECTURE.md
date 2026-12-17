@@ -30,7 +30,7 @@ Logy: API Serilog → Seq (`Seq:Url`); OpenTelemetry (ServiceDefaults) exportuje
 | `Tabormat.Domain` | EF entity (`Entities/`), bez logiky | Shared |
 | `Tabormat.Application` | `Interfaces/`, `Services/` (rozbor pošty bez DB v `Services/InboundMail/`), `Authorization/`, `Security/` (tokeny OAuth, politika přesměrování, `SecretProtector`, `ExternalMailHostPolicy`), `Settings/`, `Models/` (PDF, e-mail), exporty CSV/Excel | Domain, Shared |
 | `Tabormat.Infrastructure` | `TabormatDbContext` (`Data/`, `Migrations/`), repozitáře, JWT a BCrypt, outbox a odesílání e-mailů (`MailSending/`), PDF `QuestPdfGeneratorService` a QR `SpdQrCodeService`, soubory a obrázky, `Services/SenderVerification/`, `MailProcessing/`, `MailboxPolling/`, `OAuth/`, background služby (§3.6) | Application |
-| `Tabormat.Api` | controllery, `Middleware/`, `Hosting/` (statika frontendu a CSP frontendu, §3.8), `RateLimiting/`, server MCP `Mcp/`, protokol `OAuth/`, `Startup/` (`InstanceSecrets`), `OpenApi/`, `contract/Tabormat.Api.json` | Application, Infrastructure, ServiceDefaults; Frontend jen při buildu (`ReferenceOutputAssembly=false`, publish vloží jeho `wwwroot`) |
+| `Tabormat.Api` | controllery, `Middleware/`, `Hosting/` (statika frontendu a CSP frontendu, §3.8), `RateLimiting/`, klíče REST API `ApiKeys/` (§3.9), server MCP `Mcp/`, protokol `OAuth/`, `Startup/` (`InstanceSecrets`), `OpenApi/`, `contract/Tabormat.Api.json` a `contract/Tabormat.Api_rest.json` (veřejný popis REST API) | Application, Infrastructure, ServiceDefaults; Frontend jen při buildu (`ReferenceOutputAssembly=false`, publish vloží jeho `wwwroot`) |
 | `Tabormat.ServiceDefaults` | `AddServiceDefaults` (OTel, `/health`, `/alive`, resilience), `RequestPathRedaction` | — |
 | `Tabormat.Frontend` | Blazor WebAssembly (§7), servíruje ho API | Shared |
 | `Tabormat.AppHost` | Aspire orchestrace lokálního vývoje | Api |
@@ -49,7 +49,8 @@ Testy: `tests/Tabormat.Tests` (unit, vč. `Mcp/`), `tests/Tabormat.Frontend.Test
 - **DB:** repozitář (`Application/Interfaces/I<X>Repository.cs` → `Infrastructure/Repositories/`); Application `DbContext` nevidí.
 - **Externí systém** (soubory, PDF, pošta, DNS): rozhraní v Application, implementace v Infrastructure, bez výjimek.
 - **Endpoint:** tenký controller (`ICurrentUserService` → služba → `this.ServiceError`, §3.4), `[ProducesResponseType]`,
-  `bash tools/gen-api-client.sh` + commit kontraktu, integrační test autorizace, rozhodnutí v registru pokrytí MCP (§3.7).
+  `bash tools/gen-api-client.sh` + commit kontraktu, integrační test autorizace, rozhodnutí v registru pokrytí MCP (§3.7)
+  a rozhodnutí, jestli ho smí klíč REST API (`[ApiKeyAllowed]`, jinak důvod v `ApiKeyCoverage`, §3.9).
   Oblast pod akcí (`api/camps/{campId}/…`) patří do `Camp<Oblast>Controller`. E-mail: §6.6.
 - **Periodická úloha:** `BackgroundService` v `Infrastructure/Services`, `AddHostedService` v `AddInfrastructure`; v `TabormatApiFactory`
   ji vypni, volají-li ji testy napřímo.
@@ -92,7 +93,7 @@ noindex, nofollow` na každou odpověď, i stránku a soubory frontendu) → `Us
 `index.html` a jejich CSP, §3.8) → `GlobalExceptionHandlerMiddleware` (souběh 409, přerušení 499,
 jinak 500 `{ error, traceId }`) → `CorrelationIdMiddleware` → `UseSerilogRequestLogging` (cesta přes `RequestPathRedaction`) →
 jen Development OpenAPI + Scalar → `McpAvailabilityMiddleware` (vypnutý AI asistent: MCP a OAuth 404, §3.7) → `UseCors` (origin `Frontend:BaseUrl`; MCP a OAuth vlastní politika bez credentials, §3.7) →
-`McpOriginMiddleware` → `UseAuthentication` → `UseRateLimiter` → `UseAuthorization` → `McpGuardMiddleware` → `MapControllers` →
+`McpOriginMiddleware` → `UseAuthentication` → `ApiKeyGuardMiddleware` (požadavek s klíčem REST API: 401, 429, 403, §3.9) → `UseRateLimiter` → `UseAuthorization` → `McpGuardMiddleware` → `MapControllers` →
 `MapTabormatMcp` → `MapOAuthEndpoints` → `MapDefaultEndpoints`. Limiter je za autentizací, protože část politik počítá podle
 uživatele. `UtcDateTimeModelBinderProvider`: DateTime bez offsetu = UTC.
 
@@ -100,12 +101,13 @@ uživatele. `UtcDateTimeModelBinderProvider`: DateTime bez offsetu = UTC.
 | Politika | Limit | Kde |
 |---|---|---|
 | `auth` (síť) | 10 / min | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]` |
-| `password-check` (uživatel) | 5 / 15 min, sdílený | `change-password`, `DELETE api/account` |
+| `password-check` (uživatel) | 5 / 15 min, sdílený | `change-password`, `DELETE api/account`, `POST api/api-keys` |
 | `application-file-upload`, `inbox-reply` (uživatel) | 30 / h | „Další soubory“; odeslání odpovědi ze schránky |
 | `inbox-download` (uživatel) | souběžnost 6 | přílohy a zdroj zprávy |
 | `smtp-test`, `mailbox-test` (uživatel) | 5 a 10 / 10 min | test vlastního SMTP a schránky |
 | `demo-organizers` (síť) | 5 / h (`Demo:TrialOrganizersPerHour`), mimo demo neomezuje | `POST api/demo/organizers` |
 | OAuth, `mcp-link` (síť) | za minutu | §3.7 |
+| klíč REST API (`ApiKeyRateLimiter`, mimo politiky) | 120 / min na klíč | každý požadavek s platným klíčem (§3.9) |
 
 **Zábrany dema** (`Api/Demo/`, `AddDemoGuards` a `UseDemoHeaders`, mimo `Demo:Enabled` nic): `[DemoBlocked]` odmítne 403 akce, které by
 zakládaly nebo měnily účty, nastavení pošty a spojení na servery návštěvníka; globální resource filtr `DemoUploadFilter` (za `[DemoBlocked]`, před
@@ -132,6 +134,7 @@ endpoint jen pro demo odpoví jinde 404 dřív, než se čte tělo.
 ### 3.5 OpenAPI kontrakt a startup
 - Kontrakt `src/Tabormat.Api/contract/Tabormat.Api.json` se generuje při buildu (`-p:GenerateOpenApi=true`), je commitnutý a full
   gate hlídá drift; `bash tools/gen-api-client.sh [--client]`. Protokol OAuth, `/mcp` a `api/mcp/links` jsou mimo kontrakt.
+  Týž build píše `contract/Tabormat.Api_rest.json`, veřejný popis REST API jen s operacemi pro klíč (`OpenApi/RestApiDocument`, §3.9).
 - Start API: má-li databáze migrace a čekají-li novější, `PreMigrationBackup` ji nejdřív uloží `pg_dump` do
   `<DataPath>/backups/pre-migration-*.dump` (selhání start zastaví, `Backups:DumpBeforeMigrations=false` ho vypne), pak migrace;
   při generování OpenAPI se obojí přeskočí. Chyba startu → `Log.Fatal` + rethrow. Historii migrací čte i zakládá `MigrationHistory` (start
@@ -165,7 +168,7 @@ endpoint jen pro demo odpoví jinde 404 dřív, než se čte tělo.
 
 `DataRetentionService` maže prošlé tokeny, kódy, čítače a žádosti, mrtvé zprávy outboxu, nezpracovatelnou poštu po 90 dnech
 a osiřelé raw soubory, MCP data (`PurgeMcpAsync`), audit MCP po
-180 dnech, návrhy AI po 30 dnech, audit instance po 365 dnech a dumpy před migracemi a obnovou po 90 dnech (`BackupDumpRetention`, i ten poslední); e-maily schránky nemaže nikdy. Čas z `TimeProvider` berou služby, jejichž čas testy řídí.
+180 dnech, návrhy AI po 30 dnech, odvolané a vypršené klíče API po 30 dnech, audit instance po 365 dnech a dumpy před migracemi a obnovou po 90 dnech (`BackupDumpRetention`, i ten poslední); e-maily schránky nemaže nikdy. Čas z `TimeProvider` berou služby, jejichž čas testy řídí.
 
 ### 3.7 MCP server a OAuth 2.1
 AI aplikace se připojují k `{PublicUrls:Api}/mcp` a jednají **za uživatele, s jeho rolí a s oprávněním, které udělil**
@@ -309,6 +312,24 @@ objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a ad
   tokeny `@theme` i `.dark`; bez značky prázdný) a manifest je `api/system/manifest.webmanifest`. Oba endpointy jsou `no-cache` s ETag, takže změna barvy
   platí při dalším načtení stránky; `<title>` je do startu „Načítání…“ a spinner bere `var(--color-primary)`.
 
+### 3.9 REST API s přístupovým klíčem (`ApiKeys/`)
+Cizí program volá **tytéž endpointy jako frontend** s klíčem pořadatele; druhá vrstva API není, role, vlastnictví i validace jsou stejný kód.
+- **Přihlášení:** klíč `tbm_…` (256 bitů) v `Authorization: Bearer` nebo `X-Api-Key`, v DB jen SHA-256 (`ApiKey.KeyHash`). Schéma `ApiKey` vybírá podle předpony
+  `ForwardDefaultSelector` schématu JWT, takže JWT i `McpBearer` fungují beze změny a `/mcp` klíč odmítne (401). Principal je pořadatel klíče s claimy klíče
+  (id, rozsah, citlivé údaje). Dva různé klíče nebo klíč s JWT v jednom požadavku = 401.
+- **`ApiKeyGuardMiddleware`** hned za autentizací: neplatný klíč 401 i na anonymním endpointu, limit klíče 429 s `Retry-After`, endpoint bez `[ApiKeyAllowed]` 403
+  (default deny), zápis klíčem pro čtení 403, `[ApiKeySensitive]` bez citlivých údajů 403. Požadavku bez klíče se netýká.
+- **`[ApiKeyAllowed(rozsah, "popis")]`** na akci ji klíči otevře a nese její český popis pro veřejný popis API. Zavřené zůstávají hesla a účty, zálohy, klíče, nastavení
+  AI, OAuth, `/setup`, hesla k poště, výmaz rodiče, deploy hook, demo a operace jen pro rodiče; důvody drží `ApiKeyCoverage` v testech.
+- **Citlivé údaje** bez zaškrtnutí u klíče: soubory, exporty, tisk přihlášky a PDF faktury jsou `[ApiKeySensitive]` (403). Vlastnosti DTO s `[SensitiveData]`
+  (`When` = podle jiné vlastnosti, třeba otázka označená jako citlivá) vynechá `ApiKeyRedactionFilter` pro každý controller a jejich jména vypíše v `hiddenFields`
+  objektu; rodná čísla v ostatních textech maskuje jako MCP (`McpText.MaskBirthNumbers`), kromě čísel dokladů, účtů a adres URL. Výsledek, který filtr neumí přepsat, je
+  500, ne nezakrytá odpověď. Historie změn se čte jako pro AI bez přístupu ke všem údajům a klíč nezruší otázce označení za citlivou.
+- **Správa** (`api/api-keys`, jen JWT pořadatele): založení s heslem (limit `password-check`, e-mail `api_key_created`, audit instance), klíč je jen v té jedné odpovědi; nejvýš
+  20 platných. Odvolání platí hned. Změna hesla klíč neruší; smazaný účet nebo jiná role ho odvolá natrvalo. Poslední použití se zapisuje nejvýš jednou za 5 minut.
+  Odvolané a vypršené klíče smaže retence po 30 dnech. Log nese jen id klíče (`ApiKeyId`).
+- **Popis API:** anonymní `GET /api/openapi.json` vydá soubor `contract/Tabormat.Api_rest.json` vložený do sestavení; web z něj při buildu dělá `/rest-api/openapi.json`.
+
 ## 4. Inventář controllerů
 „V“: S = vlastnictví kontroluje služba, — = není potřeba. `Camp*` jsou oblasti pod akcí s třídní route `api/Camps`.
 
@@ -335,6 +356,8 @@ objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a ad
 | `OrganizerParentErasure`, `OrganizerMailStatus`, `OrganizerConsentTexts` | `api/organizers/{id}` | `parent-erasure` (`POST`, e-mail rodiče); `mail-status` (`GET`, počty bez obsahu); `consent-texts` (`GET` `[Authorize]`, `PUT` tři texty souhlasů pořadatele) | Organizer (vlastník; admin čte, zápis 403) | — |
 | `OAuthRequests`, `McpGrants`, `McpAudit`, `McpProposals` | `api/oauth/requests`, `api/mcp/…` | souhlas, připojené aplikace, akce AI, návrhy (`apply`, `DELETE`) | `[Authorize]` | S |
 | `McpSettings` | `api/mcp/settings` | `GET`, `PUT`, `PUT tools` (nastavení AI asistenta instance, sdílené pořadateli) | Organizer (admin 403) | — |
+| `ApiKeys` | `api/api-keys` | `GET` seznam, `POST` založení (heslo; `[DemoBlocked]`), `DELETE {keyId}` odvolání (§3.9) | Organizer (admin 403) | S |
+| `RestApiDocument` | `api/openapi.json` | veřejný popis REST API (mimo OpenAPI aplikace) | anonym | — |
 | `McpLinks` | `api/mcp/links` | `GET {token}` (mimo OpenAPI) | anonym | — |
 | `DemoEmails` | `api/demo/emails` | `GET` (stránkovaný seznam), `GET {id}` (detail se sanitizovaným HTML): pošta, kterou demo zachytilo; mimo demo 404 | `[Authorize]` (pořadatel poštu své organizace, ukázková i systémovou, ostatní jen e-maily na svou adresu) | S |
 | `DemoOrganizers` | `api/demo/organizers` | `POST` založí zkušební organizaci návštěvníka (název, zkratka, barva) a vrátí přihlášení a údaje k návratu; mimo demo 404, plná ukázka 409, zaneprázdněná 503 | anonym, limit `demo-organizers` | — |
@@ -385,7 +408,8 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `ApplicationLogistics`, `AuthorizedPickupPerson` | 1:1 doprava a předání: volba tam a zpět (`NoAction` na `CampTransportOption`, aby smazání akce neselhalo na dvou cestách kaskády) nebo vlastní doprava, poznámka, dřívější vyzvednutí a souhlas se samostatným odjezdem s verzí a zněním textu pořadatele; nejvýš 6 osob k vyzvednutí (osobní údaje dospělých, čte je jen pořadatel akce a rodič) |
 | Fakturace | `Invoice`, `Payment`, `InvoiceNumberCounter` | faktura (číslo unikátní u pořadatele, VS, `PaidAmount`, kopie dodavatele, `Version`); platby a vrácení; atomické čítače řad |
 | Instance | `EmailTemplate`, `EmailSendLog` | systémové šablony; log hromadných e-mailů |
-| | `InstanceAuditEntry` | audit instance (`IInstanceAuditService`): akce (`InstanceAuditActions`: odkaz na zálohu, stažení, přerušení, špatné heslo, spuštění aktualizace, zapnutí a vypnutí automatického použití návrhů AI a špatné heslo u něj, zapnutí a vypnutí přístupu AI ke všem údajům), uživatel (`SetNull`; stránka Zálohy ukáže jeho e-mail, smazaný nebo anonymizovaný účet jako „smazaný účet“), krátký popis bez dat, síť klienta; drží se 365 dní |
+| | `InstanceAuditEntry` | audit instance (`IInstanceAuditService`): akce (`InstanceAuditActions`: odkaz na zálohu, stažení, přerušení, špatné heslo, spuštění aktualizace, zapnutí a vypnutí automatického použití návrhů AI a špatné heslo u něj, zapnutí a vypnutí přístupu AI ke všem údajům, založení a odvolání klíče API a špatné heslo u něj), uživatel (`SetNull`; stránka Zálohy ukáže jeho e-mail, smazaný nebo anonymizovaný účet jako „smazaný účet“), krátký popis bez dat, síť klienta; drží se 365 dní |
+| REST API | `ApiKey` | N:1 User (kaskáda): název, otisk, `Access`, `SensitiveData`, `ExpiresAt`, `LastUsedAt`, `RevokedAt` (§3.9) |
 | AI přístup | `OAuthClient`, `OAuthAuthorizationRequest`, `McpGrant`, `McpToken`, `McpDocumentLink` | §3.7; grant drží `Role` a `SecurityStamp` z doby souhlasu, tokeny a odkazy jen hash |
 | | `McpAuditEntry`, `McpProposal` | audit bez argumentů; neměnné návrhy s `TargetFingerprint` (strop čekajících na uživatele), `AppliedAutomatically` |
 | | `InstanceAiSettings`, `McpToolSettings` | nastavení AI asistenta instance: jeden řádek (`Id = 1`, hlavní vypínač, automatické použití návrhů, kdo a kdy ho změnil, přístup AI ke všem údajům `AllowSensitiveData`) a stav nástrojů podle jména (chybějící = zapnutý) |
@@ -773,6 +797,7 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
 | `RateLimiting__MailboxTestPermitLimit` | testy a „Stáhnout hned“ vlastní schránky za 10 min na uživatele (10) |
 | `RateLimiting__ApplicationFileUploadPermitLimit` | soubory přidané k přihlášce za hodinu na uživatele (30) |
 | `RateLimiting__InboxReplyPermitLimit` | odpovědi ze schránky odeslané v aplikaci za hodinu na uživatele (30); AI ukládá jen koncept |
+| `RateLimiting__ApiKeyPermitLimit` | požadavky jednoho klíče REST API za minutu (120) |
 | `RateLimiting__InboxDownloadConcurrency` | souběžná stažení příloh a zdroje zprávy na uživatele (6); všechny `RateLimiting__*` bez fronty, nad limit 429 |
 | `ForwardedHeaders__KnownNetworks__0…` | sítě důvěryhodných proxy (výchozí `172.16.0.0/12`; krabice `deploy/compose` dává všechny privátní rozsahy i `fd00::/8` a Caddy posílá jen adresu návštěvníka; síť krabice má IPv6 (`TABORMAT_IPV6=true`), jen když ji Docker umí, jinak předá spojení přes IPv6 z brány sítě; v režimu HTTP-only Caddy publikuje port 80 jen na 127.0.0.1 a věří `X-Forwarded-For` jen z brány sítě projektu (`TABORMAT_TRUSTED_PROXIES=gateway`, zjistí ji při startu), proxy jiného stroje jen z adres v `TABORMAT_TRUSTED_PROXIES`); bez nich API ignoruje `X-Forwarded-*` (společný rate limit, žádné HSTS) |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` přidá před čtení `X-Forwarded-For` ještě jeden krok (ASP.NET Core zpracuje poslední adresu sám, z jakékoli sítě); jen za dvěma proxy, kde adresa návštěvníka je předposlední (Render za Cloudflare, nastavuje ho `render.yaml`). Za jednou proxy nenastavovat: návštěvník by mohl svou adresu podvrhnout |
