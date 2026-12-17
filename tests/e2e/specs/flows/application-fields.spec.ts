@@ -74,6 +74,9 @@ test.describe('pole přihlášky podle akce', () => {
       for (const key of ['child.firstName', 'child.lastName', 'account.email']) {
         await expect(applicationField(page, key).locator('[data-field-locked]')).toHaveText(/Vždy povinné/);
       }
+      // Skrytý zástupce odebere řádky nad druhým zástupcem, jehož volba musí zůstat vybraná.
+      await setFieldMode(page, 'guardian1', 'Skryté');
+      await expect(applicationField(page, 'guardian2').getByRole('radio', { name: 'Nepovinné', exact: true })).toBeChecked();
       for (const key of SWITCHABLE) await setFieldMode(page, key, 'Skryté');
       await expect(applicationField(page, 'guardian1.phone')).toHaveCount(0);
       await expect(applicationField(page, 'guardian1').locator('[data-field-hint]')).toContainText('patří účtu rodiče');

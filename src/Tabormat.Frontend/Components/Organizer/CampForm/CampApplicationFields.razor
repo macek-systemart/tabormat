@@ -21,7 +21,8 @@
                 {
                     var hint = Hint(field);
                     var hintId = hint is null ? null : $"{_id}-{field.Key.Replace('.', '-')}-hint";
-                    <li class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-6 @(field.Section is null ? null : "pl-4 sm:pl-6")" data-application-field="@field.Key">
+                    @* The key keeps a row with its field when a section above it hides: radios that only change their name lose the chosen one in the browser. *@
+                    <li @key="field.Key" class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-6 @(field.Section is null ? null : "pl-4 sm:pl-6")" data-application-field="@field.Key">
                         <div class="min-w-0">
                             <p class="text-sm font-semibold text-text-primary dark:text-white">@field.Label</p>
                             @if (hint is not null)
