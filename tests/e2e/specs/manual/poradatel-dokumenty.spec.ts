@@ -29,7 +29,5 @@ test('urgence chybějících dokumentů', async ({ page, request }) => {
   await page.setViewportSize({ width: 1200, height: 1000 });
   await page.locator('[data-reminder-open]').click();
   await page.frameLocator('[data-reminder-body]').getByText('Dobrý den').waitFor();
-  // Po vložení rámce s náhledem Playwright stránku nepovažuje za klidnou, dokud hlavní rámec nepošle další požadavek.
-  await page.evaluate(() => fetch('/').then((r) => r.text()));
   await shot(page, 'poradatel-dokumenty-urgence', { of: page.locator('[data-modal-panel]'), mark: page.locator('[data-reminder-send]') });
 });

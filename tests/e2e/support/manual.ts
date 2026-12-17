@@ -57,6 +57,8 @@ export async function openDemo(page: Page, request: APIRequestContext, email: st
  * data dema nebo e2e stacku. Rodné číslo ani zdravotní údaj na obrázek nepatří: `shot` takový obrázek odmítne.
  */
 export async function shot(page: Page, name: string, { of, mark = [], padding = 16, demo = false }: ShotOptions = {}): Promise<void> {
+  // Po vložení rámce s náhledem e-mailu (srcdoc) Playwright občas nepovažuje stránku za klidnou, dokud její hlavní rámec nepošle další požadavek.
+  if (await page.locator('iframe').count()) await page.evaluate(() => fetch('/').then((r) => r.text()));
   await waitForAppReady(page);
   await expect(page.locator('[data-toast]')).toHaveCount(0, { timeout: 20_000 });
   const hidden = demo ? null : await page.addStyleTag({ content: `${DEMO_ONLY} { display: none !important }` });
@@ -95,7 +97,7 @@ export async function shot(page: Page, name: string, { of, mark = [], padding = 
 
     // Playwright ukládá jen PNG a JPEG, na WebP (zhruba třetina velikosti PNG) ho převede prohlížeč. Snímek přímo přes CDP po sobě vypne
     // emulaci ostrosti (každý další by byl 1×) a výřez počítá od začátku dokumentu, ne od okna.
-    const png = await page.screenshot({ clip });
+    const png = await page.screenshot({ clip, animations: 'disabled' });
     const data = await page.evaluate(async (base64) => {
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
       const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));

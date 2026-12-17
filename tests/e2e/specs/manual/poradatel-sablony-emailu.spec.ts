@@ -11,5 +11,6 @@ test('šablony e-mailů', async ({ page, request }) => {
   await shot(page, 'poradatel-sablony-uprava', { of: page.locator('[data-editor]'), mark: page.locator('[data-variables]') });
 
   await page.locator('[data-preview-button]').click();
+  await page.frameLocator('[data-preview-body]').getByText('Dobrý den').waitFor();
   await shot(page, 'poradatel-sablony-nahled', { of: page.locator('[aria-labelledby="email-preview-title"] > div') });
 });
