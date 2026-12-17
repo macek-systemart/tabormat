@@ -39,7 +39,16 @@ const manualProjects: Project[] = [
     name: 'manual',
     testMatch: MANUAL,
     fullyParallel: false,
-    use: { ...devices['Desktop Chrome'], viewport: { width: 1200, height: 750 }, deviceScaleFactor: 1.5, colorScheme: 'light', reducedMotion: 'reduce' },
+    use: {
+      ...devices['Desktop Chrome'],
+      viewport: { width: 1200, height: 750 },
+      deviceScaleFactor: 1.5,
+      colorScheme: 'light',
+      reducedMotion: 'reduce',
+      // Pole data a času česky: na Linuxu o jazyku Chromia rozhoduje prostředí, ne `--lang`, a zkratky „dd.mm.rrrr“ má jen plné Chromium.
+      channel: 'chromium',
+      launchOptions: { env: { ...process.env, LANG: 'cs_CZ.UTF-8', LANGUAGE: 'cs' } as Record<string, string> },
+    },
   },
 ];
 

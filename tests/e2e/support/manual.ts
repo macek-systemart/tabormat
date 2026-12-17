@@ -14,7 +14,11 @@ const SHOTS = join(REPO, 'web', 'src', 'assets', 'screenshots');
 /** Image stacku nemá verzi vydání (0.0.0-dev); na obrázku je ta, kterou popisuje CHANGELOG. */
 const VERSION = /^## \[(\d+\.\d+\.\d+)\]/m.exec(readFileSync(join(REPO, 'CHANGELOG.md'), 'utf8'))![1];
 /** Co na ostré instalaci není. */
-const DEMO_ONLY = '[data-demo-banner], [data-demo-accounts], [data-demo-invitation], nav a[href$="/ukazka/posta"]';
+const DEMO_ONLY = [
+  '[data-demo-banner], [data-demo-accounts], [data-demo-invitation], nav a[href$="/ukazka/posta"]',
+  '[data-delivery-status="Demo"], :has(> * [data-delivery-status="Demo"]) > [data-delivery-hint]',
+  '[data-message-delivery="Demo"], [data-thread-message]:has([data-message-delivery="Demo"]) [data-message-delivery-hint]',
+].join(', ');
 
 export interface ShotOptions {
   /** Jen tato část stránky (s okrajem), jinak celé okno prohlížeče. */
@@ -89,11 +93,18 @@ export async function shot(page: Page, name: string, { of, mark = [], padding = 
     const clip = { x, y, width: Math.min(view.width, box!.x + box!.width + pad) - x, height: Math.min(view.height, box!.y + box!.height + pad) - y };
     await expectNoSensitiveText(page, name, clip);
 
-    // Playwright ukládá jen PNG a JPEG, Chromium přes CDP i WebP (zhruba třetina velikosti PNG).
-    const cdp = await page.context().newCDPSession(page);
-    const scale = await page.evaluate(() => window.devicePixelRatio);
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 88, clip: { ...clip, scale } });
-    await cdp.detach();
+    // Playwright ukládá jen PNG a JPEG, na WebP (zhruba třetina velikosti PNG) ho převede prohlížeč. Snímek přímo přes CDP po sobě vypne
+    // emulaci ostrosti (každý další by byl 1×) a výřez počítá od začátku dokumentu, ne od okna.
+    const png = await page.screenshot({ clip });
+    const data = await page.evaluate(async (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+      return canvas.toDataURL('image/webp', 0.88).split(',')[1];
+    }, png.toString('base64'));
     mkdirSync(SHOTS, { recursive: true });
     writeFileSync(join(SHOTS, `${name}.webp`), Buffer.from(data, 'base64'));
   } finally {
