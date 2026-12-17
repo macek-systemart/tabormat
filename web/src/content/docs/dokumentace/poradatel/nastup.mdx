@@ -1,0 +1,42 @@
+---
+title: Den nástupu
+description: Seznam dětí na den příjezdu – co chybí, kdo přinesl papírové originály a kdo smí dítě vyzvednout.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Záložka **Nástup** v detailu akce je seznam na den příjezdu. U každého schváleného dítěte ukazuje, jestli má zaplaceno, jestli má v pořádku dokumenty a jestli přineslo papírové originály.
+
+<DemoScreenshot name="poradatel-nastup" alt="Záložka Nástup se seznamem dětí, originály, platbou a dokumenty; zvýrazněné je tlačítko Tisk seznamu" />
+
+## Den předem
+
+<Steps>
+
+1. Projděte sloupce **Platba** a **Dokumenty**. Komu něco chybí, tomu napište.
+
+2. Stáhněte seznam tlačítkem **Tisk seznamu (PDF)** a vytiskněte ho pro případ, že na místě nebude signál.
+
+3. Vezete-li děti společně, stáhněte i [seznam, kdo jak přijede](/dokumentace/poradatel/exporty/).
+
+</Steps>
+
+## Při příjezdu
+
+Seznam otevřete i na telefonu.
+
+<DemoScreenshot name="poradatel-nastup-telefon" alt="Seznam dětí na telefonu, zvýrazněné je zaškrtávátko Předložen u prvního dítěte" />
+
+Přinese-li rodič papírový originál, třeba potvrzení od lékaře, zaškrtněte u dítěte **Předložen**. Zaškrtávátka se ukážou jen u dokumentů, které mají v
+[nastavení](/dokumentace/poradatel/detail-akce/#požadované-dokumenty) zapnuté **Originál se předkládá při nástupu**. Tlačítkem **bez předloženého originálu** zobrazíte děti,
+kterým papír ještě chybí.
+
+<Aside type="note">
+  Příjezd samotný Tabormat nezaznamenává. Kdo dorazil, si odškrtněte na vytištěném seznamu.
+</Aside>
+
+## Při odjezdu
+
+- **Kdo smí dítě vyzvednout**, stojí v detailu přihlášky na záložce [**Doprava a předání**](/dokumentace/poradatel/detail-prihlasky/#doprava-a-vyzvednutí-dítěte). Je tam i to, jestli smí dítě odejít samo.
+- **Originály vraťte.** U dítěte zaškrtněte **Vrácen**. Co ještě zbývá rozdat, vypíše tlačítko **Originály k vrácení (PDF)**.

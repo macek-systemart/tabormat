@@ -1,0 +1,49 @@
+---
+title: Náhradníci
+description: Čekací listina plné akce – kdo čeká, jak nabídnout uvolněné místo a co se stane, když rodič neodpoví.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Když je akce plná, další zájemci se mohou přihlásit jako náhradníci. Uvolní-li se místo, vyberete, komu ho nabídnete.
+
+Čekací listinu zapnete v [průvodci akcí](/dokumentace/poradatel/akce/) v kroku **Publikum a kapacita**. Tam také nastavíte, kolik dní má rodič na odpověď (1 až 14).
+
+<DemoScreenshot name="poradatel-nahradnici" alt="Záložka Náhradníci plné víkendové výpravy: první v pořadí má nabídku, druhý čeká" />
+
+Seznam je v detailu akce na záložce **Náhradníci**, seřazený podle toho, kdo se přihlásil dřív. Náhradník místo nedrží, faktura se mu nevystavuje a rodič ví, kolikátý je v pořadí.
+
+## Nabídněte uvolněné místo
+
+Místo se uvolní, když přihlášku zamítnete, zruší ji rodič nebo vy, anebo když zvýšíte kapacitu. Na Přehledu se objeví dlaždice **Volné místo**.
+
+<Steps>
+
+1. Na záložce **Náhradníci** klepněte u dítěte na **Nabídnout místo**. Nemusíte jít po pořadí, je jen vodítkem.
+
+   <DemoScreenshot name="poradatel-nahradnici-volne-misto" alt="Náhradník na akci s jedním volným místem a zvýrazněné tlačítko Nabídnout místo" />
+
+2. Potvrďte. Rodič dostane e-mail s odkazem a místo je pro něj do konce lhůty rezervované.
+
+   <DemoScreenshot name="poradatel-nahradnici-nabidka" alt="Potvrzení nabídky místa s délkou její platnosti" />
+
+3. Počkejte na odpověď. Sloupec **Nabídka místa** ukazuje, jak to vypadá.
+
+</Steps>
+
+| Nabídka | Co se děje |
+|---|---|
+| **Čeká na odpověď** | místo je rezervované do uvedeného času |
+| **Přijato** | přihláška je zase **Nová** a místo drží, [schvalte ji](/dokumentace/poradatel/detail-prihlasky/#schvalte-přihlášku) |
+| **Odmítnuto** | místo je volné, dítě na listině zůstává |
+| **Vypršelo** | rodič neodpověděl včas, místo je volné a dítě na listině zůstává |
+
+<Aside type="caution">
+  Další náhradník nabídku nedostane sám. Když rodič odmítne nebo neodpoví, nabídněte místo někomu dalšímu ručně.
+</Aside>
+
+## Časté potíže
+
+- **Tlačítko Nabídnout místo nejde stisknout.** Na akci není volné místo, nebo ho drží jiná nabídka. Důvod je napsaný pod tlačítkem.
+- **Náhradníka nejde schválit.** Nejdřív musí přijmout nabídnuté místo. Teprve potom o přihlášce rozhodujete jako o každé jiné.

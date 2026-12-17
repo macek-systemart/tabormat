@@ -1,0 +1,39 @@
+---
+title: Žádosti o opravu
+description: Rodič našel chybu v údajích dítěte – jak jeho žádost schválíte, nebo odmítnete.
+obrazovky:
+  - /organizer/change-requests
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Jméno, příjmení, datum narození, rodné číslo a pojišťovnu dítěte rodič po odeslání přihlášky sám nezmění. Pošle vám žádost o opravu a platí až to, co schválíte.
+
+Čekající žádosti otevřete dlaždicí **Žádosti o opravu** na Přehledu. Dlaždice je vidět, jen když nějaká žádost čeká.
+
+<DemoScreenshot name="poradatel-opravy" alt="Seznam žádostí o opravu: dítě, co chce rodič opravit, tábor a kdy žádost podal" />
+
+## Rozhodněte o žádosti
+
+<Steps>
+
+1. Klepněte na jméno dítěte. Žádost je nahoře v detailu přihlášky: co je v ní teď, co chce rodič a proč.
+
+   <DemoScreenshot name="poradatel-opravy-rozhodnuti" alt="Žádost o opravu příjmení: současná a požadovaná hodnota, zvýrazněné tlačítko Schválit opravu" />
+
+2. Porovnejte údaj s dokumentem, který od rodiče máte.
+
+3. Souhlasí-li, klepněte na **Schválit opravu**. Údaj v přihlášce se hned změní.
+
+4. Nesouhlasí-li, klepněte na **Zamítnout**, případně napište důvod a potvrďte tlačítkem **Zamítnout žádost**. V přihlášce zůstane původní údaj.
+
+   <DemoScreenshot name="poradatel-opravy-zamitnout" alt="Zamítnutí žádosti s nepovinným důvodem pro rodiče" />
+
+</Steps>
+
+Rodič dostane v obou případech e-mail. Schválenou opravu najdete v [historii změn](/dokumentace/poradatel/detail-prihlasky/#historie-změn) přihlášky.
+
+<Aside type="note">
+  Vystavená faktura se opravou nezmění. Má-li na ní být nové jméno, [stornujte ji](/dokumentace/poradatel/faktury/#stornujte-fakturu) a vystavte znovu.
+</Aside>
