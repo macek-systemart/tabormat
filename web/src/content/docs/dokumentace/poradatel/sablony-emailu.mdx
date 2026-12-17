@@ -1,0 +1,61 @@
+---
+title: Šablony e-mailů
+description: Jak změnit text e-mailů, které Tabormat posílá rodičům, a jak použít zástupné hodnoty.
+obrazovky:
+  - /organizer/camps/{CampId:guid}/email-templates
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Tabormat posílá rodičům e-maily sám: po odeslání přihlášky, po schválení, s fakturou a tak dále. Texty jsou připravené, u každé akce si je ale můžete přepsat
+po svém.
+
+Otevřete detail akce a v něm **Nastavení → E-mailové šablony**.
+
+<DemoScreenshot name="poradatel-sablony" alt="Seznam šablon e-mailů podle skupin a editor vybrané šablony" />
+
+## Kdy se který e-mail pošle
+
+Vyberte šablonu. Hned pod jejím názvem stojí, kdy odchází.
+
+| Skupina | E-maily |
+|---|---|
+| **Přihláška** | přijetí, schválení, zamítnutí, žádost o doplnění a zrušení přihlášky, zařazení mezi náhradníky a nabídka místa |
+| **Dokumenty** | přijetí, schválení a zamítnutí dokumentu a urgence chybějícího |
+| **Faktury a platby** | odeslání faktury, upomínka, storno, potvrzení a vrácení platby |
+| **Hromadné** | výchozí text, když píšete [více rodičům najednou](/dokumentace/poradatel/hromadne-emaily/) |
+
+## Upravte šablonu
+
+<Steps>
+
+1. Vyberte šablonu a přepište předmět nebo text.
+
+2. Chcete-li vložit třeba jméno dítěte, klepněte v textu na místo, kam patří, a potom na jméno v části **Dostupné proměnné**. Vloží se zástupná hodnota, například
+   `{{childName}}`. Při odeslání ji Tabormat nahradí skutečným údajem, pro každého rodiče zvlášť.
+
+   <DemoScreenshot name="poradatel-sablony-uprava" alt="Editor šablony se zvýrazněnými proměnnými, které jde vložit do textu" />
+
+3. Klepněte na **Uložit**. U upravené šablony se objeví nápis **Vlastní verze**.
+
+4. Tlačítkem **Náhled** zkontrolujte, jak bude e-mail vypadat. Název a termín akce už v něm jsou, místo jména
+   dítěte je jen značka v hranatých závorkách. Náhled ukazuje uloženou verzi, proto nejdřív uložte.
+
+   <DemoScreenshot name="poradatel-sablony-nahled" alt="Náhled e-mailu o přijetí přihlášky s předmětem, textem a tlačítkem pro rodiče" />
+
+</Steps>
+
+Úprava platí jen pro tuto akci. U další akce začínáte zase s výchozím textem.
+
+<Aside type="tip">
+  Závorky `{{ }}` a text v nich nepřepisujte. S neznámou zástupnou hodnotou Tabormat šablonu neuloží.
+</Aside>
+
+## Vraťte původní text
+
+Klepněte na **Obnovit výchozí** a potvrďte. Vaše verze se smaže a e-maily budou zase odcházet s původním textem.
+
+## Vzhled a podpis
+
+**HTML režim** je pro toho, kdo umí HTML. Na běžné úpravy textu ho nepotřebujete. Podpis pod e-maily nastavíte jednou pro všechny akce v [nastavení pošty](/dokumentace/posta/).

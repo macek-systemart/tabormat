@@ -1,0 +1,50 @@
+---
+title: Přihlášky
+description: Seznam přihlášek ze všech akcí i z jedné akce, hledání, filtry a význam stavů.
+obrazovky:
+  - /organizer/applications
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Přihlášky, které rodiče odeslali na vaše akce, najdete v menu pod položkou **Přihlášky**. Rozepsanou přihlášku vidí jen rodič, vám se ukáže až po odeslání.
+
+<DemoScreenshot name="poradatel-prihlasky" alt="Seznam přihlášek ze všech akcí, které čekají na vyřízení" />
+
+Seznam ukazuje napoprvé jen přihlášky, které ještě nejsou uzavřené: nové a ty, které rodič doplňuje. Klepnutím na jméno dítěte otevřete
+[detail přihlášky](/dokumentace/poradatel/detail-prihlasky/) a rozhodnete o ní.
+
+## Zobrazte jiné přihlášky
+
+Filtrem stavu vyberete třeba jen schválené, nebo všechny. Vedle zúžíte seznam na jednu akci a změníte řazení. V otevřené přihlášce pak tlačítky **Předchozí** a **Další**
+projdete přesně ten seznam, ze kterého jste přišli.
+
+<DemoScreenshot name="poradatel-prihlasky-stavy" alt="Seznam všech přihlášek s barevnými štítky stavů" />
+
+## Co znamenají stavy
+
+| Stav | Co znamená | Co s tím |
+|---|---|---|
+| **Nová** | rodič ji odeslal, nebo ji po doplnění poslal znovu | rozhodněte |
+| **Čeká na doplnění** | vrátili jste ji rodiči, aby něco doplnil | počkejte; po doplnění bude zase Nová |
+| **Schváleno** | dítě jede | [vystavte fakturu](/dokumentace/poradatel/faktury/) a zkontrolujte dokumenty |
+| **Zamítnuto** | dítě nejede, rodič zná důvod | nic; kdyby se uvolnilo místo, můžete ji ještě schválit |
+| **Zrušeno** | zrušil ji rodič nebo vy | nic, stav je konečný |
+| **Náhradník** | akce je plná, dítě čeká na místo | [nabídněte místo](/dokumentace/poradatel/nahradnici/), až se uvolní |
+
+Místo na akci zabírají přihlášky ve stavu Nová, Čeká na doplnění a Schváleno. O každé změně stavu dostane rodič e-mail.
+
+## Účastníci jedné akce
+
+Všechny přihlášky na jednu akci jsou v jejím [detailu](/dokumentace/poradatel/detail-akce/) na záložce **Účastníci**. Tady jde i hledat podle jména dítěte nebo e-mailu rodiče a filtrovat
+podle stavu, platby a dopravy. Diakritika při hledání nevadí.
+
+<DemoScreenshot name="poradatel-ucastnici" alt="Účastníci letního tábora s hledáním a filtry, u každého dítěte stav přihlášky, platba, faktura a doprava" />
+
+Klepnutím na nadpis sloupce tabulku seřadíte. Když zaškrtnete několik dětí, objeví se dole lišta, kterou jim najednou změníte stav, pošlete
+[e-mail](/dokumentace/poradatel/hromadne-emaily/), [vystavíte faktury](/dokumentace/poradatel/faktury/#vystavte-více-faktur-najednou) nebo je [vyexportujete](/dokumentace/poradatel/exporty/).
+
+<Aside type="note">
+  Při hromadné změně stavu Tabormat přeskočí přihlášky, u kterých to nejde, a vypíše je i s důvodem. Náhradníka takhle schválit nejde, nejdřív musí přijmout nabídnuté místo.
+</Aside>

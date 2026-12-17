@@ -1,0 +1,116 @@
+---
+title: Detail přihlášky
+description: Schválení, zamítnutí a vrácení přihlášky, doprava a vyzvednutí dítěte, historie změn a e-maily s rodičem.
+obrazovky:
+  - /organizer/camps/{CampId:guid}/participants/{ApplicationId:guid}
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+V detailu přihlášky vidíte všechno, co rodič o dítěti vyplnil, a rozhodnete, jestli dítě pojede.
+
+<DemoScreenshot name="poradatel-prihlaska" alt="Nová přihláška na letní tábor: jméno dítěte, stav, zvýrazněné tlačítko Schválit a záložka se zákonnými zástupci" />
+
+| Záložka | Co v ní je |
+|---|---|
+| **Údaje o dítěti** | osobní údaje, pojišťovna, zdravotní omezení a poznámka rodiče |
+| **Zákonní zástupci** | jména, telefony a e-maily zákonných zástupců |
+| **Souhlasy** | co rodič odsouhlasil, kdy a v jakém znění |
+| **Dokumenty** | [nahrané dokumenty a další soubory](/dokumentace/poradatel/dokumenty/) |
+| **Vlastní pole** | odpovědi na [vaše otázky](/dokumentace/poradatel/pole-prihlasky/#přidejte-vlastní-otázky) |
+| **Doprava a předání** | [jak dítě přijede a kdo ho smí vyzvednout](#doprava-a-vyzvednutí-dítěte) |
+| **Faktura** | [stav faktury a platby](#faktura-a-platba) |
+| **E-maily** | [vše, co jste si s rodičem napsali](#e-maily-s-rodičem) |
+| **Historie změn** | [kdo co po odeslání změnil](#historie-změn) |
+
+Přihlášku vytisknete nebo uložíte jako PDF tlačítkem **Tisk**.
+
+## Schvalte přihlášku
+
+Klepněte na **Schválit** a potvrďte. Rodič dostane e-mail, že dítě jede. Faktura se sama nevystaví,
+[vystavíte ji vy](/dokumentace/poradatel/faktury/#vystavte-fakturu).
+
+## Vraťte přihlášku k doplnění
+
+Když v přihlášce něco chybí nebo nesedí, neodmítejte ji. Vraťte ji rodiči.
+
+<Steps>
+
+1. V nabídce **Změnit stav...** vyberte **Čeká na doplnění**.
+
+2. Napište, co má rodič doplnit, a klepněte na **Potvrdit**.
+
+   <DemoScreenshot name="poradatel-prihlaska-doplneni" alt="Dialog Vyžádat doplnění se zprávou pro rodiče" />
+
+</Steps>
+
+Rodič dostane zprávu e-mailem a uvidí ji i u přihlášky. Může v ní opravit všechno. Až ji znovu odešle, vrátí se vám jako **Nová** a nahoře uvidíte, kdy ji doplnil.
+Místo dítěti celou dobu zůstává. E-mail o doplnění vám nepřijde, přihlášku najdete mezi novými.
+
+## Zamítněte přihlášku
+
+<Steps>
+
+1. V nabídce **Změnit stav...** vyberte **Zamítnout**.
+
+2. Napište důvod. Rodič si ho přečte v e-mailu i u přihlášky. Potvrďte tlačítkem **Zamítnout**.
+
+   <DemoScreenshot name="poradatel-prihlaska-zamitnout" alt="Dialog s důvodem zamítnutí přihlášky" />
+
+</Steps>
+
+Zamítnutá přihláška uvolní místo. Důvod zůstane nahoře v jejím detailu.
+
+<DemoScreenshot name="poradatel-prihlaska-zamitnuta" alt="Zamítnutá přihláška se zvýrazněným důvodem zamítnutí" />
+
+Rozmysleli jste se? Zamítnutou přihlášku můžete ještě schválit nebo vrátit k doplnění, pokud je na akci místo.
+
+## Zrušte přihlášku
+
+Odhlásí-li rodič dítě telefonem nebo e-mailem, vyberte v nabídce **Změnit stav...** možnost **Zrušit přihlášku**. Místo se uvolní, nezaplacená faktura se stornuje
+a rodič dostane e-mail. Zaplacené peníze [vraťte zvlášť](/dokumentace/poradatel/faktury/#vraťte-platbu).
+
+<Aside type="caution">
+  Zrušení nejde vzít zpět. Kdyby dítě nakonec jelo, musí rodič poslat novou přihlášku.
+</Aside>
+
+Rodič může přihlášku zrušit i sám ve svém účtu. Dozvíte se to e-mailem.
+
+## Opravte údaje
+
+Údaje v přihlášce mění rodič, ne vy. Kontakty zástupců si opraví sám až do [uzávěrky změn](/dokumentace/poradatel/detail-akce/#uzávěrka-změn). O opravu jména, data narození, rodného
+čísla nebo pojišťovny dítěte vás [požádá](/dokumentace/poradatel/zadosti-o-opravu/) a vy ji schválíte. Vy sami v přihlášce změníte jen dopravu.
+
+Vlastní poznámku si k přihlášce uložíte spolu se souborem v části [Další soubory](/dokumentace/poradatel/dokumenty/#další-soubory).
+
+## Doprava a vyzvednutí dítěte
+
+Na záložce **Doprava a předání** vidíte, jak dítě přijede a odjede, kdo ho smí vyzvednout a jestli smí odejít samo.
+
+<DemoScreenshot name="poradatel-prihlaska-doprava" alt="Záložka Doprava a předání s volbou autobusu a částí Kdo smí dítě vyzvednout" />
+
+- Změnu dopravy, kterou vám rodič nahlásí telefonem, zadejte v polích **Doprava na akci** a **Doprava z akce domů** a klepněte na **Uložit dopravu**.
+- Požádá-li rodič o **Dřívější vyzvednutí**, uvidíte den a hodinu. Potvrďte je tlačítkem **Potvrdit vyzvednutí**, rodič dostane e-mail. Nehodí-li se vám čas, napište rodiči.
+
+## Faktura a platba
+
+Záložka **Faktura** ukáže fakturu k přihlášce a jestli ji rodič zaplatil. Vystavení, odeslání i platby řešíte v [seznamu faktur akce](/dokumentace/poradatel/faktury/).
+
+<DemoScreenshot name="poradatel-prihlaska-faktura" alt="Záložka Faktura s číslem, částkou, stavem a splatností" />
+
+## Historie změn
+
+Co se v přihlášce změnilo po odeslání, najdete na záložce **Historie změn**: kdo údaj změnil, kdy a z čeho na co. U rodného čísla, pojišťovny, zdravotních
+údajů a citlivých otázek stojí jen to, že se změnily.
+
+<DemoScreenshot name="poradatel-prihlaska-historie" alt="Historie změn: rodič po odeslání vyplnil dopravu a opravil telefon" />
+
+## E-maily s rodičem
+
+Záložka **E-maily** ukáže po konverzacích všechno, co jste si s rodičem napsali, i e-maily, které Tabormat poslal sám. U těch je napsané, jestli se je podařilo odeslat. Konverzaci otevřete klepnutím
+a odpovíte rovnou v ní.
+
+<DemoScreenshot name="poradatel-prihlaska-emaily" alt="Záložka E-maily s konverzacemi k přihlášce" />
+
+Odpověď rodiče se sem zařadí, když odpoví na e-mail z Tabormatu. Napíše-li nový e-mail, najdete ho v [Poště](/dokumentace/poradatel/posta/) a k přihlášce ho přiřadíte ručně.

@@ -1,0 +1,73 @@
+---
+title: Dokumenty
+description: Kontrola nahraných dokumentů, zamítnutí s důvodem, platnost, další soubory a připomenutí chybějících.
+obrazovky:
+  - /organizer/documents
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Dokumenty, které rodiče nahrají k přihlášce, zkontrolujete a schválíte v Tabormatu. Které to mají být, nastavíte
+[u akce](/dokumentace/poradatel/detail-akce/#požadované-dokumenty).
+
+Dokumenty ze všech akcí, které na vás čekají, otevřete dlaždicí **Dokumenty ke kontrole** na Přehledu. Dokumenty jedné akce jsou v jejím detailu na záložce **Dokumenty**.
+
+<DemoScreenshot name="poradatel-dokumenty" alt="Seznam dokumentů ke kontrole: dítě, dokument, tábor a kdy byl nahraný" />
+
+## Zkontrolujte dokument
+
+<Steps>
+
+1. Klepněte na jméno dítěte. Otevře se přihláška na záložce **Dokumenty**.
+
+   <DemoScreenshot name="poradatel-dokument-kontrola" alt="Dokument čekající na kontrolu se zvýrazněnými tlačítky pro náhled, stažení, schválení a zamítnutí" />
+
+2. Dokument otevřete tlačítkem s okem, šipkou dolů ho stáhnete.
+
+3. Je-li v pořádku, klepněte na **Schválit**. Rodič dostane e-mail.
+
+4. Není-li v pořádku, klepněte na **Zamítnout** a napište proč. Rodič důvod dostane e-mailem a nahraje nový soubor. Ten se vám znovu objeví ke kontrole.
+
+   <DemoScreenshot name="poradatel-dokument-zamitnout" alt="Zamítnutí dokumentu s důvodem pro rodiče" />
+
+</Steps>
+
+## Platnost dokumentu
+
+Má-li dokument nastavenou platnost, zadává rodič datum vystavení a Tabormat spočítá, jestli platí do posledního dne akce.
+
+- Chybí-li datum, opište ho z papíru tlačítkem **Zadat datum**. Bez něj dokument schválit nejde.
+- Neplatný dokument má štítek. Můžete ho zamítnout, nebo ho výjimečně schválit tlačítkem **Přijmout i tak**. U dokumentu pak zůstane napsané, že jste to rozhodli vy.
+
+## Dokument, který přišel e-mailem
+
+Poslal-li rodič dokument e-mailem, nemusí ho nahrávat znovu. Uložíte ho k přihlášce [přímo z Pošty](/dokumentace/poradatel/posta/#uložte-přílohu-k-přihlášce).
+
+## Další soubory
+
+Pod dokumenty je část **Další soubory** pro všechno ostatní, třeba formulář od zaměstnavatele. Klepněte na **Přidat soubor**, vyberte ho a případně připište poznámku.
+
+<DemoScreenshot name="poradatel-dokument-dalsi-soubory" alt="Dialog pro přidání dalšího souboru k přihlášce s poznámkou" />
+
+Soubor uvidí i rodič, vaši poznámku ne.
+
+## Připomeňte chybějící dokumenty
+
+<Steps>
+
+1. Otevřete detail akce a v něm záložku **Připravenost**. Klepněte na **Urgovat chybějící dokumenty**.
+
+2. Vyberte jeden dokument, nebo nechte všechny. Tabormat ukáže, kolik rodičů e-mail dostane, komu co chybí a jak e-mail vypadá.
+
+   <DemoScreenshot name="poradatel-dokumenty-urgence" alt="Urgence chybějících dokumentů: seznam dětí, náhled e-mailu a zvýrazněné tlačítko pro odeslání" />
+
+3. Klepněte na zelené tlačítko **Odeslat**, je na něm i počet rodičů. E-mail dostanou jen rodiče, kterým dokument chybí, byl zamítnutý nebo nebude platit. Rodič více dětí dostane jeden e-mail za všechny.
+
+</Steps>
+
+Text e-mailu změníte v [šabloně](/dokumentace/poradatel/sablony-emailu/) **Urgence chybějícího dokumentu**.
+
+<Aside type="caution">
+  V dokumentech bývají zdravotní údaje dětí. Nestahujte je zbytečně do počítače a nepřeposílejte je e-mailem.
+</Aside>
