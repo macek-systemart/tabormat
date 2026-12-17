@@ -8,7 +8,7 @@ obrazovky:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
 
-Přihlášku vyplníte na počítači i na telefonu. Připravte si telefonní čísla na oba rodiče a dokumenty, které pořadatel chce hned.
+Přihlášku vyplníte na počítači i na telefonu. Připravte si telefonní čísla na oba rodiče a dokumenty, které pořadatel chce hned. Obvykle potřebujete i rodné číslo a zdravotní pojišťovnu dítěte.
 
 Na co přesně se přihláška ptá, určuje pořadatel. Některý krok proto u vaší akce možná nebude a pole označená hvězdičkou jsou povinná.
 
@@ -20,7 +20,9 @@ Na co přesně se přihláška ptá, určuje pořadatel. Některý krok proto u 
 
    <DemoScreenshot name="rodic-prihlaska-ucet" alt="První krok přihlášky: záložky Registrace a Přihlášení, vyplněný e-mail a heslo" />
 
-2. Vyplňte údaje dítěte a klepněte na **Další**. Zpátky se kdykoli dostanete tlačítkem **Zpět** nebo klepnutím na předchozí krok. Kroky jsou na počítači vlevo, na telefonu nahoře.
+2. Vyplňte údaje dítěte a klepněte na **Další**. Ptá-li se přihláška na rodné číslo, datum narození se z něj vyplní samo.
+
+   Zpátky se kdykoli dostanete tlačítkem **Zpět** nebo klepnutím na předchozí krok. Kroky jsou na počítači vlevo, na telefonu nahoře.
 
    <DemoScreenshot name="rodic-prihlaska-dite" alt="Krok Dítě s vyplněným jménem, příjmením a datem narození, zvýrazněné je tlačítko Další" />
 
@@ -37,6 +39,8 @@ Na co přesně se přihláška ptá, určuje pořadatel. Některý krok proto u 
    <DemoScreenshot name="rodic-prihlaska-souhlasy" alt="Krok Souhlasy se třemi zaškrtnutými souhlasy, zvýrazněný je souhlas s podmínkami akce a odkaz Zobrazit podmínky" />
 
 6. Nahrajte **dokumenty**. Označené **Povinný** potřebujete hned. Ostatní můžete přeskočit tlačítkem **Další** a přidat je [až po odeslání](/dokumentace/rodic/moje-prihlasky/#nahrajte-dokument). Stačí čitelná fotka z telefonu.
+
+   Je-li u dokumentu pole **Datum vystavení dokumentu**, vyplňte ho nejdřív. Teprve potom se ukáže nahrání souboru.
 
    <DemoScreenshot name="rodic-prihlaska-dokumenty" alt="Povinný dokument Podepsaný řád výpravy v kroku Dokumenty, zvýrazněný je název nahraného souboru" />
 
@@ -70,7 +74,7 @@ Byla-li akce plná, jste **náhradník**. Místo zatím nemáte a nic neplatíte
   Údaje dítěte, zástupců a odpovědi zůstávají jen v otevřeném okně, dokud přihlášku neodešlete. Když ho zavřete, vyplníte je znovu.
 </Aside>
 
-Nahrané dokumenty a doprava se ukládají hned. Když se k přihlášce vrátíte, najdete je v ní. Chcete-li zahodit i je, klepněte na **Začít znovu**.
+Nahrané dokumenty se ukládají hned, doprava po klepnutí na **Další**. Když se k přihlášce vrátíte, najdete je v ní. Chcete-li zahodit i je, klepněte na **Začít znovu**.
 
 <DemoScreenshot name="rodic-prihlaska-rozpracovana" alt="Zpráva Pokračujete v rozpracované přihlášce se zvýrazněným tlačítkem Začít znovu" />
 
@@ -80,6 +84,6 @@ Dokud přihlášku neodešlete, pořadatel ji nevidí a místo vám nedrží.
 
 - **Tlačítko Další vás nepustí.** Některé povinné pole je prázdné nebo špatně vyplněné. Tabormat ho označí a napíše, co opravit.
 - **Dítě je mladší nebo starší, než akce dovoluje.** Věk se počítá ke dni, kdy akce začíná. O výjimku požádejte pořadatele.
-- **Soubor nejde nahrát.** Největší velikost je 20 MB a typ souboru musí být mezi těmi, které pořadatel přijímá. Povolené typy jsou napsané u dokumentu.
+- **Soubor nejde nahrát.** Dokument může mít nejvýš 20 MB, soubor u doplňující otázky obvykle 10 MB, a typ souboru musí být mezi těmi, které pořadatel přijímá. Přesný limit i povolené typy jsou napsané u pole.
 - **Přihlašujete sourozence.** Pro každé dítě pošlete vlastní přihlášku.
 - **E-mail s potvrzením nepřišel.** Podívejte se do spamu. Přihlášku máte odeslanou, když ji v **Mých přihláškách** vidíte ve stavu **Nová**.

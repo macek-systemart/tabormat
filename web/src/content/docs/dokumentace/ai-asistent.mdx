@@ -81,11 +81,16 @@ Pak v Claude Code zadejte `/mcp`, vyberte `tabormat` a zvolte přihlášení. Ot
 </Steps>
 
 Štítek **Neověřená aplikace** znamená, že si aplikace jméno zvolila sama a Tabormat ho nemá jak ověřit. Mají ho i aplikace, které běží na vašem počítači. Rozhodující je, že jste připojení
-začali vy. Když se neověřená aplikace vydává za známou službu, tlačítko se jmenuje **Přesto schválit**.
+začali vy.
+
+Má-li neověřená aplikace jméno známé služby, třeba Claude nebo ChatGPT, Tabormat vás varuje a hlavní tlačítko je **Zamítnout**. **Přesto schválit** zvolte, jen když jste aplikaci právě sami spustili
+nebo poznáváte adresu, na kterou se vrátíte. Jinak připojení zamítněte.
 
 ### Odpojte aplikaci
 
 Připojené aplikace najdete na stránce **AI asistent**. Tlačítkem **Odpojit** aplikaci přístup hned vezmete.
+
+Připojení platí nejvýš 180 dní, datum najdete u aplikace pod **Platí do**. Když aplikaci 30 dní nepoužijete, skončí dřív. Potom ji připojte znovu.
 
 <DemoScreenshot name="sprava-ai-aplikace" alt="Připojené aplikace: Claude Code s oprávněním a datem připojení, zvýrazněné je tlačítko Odpojit" />
 
@@ -106,7 +111,7 @@ Připojené aplikace najdete na stránce **AI asistent**. Tlačítkem **Odpojit*
 ## Nástroje a vypnutí AI
 
 Vlastník instance na stránce **Nástroje a nastavení** vypíná AI asistenta pro celou instanci nebo jednotlivé
-nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další). Otevřete ji na stránce **AI asistent** odkazem **Nastavení a nástroje**.
+nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další). Otevřete ji na stránce **AI asistent** odkazem **Nástroje a nastavení**.
 
 <DemoScreenshot name="sprava-ai-nastroje" alt="Stránka Nástroje a nastavení s přepínačem celého AI asistenta" />
 
@@ -134,7 +139,8 @@ ten, kdo ji připojil: i rodná čísla, zdravotní údaje, adresy, poznámky a 
 - Historie změn neukládá rodné číslo, pojišťovnu, zdravotní omezení a odpovědi na otázky, které byly v době změny
   označené jako citlivé, takže je v ní neuvidí ani AI. Původní i nové adresy zástupců a odpovědi na otázky, které jste
   jako citlivé označili až později, v historii jsou a AI je přečte.
-- Dokumenty dál schvaluje jen člověk a text od AI se k rodiči bez kliknutí člověka nedostane.
+- Dokumenty dál schvaluje jen člověk a text od AI se k rodiči bez kliknutí člověka nedostane, dokud
+  nezapnete [automatické použití návrhů](#automatické-použití-návrhů).
 - Zapnutí a vypnutí se zapíše do posledních akcí na stránce **Zálohy**, přečtené hodnoty se nikam nezapisují.
 
 <Aside type="caution">
@@ -145,15 +151,21 @@ ten, kdo ji připojil: i rodná čísla, zdravotní údaje, adresy, poznámky a 
 
 ## Automatické použití návrhů
 
-Volba **Návrhy AI použít automaticky** je ve výchozím stavu vypnutá a zapnutí vyžaduje potvrzení rizika. Když je
-zapnutá, použije se návrh hned, jen pokud platí všechno:
+Volba **Návrhy AI použít automaticky** je ve výchozím stavu vypnutá. Zapnutí potvrdíte heslem k účtu. Když je zapnutá,
+použije se hned návrh, který mění jen texty: názvy, popisy, informace pro rodiče a šablony e-mailů. Text od AI se pak
+k rodičům a na stránku akce dostane bez kontroly člověka.
 
-- jeho druh automatické použití dovoluje a nic nemaže;
-- kontrola textu nenašla žádné varování;
-- cíl se od vytvoření návrhu nezměnil.
+**Vždy čekají na vás:**
 
-Jinak návrh čeká na člověka jako dřív. **Nikdy se automaticky nepoužijí** platby a faktury, číslování dokladů
-a hromadné e-maily. Automaticky použitý návrh má v aplikaci štítek „Použito automaticky“ a nepřijde k němu upozornění
+- ceny, kapacity a jiná čísla, data a přepínače;
+- podmínky akce, otázky a požadované dokumenty přihlášky;
+- platby, faktury, jejich číslování a datum vystavení dokumentu;
+- nová akce a profil organizace;
+- koncepty e-mailů, i hromadných;
+- návrhy, které něco mažou nebo mají varování (cizí odkaz nebo účet, skrytý znak, rodné číslo);
+- návrhy, u kterých se měněný text mezitím změnil.
+
+Automaticky použitý návrh má v aplikaci štítek „Použito automaticky“ a nepřijde k němu upozornění
 e-mailem.
 
 ## Jiné AI aplikace

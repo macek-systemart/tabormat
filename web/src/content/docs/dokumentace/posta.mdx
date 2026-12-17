@@ -29,14 +29,19 @@ Server z průvodce prvním spuštěním patří celé instalaci a posílá i kó
 
 </Steps>
 
-Jestli pošta funguje, poznáte nahoře v části **Stav pošty**.
+Nahoře v části **Stav pošty** vidíte, kolik zpráv máte v Tabormatu, kdy přišla poslední a kolik e-mailů rodičům za posledních 30 dní neodešlo. Jestli se daří stahovat poštu z vaší schránky,
+ukazuje až část [**Pošta z vaší schránky**](#nastavte-stahování-odpovědí).
 
-<DemoScreenshot name="sprava-posta-stav" alt="Stav pošty: počet zpráv ve schránce, poslední příchozí zpráva, stahování bez potíží a žádný neodeslaný e-mail" />
+<DemoScreenshot name="sprava-posta-stav" alt="Stav pošty: dvě zprávy ve schránce, čas poslední příchozí zprávy, zpracování příchozí pošty bez potíží a žádný neodeslaný e-mail" />
 
 ### Odpovědi rodičů
 
-Vyberte, kam přijde odpověď, když rodič na váš e-mail odpoví: **Na kontaktní e-mail** z profilu, nebo **Do mé schránky**, kterou Tabormat stahuje. Druhá možnost je pohodlnější,
-protože odpověď uvidíte rovnou u přihlášky. Potvrďte tlačítkem **Uložit odpovědi**.
+Vyberte, kam přijde odpověď, když rodič na váš e-mail odpoví, a potvrďte tlačítkem **Uložit odpovědi**:
+
+- **Na kontaktní e-mail** – na adresu z [profilu](/dokumentace/vlastni-znacka/#vyplňte-kontakt).
+- **Do mé schránky** – na adresu odesílatele, kterou jste vyplnili v části **Odesílání e-mailů**. Dokud tam vlastní server nemáte, jdou odpovědi také na kontaktní e-mail.
+
+Odpověď uvidíte i u přihlášky, jen když Tabormat [stahuje poštu](#nastavte-stahování-odpovědí) právě ze schránky, do které přijde.
 
 <DemoScreenshot name="sprava-posta-odpovedi" alt="Odpovědi rodičů s vybranou možností Do mé schránky a zvýrazněným tlačítkem Uložit odpovědi" />
 
@@ -55,15 +60,21 @@ Pod editorem vidíte, jak e-mail s podpisem uvidí rodič. S volbou **Přidat bl
 
 <Steps>
 
-1. V části **Pošta z vaší schránky** klepněte na **Nastavit stahování ze schránky**.
+1. Chodí-li vám do schránky i jiná pošta, založte si v ní složku pro tábory a pravidlo, které do ní poštu k táborům třídí.
 
-2. Vyplňte server, uživatelské jméno a heslo. Na výběr máte IMAP a POP3, zvolte IMAP, pokud ho vaše pošta umí.
+2. V části **Pošta z vaší schránky** klepněte na **Nastavit stahování ze schránky**.
+
+3. Vyplňte server, uživatelské jméno a heslo. Na výběr máte IMAP a POP3, zvolte IMAP, pokud ho vaše pošta umí.
+
+   Do pole **Složka** napište název složky pro tábory, záleží i na velkých písmenech. Necháte-li ho prázdné, stáhne se všechno z hlavní složky, i soukromá pošta. POP3 složky neumí a čte celou schránku.
 
    <DemoScreenshot name="sprava-posta-schranka" alt="Nastavení stahování ze schránky přes IMAP se zvýrazněným tlačítkem Uložit a vyzkoušet" />
 
-3. Klepněte na **Uložit a vyzkoušet**. Tabormat se ke schránce přihlásí a poštu začne stahovat sám.
+4. Klepněte na **Uložit a vyzkoušet**. Tabormat se ke schránce přihlásí a poštu začne stahovat sám.
 
 </Steps>
+
+Stahuje se jen pošta, která přijde po zapnutí. Starší zprávy zůstanou jen ve vaší schránce.
 
 Nechcete-li čekat, klepněte na **Stáhnout hned**. Stažené zprávy najdete v menu v části **Pošta**.
 
@@ -90,7 +101,8 @@ nebo napište svou přes **Přidat vlastní odpověď**.
   Nešifrované spojení Tabormat nepoužívá.
 - E-maily jdou přes frontu s opakováním. Když pošta nastavená není nebo server neodpovídá, e-maily čekají a neztratí se;
   Přehled i Nastavení pošty ukážou „Pošta není nastavená“ s počtem čekajících e-mailů.
-- Odpovědi rodičů mohou chodit na kontaktní e-mail organizace, nebo do schránky, kterou Tabormat stahuje.
+- Odpovědi rodičů chodí na kontaktní e-mail organizace, nebo na adresu odesílatele vlastního serveru. U přihlášky je
+  uvidíte, jen když Tabormat stahuje poštu ze schránky té adresy.
 
 ## Schránka (IMAP nebo POP3)
 
@@ -102,12 +114,13 @@ nebo napište svou přes **Přidat vlastní odpověď**.
 
 ## Poskytovatelé pošty
 
-Ověřeno v dokumentaci poskytovatelů 11. 12. 2026.
+Ověřeno v dokumentaci poskytovatelů 11. 12. 2026, Google Workspace 17. 12. 2026.
 
 | Služba | Funguje s Tabormatem | Podmínka |
 |---|---|---|
 | Seznam.cz (Email.cz, Email Profi) | ano | SMTP `smtp.seznam.cz:465` (SSL/TLS), IMAP `imap.seznam.cz:993`; s dvoufázovým ověřením „Heslo pro aplikace“ |
-| Gmail, Google Workspace | ano, s heslem aplikace | dvoufázové ověření; změna hesla účtu hesla aplikací zruší |
+| Gmail | ano, s heslem aplikace | dvoufázové ověření; změna hesla účtu hesla aplikací zruší |
+| Google Workspace | obvykle ne, záleží na správci | heslo aplikace s dvoufázovým ověřením a pro schránku povolený IMAP |
 | Microsoft 365 (Exchange Online) | odesílání jen výjimečně, schránka ne | SMTP AUTH zapnuté správcem a bez security defaults; od konce prosince 2026 ve výchozím stavu vypnuté |
 | Outlook.com, Hotmail | ne | přihlášení heslem nefunguje od 16. 9. 2024 |
 
@@ -132,11 +145,15 @@ Podle [nápovědy Seznamu](https://o-seznam.cz/napoveda/email/mohlo-by-se-hodit/
 Přihlášení samotným heslem Google ukončil, výjimkou jsou
 [hesla aplikací](https://support.google.com/accounts/answer/185833?hl=en):
 
-- Heslo aplikace jde vytvořit jen se zapnutým dvoufázovým ověřením. Chybí u účtů s Advanced Protection, u účtů
-  s dvoufázovým ověřením jen přes bezpečnostní klíče a u účtů „work, school, or other organization“.
+- Heslo aplikace jde vytvořit jen se zapnutým dvoufázovým ověřením. Chybí u účtů s rozšířenou ochranou (Advanced
+  Protection), u účtů s dvoufázovým ověřením jen přes bezpečnostní klíče a může chybět u pracovních, školních a jiných
+  účtů organizace.
 - **Při změně hesla Google účtu Google hesla aplikací zruší.** Pošta Tabormatu pak nepůjde, dokud v Nastavení pošty
   nezadáte nové heslo aplikace.
-- Jestli hesla aplikací u Google Workspace může zakázat správce: neověřeno.
+- **Google Workspace** přihlášení samotným heslem nepřijímá a účet nemusí heslo aplikace vůbec nabízet. Zkuste ho vytvořit,
+  nebo se zeptejte správce vaší organizace. Pro stahování schránky musí správce navíc
+  [povolit IMAP](https://knowledge.workspace.google.com/admin/sync/recommendations-for-setting-up-imap) pro všechny poštovní
+  programy. Když to nejde, použijte jinou schránku.
 
 ### Microsoft 365 a Outlook.com
 

@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { registerOrganizer, setPrivacyPolicy } from '../../support/api';
-import { createMailbox, MAILBOX_SERVER } from '../../support/greenmail';
+import { createMailbox, MAILBOX_SERVER, putMail } from '../../support/greenmail';
+import { listInbox } from '../../support/inbox';
 import { shot } from '../../support/manual';
 import { onPicture, openMain, SAMPLE } from '../../support/manualMain';
 import { blur } from '../../support/manualOrganizer';
 import { waitForAppReady } from '../../support/ready';
+import { scaled } from '../../support/timeouts';
 
 // Demo nastavení pošty nemění ani se k cizím serverům nepřipojuje. Na obrázku jsou servery Seznamu; spojení ověřuje Mailpit a GreenMail stacku.
 
@@ -65,7 +67,11 @@ test('nastavení pošty', async ({ page, request }) => {
   await card.getByLabel('Zabezpečení').selectOption('StartTls');
   await fillMailbox(MAILBOX_SERVER.host, String(MAILBOX_SERVER.imapPort), mailbox.login);
   await page.locator('[data-mailbox-save]').click();
-  await expect(page.locator('[data-mailbox-delete]')).toBeVisible({ timeout: 50_000 });
+  await expect(card).toHaveAttribute('data-mailbox-card', 'active', { timeout: 50_000 });
+
+  // Stáhne se jen to, co přijde po ověření schránky; stav pošty se zprávami ukáže víc než prázdný.
+  for (const subject of ['Co s sebou na letní tábor', 'Dotaz na odjezd autobusu']) await putMail(mailbox, { recipients: [MAIL], subject });
+  await expect.poll(async () => (await listInbox(request, organizer)).length, { timeout: scaled(45_000), message: 'zprávy jsou ve schránce' }).toBe(2);
 
   await page.reload();
   await waitForAppReady(page);

@@ -91,7 +91,8 @@ OAuth neumí.
 | Služba | Funguje s Tabormatem | Podmínka |
 |---|---|---|
 | Seznam.cz (Email.cz, Email Profi) | ano | SMTP `smtp.seznam.cz:465` (SSL/TLS), IMAP `imap.seznam.cz:993`; s dvoufázovým ověřením „Heslo pro aplikace“ |
-| Gmail, Google Workspace | ano, s heslem aplikace | dvoufázové ověření; změna hesla účtu hesla aplikací zruší |
+| Gmail | ano, s heslem aplikace | dvoufázové ověření; změna hesla účtu hesla aplikací zruší |
+| Google Workspace | obvykle ne, záleží na správci | heslo aplikace s dvoufázovým ověřením a pro schránku povolený IMAP |
 | Microsoft 365 (Exchange Online) | odesílání jen výjimečně, schránka ne | SMTP AUTH zapnuté správcem a bez security defaults; od konce prosince 2026 ve výchozím stavu vypnuté |
 | Outlook.com, Hotmail | ne | přihlášení heslem nefunguje od 16. 9. 2024 |
 
@@ -106,7 +107,10 @@ OAuth neumí.
   skončilo, výjimkou jsou hesla aplikací. Heslo aplikace jde vytvořit jen se zapnutým dvoufázovým ověřením a chybí
   u účtů s Advanced Protection, s dvoufázovým ověřením jen přes bezpečnostní klíče a u účtů „work, school, or other
   organization“. **Při změně hesla Google účtu Google hesla aplikací zruší** a pošta Tabormatu přestane fungovat, dokud
-  pořadatel v nastavení pošty nezadá nové. Jestli hesla aplikací u Workspace může zakázat správce: neověřeno.
+  pořadatel v nastavení pošty nezadá nové. Google Workspace přijme jen OAuth, nebo heslo aplikace s dvoufázovým ověřením
+  ([poštovní programy](https://knowledge.workspace.google.com/admin/sync/set-up-gmail-with-a-third-party-email-client)), a správce musí
+  [povolit IMAP](https://knowledge.workspace.google.com/admin/sync/recommendations-for-setting-up-imap) i programům bez OAuth. Jestli hesla
+  aplikací může zakázat správce: neověřeno (Workspace k 17. 12. 2026).
 - **Microsoft 365** ([konec basic auth](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online),
   [SMTP AUTH](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835),
   [security defaults](https://learn.microsoft.com/en-us/entra/fundamentals/security-defaults)): IMAP a POP3 s heslem

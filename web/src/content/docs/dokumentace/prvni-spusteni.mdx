@@ -22,7 +22,8 @@ Průvodce chrání jednorázový token, aby instanci nemohl převzít někdo, kd
 | Render | proměnná `Setup__Token` v Environment služby `tabormat` |
 | Jinak | proměnná prostředí `Setup__Token`; když chybí, instance token při startu vygeneruje do logu a do souboru `/data/setup-token` |
 
-Špatný token průvodce odmítne. Po dokončení průvodce soubor s tokenem zmizí a `/setup` už jen oznámí, že je Tabormat
+Token se ověří až při odeslání kódu ve 4. kroku. Je-li špatný, průvodce se vrátí na začátek a řekne to; co jste mezitím
+vyplnili, zůstane. Po dokončení průvodce soubor s tokenem zmizí a `/setup` už jen oznámí, že je Tabormat
 nastavený, s odkazem na přihlášení.
 
 ## Kroky průvodce
@@ -49,6 +50,8 @@ nastavený, s odkazem na přihlášení.
 
    Kód z e-mailu opište a klepněte na **Dokončit nastavení**. Platí 15 minut a máte na něj 5 pokusů. Teprve zadaný
    kód založí organizaci a účet vlastníka a přihlásí vás.
+
+   Kód nepřišel? Podívejte se do spamu, klepněte na **Poslat nový kód**, nebo opravte údaje přes **Upravit server**.
 
    <DemoScreenshot name="sprava-setup-kod" alt="Krok Odesílání e-mailů po odeslání kódu se zvýrazněným polem pro ověřovací kód" />
 
