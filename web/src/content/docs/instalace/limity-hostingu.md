@@ -94,7 +94,7 @@ OAuth neumí.
 |---|---|---|
 | Seznam.cz (Email.cz, Email Profi) | ano | SMTP `smtp.seznam.cz:465` (SSL/TLS), IMAP `imap.seznam.cz:993`; s dvoufázovým ověřením „Heslo pro aplikace“ |
 | Gmail | ano, s heslem aplikace | dvoufázové ověření; změna hesla účtu hesla aplikací zruší |
-| Google Workspace | obvykle ne, záleží na správci | heslo aplikace s dvoufázovým ověřením a pro schránku povolený IMAP |
+| Google Workspace | jen když to dovolí správce | heslo aplikace s dvoufázovým ověřením a pro schránku povolený IMAP |
 | Microsoft 365 (Exchange Online) | odesílání jen výjimečně, schránka ne | SMTP AUTH zapnuté správcem a bez security defaults; od konce prosince 2026 ve výchozím stavu vypnuté |
 | Outlook.com, Hotmail | ne | přihlášení heslem nefunguje od 16. 9. 2024 |
 
