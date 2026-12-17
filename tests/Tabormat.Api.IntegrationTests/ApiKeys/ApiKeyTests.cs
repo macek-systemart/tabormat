@@ -511,6 +511,52 @@ public class ApiKeyTests
         }
     }
 
+    /// <summary>
+    /// A birth number in the mail that was sent, and in the previews: those are cut where their length ends, so a number on that place has neither its length nor its checksum. A stored preview, the start of
+    /// a sent text the database cuts and the preview of the history each end inside one here. Reading with a key marks nothing as read.
+    /// </summary>
+    [Test]
+    public async Task ABirthNumberInASentEmail_OrOnTheEndOfAPreview_IsMasked_AndReadingMarksNothing()
+    {
+        var scenario = await _factory.SeedInvoiceScenarioAsync();
+        var organizer = scenario.Organizer;
+        var received = await SeedHtmlEmailAsync(organizer.OrganizerId!.Value, "<p>Dotaz</p>", scenario.CampId, scenario.ApplicationId);
+        var answered = await SeedHtmlEmailAsync(organizer.OrganizerId!.Value, "<p>Dotaz</p>", scenario.CampId, scenario.ApplicationId);
+        var history = Guid.NewGuid();
+        // The database cuts a sent text at 300 characters; the quoted line is left out of the preview, so the end of the cut is its end.
+        var sentText = "> " + new string('q', 280) + "\nčíslo 1405030033 máme\nzapsané, i 140503/0033.";
+        await _factory.WithDbAsync(async db =>
+        {
+            var question = await db.InboundEmails.SingleAsync(e => e.Id == received);
+            (question.ThreadKey, question.TextBody, question.Preview) = (received, "Číslo je 1405030033.", new string('x', 120) + " číslo 140503003…");
+            (await db.InboundEmails.SingleAsync(e => e.Id == answered)).ThreadKey = answered;
+            var later = _time.GetUtcNow().UtcDateTime.AddMinutes(5);
+            db.InboundEmailReplies.Add(new InboundEmailReply { Id = Guid.NewGuid(), InboundEmailId = answered, Recipient = "jana@example.test", Subject = "Re: 140503/0033", Body = sentText, SentAt = later, EmailMessageId = Guid.NewGuid() });
+            db.ApplicationEmailLogs.Add(new ApplicationEmailLog
+            {
+                Id = history, ApplicationId = scenario.ApplicationId, Subject = "Přihláška", BodyPreview = (new string('y', 190) + " 1405030033")[..200], BodyText = sentText, AttachmentNames = "1405030033.pdf",
+                EmailType = ApplicationEmailType.Custom, SentAt = later, EmailMessageId = history, ThreadKey = history,
+            });
+            await db.SaveChangesAsync();
+        });
+        var mailbox = $"/api/organizers/{organizer.OrganizerId}/inbox";
+        var atApplication = $"/api/applications/{scenario.ApplicationId}/mail-threads";
+        var reader = (await organizer.WithApiKeyAsync(_factory)).Client;
+
+        string[] urls = [mailbox, $"{mailbox}/threads", atApplication, $"{atApplication}/{history}", $"/api/applications/{scenario.ApplicationId}/emails", $"{mailbox}/threads/{received}", $"{mailbox}/threads/{answered}"];
+        foreach (var url in urls)
+        {
+            var asPerson = await organizer.Client.GetStringAsync(url);
+            var withKey = await reader.GetStringAsync(url);
+
+            Assert.That(asPerson, Does.Match("140503/?0"), $"{url}: the person reads the number");
+            Assert.That(withKey, Does.Not.Match("140503 ?/? ?[0-9]").And.Contain(McpText.BirthNumberMask), url);
+        }
+
+        var threads = (await organizer.Client.GetFromJsonAsync<PaginatedResponse<MailThreadSummaryResponse>>($"{mailbox}/threads"))!.Items;
+        Assert.That(threads.Select(thread => (thread.Id, thread.UnreadCount)), Is.EquivalentTo(new[] { (received, 1), (answered, 1) }), "still unread");
+    }
+
     private async Task<Guid> SeedHtmlEmailAsync(Guid organizerId, string html, Guid? campId = null, Guid? applicationId = null)
     {
         var now = _time.GetUtcNow().UtcDateTime;
@@ -521,7 +567,7 @@ public class ApiKeyTests
         var email = new InboundEmail
         {
             Id = Guid.NewGuid(), OrganizerId = organizerId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap, FromAddress = "jana@example.test", FromName = "Jana", Subject = "Dotaz",
-            HtmlBody = html, ReceivedAt = now, RawPath = message.RawPath, Size = 40, RawSha256 = new string('c', 64), CampId = campId, ApplicationId = applicationId,
+            HtmlBody = html, ReceivedAt = now, RawPath = message.RawPath, Size = 40, RawSha256 = $"{message.Id:N}{message.Id:N}", CampId = campId, ApplicationId = applicationId,
         };
         await _factory.WithDbAsync(async db =>
         {

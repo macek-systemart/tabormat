@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
+using Tabormat.Application.Services.InboundMail;
 using Tabormat.Domain.Entities;
 using Tabormat.Infrastructure.Data;
 
@@ -8,7 +9,7 @@ namespace Tabormat.Infrastructure.Repositories;
 
 public class MailThreadRepository : IMailThreadRepository
 {
-    // Enough of the text of a sent message for a preview of about 140 characters.
+    // Enough of the text of a sent message for a preview of about 140 characters. A text cut here ends with the ellipsis, so that the preview made of it never looks whole.
     private const int TextHeadLength = 300;
 
     private readonly TabormatDbContext _context;
@@ -99,7 +100,7 @@ public class MailThreadRepository : IMailThreadRepository
                 At = r.SentAt,
                 Address = r.Recipient,
                 Subject = r.Subject,
-                Text = r.Body.Substring(0, Math.Min(TextHeadLength, r.Body.Length)),
+                Text = r.Body.Length > TextHeadLength ? r.Body.Substring(0, TextHeadLength) + InboundPreview.Ellipsis : r.Body,
                 HasAttachments = r.Attachments.Any(),
                 EmailMessageId = r.EmailMessageId,
                 DeliveryStatus = r.DeliveryStatus
@@ -116,7 +117,7 @@ public class MailThreadRepository : IMailThreadRepository
                 At = l.SentAt,
                 Address = l.Application.Parent.Email,
                 Subject = l.Subject,
-                Text = l.BodyText == null ? string.Empty : l.BodyText.Substring(0, Math.Min(TextHeadLength, l.BodyText.Length)),
+                Text = l.BodyText == null ? string.Empty : l.BodyText.Length > TextHeadLength ? l.BodyText.Substring(0, TextHeadLength) + InboundPreview.Ellipsis : l.BodyText,
                 HasAttachments = l.AttachmentNames != null && l.AttachmentNames != string.Empty,
                 CampId = l.Application.CampId,
                 CampName = l.Application.Camp.Name,

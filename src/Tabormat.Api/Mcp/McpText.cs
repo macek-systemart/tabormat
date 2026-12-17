@@ -16,13 +16,17 @@ namespace Tabormat.Api.Mcp;
 /// <b>Invisible characters</b> are the Unicode category Cf: zero-width characters (U+200B to U+200F, U+2060), the bidirectional controls (U+202A to U+202E, U+2066 to
 /// U+2069), the byte order mark, the soft hyphen and the tag characters (U+E0000 to U+E007F, the carrier of the "ASCII smuggling" trick). A person sees nothing of them and
 /// a model reads them: they hide an instruction in a name or a mail. They are removed, which also splits an emoji joined with U+200D into its parts (accepted).
+/// The invisible marks of other categories (a variation selector, the combining grapheme joiner, a filler, a control character) belong to writing and emoji and stay,
+/// only not between the digits of a number, which they would hide from the mask.
 /// </para>
 /// <para>
 /// <b>Birth numbers.</b> A parent writes "additional information about the child" into free fields and puts the birth number or the health state into them, so the text
 /// of a tool carries one only with that access. The rules are those of <see cref="BirthNumber"/> (the date part with the offsets +20, +50 and +70 in the month, 9 digits only before
 /// 1954, a 10-digit number divisible by 11): <c>YYMMDD/SSSS</c> with a slash is masked when it has a date and the shape of a number, a day the month does not have
 /// included (a mistyped number is still a number), the checksum not asked for; the same without a slash only when it is 10 digits and the checksum holds, because
-/// ten digits are otherwise just ten digits. Limits, so that nobody expects more: a nine-digit number without a slash (a phone number looks the same) and a birth number
+/// ten digits are otherwise just ten digits. The digits may be of any script. A text cut by an ellipsis (the preview of a message) can end inside a number, which then
+/// has neither its length nor its checksum: a date and one to three more digits right before the ellipsis are masked too, a phone number that looks so included (the whole
+/// text has it). Limits, so that nobody expects more: a nine-digit number without a slash (a phone number looks the same) and a birth number
 /// written in words, with other separators or split in two messages are not recognized; <c>NNNNNN/NNNN</c> with a valid date that is really a bank account
 /// (a six-digit account number and a four-digit bank code) is masked too; an account <c>123456789/0800</c>, <c>19-2000145399/0800</c>, a variable symbol and a phone
 /// number are not (their digits do not form a date, or they are followed by a bank code, or they have nine digits). Identifiers that are strings (invoice number, link,
@@ -33,8 +37,9 @@ public static partial class McpText
 {
     public const string BirthNumberMask = "[rodné číslo skryto]";
 
-    /// <summary>The text without invisible characters and without birth numbers.</summary>
-    public static string Clean(string? text) => string.IsNullOrEmpty(text) ? string.Empty : MaskBirthNumbers(StripInvisible(text));
+    /// <summary>The text without invisible characters and without birth numbers, the one a preview was cut in included.</summary>
+    public static string Clean(string? text) =>
+        string.IsNullOrEmpty(text) ? string.Empty : MaskCutBirthNumber(MaskBirthNumbers(InvisibleInNumber().Replace(StripInvisible(text), string.Empty)));
 
     /// <summary>The text without the characters of the Unicode category Cf (surrogate pairs are judged as one character, so the tag characters go).</summary>
     public static string StripInvisible(string? text)
@@ -81,8 +86,8 @@ public static partial class McpText
 
         return Candidate().Replace(text, match =>
         {
-            var date = match.Groups["d"].Value;
-            var serial = match.Groups["s"].Value;
+            var date = AsciiDigits(match.Groups["d"].Value);
+            var serial = AsciiDigits(match.Groups["s"].Value);
             var separator = match.Groups["sep"].Value;
             var followedByBankCode = match.Groups["bank"].Success;
             if (separator.Contains('/'))
@@ -98,6 +103,22 @@ public static partial class McpText
     /// <summary>Whether <paramref name="text"/> holds a birth number by the same rules as <see cref="MaskBirthNumbers"/> (the check of the input of a tool, D-120 R6).</summary>
     public static bool ContainsBirthNumber(string? text) => !string.Equals(MaskBirthNumbers(text), text ?? string.Empty, StringComparison.Ordinal);
 
+    // The rest of the number is not known: either length may be meant (nine digits before 1954, or ten) and only the date can be judged.
+    private static string MaskCutBirthNumber(string text) => CutCandidate().Replace(text, match =>
+    {
+        var date = AsciiDigits(match.Groups["d"].Value);
+        return (BirthNumber.DateOfBirth(date + "000") ?? BirthNumber.DateOfBirth(date + "0000")) is null ? match.Value : BirthNumberMask;
+    });
+
+    // \d takes the digits of every script, the rules of the number only read 0 to 9.
+    private static string AsciiDigits(string digits) => string.Create(digits.Length, digits, static (span, source) =>
+    {
+        for (var i = 0; i < span.Length; i++)
+        {
+            span[i] = (char)('0' + CharUnicodeInfo.GetDecimalDigitValue(source[i]));
+        }
+    });
+
     private static bool IsBirthNumber(string date, string serial, bool requireChecksum)
     {
         var problem = BirthNumber.Check(date + "/" + serial);
@@ -110,6 +131,15 @@ public static partial class McpText
     // form without a slash, not followed by "/dddd" (an account number in front of its bank code).
     [GeneratedRegex(@"(?<!\d)(?<d>\d{6})(?<sep>\s?/\s?|\s?)(?<s>\d{3,4})(?!\d)(?<bank>(?=/\d{4}(?!\d)))?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Candidate();
+
+    // The same start of a number, at most three digits of its second part and the ellipsis that ends the text.
+    [GeneratedRegex(@"(?<!\d)(?<d>\d{6})(?:\s?/\s?|\s?)\d{1,3}(?=\s?…\z)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex CutCandidate();
+
+    // What a person does not see and is not of the category Cf, between digits (U+E0100 to U+E01EF are written as their surrogate pairs).
+    [GeneratedRegex(@"(?<=[\d/\s])(?:[\u0000-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFE00-\uFE0F\uFFA0]|\uDB40[\uDD00-\uDDEF])+(?=[\d/\s])",
+        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex InvisibleInNumber();
 }
 
 /// <summary>

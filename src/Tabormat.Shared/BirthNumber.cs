@@ -26,7 +26,8 @@ public enum BirthNumberProblem
 /// </summary>
 public static class BirthNumber
 {
-    private static readonly Regex Pattern = new(@"^(\d{6})/?(\d{3,4})$", RegexOptions.Compiled);
+    // [0-9], not \d: that takes the digits of every script, which int.Parse does not read.
+    private static readonly Regex Pattern = new("^([0-9]{6})/?([0-9]{3,4})$", RegexOptions.Compiled);
 
     /// <summary>Whether the text has the shape of a birth number, so that <see cref="Check"/> can say more.</summary>
     public static bool HasBirthNumberShape(string birthNumber) => Pattern.IsMatch(birthNumber);

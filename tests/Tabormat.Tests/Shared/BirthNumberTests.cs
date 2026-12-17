@@ -12,6 +12,7 @@ public class BirthNumberTests
     [TestCase("960229/0005", BirthNumberProblem.None, Description = "leap day 1996")]
     [TestCase("12345", BirthNumberProblem.Format)]
     [TestCase("9001AB/0011", BirthNumberProblem.Format)]
+    [TestCase("９００１０１/０００７", BirthNumberProblem.Format, Description = "full-width digits")]
     [TestCase("901301/0016", BirthNumberProblem.Month)]
     [TestCase("150231/0000", BirthNumberProblem.Day, Description = "31. 2. 2015")]
     [TestCase("900229/0000", BirthNumberProblem.Day, Description = "29. 2. 1990")]

@@ -100,6 +100,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Oslovení v e-mailech a odpovědích bez jména zástupce nenechá prázdné místo s čárkou.
 - Průvodce přihláškou u akce s dopravou: „Nahrát později“ v kroku Dokumenty vedlo na prázdný krok „Doprava a předání“.
 - Dlouhý e-mail zástupce v souhrnu přihlášky nepřeteče přes okraj karty.
+- AI asistent: rodné číslo v náhledu e-mailu se skryje i tehdy, když ho konec náhledu uřízne uprostřed, a výpis pošty
+  neselže na zprávě s číslicemi jiného písma.
 - Stránky aplikace už nejdou odrolovat pod svůj obsah do prázdna (nejvíc to bylo vidět v průvodci akce).
 - Záložka Připravenost píše správně česky i u jedné až čtyř hotových přihlášek (dřív „Všech 1 přihláška je připraveno.“).
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB

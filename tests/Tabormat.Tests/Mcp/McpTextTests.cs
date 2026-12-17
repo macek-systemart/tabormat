@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Tabormat.Api.Mcp;
 using Tabormat.Api.Mcp.Tools;
+using Tabormat.Application.Services.InboundMail;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Tests.Mcp;
@@ -83,6 +84,47 @@ public class McpTextTests
     public void ABirthNumberHiddenBehindInvisibleCharacters_IsFoundAfterTheyAreRemoved()
     {
         Assert.That(McpText.Clean("RČ 800512​/⁠0002"), Is.EqualTo("RČ " + Mask));
+    }
+
+    [TestCase("RČ 800512\uFE0F/0002", "RČ " + Mask, Description = "a variation selector")]
+    [TestCase("RČ 800512 \u034F/0002", "RČ " + Mask, Description = "the combining grapheme joiner next to a space")]
+    [TestCase("RČ 8005\uDB40\uDD0112/0002", "RČ " + Mask, Description = "a variation selector of the supplementary plane")]
+    [TestCase("RČ 800512\u0001/0002", "RČ " + Mask, Description = "a control character")]
+    [TestCase("krok 1\uFE0F\u20E3 a ❤\uFE0F 2", "krok 1\uFE0F\u20E3 a ❤\uFE0F 2", Description = "an emoji keeps its selector")]
+    [TestCase("ř\u034Fš a 12\t34\n56", "ř\u034Fš a 12\t34\n56", Description = "letters and white space stay")]
+    public void AnInvisibleMarkOfAnotherCategory_GoesOnlyFromANumber(string text, string expected) => Assert.That(McpText.Clean(text), Is.EqualTo(expected));
+
+    [TestCase("rč ８００５１２/０００２", "rč " + Mask, Description = "full-width digits")]
+    [TestCase("rč ٨٠٠٥١٢٠٠٠٢", "rč " + Mask, Description = "Arabic digits without a slash, the checksum read")]
+    [TestCase("٠٠٠٠٠٠/٠٠٠", "٠٠٠٠٠٠/٠٠٠", Description = "no date")]
+    public void TheDigitsOfAnyScript_AreRead_AndNeverBreakTheAnswer(string text, string expected) => Assert.That(McpText.Clean(text), Is.EqualTo(expected));
+
+    [TestCase("číslo je 140503003…", "číslo je " + Mask + "…")]
+    [TestCase("číslo je 1405030…", "číslo je " + Mask + "…")]
+    [TestCase("číslo je 140503/00…", "číslo je " + Mask + "…")]
+    [TestCase("číslo je 140503 / 0 …", "číslo je " + Mask + " …")]
+    [TestCase("číslo je 142503/003…", "číslo je " + Mask + "…", Description = "a month from 2004 on, so the number had ten digits")]
+    [TestCase("číslo je 530101/12…", "číslo je " + Mask + "…", Description = "nine digits, before 1954")]
+    [TestCase("číslo je 14050\u200B3003…", "číslo je " + Mask + "…")]
+    [TestCase("narozen 140503…", "narozen 140503…", Description = "a date alone is no number")]
+    [TestCase("faktura 20260003…", "faktura 20260003…", Description = "a day 00 is no date")]
+    [TestCase("volejte 777123456…", "volejte 777123456…", Description = "a phone number that is no date")]
+    [TestCase("140503003… a dál", "140503003… a dál", Description = "the ellipsis does not end the text")]
+    [TestCase("140503003", "140503003", Description = "nothing was cut")]
+    public void ABirthNumberAPreviewWasCutIn_IsMasked(string text, string expected) => Assert.That(McpText.Clean(text), Is.EqualTo(expected));
+
+    [Test]
+    public void EveryPlaceAPreviewCanCutABirthNumberIn_LeavesAtMostTheDate()
+    {
+        foreach (var number in new[] { "1405030033", "140503/0033", "140503 / 0033" })
+        {
+            for (var before = 100; before <= InboundPreview.MaxLength; before++)
+            {
+                var preview = McpText.Clean(InboundPreview.Of(new string('x', before - 1) + " " + number + " a další text, který se do náhledu nevejde."));
+
+                Assert.That(preview, Does.Not.Match("140503[ /]*[0-9]"), $"{number} after {before} characters");
+            }
+        }
     }
 
     [Test]
