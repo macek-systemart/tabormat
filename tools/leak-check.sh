@@ -13,7 +13,8 @@
 # author name.
 # --git scans tracked and untracked, not ignored files (a working checkout with build outputs passes); --export scans
 # every regular file in a non-Git directory. Symlinks and special files fail.
-# --history additionally scans every reachable commit's tree and commit message.
+# --history additionally scans every reachable commit's tree and commit message. Every check looks at one file alone, so a file that
+# an earlier commit already had on the same path with the same content is scanned once, not in every commit again.
 # Exceptions for exact made-up values come from DIRECTORY (also for --history): .gitleaks.toml (all default rules
 # plus allowlists of whole values, ^literal$ regexes) and .trufflehog-allowlist (lines DETECTOR VALUE, exact Raw).
 # Anything else in them fails the check, and gitleaks never picks a configuration up from the scanned tree.
@@ -346,6 +347,7 @@ with tempfile.TemporaryDirectory(prefix='leak-check-') as name:
         commits = git(root, 'rev-list', '--all').splitlines()
         if not commits:
             fail('empty-history')
+        scanned = set()
         for commit in commits:
             shutil.rmtree(tree)
             tree.mkdir()
@@ -362,6 +364,9 @@ with tempfile.TemporaryDirectory(prefix='leak-check-') as name:
                     check_path(path)
                     if path == '.leak-denylist':
                         fail('tracked-denylist')
+                    if (raw_path, object_id) in scanned:
+                        continue
+                    scanned.add((raw_path, object_id))
                     dest = tree / path
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(git(root, 'cat-file', 'blob', object_id.decode('ascii')))
