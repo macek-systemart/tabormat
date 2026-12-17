@@ -2,7 +2,7 @@
 
 Jen otevřené chyby, odložené funkce a technický dluh; hotová nebo zrušená položka se maže. Otázka k produktu je řádek s defaultem v příslušné sekci. Plánované balíky po 1.0 jsou v `docs/ROADMAP.md`; bezpečnostní problémy se hlásí soukromě podle `SECURITY.md`.
 Formát řádku: `- **B-nnn** — co je potřeba nebo otázka (jedna věta). Default: co platí, dokud se nerozhodne.`
-Další volné číslo: B-567 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
+Další volné číslo: B-568 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
 
 ## Chyby
 
@@ -34,6 +34,7 @@ Další volné číslo: B-567 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-563** — Tabulka „Aktivní akce“ na přehledu pořadatele ukazuje pět naposledy založených akcí včetně skončených; vybírat jen akce, které ještě neskončily, nejbližší první (s tím upravit kapitolu návodu `poradatel/prehled`). Default: beze změny.
 - **B-564** — Náhled šablony e-mailu bez přihlášky ukazuje `[childName] [childSurname]` místo ukázkového jména (`EmailTemplateRendererService.BuildPreviewVariables`); doplnit smyšlené jméno jako u ostatních proměnných (s tím upravit kapitolu návodu `poradatel/sablony-emailu`). Default: beze změny.
 - **B-565** — Změny přihlášky uložené najednou mají v historii stejný čas a náhodné pořadí (`ApplicationChangeRepository` řadí jen podle `ChangedAt`); doplnit druhé kritérium řazení. Default: beze změny.
+- **B-567** — Připojení AI asistenta v prohlížeči s propadlým přihlášením: ukončení staré relace při načtení zahodí i žádost, se kterou uživatel právě přišel, takže po přihlášení stránka `/pripojeni-ai` řekne „Není co schvalovat“ a připojení musí začít znovu. Default: žádost z adresy právě načtené stránky nemazat, starší mazat dál.
 
 ## Odložené funkce
 

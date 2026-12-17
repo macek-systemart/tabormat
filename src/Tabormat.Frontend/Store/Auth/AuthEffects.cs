@@ -54,6 +54,12 @@ public class AuthEffects
                     eventTypes = currentUser.EventTypes;
                 }
             }
+            catch (ApiException ex) when (ex.StatusCode == 404)
+            {
+                // The account is not in the database any more (the demo was reset, an older backup was restored) while its token is still valid: nothing would load for it.
+                await _authStateProvider.LogoutAsync();
+                return;
+            }
             catch (Exception)
             {
                 // If API call fails, fall back to JWT claim value – unless the session itself was rejected

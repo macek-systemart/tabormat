@@ -367,6 +367,26 @@ public class AuthEffectsTests
         Assert.That(_dispatcher.OfType<SetUserAction>().Single().FullName, Is.EqualTo("JWT organizace"));
     }
 
+    // After a reset of the demo the token of its old account is valid for up to an hour: the dashboard showed nothing but errors until the visitor signed out.
+    [Test]
+    public async Task StoreInitialized_TheAccountIsGone_EndsTheSession()
+    {
+        _localStorage.Seed("authToken", TestJwt.Create("user@test.cz", Guid.NewGuid(), "Organizer", Guid.NewGuid(), "Smazaná organizace"));
+        _localStorage.Seed("refreshToken", "refresh-token");
+        _apiClient.MeException = ApiErrorResponses.ServiceError(404, "Uživatel nenalezen.");
+
+        await _sut.HandleStoreInitializedAction(_dispatcher);
+
+        var storedToken = await _localStorage.GetAsync("authToken");
+        var storedRefreshToken = await _localStorage.GetAsync("refreshToken");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new AuthStoreInitializedAction() }));
+            Assert.That((storedToken, storedRefreshToken), Is.EqualTo(((string?)null, (string?)null)));
+            Assert.That(_notifiedStates.Single().User.Identity?.IsAuthenticated, Is.Not.True);
+        });
+    }
+
     [Test]
     public async Task StoreInitialized_ApiReturnsNoOrganizerName_FallsBackToTheJwtName()
     {
