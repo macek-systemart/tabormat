@@ -184,7 +184,6 @@ internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organiz
                 {
                     FieldType = CustomFieldType.LongText,
                     Label = "S kým chce být dítě ve stanu",
-                    SortOrder = 1,
                 }), cancellationToken))).Id;
             await Step("letní tábor: odjezd", sp => sp.GetRequiredService<ICampTransportService>().CreateAsync(campId, _organizer, false,
                 Valid(new CreateTransportOptionRequest { Direction = TransportDirection.Outbound, Name = "Společný autobus", Place = "Autobusové nádraží Jihlava", Time = new TimeOnly(8, 0) }),
