@@ -1,9 +1,14 @@
 ---
 title: AI asistent (MCP)
 description: Připojení Claude, ChatGPT a Claude Code k Tabormatu přes MCP, co AI smí a nesmí, přístup k citlivým údajům, vypínání nástrojů a automatické návrhy.
+obrazovky:
+  - /ai-asistent
+  - /ai-asistent/nastroje
+  - /pripojeni-ai
 ---
 
-import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Tabormat má server [MCP](https://modelcontextprotocol.io/) na adrese `https://vase-domena.cz/mcp`. Pořadatel i rodič
 k němu mohou připojit svou AI aplikaci (Claude, ChatGPT, Claude Code) a ptát se jí na přihlášky, poštu nebo platby
@@ -11,6 +16,8 @@ svým účtem. Připojení schvalujete v Tabormatu (OAuth) a volíte, jestli AI 
 
 Stránka **AI asistent** v aplikaci ukazuje adresu serveru, návod pro každou aplikaci, připojené aplikace s možností je
 odpojit, posledních 20 akcí AI a ukázkové pokyny na začátek.
+
+<DemoScreenshot name="sprava-ai" alt="Stránka AI asistent s adresou serveru a návodem k připojení, zvýrazněné je tlačítko Přidat do Claude" />
 
 ## Připojení
 
@@ -57,6 +64,31 @@ Pak v Claude Code zadejte `/mcp`, vyberte `tabormat` a zvolte přihlášení. Ot
   </TabItem>
 </Tabs>
 
+### Schvalte připojení
+
+<Steps>
+
+1. AI aplikace vás pošle do Tabormatu. Přihlaste se a přečtěte si, kdo o přístup žádá a ke kterému účtu. Připojení, které jste sami nezačali, zamítněte.
+
+   <DemoScreenshot name="sprava-ai-souhlas" alt="Karta Kdo žádá o přístup: název aplikace se štítkem, adresa, na kterou se vrátíte, a připojovaný účet" />
+
+2. Vyberte **Jen čtení**, nebo **Čtení i zápis**. Když si nejste jistí, začněte čtením.
+
+   <DemoScreenshot name="sprava-ai-pristup" alt="Karta Co smí aplikace dělat s volbou Jen čtení a Čtení i zápis" />
+
+3. Klepněte na **Schválit připojení**. Přihlásili jste se před víc než 15 minutami? Potvrďte to ještě heslem.
+
+</Steps>
+
+Štítek **Neověřená aplikace** znamená, že si aplikace jméno zvolila sama a Tabormat ho nemá jak ověřit. Mají ho i aplikace, které běží na vašem počítači. Rozhodující je, že jste připojení
+začali vy. Když se neověřená aplikace vydává za známou službu, tlačítko se jmenuje **Přesto schválit**.
+
+### Odpojte aplikaci
+
+Připojené aplikace najdete na stránce **AI asistent**. Tlačítkem **Odpojit** aplikaci přístup hned vezmete.
+
+<DemoScreenshot name="sprava-ai-aplikace" alt="Připojené aplikace: Claude Code s oprávněním a datem připojení, zvýrazněné je tlačítko Odpojit" />
+
 ## Co AI smí a nesmí
 
 - AI pracuje jen s tím, co vidí účet, kterým jste ji připojili: rodič se svými přihláškami, pořadatel se svými akcemi.
@@ -73,8 +105,12 @@ Pak v Claude Code zadejte `/mcp`, vyberte `tabormat` a zvolte přihlášení. Ot
 
 ## Nástroje a vypnutí AI
 
-Vlastník instance na stránce **AI asistent → Nástroje** vypíná AI asistenta pro celou instanci nebo jednotlivé
-nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další).
+Vlastník instance na stránce **Nástroje a nastavení** vypíná AI asistenta pro celou instanci nebo jednotlivé
+nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další). Otevřete ji na stránce **AI asistent** odkazem **Nastavení a nástroje**.
+
+<DemoScreenshot name="sprava-ai-nastroje" alt="Stránka Nástroje a nastavení s přepínačem celého AI asistenta" />
+
+<DemoScreenshot name="sprava-ai-seznam-nastroju" alt="Skupina nástrojů Účet a obecné, u každého nástroje přepínač, název a komu slouží" />
 
 - Vypnutý nástroj zmizí ze seznamu, který AI aplikace dostane. Některé aplikace si seznam pamatují; když nástroj přesto
   zavolají, Tabormat odpoví, že ho pořadatel vypnul.
@@ -85,10 +121,12 @@ nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další).
 
 ## Přístup ke všem údajům
 
-Volba **Povolit AI přístup ke všem údajům** na stránce **AI asistent → Nástroje** je ve výchozím stavu vypnutá. Zapnutí
+Volba **Povolit AI přístup ke všem údajům** na stránce **Nástroje a nastavení** je ve výchozím stavu vypnutá. Zapnutí
 stačí jednou potvrdit a platí hned, i pro aplikace, které už jsou připojené. AI pak přečte všechno, co v Tabormatu vidí
 ten, kdo ji připojil: i rodná čísla, zdravotní údaje, adresy, poznámky a obsah nahraných dokumentů a příloh pošty
 (obrázky, PDF a další soubory do 10 MB).
+
+<DemoScreenshot name="sprava-ai-vsechny-udaje" alt="Potvrzení, než AI dostane přístup ke všem údajům" />
 
 - Volba platí pro celou instanci, tedy i pro AI aplikace rodičů. Rodičova AI ale dál čte jen jeho vlastní přihlášky
   a pořadatelova jen jeho akce.

@@ -1,9 +1,12 @@
 ---
 title: REST API
 description: Napojení vlastního programu na Tabormat přístupovým klíčem. Založení a odvolání klíče, co klíč smí, citlivé údaje, příklady v curl, chyby a limity.
+obrazovky:
+  - /organizer/api
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Přes REST API čte a zapisuje data Tabormatu vlastní program, tabulka nebo web. Volá stejné adresy `api/…` jako sama
 aplikace a prokazuje se klíčem, který pořadatel založí na stránce **REST API**.
@@ -16,7 +19,12 @@ aplikace a prokazuje se klíčem, který pořadatel založí na stránce **REST 
 2. Zvolte **Jen čtení**, nebo **Čtení i zápis**. Když si nejste jistí, začněte čtením.
 3. **Klíč smí i citlivé údaje** zaškrtněte, jen když je program opravdu potřebuje, viz [níže](#citlivé-údaje).
 4. Vyberte platnost, zadejte heslo k účtu a klikněte na **Založit klíč**.
+
+   <DemoScreenshot name="sprava-api-novy-klic" alt="Formulář nového klíče: název, oprávnění, citlivé údaje, platnost a heslo, zvýrazněné je tlačítko Založit klíč" />
+
 5. Klíč zkopírujte a uložte. Aplikace ho ukáže jen jednou, na server se ukládá pouze jeho otisk.
+
+   <DemoScreenshot name="sprava-api-klic" alt="Založený klíč, který se ukáže jen jednou, se zvýrazněným tlačítkem Kopírovat klíč" />
 
 </Steps>
 
@@ -27,6 +35,13 @@ O každém novém klíči přijde pořadateli e-mail a záznam je i v posledníc
   repozitáře. Když unikne, hned ho na stránce REST API **odvolejte**: přestane platit okamžitě. Změna ani obnova hesla
   k účtu klíče neruší; aplikace po ní jen řekne, kolik klíčů dál platí.
 </Aside>
+
+## Odvolání klíče
+
+Na stránce **REST API** vidíte všechny klíče, jejich oprávnění, platnost a kdy byly naposledy použité. Klíč, který už nepotřebujete, zrušte tlačítkem **Odvolat**. Program s ním
+hned ztratí přístup.
+
+<DemoScreenshot name="sprava-api-klice" alt="Seznam klíčů s oprávněním a platností, zvýrazněné je tlačítko Odvolat" />
 
 ## První volání
 
