@@ -3,6 +3,7 @@ import * as api from '../../support/api';
 import { useSession } from '../../support/auth';
 import { addDraftQuestion, applicationField, nextCampStep, setFieldMode } from '../../support/campForm';
 import { expect, test } from '../../support/fixtures';
+import { scrollsBelowContent } from '../../support/screenChecks';
 import { waitForMail } from '../../support/mailpit';
 import { waitForAppReady } from '../../support/ready';
 import { captureDownload, isoDate, toast } from '../../support/ui';
@@ -77,6 +78,8 @@ test.describe('pole přihlášky podle akce', () => {
       // Skrytý zástupce odebere řádky nad druhým zástupcem, jehož volba musí zůstat vybraná.
       await setFieldMode(page, 'guardian1', 'Skryté');
       await expect(applicationField(page, 'guardian2').getByRole('radio', { name: 'Nepovinné', exact: true })).toBeChecked();
+      // Nejdelší krok průvodce: skryté texty pro čtečku v něm nesmí prodloužit stránku pod její obsah.
+      expect(await scrollsBelowContent(page)).toBeLessThanOrEqual(1);
       for (const key of SWITCHABLE) await setFieldMode(page, key, 'Skryté');
       await expect(applicationField(page, 'guardian1.phone')).toHaveCount(0);
       await expect(applicationField(page, 'guardian1').locator('[data-field-hint]')).toContainText('patří účtu rodiče');

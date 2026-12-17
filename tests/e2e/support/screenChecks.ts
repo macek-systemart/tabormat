@@ -25,6 +25,12 @@ function slug(route: RouteSpec): string {
   return s || 'index';
 }
 
+/** O kolik px jde stránka aplikace odrolovat mimo svou posuvnou oblast (AppShell), tedy do prázdna; stránka bez ní vrací 0. */
+export const scrollsBelowContent = (page: Page) =>
+  page.evaluate(() =>
+    document.querySelector('[data-app-scroll]') ? document.documentElement.scrollHeight - document.documentElement.clientHeight : 0,
+  );
+
 export async function checkScreen(page: Page, route: RouteSpec, target: string, testInfo: TestInfo, problems: ProblemWatcher): Promise<void> {
   // Uživatel s oprávněnou rolí zůstane na cílové routě (žádné přesměrování na login ani jinam); stará adresa
   // přejmenované stránky skončí na nové routě.
@@ -50,10 +56,7 @@ export async function checkScreen(page: Page, route: RouteSpec, target: string, 
 
   // AppShell posouvá obsah ve své oblasti a dokument je vysoký jako okno. Skrytý text (sr-only je absolutní), který v té oblasti nemá
   // pozicovaného předka, by dokument prodloužil a stránka by šla odrolovat do prázdna.
-  const below = await page.evaluate(() =>
-    document.querySelector('[data-app-scroll]') ? document.documentElement.scrollHeight - document.documentElement.clientHeight : 0,
-  );
-  expect.soft(below, 'stránka aplikace jde odrolovat pod svůj obsah (px)').toBeLessThanOrEqual(1);
+  expect.soft(await scrollsBelowContent(page), 'stránka aplikace jde odrolovat pod svůj obsah (px)').toBeLessThanOrEqual(1);
 
   const dir = join(ARTIFACTS, testInfo.project.name);
   mkdirSync(dir, { recursive: true });
