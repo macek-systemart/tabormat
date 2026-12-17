@@ -12,15 +12,16 @@ namespace Tabormat.Api.Mcp.Tools;
 /// <summary>An adult who may collect the child (D-146). The phone is given only with <c>detail=full</c>.</summary>
 public sealed record AuthorizedPersonView(string Name, string Relationship, string? Phone);
 
-/// <summary>The request of the parent to collect the child earlier; the reason is never given (it may say why the child is ill), only that there is one.</summary>
-public sealed record EarlyPickupView(EarlyPickupStatus Status, DateTime? Date, string? Time, bool HasReason);
+/// <summary>The request of the parent to collect the child earlier; the reason is sensitive (<see cref="McpSensitiveAttribute"/>: it may say why the child is ill), <c>HasReason</c> says that there is one.</summary>
+public sealed record EarlyPickupView(EarlyPickupStatus Status, DateTime? Date, string? Time, bool HasReason, [property: McpSensitive] string? UntrustedReason = null);
 
 /// <summary>
 /// The transport and the handover of one application (D-145, D-146): the choice there and back, the adults who may collect the child, the consent to independent departure and the early pickup. <c>HasNote</c>
-/// says only that the parent wrote a note: like the health text and the note to the consents it is never returned, because the form invites personal details into it (D-114).
+/// says that the parent wrote a note: like the health text and the note to the consents the note itself is sensitive (<see cref="McpSensitiveAttribute"/>), because the form invites personal details into it (D-114).
 /// </summary>
 public sealed record ApplicationLogisticsView(Guid ApplicationId, bool CampOffersTransport, Guid? OutboundOptionId, bool OutboundOwnTransport, Guid? ReturnOptionId, bool ReturnOwnTransport, bool HasNote,
-    IReadOnlyList<AuthorizedPersonView> AuthorizedPersons, bool? ChildIsMinor, bool SelfDepartureConsent, DateTime? SelfDepartureConsentAt, EarlyPickupView? EarlyPickup, bool CanEdit);
+    IReadOnlyList<AuthorizedPersonView> AuthorizedPersons, bool? ChildIsMinor, bool SelfDepartureConsent, DateTime? SelfDepartureConsentAt, EarlyPickupView? EarlyPickup, bool CanEdit,
+    [property: McpSensitive] string? UntrustedNote = null);
 
 /// <summary>An adult who may collect the child, as a parent enters it: the name, the relationship (grandmother, uncle) and the phone.</summary>
 public sealed record AuthorizedPersonInput(
@@ -40,14 +41,14 @@ public sealed class LogisticsTools(IApplicationLogisticsService logistics, McpTo
     private static ApplicationLogisticsView Map(ApplicationLogisticsResponse r, bool full) => new(r.ApplicationId, r.CampOffersTransport, r.OutboundOptionId, r.OutboundOwnTransport, r.ReturnOptionId,
         r.ReturnOwnTransport, !string.IsNullOrWhiteSpace(r.Note), [.. r.AuthorizedPersons.Select(p => new AuthorizedPersonView(p.Name, p.Relationship, full ? p.Phone : null))], r.ChildIsMinor,
         r.SelfDepartureConsent, r.SelfDepartureConsentAt,
-        r.EarlyPickupStatus == EarlyPickupStatus.None ? null : new EarlyPickupView(r.EarlyPickupStatus, r.EarlyPickupDate, r.EarlyPickupTime?.ToString("HH\\:mm"), !string.IsNullOrWhiteSpace(r.EarlyPickupReason)),
-        r.CanEdit);
+        r.EarlyPickupStatus == EarlyPickupStatus.None ? null : new EarlyPickupView(r.EarlyPickupStatus, r.EarlyPickupDate, r.EarlyPickupTime?.ToString("HH\\:mm"), !string.IsNullOrWhiteSpace(r.EarlyPickupReason), r.EarlyPickupReason),
+        r.CanEdit, r.Note);
 
     [McpServerTool(Name = "get_application_logistics", Title = "Doprava a předání v přihlášce", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(ApplicationLogisticsView))]
     [Description("Returns the transport and the handover of an application: the chosen option or the own transport there and back, whether a note was written, the adults who may collect the child (names and "
-        + "relationships; detail=full adds their phones), whether the parent consented to independent departure, and the request for an early pickup. The note and the reason of the early pickup are never "
-        + "returned. Only the parent of the application and the organizer of the event read it." + McpUntrusted.UserData)]
+        + "relationships; detail=full adds their phones), whether the parent consented to independent departure, and the request for an early pickup. The text of the note and the reason of the early "
+        + "pickup are there only when the organizer allowed AI access to all data. Only the parent of the application and the organizer of the event read it." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> GetApplicationLogistics(

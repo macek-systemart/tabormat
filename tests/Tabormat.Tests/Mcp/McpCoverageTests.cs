@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using ModelContextProtocol.Server;
 using Tabormat.Api.Mcp;
+using Tabormat.Api.Mcp.Tools;
 using Tabormat.Tests.TestDoubles;
 
 namespace Tabormat.Tests.Mcp;
@@ -20,6 +21,9 @@ public class McpCoverageTests
 
     /// <summary>Operations that return a file, and the tools allowed to stand for them: the ones that give a link to a document Tabormat generated, never its bytes.</summary>
     private static readonly string[] LinkOperations = ["DownloadCampPoster", "DownloadInvoiceFile"];
+
+    /// <summary>The downloads of an uploaded file that <c>get_file_content</c> reads while the owner of the instance gives the AI applications access to every value.</summary>
+    private static readonly string[] UploadedFileOperations = ["DownloadInboxAttachment", "GetApplicationFile", "GetCustomFieldFile", "GetDocumentFile"];
 
     /// <summary>Multipart operations that are not uploads of a file as such: the attachments are left out of their tools (D-120).</summary>
     private static readonly string[] MultipartWithoutUpload = ["ReplyToInboxMessage"];
@@ -168,19 +172,25 @@ public class McpCoverageTests
     }
 
     [Test]
-    public void AnOperationThatReturnsAFile_HasNoToolButTheLinkOfADocumentTabormatMade()
+    public void AnOperationThatReturnsAFile_HasNoToolButTheLinkOfADocumentTabormatMade_AndTheOneForUploadedFiles()
     {
         var operations = Contract.Value.Where(o => o.ReturnsFile).ToList();
         var offenders = operations
-            .Where(o => McpCoverage.Operations[o.Id].Kind != McpCoverageKind.Exception && !LinkOperations.Contains(o.Id))
+            .Where(o => McpCoverage.Operations[o.Id].Kind != McpCoverageKind.Exception && !LinkOperations.Contains(o.Id) && !UploadedFileOperations.Contains(o.Id))
             .Select(o => $"{o.Id} ({o.Method} {o.Path})")
             .ToList();
 
         Assert.That(operations, Has.Count.GreaterThan(10), "the contract should show the file downloads");
-        Assert.That(offenders, Is.Empty, "the content of a file is never given to an AI client (D-108): an exception, or a link to a generated document");
+        Assert.That(offenders, Is.Empty, "an export, a backup and a printed form are never given to an AI client (D-108): an exception, or a link to a generated document");
         foreach (var link in LinkOperations)
         {
             Assert.That(McpCoverage.Operations[link].Tools.Single(), Does.EndWith("_link"));
+        }
+
+        foreach (var file in UploadedFileOperations)
+        {
+            Assert.That(McpCoverage.Operations[file].Tools, Is.EqualTo(new[] { FileTools.ToolName }), file);
+            Assert.That(McpToolSwitches.NeedsAllData(FileTools.ToolName), Is.True, "the one tool with the content of a file is off without the access to every value");
         }
     }
 
@@ -199,7 +209,7 @@ public class McpCoverageTests
     }
 
     [Test]
-    public void TheOperationsWithTheBirthNumberTheInsurerOrHealthData_AreExceptions()
+    public void TheExportsTheWriteOfTheChildAndTheListOfInsurers_AreExceptions()
     {
         string[] sensitive = ["ExportParticipants", "ExportParticipantsExcel", "ExportSelectedParticipantsCsv", "ExportSelectedParticipantsExcel", "ExportPrintForms", "GetPrintForm",
             "UpsertChildInfo", "GetHealthInsuranceCompanies"];

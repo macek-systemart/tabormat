@@ -564,7 +564,7 @@ test.describe('tábory', () => {
     await modal.locator('[data-save-field]').click();
     await expect(toast(page, 'Pole bylo vytvořeno.')).toBeVisible();
     const allergyRow = page.locator('[data-fields-table] tr', { hasText: 'Alergie' });
-    await expect(allergyRow.locator('[data-sensitive]')).toContainText('Skryto před AI asistenty');
+    await expect(allergyRow.locator('[data-sensitive]')).toContainText('Citlivý údaj');
 
     await page.locator('[data-add-field]').click();
     await modal.locator('[data-field-type-select]').selectOption('ShortText');

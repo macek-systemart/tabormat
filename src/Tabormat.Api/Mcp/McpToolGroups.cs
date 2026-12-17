@@ -19,7 +19,7 @@ public static class McpToolGroups
     [
         ("Účet a obecné", [typeof(AccountTools), typeof(PublicTools), typeof(LinkTools)]),
         ("Akce", [typeof(CampTools), typeof(CampWriteTools), typeof(ParentInfoTools), typeof(TransportTools), typeof(LogisticsTools)]),
-        ("Přihlášky", [typeof(ApplicationTools), typeof(ChangeRequestTools), typeof(CompositeTools)]),
+        ("Přihlášky", [typeof(ApplicationTools), typeof(ChangeRequestTools), typeof(CompositeTools), typeof(FileTools)]),
         ("Náhradníci", [typeof(WaitlistTools), typeof(WaitlistWriteTools)]),
         ("Pošta", [typeof(InboxTools), typeof(InboxWriteTools), typeof(ReplySnippetTools)]),
         ("Návrhy a koncepty", [typeof(ProposalTools)]),

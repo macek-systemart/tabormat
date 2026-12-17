@@ -25,7 +25,8 @@ public sealed class InstanceFeatures(ITabormatApiClient apiClient, TimeProvider 
             _read = null;
         }
 
-        return new InstanceFeaturesResponse { McpAvailable = true, Demo = null };
+        // Not known, so the pages of the AI assistant do not promise that the sensitive values stay hidden.
+        return new InstanceFeaturesResponse { McpAvailable = true, AiReadsAllData = true, Demo = null };
     }
 
     public void Invalidate() => _read = null;

@@ -47,6 +47,8 @@ public class McpOutputTextTests
         "ApplicationOverview.CampName", "ApplicationOverview.ChildFirstName", "ApplicationOverview.ChildLastName", "ApplicationOverview.RejectionReason",
         "ApplicationOverview.CompletionMessage",
         "ChildProfile.FirstName", "ChildProfile.LastName", "ChildProfile.Nationality",
+        // With the access to every value (McpSensitive): the birth number, the insurer (a name of the list or one the parent typed) and the address.
+        "ChildProfile.BirthNumber", "ChildProfile.HealthInsuranceCompany", "GuardianContact.Address",
         "GuardianContact.FirstName", "GuardianContact.LastName", "GuardianContact.Email", "GuardianContact.Phone",
         "CustomFieldValueView.Label", "CustomFieldValueView.SelectedOptions",
         "ApplicationDocumentView.RequiredDocumentName", "ApplicationDocumentView.ReviewComment", "ReusableDocumentView.SourceCampName",
@@ -90,7 +92,7 @@ public class McpOutputTextTests
         // Transport and handover (D-145, D-146, D-147): the names of children and adults, the options an organizer typed, the labels of fields, as users typed them.
         "AuthorizedPersonView.Name", "AuthorizedPersonView.Relationship", "AuthorizedPersonView.Phone", "TransportOptionView.Name", "TransportOptionView.Place",
         "TransportChildView.FirstName", "TransportChildView.LastName", "TransportGroupView.Name", "TransportGroupView.Place", "TransportOverviewView.CampName",
-        "ChangeLogItemView.FieldLabel", "ChangeRequestView.CampName", "ChangeRequestView.ChildName",
+        "ChangeLogItemView.FieldLabel", "ChangeRequestView.CampName", "ChangeRequestView.ChildName", "ChangeRequestView.DecisionNote",
     ];
 
     /// <summary>Text the server made (codes, currencies, notices, messages of a check, the types of files it accepts).</summary>
@@ -99,7 +101,7 @@ public class McpOutputTextTests
         "CurrentUserInfo.Role", "CurrentUserInfo.Email", "CurrentUserInfo.Access", "CurrentUserInfo.Scopes",
         "PaymentSummary.Currency", "InvoiceBrief.Currency", "InvoiceView.Currency", "CampInvoiceView.Currency", "UnpaidInvoiceView.Currency",
         "OrganizerCampSummary.Currency", "PublicCampSummary.Currency", "CampDetail.Currency",
-        "ApplicationCustomFields.Notice", "InboxMessagePage.Notice", "InboxMessageView.Notice", "InboxTriage.Notice", "DocumentLink.Note",
+        "ApplicationCustomFields.Notice", "InboxMessagePage.Notice", "InboxMessageView.Notice", "InboxTriage.Notice", "DocumentLink.Note", "FileContentView.Notice",
         // Why a sent e-mail has no text (McpTextBudget.NotStoredNote).
         "MailThreadView.Notice", "MailThreadMessageView.TextNote", "SentEmailView.TextNote",
         // The type of an uploaded file comes from its extension, which the server checks against its own list (ApplicationFileTypes, DocumentFileTypes).

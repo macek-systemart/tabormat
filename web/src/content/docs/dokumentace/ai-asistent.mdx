@@ -1,6 +1,6 @@
 ---
 title: AI asistent (MCP)
-description: Připojení Claude, ChatGPT a Claude Code k Tabormatu přes MCP, co AI smí a nesmí, vypínání nástrojů a automatické návrhy.
+description: Připojení Claude, ChatGPT a Claude Code k Tabormatu přes MCP, co AI smí a nesmí, přístup k citlivým údajům, vypínání nástrojů a automatické návrhy.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -61,10 +61,12 @@ Pak v Claude Code zadejte `/mcp`, vyberte `tabormat` a zvolte přihlášení. Ot
 
 - AI pracuje jen s tím, co vidí účet, kterým jste ji připojili: rodič se svými přihláškami, pořadatel se svými akcemi.
 - Zápis jen tehdy, když jste při schválení dovolili čtení i zápis. Zápisy mají limity na počet změn a e-mailů za čas.
-- Pořadateli AI přečte celou konverzaci ze schránky i e-maily odeslané k přihlášce; z příloh vidí jen název, typ
+- Pořadateli AI přečte celou konverzaci ze schránky i e-maily odeslané k přihlášce; z příloh vidí běžně jen název, typ
   a velikost.
-- **Mimo AI zůstávají** fakturační údaje, souhlasy, právní texty a exporty. Rodná čísla AI nedostane a sama je nezadá,
-  vlastní pole označená jako citlivá jsou před AI skrytá.
+- **Mimo AI zůstává** nastavení fakturace a pošty, udělení souhlasů, právní texty a exporty. Rodné číslo, pojišťovnu ani
+  zdravotní údaje AI nikdy nezadá.
+- **Citlivé údaje AI běžně nedostane:** rodná čísla, zdravotní pojišťovnu a omezení, adresy, poznámky rodičů, odpovědi na
+  otázky označené jako citlivé ani obsah souborů. Změnit to může pořadatel, viz níže.
 - **Co AI nesmí zapsat přímo, uloží jako návrh**, který člověk v aplikaci použije nebo zahodí. Dokumenty schvaluje jen
   člověk, hromadný e-mail AI jen připraví a odešle ho člověk.
 - Každá akce AI se zapíše do přehledu na stránce AI asistent; připojenou aplikaci tam jde kdykoli odpojit.
@@ -80,6 +82,26 @@ nástroje (ve skupinách Akce, Přihlášky, Pošta, Návrhy a další).
   vypnutém asistentovi.
 - Správce serveru vypne MCP úplně proměnnou `Mcp__Enabled=false`. Server pak na `/mcp` odpovídá „AI asistent je na této
   instanci vypnutý.“
+
+## Přístup ke všem údajům
+
+Volba **Povolit AI přístup ke všem údajům** na stránce **AI asistent → Nástroje** je ve výchozím stavu vypnutá. Zapnutí
+stačí jednou potvrdit a platí hned, i pro aplikace, které už jsou připojené. AI pak přečte všechno, co v Tabormatu vidí
+ten, kdo ji připojil: i rodná čísla, zdravotní údaje, adresy, poznámky a obsah nahraných dokumentů a příloh pošty
+(obrázky, PDF a další soubory do 10 MB).
+
+- Volba platí pro celou instanci, tedy i pro AI aplikace rodičů. Rodičova AI ale dál čte jen jeho vlastní přihlášky
+  a pořadatelova jen jeho akce.
+- Pole, které akce v přihlášce skrývá, zůstává skryté i pro AI. Historie změn citlivé hodnoty neukazuje, protože je
+  Tabormat neukládá.
+- Dokumenty dál schvaluje jen člověk a text od AI se k rodiči bez kliknutí člověka nedostane.
+- Zapnutí a vypnutí se zapíše do posledních akcí na stránce **Zálohy**, přečtené hodnoty se nikam nezapisují.
+
+<Aside type="caution">
+  Za to, kam se údaje dětí a rodičů dostanou a kdo je zpracuje, odpovídá pořadatel. AI aplikace, která běží u vás
+  (lokální model), nic neposílá ven; u služeb jako Claude nebo ChatGPT data zpracuje jejich provozovatel podle svých
+  podmínek.
+</Aside>
 
 ## Automatické použití návrhů
 

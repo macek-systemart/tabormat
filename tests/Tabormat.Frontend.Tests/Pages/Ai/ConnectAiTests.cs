@@ -25,6 +25,7 @@ public class ConnectAiTests
     private FakeConsentApiClient _api = null!;
     private FakeConsentRequestStash _stash = null!;
     private FakeConsentAttention _attention = null!;
+    private FakeInstanceFeatures _features = null!;
     private FakeTimeProvider _clock = null!;
 
     [SetUp]
@@ -40,6 +41,8 @@ public class ConnectAiTests
         _attention = new FakeConsentAttention();
         _ctx.Services.AddSingleton<IConsentAttention>(_attention);
         _ctx.Services.AddSingleton<TimeProvider>(_clock);
+        _features = new FakeInstanceFeatures();
+        _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
     }
 
     [TearDown]
@@ -136,6 +139,23 @@ public class ConnectAiTests
             Assert.That(never, Does.Contain("citlivá"));
             Assert.That(never, Does.Contain("hesla k účtům"));
             Assert.That(never, Does.Not.Contain("platební"), "invoices and payments are what the AI reads (D-108): the list must not say it never sees them");
+        });
+    }
+
+    // The user decides about the connection with the truth in front of him: the organizer gave the AI applications access to every value.
+    [Test]
+    public void WithTheAccessToAllData_TheConsentSaysWhatTheAiWillSee()
+    {
+        _features.AiReadsAllData = true;
+
+        var cut = Render();
+
+        var scope = cut.Find("[data-consent-never]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(scope.GetAttribute("data-ai-data-scope"), Is.EqualTo("all"));
+            Assert.That(scope.TextContent, Does.Contain("Co AI uvidí").And.Contain(AiConsent.AllDataText).And.Contain("rodná čísla"));
+            Assert.That(cut.Markup, Does.Not.Contain("Co AI nikdy neuvidí"));
         });
     }
 

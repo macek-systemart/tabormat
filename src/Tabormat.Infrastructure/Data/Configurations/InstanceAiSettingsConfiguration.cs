@@ -4,7 +4,7 @@ using Tabormat.Domain.Entities;
 
 namespace Tabormat.Infrastructure.Data.Configurations;
 
-/// <summary>The one row of the choices of the owner about the AI assistant (MCP on or off, the automatic use of proposals).</summary>
+/// <summary>The one row of the choices of the owner about the AI assistant (MCP on or off, the automatic use of proposals, the access to every value).</summary>
 public class InstanceAiSettingsConfiguration : IEntityTypeConfiguration<InstanceAiSettings>
 {
     public const string SingleRowConstraint = "CK_InstanceAiSettings_SingleRow";
@@ -27,6 +27,9 @@ public class InstanceAiSettingsConfiguration : IEntityTypeConfiguration<Instance
         builder.Property(s => s.AutoApplyProposals)
             .IsRequired();
 
+        builder.Property(s => s.AllowSensitiveData)
+            .IsRequired();
+
         builder.Property(s => s.UpdatedAt)
             .IsRequired();
 
@@ -41,6 +44,7 @@ public class InstanceAiSettingsConfiguration : IEntityTypeConfiguration<Instance
             Id = InstanceAiSettings.SingleId,
             McpEnabled = true,
             AutoApplyProposals = false,
+            AllowSensitiveData = false,
             UpdatedAt = Seeded,
         });
     }

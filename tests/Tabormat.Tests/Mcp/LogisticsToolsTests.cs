@@ -1,4 +1,5 @@
 using System.Reflection;
+using Tabormat.Api.Mcp;
 using Tabormat.Api.Mcp.Tools;
 using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
@@ -103,18 +104,14 @@ public class LogisticsToolsTests
     }
 
     [Test]
-    public void TheView_NeverCarriesTheNoteTheReasonOrAPhoneOfAConciseAnswer()
+    public void TheView_SaysOnlyThatTheNoteAndTheReasonExist_WithoutTheAccessToEveryValue()
     {
-        var current = OnFile();
-        current.EarlyPickupStatus = EarlyPickupStatus.Requested;
-        current.EarlyPickupDate = new DateTime(2031, 7, 3, 0, 0, 0, DateTimeKind.Utc);
-        current.EarlyPickupTime = new TimeOnly(14, 0);
-        current.EarlyPickupReason = "Má zdravotní kontrolu";
         var properties = typeof(ApplicationLogisticsView).GetProperties().Select(p => p.Name).Concat(typeof(EarlyPickupView).GetProperties().Select(p => p.Name)).ToList();
 
         Assert.Multiple(() =>
         {
-            Assert.That(properties, Does.Not.Contain("Note").And.Not.Contain("Reason").And.Not.Contain("EarlyPickupReason"), "the answer says only that a note and a reason exist");
+            Assert.That(typeof(ApplicationLogisticsView).GetProperty("UntrustedNote")!.IsDefined(typeof(McpSensitiveAttribute)), Is.True);
+            Assert.That(typeof(EarlyPickupView).GetProperty("UntrustedReason")!.IsDefined(typeof(McpSensitiveAttribute)), Is.True);
             Assert.That(properties, Does.Contain("HasNote").And.Contain("HasReason"));
             Assert.That(properties, Does.Not.Contain("SelfDepartureConsentVersion"), "the version of a text is not the business of an assistant");
         });
@@ -161,11 +158,7 @@ public class LogisticsToolsTests
     [Test]
     public void TheBirthNumberAndTheInsurer_AreMaskedWhateverTheServiceSays()
     {
-        var generated = "GENEROVANE-RC-123";
-        var view = ChangeRequestTools.Map(Request(
-            new ChangeRequestFieldResponse { Key = "firstName", Label = "Jméno", CurrentValue = "Zdenka", RequestedValue = "Zdenička" },
-            new ChangeRequestFieldResponse { Key = "birthNumber", Label = "Rodné číslo", CurrentValue = generated, RequestedValue = generated + "X", ValuesHidden = false },
-            new ChangeRequestFieldResponse { Key = "healthInsurance", Label = "Pojišťovna", CurrentValue = "Pojišťovna A", RequestedValue = "Pojišťovna B", ValuesHidden = false }));
+        var view = ChangeRequestTools.Map(SensitiveRequest());
 
         var fields = view.Fields.ToDictionary(f => f.Key);
         Assert.Multiple(() =>
@@ -179,6 +172,29 @@ public class LogisticsToolsTests
                 Assert.That(fields[key].UntrustedCurrentValue, Is.Null, key);
                 Assert.That(fields[key].UntrustedRequestedValue, Is.Null, key);
             }
+        });
+    }
+
+    private static ChangeRequestResponse SensitiveRequest() => Request(
+        new ChangeRequestFieldResponse { Key = "firstName", Label = "Jméno", CurrentValue = "Zdenka", RequestedValue = "Zdenička" },
+        new ChangeRequestFieldResponse { Key = "birthNumber", Label = "Rodné číslo", CurrentValue = "GENEROVANE-RC-123", RequestedValue = "GENEROVANE-RC-123X", ValuesHidden = false },
+        new ChangeRequestFieldResponse { Key = "healthInsurance", Label = "Pojišťovna", CurrentValue = "Pojišťovna A", RequestedValue = "Pojišťovna B", ValuesHidden = false });
+
+    [Test]
+    public void WithTheAccessToEveryValue_TheBirthNumberAndTheInsurerAreThere_ButNotAValueTheServiceHides()
+    {
+        using var access = McpDataAccess.Open(true);
+        var view = ChangeRequestTools.Map(SensitiveRequest());
+        var decided = ChangeRequestTools.Map(Request(new ChangeRequestFieldResponse { Key = "birthNumber", Label = "Rodné číslo", CurrentValue = "a", RequestedValue = "b", ValuesHidden = true }));
+
+        var fields = view.Fields.ToDictionary(f => f.Key);
+        Assert.Multiple(() =>
+        {
+            Assert.That(view.HasMaskedFields, Is.False, "nothing is masked, so the assistant of the organizer may approve it");
+            Assert.That(fields["birthNumber"].UntrustedRequestedValue, Is.EqualTo("GENEROVANE-RC-123X"));
+            Assert.That(fields["healthInsurance"].UntrustedCurrentValue, Is.EqualTo("Pojišťovna A"));
+            Assert.That(decided.HasMaskedFields, Is.True, "what the service keeps back is kept back in both states");
+            Assert.That(decided.Fields.Single().UntrustedRequestedValue, Is.Null);
         });
     }
 

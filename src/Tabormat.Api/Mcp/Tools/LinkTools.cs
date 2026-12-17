@@ -21,7 +21,7 @@ public sealed record DocumentLink([property: McpVerbatim] string Url, DateTime E
 /// <summary>
 /// The documents Tabormat generates (D-108, D-113): an invoice it made, the poster of an event. The result of a tool is text a
 /// model reads, so a PDF is not returned; the tool returns a link that works for ten minutes for this user, tied to this one document, and the user opens it in
-/// a browser. A file somebody uploaded (an invoice the organizer attached, a certificate, an attachment of a mail) has no link and is not reachable through MCP.
+/// a browser. A file somebody uploaded has no link: a document, another file and an attachment of a mail are read by <c>get_file_content</c> when the owner allows it, an invoice the organizer attached is not reachable through MCP.
 /// </summary>
 [McpServerToolType]
 public sealed class LinkTools(IMcpDocumentLinkService links, OAuthUrls urls, IOptions<McpSettings> settings, McpToolHost host)

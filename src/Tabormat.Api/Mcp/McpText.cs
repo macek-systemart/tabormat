@@ -10,7 +10,8 @@ namespace Tabormat.Api.Mcp;
 /// <summary>
 /// What every string of a successful tool result goes through on its way out (D-114): invisible characters are removed and a Czech birth number typed into free text is
 /// masked. It is one function in the one place the results are serialized (<see cref="McpCleanStringConverter"/>, used by <see cref="McpToolResult.Ok{T}"/>), so no tool
-/// has to remember it and a tool of a later package gets it without a line of code.
+/// has to remember it and a tool of a later package gets it without a line of code. When the owner of the instance gave the AI applications access to every value
+/// (<see cref="McpDataAccess"/>), only the invisible characters go and a birth number stays as it was typed (<see cref="McpVisibleStringConverter"/>).
 /// <para>
 /// <b>Invisible characters</b> are the Unicode category Cf: zero-width characters (U+200B to U+200F, U+2060), the bidirectional controls (U+202A to U+202E, U+2066 to
 /// U+2069), the byte order mark, the soft hyphen and the tag characters (U+E0000 to U+E007F, the carrier of the "ASCII smuggling" trick). A person sees nothing of them and
@@ -18,7 +19,7 @@ namespace Tabormat.Api.Mcp;
 /// </para>
 /// <para>
 /// <b>Birth numbers.</b> A parent writes "additional information about the child" into free fields and puts the birth number or the health state into them, so the text
-/// of a tool never carries one. The rules are those of <see cref="BirthNumber"/> (the date part with the offsets +20, +50 and +70 in the month, 9 digits only before
+/// of a tool carries one only with that access. The rules are those of <see cref="BirthNumber"/> (the date part with the offsets +20, +50 and +70 in the month, 9 digits only before
 /// 1954, a 10-digit number divisible by 11): <c>YYMMDD/SSSS</c> with a slash is masked when it has a date and the shape of a number, a day the month does not have
 /// included (a mistyped number is still a number), the checksum not asked for; the same without a slash only when it is 10 digits and the checksum holds, because
 /// ten digits are otherwise just ten digits. Limits, so that nobody expects more: a nine-digit number without a slash (a phone number looks the same) and a birth number
@@ -120,6 +121,16 @@ public sealed class McpCleanStringConverter : JsonConverter<string>
     public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetString();
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(McpText.Clean(value));
+}
+
+/// <summary>
+/// The converter of the strings of a result that returns every value (<see cref="McpToolResult.SensitiveOptions"/>): birth numbers stay as they are, only the invisible characters go.
+/// </summary>
+public sealed class McpVisibleStringConverter : JsonConverter<string>
+{
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetString();
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(McpText.StripInvisible(value));
 }
 
 /// <summary>

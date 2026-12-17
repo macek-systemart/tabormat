@@ -347,7 +347,7 @@ public partial class McpToolCatalogTests
     }
 
     [Test]
-    public void TheOutputTypes_AreOwnTypes_AndHoldNoBirthNumberInsurerHealthTextOrFileBytes()
+    public void APropertyWithASensitiveName_CarriesTheMarkThatKeepsItOut_AndNoOutputTypeHoldsFileBytes()
     {
         var types = new HashSet<Type>();
         foreach (var tool in Tools)
@@ -356,14 +356,14 @@ public partial class McpToolCatalogTests
         }
 
         var forbiddenName = new Regex("birthnumber|rodnecislo|insur|health|allerg|medic|diet|diagnos|illness|restriction|bytes|base64|filecontent|safehtml|rawmessage", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        // The date of birth is allowed (D-108 forbids the birth number, not the date); RequireBirthNumber is a setting of an event, not a number of a child.
+        // The date of birth is always returned (the birth number is what is sensitive, not the date); RequireBirthNumber is a setting of an event, not a number of a child.
         string[] allowed = ["HasHealthNote", "RequireBirthNumber"];
         var offenders = new List<string>();
         foreach (var type in types.Where(t => t.Namespace?.StartsWith("Tabormat.Api.Mcp", StringComparison.Ordinal) == true))
         {
             foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
-                if (forbiddenName.IsMatch(property.Name) && !allowed.Contains(property.Name))
+                if (forbiddenName.IsMatch(property.Name) && !allowed.Contains(property.Name) && !property.IsDefined(typeof(McpSensitiveAttribute)))
                 {
                     offenders.Add($"{type.Name}.{property.Name}");
                 }
@@ -376,7 +376,40 @@ public partial class McpToolCatalogTests
         }
 
         Assert.That(types.Count, Is.GreaterThan(50), "the walk should reach the projections of every tool");
-        Assert.That(offenders, Is.Empty, "a projection that has a field for the birth number, the insurer, a health text or file bytes is a leak waiting for a service to fill it");
+        Assert.That(offenders, Is.Empty, "a projection with a field for the birth number, the insurer or a health text without [McpSensitive] gives it to an AI client the owner did not allow it to; "
+            + "the bytes of a file are a content block, never a field");
+    }
+
+    [Test]
+    public void TheSensitiveProperties_AreExactlyTheseOnes_NullableAndNeverRequiredByTheSchema()
+    {
+        var types = new HashSet<Type>();
+        foreach (var tool in Tools)
+        {
+            Collect(tool.Attribute.OutputSchemaType!, types);
+        }
+
+        var marked = types.SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.IsDefined(typeof(McpSensitiveAttribute))).Select(p => (Type: type, Property: p)))
+            .ToList();
+
+        Assert.That(marked.Select(x => $"{x.Type.Name}.{x.Property.Name}"), Is.EquivalentTo(new[]
+        {
+            "ChildProfile.BirthNumber", "ChildProfile.HealthInsuranceCompany", "ChildProfile.UntrustedHealthRestrictions",
+            "GuardianContact.Address",
+            "ConsentsOverview.UntrustedParentNote",
+            "ApplicationLogisticsView.UntrustedNote", "EarlyPickupView.UntrustedReason",
+            "ChangeRequestView.UntrustedNote", "ChangeRequestView.DecisionNote",
+            "FileContentView.UntrustedText",
+        }), "a sensitive value is a decision: name it here and in the description of the tool");
+        Assert.Multiple(() =>
+        {
+            foreach (var (type, property) in marked)
+            {
+                var parameter = type.GetConstructors().Single().GetParameters().Single(p => p.Name == property.Name);
+                Assert.That(new NullabilityInfoContext().Create(property).ReadState, Is.EqualTo(NullabilityState.Nullable), $"{type.Name}.{property.Name}: it is left out, so it is nullable");
+                Assert.That(parameter.HasDefaultValue, Is.True, $"{type.Name}.{property.Name}: without a default the schema would require it");
+            }
+        });
     }
 
     [Test]

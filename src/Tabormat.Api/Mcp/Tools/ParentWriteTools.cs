@@ -83,7 +83,7 @@ public sealed class ParentWriteTools(
     [McpServerTool(Name = "update_application_child", Title = "Údaje o dítěti", ReadOnly = false, Idempotent = true, Destructive = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(ChildProfile))]
     [Description("Writes the name, the date of birth, the gender and the nationality of the child of an application that is not sent yet (or was returned for completion). Send only what "
-        + "changes. The birth number, the health insurance company and the health restrictions are never written, read or deleted by this tool: the parent fills them in in the "
+        + "changes. The birth number, the health insurance company and the health restrictions are never written or deleted by this tool: the parent fills them in in the "
         + "application. The first save of a child needs the first name, the last name and, where the event requires it, the date of birth (yyyy-MM-dd). Which fields the event asks for is in "
         + "applicationFields of get_camp; a field it hides is ignored." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Write)]

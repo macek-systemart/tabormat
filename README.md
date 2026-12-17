@@ -35,9 +35,9 @@ hostingu, takže data dětí a rodičů zůstávají u ní.
   žádné právní znění nedodává), souhlasy uložené s verzí a zněním textu, smazání účtu rodiče a automatické mazání
   starých dat.
 - **AI asistent (MCP):** pořadatel i rodič si můžou připojit svou AI aplikaci (např. Claude nebo ChatGPT) přes
-  OAuth 2.1. AI čte a se svolením zapisuje; rodná čísla, zdravotní údaje a dokumenty dětí nikdy nedostane a změny,
-  které nesmí udělat sama, nechá jako návrh ke schválení člověkem. Pořadatel AI asistenta vypne pro celou instanci
-  nebo jen jednotlivé nástroje.
+  OAuth 2.1. AI čte a se svolením zapisuje; rodná čísla, zdravotní údaje a dokumenty dětí dostane, jen když k nim
+  pořadatel přístup výslovně povolí, a změny, které nesmí udělat sama, nechá jako návrh ke schválení člověkem.
+  Pořadatel AI asistenta vypne pro celou instanci nebo jen jednotlivé nástroje.
 - **Značka organizace:** název, zkratka, logo a hlavní barva organizace v záhlaví a menu, v titulcích stránek, v názvu
   aplikace na ploše telefonu a v e-mailech rodičům; z barvy se odvodí odstíny pro světlý i tmavý vzhled. Ikona
   v prohlížeči a na ploše telefonu zůstává ikonou Tabormatu.

@@ -32,7 +32,11 @@ import { Aside } from '@astrojs/starlight/components';
   zdravotními údaji dítěte, pokud je sbíráte), potvrzení zásad a souhlas se samostatným odjezdem dítěte. Ani tady
   Tabormat žádné výchozí znění nemá a bez všech tří textů nejde otevřít registrace. U každé přihlášky se uloží verze
   a znění, se kterým rodič souhlasil; změněný text potvrdí rodiče rozepsaných přihlášek znovu.
-- **Vlastní pole s citlivými údaji** v přihlášce označte jako citlivá; skryjí se před AI asistenty.
+- **Vlastní pole s citlivými údaji** v přihlášce označte jako citlivá; skryjí se před AI asistenty, dokud jim nepovolíte
+  přístup ke všem údajům.
+- **Přístup AI ke všem údajům** (AI asistent → Nástroje) je ve výchozím stavu vypnutý. Když ho zapnete, čtou připojené AI
+  aplikace i rodná čísla, zdravotní údaje a soubory dětí a za jejich zpracování odpovídáte vy: ověřte, kdo AI aplikaci
+  provozuje a kam data posílá, a v zásadách zpracování osobních údajů to rodičům řekněte.
 
 ## Práva rodičů a mazání dat
 
@@ -41,7 +45,8 @@ import { Aside } from '@astrojs/starlight/components';
   pořadateli.
 - Tabormat sám maže staré technické záznamy: tokeny, záznamy o e-mailech a nezpracované zprávy po 90 dnech. Poštu ve
   schránce maže jen pořadatel.
-- Rodná čísla a zdravotní údaje se nikdy nezapisují do logů ani do adres stránek a nedostanou je AI asistenti.
+- Rodná čísla a zdravotní údaje se nikdy nezapisují do logů ani do adres stránek a AI asistenti je dostanou, jen když
+  jim pořadatel povolí přístup ke všem údajům.
 
 ## Bezpečnost provozu
 

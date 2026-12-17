@@ -7,7 +7,7 @@ using Tabormat.Shared.DTOs;
 namespace Tabormat.Api.Controllers;
 
 /// <summary>
-/// What this instance offers, without sign-in: the frontend reads it once at the start to show or hide the AI assistant and, on the public demo, the banner
+/// What this instance offers, without sign-in: the frontend reads it once at the start to show or hide the AI assistant, to say what it reads and, on the public demo, the banner
 /// and the demo accounts of the login page. Nothing about a user or an organization; the password of the demo accounts is public by design.
 /// </summary>
 [ApiController]
@@ -23,6 +23,7 @@ public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo) : 
         return Ok(new InstanceFeaturesResponse
         {
             McpAvailable = snapshot.Available,
+            AiReadsAllData = snapshot.AllowSensitiveData,
             Demo = demo.IsEnabled
                 ? new DemoInfoResponse
                 {

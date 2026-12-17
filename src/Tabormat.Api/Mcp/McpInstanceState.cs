@@ -9,14 +9,15 @@ namespace Tabormat.Api.Mcp;
 
 /// <summary>
 /// The MCP server of this instance at one moment. <see cref="Configured"/> is the decision of the server (<c>Mcp__Enabled</c>, and never on a demo), with
-/// <see cref="NotConfiguredReason"/> (<see cref="McpNotConfiguredReasons"/>) when it is off; <see cref="EnabledByOwner"/>, <see cref="AutoApplyProposals"/> and
-/// <see cref="DisabledTools"/> are the choices of the owner of the instance in the application.
+/// <see cref="NotConfiguredReason"/> (<see cref="McpNotConfiguredReasons"/>) when it is off; <see cref="EnabledByOwner"/>, <see cref="AutoApplyProposals"/>,
+/// <see cref="AllowSensitiveData"/> and <see cref="DisabledTools"/> are the choices of the owner of the instance in the application.
 /// </summary>
 public sealed record McpInstanceSnapshot(
     bool Configured,
     string? NotConfiguredReason,
     bool EnabledByOwner,
     bool AutoApplyProposals,
+    bool AllowSensitiveData,
     IReadOnlySet<string> DisabledTools)
 {
     /// <summary>Whether an AI application can use the server now.</summary>
@@ -30,7 +31,7 @@ public sealed record McpInstanceSnapshot(
 /// Whether this instance offers the MCP server (singleton). The server side is fixed for the life of the process: off with <c>Mcp__Enabled=false</c> and
 /// always off on the public demo, whatever <c>Mcp__Enabled</c> says. The choices of the owner (<see cref="InstanceAiSettings"/>, <see cref="McpToolSetting"/>) are read
 /// from the database and kept for <see cref="Lifetime"/>: a save in this process forgets them at once (<see cref="Invalidate"/>), another instance of the API picks a
-/// save up within that time. A missing row is the defaults: on, proposals wait for a click, every tool on.
+/// save up within that time. A missing row is the defaults: on, proposals wait for a click, the sensitive values hidden, every tool on.
 /// </summary>
 public sealed class McpInstanceState(IOptions<McpSettings> settings, IDemoMode demo, IServiceScopeFactory scopes, TimeProvider time)
 {
@@ -78,6 +79,7 @@ public sealed class McpInstanceState(IOptions<McpSettings> settings, IDemoMode d
             NotConfiguredReason: _notConfiguredReason,
             EnabledByOwner: row.McpEnabled,
             AutoApplyProposals: row.AutoApplyProposals,
+            AllowSensitiveData: row.AllowSensitiveData,
             DisabledTools: tools.Where(tool => !tool.Enabled).Select(tool => tool.ToolName).ToHashSet(StringComparer.Ordinal));
     }
 }

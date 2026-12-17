@@ -64,6 +64,8 @@ public sealed class FakeMcpSettingsApiClient : FakeTabormatApiClientBase
             Settings.AutoApplyProposals = autoApply;
         }
 
+        Settings.AllowSensitiveData = body.AllowSensitiveData ?? Settings.AllowSensitiveData;
+
         return Task.FromResult(Settings);
     }
 
@@ -88,6 +90,7 @@ public sealed class FakeMcpSettingsApiClient : FakeTabormatApiClientBase
         Available = settings.Available,
         AutoApplyProposals = settings.AutoApplyProposals,
         AutoApplyChangedAt = settings.AutoApplyChangedAt,
+        AllowSensitiveData = settings.AllowSensitiveData,
         Tools = tools,
     };
 }

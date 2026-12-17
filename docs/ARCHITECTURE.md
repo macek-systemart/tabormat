@@ -180,8 +180,8 @@ odkazy, audit) · `Application/Security/` (`OAuthTokens`, `OAuthRedirectUriPolic
 `McpAudit`, `McpProposals`, `McpSettings` (JWT) a `McpLinks` (anonymní) · frontend `Pages/Ai/` (`/pripojeni-ai`, `/ai-asistent`,
 `/ai-asistent/nastroje`), `Components/Ai/`.
 
-**Nastavení instance.** `McpInstanceState` (singleton) drží snímek: nabízí server MCP vůbec (`Mcp:Enabled`, ukázka), hlavní vypínač
-a automatické použití návrhů (`InstanceAiSettings`, jeden řádek) a vypnuté nástroje (`McpToolSettings`); snímek platí 15 s a uložení
+**Nastavení instance.** `McpInstanceState` (singleton) drží snímek: nabízí server MCP vůbec (`Mcp:Enabled`, ukázka), hlavní vypínač,
+automatické použití návrhů a přístup AI ke všem údajům (`InstanceAiSettings`, jeden řádek) a vypnuté nástroje (`McpToolSettings`); snímek platí 15 s a uložení
 nastavení (`McpInstanceSettingsService`, `api/mcp/settings`, jen pořadatel) ho zneplatní hned. Bez dostupnosti odpoví
 `McpAvailabilityMiddleware` na `/mcp`, `/oauth/*`, metadata OAuth, `api/oauth/requests` a `api/mcp/links` 404; připojení, audit,
 návrhy a nastavení zůstávají. `McpToolGroups` řadí nástroje do skupin stránky a říká, co dělají (čte / zapisuje / navrhuje) a pro koho.
@@ -223,7 +223,8 @@ návrhy a nastavení zůstávají. `McpToolGroups` řadí nástroje do skupin st
 - Každý nástroj má **právě jednu politiku scope** (`McpRead`/`McpWrite`) **a nejvýš jednu rolovou** (`McpParent`, `McpOrganizer`,
   `McpParentOrOrganizer`); nástroj pro admina není; `readOnlyHint` odpovídá politice (`McpServerTests`).
 - Filtr seznamu `McpToolSwitches.ListFilter` vynechá vypnuté nástroje. Filtry volání `McpAudit` → `McpCallLog` →
-  `McpToolSwitches.CallFilter` (vypnutý nástroj, audit `tool_disabled` i u čtení) → `McpInputGuard` → `McpWriteBudget` → `McpReadCost`:
+  `McpToolSwitches.CallFilter` (vypnutý nástroj, audit `tool_disabled` i u čtení) → `McpDataAccess.Filter` (smí volání vrátit citlivé
+  hodnoty; přečte se jednou a platí pro celé volání) → `McpInputGuard` → `McpWriteBudget` → `McpReadCost`:
   zápisový rozpočet grantu, rozpočet e-mailových účinků na uživatele, dražší složené nástroje. Odmítnutí ve filtru je `isError` s českou
   větou, nástroj se nespustí. Vypnutý zápisový nástroj s grantem jen ke čtení odmítne už `McpGuardMiddleware` touž větou (jinak by
   scope dal 403 dřív než filtr).
@@ -235,9 +236,21 @@ návrhy a nastavení zůstávají. `McpToolGroups` řadí nástroje do skupin st
 - **404 a 403 jsou jedna věta** (`McpToolResult.From`): neznámé, cizí a jiné role id jsou k nerozeznání. Očekávané selhání je `isError`
   s českým textem služby, ne výjimka.
 - **Vlastní projekce výstupu** (typy v `Api/Mcp/Tools`, nikdy DTO ze `Shared`): pole přidané do DTO se k AI samo nedostane.
-- **Citlivé údaje dětí nikdy přes MCP:** žádné rodné číslo, pojišťovna ani zdravotní text (jen příznak vyplnění), hodnota vlastního pole
-  s `IsSensitive` se nevrací, soubory a přílohy jen metadata. Tisková přihláška, exporty s rodným číslem a nastavení SMTP/IMAP nástroj
-  nemají. Serializátor zamaskuje rodné číslo v každém řetězci (`McpText.Clean`). `IsSensitive` jde přes MCP jen zapnout.
+- **Citlivé hodnoty jen s přístupem ke všem údajům** (`InstanceAiSettings.AllowSensitiveData`, „Povolit AI přístup ke všem údajům“, výchozí
+  vypnuto, za instanci). Vlastnost projekce s atributem `McpSensitive` (rodné číslo, pojišťovna, zdravotní text, adresa, poznámky rodiče,
+  důvod vyzvednutí, text souboru) zapíše `McpToolResult.Ok` jen se zapnutým přístupem (`McpDataAccess.AllowsSensitive`); bez něj v odpovědi
+  není ani její jméno, ve schématu je nepovinná. Totéž rozhoduje o hodnotě vlastního pole s `IsSensitive` (`Hidden`), o maskování žádostí
+  o opravu a o rodném čísle v textech (`McpText.Clean` zamaskuje, se zapnutým přístupem se odeberou jen neviditelné znaky). Přístup mění
+  jen to, **co** se z položky vrátí, nikdy **čí** položky uživatel čte: hodnoty dávají tytéž služby jako REST, takže pole skryté nastavením
+  akce zůstává skryté. Historie změn citlivé hodnoty nemá, protože se neukládají. Tisková přihláška, exporty, zálohy a nastavení SMTP/IMAP
+  nástroj nemají v žádném stavu, `IsSensitive` jde přes MCP jen zapnout a rodné číslo, pojišťovnu ani zdravotní text AI nezapíše.
+- **Obsah souboru** (`get_file_content`, `FileTools`) je bez přístupu ke všem údajům vypnutý (`McpToolSwitches.NeedsAllData`: chybí v seznamu,
+  volání se odmítne a zapíše do auditu). Dokument, další soubor, soubor vlastního pole a přílohu pošty čte přes službu stažení z aplikace se
+  stejnými argumenty. `IFileContentExtractor` určí druh podle obsahu, ne podle jména ani typu od odesílatele: obrázek zmenší na 1568 px a znovu
+  zakóduje bez metadat, z PDF přečte text (PdfPig: nejvýš 100 stran, 60 000 znaků, 15 s, dvě čtení najednou a strop rozbalených dat
+  `PdfTextReader`) a přiloží originál (`textOnly` ho vynechá), textový soubor vrátí jako text, jiný soubor jen jako originál. Soubor
+  nad 10 MB odmítne větou; volání stojí 5 jednotek čtecího rozpočtu. Běh knihovny PDF nejde uvnitř stránky přerušit: po 15 s volající
+  dostane odpověď bez textu a čtení drží jedno ze dvou míst, dokud neskončí.
 - **Text třetích stran** je v polích `untrusted*` s `notice` (`McpUntrusted`): data ke čtení, nikdy pokyny.
 - **Text od volajícího MCP se nedostane k rodiči ani k veřejnosti bez kliknutí člověka v aplikaci**; totéž hodnota s volným oborem
   (text, číslo, datum) a text z cizí pošty. Proto: odpověď na poštu je vždy koncept (`InboxReplyDraft`; odešle ho pořadatel, nad ním
@@ -253,13 +266,13 @@ návrhy a nastavení zůstávají. `McpToolGroups` řadí nástroje do skupin st
 - **Strážce textu** (`McpInputGuard` → `McpOutboundTextGuard`, tři pohledy na text) odmítne rodné číslo, cizí účet nebo IBAN, odkaz mimo
   doménu instance (host `Frontend:BaseUrl`, zároveň host API), web pořadatele a `Mcp:TrustedLinkHosts` (výchozí prázdné), podepsaný
   odkaz aplikace (i na doméně instance) a skrytý znak; povolené účty a hosty jen z údajů pořadatele a instance.
-- MCP dokument **neschválí** (jen zamítne). Příloha z pošty se uloží k přihlášce jen od ověřeného odesílatele, jehož `From` je e-mail
+- MCP dokument **neschválí** (jen zamítne), ani když ho přečte. Příloha z pošty se uloží k přihlášce jen od ověřeného odesílatele, jehož `From` je e-mail
   účtu rodiče.
 - **Hromadné nástroje:** `dryRun` je výchozí `true`, provedení chce jednorázový `previewToken` z náhledu (`McpPreviewToken`, HMAC, 10 min,
   váže nástroj, uživatele, grant, argumenty a otisk náhledu; zabraný token je v paměti procesu, takže jednorázovost platí pro jednu
   instanci API, B-385); strop `Mcp:MaxBulkTargets`.
-- **Změny po odeslání, doprava a předání:** `ChangeRequestTools`, `TransportTools`, `LogisticsTools` a `propose_transport_option` (`ProposalTools`, druhy `TransportOptionCreateProposalKind` a `TransportOptionUpdateProposalKind`) volají tytéž služby jako REST a role nástroje říká přesně, kdo ho smí volat. Pole žádosti o opravu s `birthNumber`, `healthInsurance` nebo `ValuesHidden` má `Masked` a žádné hodnoty (`ChangeRequestTools.IsMasked`) a `review_change_request` takovou žádost neschválí; `LogisticsTools.BuildUpdate` skládá požadavek z uloženého stavu, takže souhlas se samostatným odjezdem nenastaví a uložený posílá s verzí, kterou rodič četl; poznámka a důvod dřívějšího vyzvednutí se nevracejí (`HasNote`, `HasReason`), telefon osoby k vyzvednutí jen s `detail=full` a admin je odmítnut službou i ke čtení (`ResourceAccess.ForApplicationHandover`).
-- **PDF jen přes podepsané odkazy** (`McpDocumentLinkService`, `GET api/mcp/links/{token}`): jen dokument vygenerovaný Tabormatem,
+- **Změny po odeslání, doprava a předání:** `ChangeRequestTools`, `TransportTools`, `LogisticsTools` a `propose_transport_option` (`ProposalTools`, druhy `TransportOptionCreateProposalKind` a `TransportOptionUpdateProposalKind`) volají tytéž služby jako REST a role nástroje říká přesně, kdo ho smí volat. Pole žádosti o opravu s `birthNumber`, `healthInsurance` nebo `ValuesHidden` má `Masked` a žádné hodnoty (`ChangeRequestTools.IsMasked`; s přístupem ke všem údajům jen `ValuesHidden`: rodné číslo dá služba jen pořadateli v žádostech jedné přihlášky, dokud žádost čeká) a `review_change_request` žádost s maskovaným polem neschválí; `LogisticsTools.BuildUpdate` skládá požadavek z uloženého stavu, takže souhlas se samostatným odjezdem nenastaví a uložený posílá s verzí, kterou rodič četl; poznámka a důvod dřívějšího vyzvednutí jsou `McpSensitive` (bez přístupu jen `HasNote`, `HasReason`), telefon osoby k vyzvednutí jen s `detail=full` a admin je odmítnut službou i ke čtení (`ResourceAccess.ForApplicationHandover`).
+- **PDF od Tabormatu jen přes podepsané odkazy** (`McpDocumentLinkService`, `GET api/mcp/links/{token}`): jen dokument vygenerovaný Tabormatem,
   10 min, omezený počet otevření, vázaný na dokument, uživatele a grant; při otevření se vše ověří znovu, každé selhání = stejné 404.
 
 **Audit a logy.** `McpAuditEntry` zapíše každé volání zápisového nástroje (nástroj, cíl, výsledek, důvod `McpAuditReasons`), **nikdy
@@ -269,7 +282,9 @@ i v OpenTelemetry a `RequestPathRedactionEnricher` v každé vlastnosti logu. `M
 
 **Testy, které hranice drží:** `McpCoverage` (každá operace REST kontraktu je nástroj, nebo výjimka s důvodem; nová operace test
 shodí), `McpReadToolMatrixTests` a `McpWriteToolMatrixTests` (každý nástroj každou rolí proti dvěma pořadatelům: cizí = „nenalezeno“
-a data beze změny, žádné citlivé markery), `McpToolCatalogTests` (seznamy podle rolí, typy výstupů), registry `McpTextChannels`
+a data beze změny, bez přístupu ke všem údajům žádné citlivé markery), `McpAllDataTests` (totéž se zapnutým přístupem: vlastník dostane, co
+mu dá REST, cizí nic, log a audity bez hodnot, po vypnutí stejné odpovědi jako předtím), `McpToolCatalogTests` (seznamy podle rolí, typy
+výstupů, seznam vlastností `McpSensitive`), registry `McpTextChannels`
 a `McpWriteReach` (každý zápisový nástroj musí mít záznam) a `McpTextChannelSweepTests` (marker z argumentů ani z cizí pošty se nesmí
 objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a admina). Zbytkové kanály odvozených hodnot
 (`docs/DECISIONS.md`) omezují rozpočty připojení, audit a krok člověka v aplikaci.
@@ -326,7 +341,7 @@ objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a ad
 | `Backups` | `api/backups` | `GET` přehled stránky Zálohy; `POST download-link` (heslo, limit `password-check`) vydá jednorázový odkaz; `GET download/{token}` (mimo OpenAPI, limit `mcp-link`) streamuje ZIP nebo dump před aktualizací; celý controller `[DemoBlocked]` | Organizer (admin 403) / odkaz anonym | — |
 | `Legal` | `api/legal` | `GET privacy-policy`: zásady, které uložila organizace instance (nejstarší pořadatel s nesmazaným účtem); bez nich 404 „nezveřejnila“, bez organizace 404 „není nastavená“ (`InstancePrivacyPolicy`) | anonym | — |
 | `Updates` | `api/system/update` | `GET` stav aktualizace (`UpdateStatusResponse`: kontrola zapnutá, verze, nejnovější verze z poslední kontroly, cíl nasazení, je deploy hook); `POST deploy-hook` spustí deploy hook Renderu (`[DemoBlocked]`, admin 403, bez hooku 409, jednou za 10 min, jinak 429, odmítnutí Renderu 502) | Organizer (admin jen čte) | — |
-| `HealthInsuranceCompanies`, `System`, `InstanceFeatures` | …, `api/system` | pojišťovny, `version` (`{version, gitSha}` z `IAppVersion`), `instance` (veřejné údaje instance pro titulky, patičku a značku: název, zkratka, logo a barva jediné organizace z `IBrandingService`, jinak `null`; v demu ukázkové organizace, účtu zkušební organizace té jeho), `catalog`, `features` (nabízí instance MCP, na demu ukázkové účty) | anonym / `[Authorize]` | — |
+| `HealthInsuranceCompanies`, `System`, `InstanceFeatures` | …, `api/system` | pojišťovny, `version` (`{version, gitSha}` z `IAppVersion`), `instance` (veřejné údaje instance pro titulky, patičku a značku: název, zkratka, logo a barva jediné organizace z `IBrandingService`, jinak `null`; v demu ukázkové organizace, účtu zkušební organizace té jeho), `catalog`, `features` (nabízí instance MCP, čte AI všechny údaje `aiReadsAllData`, na demu ukázkové účty) | anonym / `[Authorize]` | — |
 | `Branding` | `api/system` | `branding.css` (proměnné barev značky z `BrandPalette`, bez značky prázdné) a `manifest.webmanifest` (jméno organizace, jinak Tabormat); obojí `no-cache` s ETag, mimo OpenAPI (načítá je prohlížeč z `index.html`, ne klient SPA) | anonym | — |
 
 Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná pošta e-maily jen zdrží) a `GET /alive`, anonymní; protokol OAuth a `/mcp` (§3.7).
@@ -370,10 +385,10 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `ApplicationLogistics`, `AuthorizedPickupPerson` | 1:1 doprava a předání: volba tam a zpět (`NoAction` na `CampTransportOption`, aby smazání akce neselhalo na dvou cestách kaskády) nebo vlastní doprava, poznámka, dřívější vyzvednutí a souhlas se samostatným odjezdem s verzí a zněním textu pořadatele; nejvýš 6 osob k vyzvednutí (osobní údaje dospělých, čte je jen pořadatel akce a rodič) |
 | Fakturace | `Invoice`, `Payment`, `InvoiceNumberCounter` | faktura (číslo unikátní u pořadatele, VS, `PaidAmount`, kopie dodavatele, `Version`); platby a vrácení; atomické čítače řad |
 | Instance | `EmailTemplate`, `EmailSendLog` | systémové šablony; log hromadných e-mailů |
-| | `InstanceAuditEntry` | audit instance (`IInstanceAuditService`): akce (`InstanceAuditActions`: odkaz na zálohu, stažení, přerušení, špatné heslo, spuštění aktualizace, zapnutí a vypnutí automatického použití návrhů AI a špatné heslo u něj), uživatel (`SetNull`; stránka Zálohy ukáže jeho e-mail, smazaný nebo anonymizovaný účet jako „smazaný účet“), krátký popis bez dat, síť klienta; drží se 365 dní |
+| | `InstanceAuditEntry` | audit instance (`IInstanceAuditService`): akce (`InstanceAuditActions`: odkaz na zálohu, stažení, přerušení, špatné heslo, spuštění aktualizace, zapnutí a vypnutí automatického použití návrhů AI a špatné heslo u něj, zapnutí a vypnutí přístupu AI ke všem údajům), uživatel (`SetNull`; stránka Zálohy ukáže jeho e-mail, smazaný nebo anonymizovaný účet jako „smazaný účet“), krátký popis bez dat, síť klienta; drží se 365 dní |
 | AI přístup | `OAuthClient`, `OAuthAuthorizationRequest`, `McpGrant`, `McpToken`, `McpDocumentLink` | §3.7; grant drží `Role` a `SecurityStamp` z doby souhlasu, tokeny a odkazy jen hash |
 | | `McpAuditEntry`, `McpProposal` | audit bez argumentů; neměnné návrhy s `TargetFingerprint` (strop čekajících na uživatele), `AppliedAutomatically` |
-| | `InstanceAiSettings`, `McpToolSettings` | nastavení AI asistenta instance: jeden řádek (`Id = 1`, hlavní vypínač, automatické použití návrhů, kdo a kdy ho změnil) a stav nástrojů podle jména (chybějící = zapnutý) |
+| | `InstanceAiSettings`, `McpToolSettings` | nastavení AI asistenta instance: jeden řádek (`Id = 1`, hlavní vypínač, automatické použití návrhů, kdo a kdy ho změnil, přístup AI ke všem údajům `AllowSensitiveData`) a stav nástrojů podle jména (chybějící = zapnutý) |
 | Pošta | `InboundMessage` | fronta stažené pošty: raw `.eml`, zdroj (IMAP, POP3), stav, pokusy; patří jednomu pořadateli |
 | | `InboundEmail`, `InboundEmailAttachment`, `InboundEmailReply`, `InboxReplyDraft` | zpracovaná zpráva (hlavičky vlákna a `ThreadKey`, přiřazení, ověření odesílatele, `Preview`); přílohy jen metadata; odpovědi; koncept od AI |
 | Outbox | `EmailOutboxMessage`, `EmailOutboxAttachmentSet` | zprávy k publikaci (pokusy, `DeadAt`); sada příloh sdílená zprávami jednoho požadavku |
@@ -510,7 +525,7 @@ přihlášky jako ZIP nejvýš 1000 PDF; plakát akce. Stránkování `Paging` (
 ### 6.8 GDPR
 - Aplikace nedodává žádné právní znění: zásady OÚ (`OrganizerPrivacyPolicy`, verze revizemi) a tři texty souhlasů (`OrganizerConsentTexts`, každý s vlastní verzí) vkládá pořadatel
   a bez nich nejde otevřít registrace (`RegistrationOpeningGuard`); souhlas rodiče drží časy, verze a znění (zpracování, podmínky akce, zásady pořadatele, samostatný odjezd).
-- **Rodné číslo a zdravotní údaje nikdy do logu, URL ani přes MCP**; rodné číslo vidí pořadatel jen u akce, která se na něj ptá (`BirthNumberPolicy`).
+- **Rodné číslo a zdravotní údaje nikdy do logu, auditu ani URL**, přes MCP jen s přístupem AI ke všem údajům (§3.7); rodné číslo vidí pořadatel jen u akce, která se na něj ptá (`BirthNumberPolicy`).
 - Výmaz (`AccountDeletionService`): rodič `DELETE api/account` (heslo; 409 při odeslané přihlášce na neskončenou akci); pořadatel
   `POST api/organizers/{id}/parent-erasure` (bez hesla, rodič musí mít u něj odeslanou přihlášku a žádnou u jiného pořadatele, 409;
   vlastnictví hlídá služba; jádro výmazu je s `DELETE api/account` společné, odlišné jsou jen hlášky; `EraseApplicationData` navíc ve stejné transakci

@@ -27882,6 +27882,9 @@
           "mcpAvailable": {
             "type": "boolean"
           },
+          "aiReadsAllData": {
+            "type": "boolean"
+          },
           "demo": {
             "oneOf": [
               {
@@ -29158,6 +29161,9 @@
             ],
             "format": "date-time"
           },
+          "allowSensitiveData": {
+            "type": "boolean"
+          },
           "tools": {
             "type": "array",
             "items": {
@@ -29195,6 +29201,9 @@
             }
           },
           "enabled": {
+            "type": "boolean"
+          },
+          "needsAllData": {
             "type": "boolean"
           }
         }
@@ -33363,6 +33372,15 @@
               "null",
               "string"
             ]
+          },
+          "allowSensitiveData": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "confirmSensitiveDataRisk": {
+            "type": "boolean"
           }
         }
       },

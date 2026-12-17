@@ -24,7 +24,7 @@ public sealed record ParticipantView(Guid ApplicationId, string? ChildFirstName,
 /// <summary>An option of a select field.</summary>
 public sealed record FieldOption(string Value, string Label, bool IsActive);
 
-/// <summary>A custom question of an event. <c>IsSensitive</c> says the answers to it are never given to an AI assistant.</summary>
+/// <summary>A custom question of an event. <c>IsSensitive</c> says the answers to it are hidden from an AI assistant unless the owner gave it access to every value.</summary>
 public sealed record CustomFieldDefinition(Guid Id, CustomFieldType FieldType, string Label, string? Description, bool IsRequired, bool IsSensitive, int SortOrder,
     IReadOnlyList<FieldOption>? Options);
 

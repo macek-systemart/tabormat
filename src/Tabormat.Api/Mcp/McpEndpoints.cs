@@ -82,13 +82,16 @@ public static class McpEndpoints
             .WithTools<LogisticsTools>()
             .WithTools<ChangeRequestTools>()
             .WithTools<LinkTools>()
+            .WithTools<FileTools>()
             .WithPrompts<OrganizerPrompts>()
             // The switches of the owner (McpToolSwitches) come after the audit and the log (a refusal is audited) and before the guard of the texts and the budgets (it costs nothing).
+            // McpDataAccess keeps for the rest of the call whether the sensitive values are returned.
             .WithRequestFilters(filters => filters
                 .AddListToolsFilter(McpToolSwitches.ListFilter)
                 .AddCallToolFilter(McpAudit.Filter)
                 .AddCallToolFilter(McpCallLog.Filter)
                 .AddCallToolFilter(McpToolSwitches.CallFilter)
+                .AddCallToolFilter(McpDataAccess.Filter)
                 .AddCallToolFilter(McpInputGuard.Filter)
                 .AddCallToolFilter(McpWriteBudget.Filter)
                 .AddCallToolFilter(McpReadCost.Filter))

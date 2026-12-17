@@ -69,6 +69,7 @@ public class McpInstanceStateTests
             Assert.That(snapshot.Available, Is.EqualTo(configured), "the owner has not turned it off");
             Assert.That(snapshot.EnabledByOwner, Is.True);
             Assert.That(snapshot.AutoApplyProposals, Is.False, "proposals of the AI wait for a click unless the owner says otherwise");
+            Assert.That(snapshot.AllowSensitiveData, Is.False, "the sensitive values stay out unless the owner says otherwise");
             Assert.That(snapshot.DisabledTools, Is.Empty);
         });
     }
@@ -82,7 +83,7 @@ public class McpInstanceStateTests
     [Test]
     public async Task TheChoicesOfTheOwner_AreReadFromTheDatabase()
     {
-        var store = new Store { Settings = new InstanceAiSettings { McpEnabled = false, AutoApplyProposals = true } };
+        var store = new Store { Settings = new InstanceAiSettings { McpEnabled = false, AutoApplyProposals = true, AllowSensitiveData = true } };
         store.Tools.Add(new McpToolSetting { ToolName = "get_camp", Enabled = false });
         store.Tools.Add(new McpToolSetting { ToolName = "list_organizer_camps", Enabled = true });
 
@@ -94,6 +95,7 @@ public class McpInstanceStateTests
             Assert.That(snapshot.EnabledByOwner, Is.False);
             Assert.That(snapshot.Available, Is.False, "the owner turned it off");
             Assert.That(snapshot.AutoApplyProposals, Is.True);
+            Assert.That(snapshot.AllowSensitiveData, Is.True);
             Assert.That(snapshot.DisabledTools, Is.EquivalentTo(new[] { "get_camp" }), "a tool switched back on is not off");
             Assert.That(snapshot.IsToolDisabled("get_camp"), Is.True);
             Assert.That(snapshot.IsToolDisabled("list_organizer_camps"), Is.False);

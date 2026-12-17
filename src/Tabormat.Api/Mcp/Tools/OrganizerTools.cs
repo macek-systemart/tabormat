@@ -41,7 +41,7 @@ public sealed record OrganizerDashboardView(int TotalCamps, int ActiveCamps, int
 public sealed record OrganizerApplicationView(Guid ApplicationId, Guid CampId, string CampName, string? ChildFirstName, string? ChildLastName, ApplicationStatus Status,
     DateTime? SubmittedAt);
 
-/// <summary>A document uploaded for an application that waits for the organizer's review (the name, never the content).</summary>
+/// <summary>A document uploaded for an application that waits for the organizer's review (the name; the content is the matter of <c>get_file_content</c>).</summary>
 public sealed record PendingDocumentView(Guid DocumentId, Guid ApplicationId, Guid CampId, string CampName, string? ChildFirstName, string? ChildLastName,
     string DocumentName, DateTime UploadedAt, ApplicationStatus ApplicationStatus);
 
@@ -163,7 +163,7 @@ public sealed class OrganizerTools(
     [McpServerTool(Name = "list_pending_documents", Title = "Dokumenty ke kontrole", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<PendingDocumentView>))]
     [Description("Lists the documents parents uploaded that wait for the organizer's review, the longest waiting first: which application, which document, when. "
-        + "The contents of the files are never returned. Returns one page; pass nextCursor as cursor to get the next one." + McpUntrusted.UserData)]
+        + "The contents are not part of the list; get_file_content reads one file. Returns one page; pass nextCursor as cursor to get the next one." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.Organizer)]
     public Task<CallToolResult> ListPendingDocuments(

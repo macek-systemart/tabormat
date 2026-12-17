@@ -8,13 +8,15 @@ public sealed class FakeInstanceFeatures : IInstanceFeatures
 {
     public bool McpAvailable { get; set; } = true;
 
+    public bool AiReadsAllData { get; set; }
+
     public DemoInfoResponse? Demo { get; set; }
 
     /// <summary>How many times a page asked to forget the kept answer.</summary>
     public int Invalidations { get; private set; }
 
     public Task<InstanceFeaturesResponse> GetAsync() =>
-        Task.FromResult(new InstanceFeaturesResponse { McpAvailable = McpAvailable, Demo = Demo });
+        Task.FromResult(new InstanceFeaturesResponse { McpAvailable = McpAvailable, AiReadsAllData = AiReadsAllData, Demo = Demo });
 
     public void Invalidate() => Invalidations++;
 }

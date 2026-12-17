@@ -19,8 +19,8 @@ Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a
 - `bash tools/gate.sh changed` zelené a UX review dotčených obrazovek (`docs/TESTING.md` §3–§4).
 - Nové stránky v `tests/e2e/routes.ts` s e2e testy, nové endpointy v `AuthzMatrix.Rows`.
 - Řádky funkcí v `docs/FEATURES.md`, nová pravidla v `docs/DECISIONS.md`, migrace jen dopředné.
-- Nové nástroje AI asistenta (MCP) podle pravidel MCP v `docs/DECISIONS.md`; mimo jiné nikdy nevydají citlivé údaje
-  dětí (rodné číslo, zdravotní údaje, pojišťovna, obsah dokumentů).
+- Nové nástroje AI asistenta (MCP) podle pravidel MCP v `docs/DECISIONS.md`; mimo jiné vydají citlivé údaje dětí (rodné
+  číslo, zdravotní údaje, pojišťovna, obsah dokumentů) jen se zapnutým „Povolit AI přístup ke všem údajům“.
 - Vydání se sekcí v `CHANGELOG.md`.
 
 ## 1.1 — W8: Přihlásit znovu, sourozenci, pozvánky, validace

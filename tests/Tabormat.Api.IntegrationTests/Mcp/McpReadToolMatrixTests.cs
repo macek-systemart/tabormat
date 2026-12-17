@@ -9,7 +9,8 @@ namespace Tabormat.Api.IntegrationTests.Mcp;
 /// Every read tool of the server, called as every kind of user against the data of two tenants (D-113, M2): who is offered which tool, that the owner gets an
 /// answer with his data in it, that a stranger gets "not found" and nothing of the data of the other side, and that no answer of any tool, for anybody, holds a
 /// birth number, an insurer, a health text, the answer to a sensitive question or the bytes of a file. The arguments of the tools are the register of
-/// <see cref="McpToolCases"/>: a tool without an entry fails here the moment it is added.
+/// <see cref="McpToolCases"/>: a tool without an entry fails here the moment it is added. This is the server as it starts, without "Povolit AI přístup ke všem údajům"; the same sweep
+/// with it is <see cref="McpAllDataTests"/>.
 /// </summary>
 [TestFixture]
 public class McpReadToolMatrixTests
@@ -62,11 +63,11 @@ public class McpReadToolMatrixTests
     }
 
     /// <summary>The tools that only read: the write tools have their own sweeps and their own world (<see cref="McpWriteToolMatrixTests"/>), so a write never changes what these find.</summary>
-    public static IEnumerable<string> ToolNames => McpToolCases.Registered.Where(t => t.ReadOnly).Select(t => t.Name);
+    public static IEnumerable<string> ToolNames => McpToolCases.Registered.Where(t => t.ReadOnly && !McpToolSwitches.NeedsAllData(t.Name)).Select(t => t.Name);
 
     /// <summary>The tools somebody of tenant B may call: the others have no stranger to test.</summary>
     public static IEnumerable<string> ToolsWithStrangers =>
-        McpToolCases.Registered.Where(t => t.ReadOnly && McpToolCases.ActorsOf(t.RolePolicy).Any(a => a is Actor.ParentB or Actor.OrganizerB)).Select(t => t.Name);
+        McpToolCases.Registered.Where(t => t.ReadOnly && !McpToolSwitches.NeedsAllData(t.Name) && McpToolCases.ActorsOf(t.RolePolicy).Any(a => a is Actor.ParentB or Actor.OrganizerB)).Select(t => t.Name);
 
     /// <summary>The tools of a role: the others have nobody a role policy refuses (a tool every signed-in user may call).</summary>
     public static IEnumerable<string> ToolsWithRefusedActors =>
@@ -122,7 +123,7 @@ public class McpReadToolMatrixTests
     public async Task TheToolList_IsWhatTheRoleOfTheUserAllows_ForTheReadAndTheWriteGrantAlike(Actor actor, string access)
     {
         // A read grant is offered the tools that only read, a write grant all of them: the scope policy is checked next to the role policy when the list is made.
-        var expected = McpToolCases.Registered.Where(t => McpToolCases.ActorsOf(t.RolePolicy).Contains(actor) && (access == "write" || t.ReadOnly)).Select(t => t.Name)
+        var expected = McpToolCases.Registered.Where(t => McpToolCases.ActorsOf(t.RolePolicy).Contains(actor) && (access == "write" || t.ReadOnly) && !McpToolSwitches.NeedsAllData(t.Name)).Select(t => t.Name)
             .Order(StringComparer.Ordinal).ToArray();
 
         var listed = await _world.ToolNamesAsync(actor, access);
@@ -145,6 +146,9 @@ public class McpReadToolMatrixTests
 
     private static readonly string[] ForParentsOnly = ["list_my_applications", "list_reusable_documents"];
 
+    /// <summary>Offered to nobody while the owner has not given the AI applications access to every value (<see cref="McpAllDataTests"/> finds it in the list with it).</summary>
+    private const string NeedsAllData = "get_file_content";
+
     private static readonly string[] ForOrganizersOnly =
     [
         "find_application", "find_application_candidates_for_inbox_message", "get_camp_email_templates", "get_camp_poster_link", "get_email_signature",
@@ -164,6 +168,8 @@ public class McpReadToolMatrixTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(McpToolCases.Registered.Where(t => McpToolSwitches.NeedsAllData(t.Name)).Select(t => t.Name), Is.EqualTo(new[] { NeedsAllData }));
+            Assert.That(parent.Concat(organizer).Concat(admin), Does.Not.Contain(NeedsAllData));
             Assert.That(parent, Is.EqualTo(ForEveryone.Concat(ForParentsAndOrganizers).Concat(ForParentsOnly).Order(StringComparer.Ordinal)).AsCollection,
                 "a parent is offered the public reads, what belongs to an application of his own and the list of his applications; nothing of the organizers, their mailbox or the administration");
             Assert.That(parent.Where(n => n.StartsWith("admin_", StringComparison.Ordinal) || n.Contains("inbox", StringComparison.Ordinal) || n.StartsWith("list_organizer_", StringComparison.Ordinal)), Is.Empty);
@@ -537,8 +543,7 @@ public class McpReadToolMatrixTests
         var fields = await parent.GetStringAsync($"/api/applications/{_world.MarkedApplicationId}/custom-fields");
         var document = await parent.GetByteArrayAsync($"/api/applications/{_world.MarkedApplicationId}/documents/{_world.MarkedDocumentId}/file");
         var invoice = await organizer.GetByteArrayAsync($"/api/invoices/{_world.UploadedInvoiceId}/file");
-        var fileFieldId = await _world.WithDbAsync(db => db.CustomFields.Where(f => f.CampId == _world.CampId && f.Label == "Tajný soubor").Select(f => f.Id).SingleAsync());
-        var fieldFile = await parent.GetByteArrayAsync($"/api/applications/{_world.MarkedApplicationId}/custom-fields/{fileFieldId}/file");
+        var fieldFile = await parent.GetByteArrayAsync($"/api/applications/{_world.MarkedApplicationId}/custom-fields/{_world.FileFieldId}/file");
         var (attachments, files) = await _world.WithDbAsync(async db => (
             await db.InboundEmailAttachments.CountAsync(a => a.InboundEmailId == _world.MarkedMailId),
             await db.ApplicationFiles.CountAsync(f => f.Id == _world.MarkedApplicationFileId && f.Size == McpReadWorld.ApplicationFileBytes.Length)));

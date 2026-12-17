@@ -52,6 +52,7 @@ public class McpToolGroupsTests
     [TestCase("get_current_user", McpToolAccess.Read, new[] { UserRole.Organizer, UserRole.Parent })]
     [TestCase("list_organizer_camps", McpToolAccess.Read, new[] { UserRole.Organizer })]
     [TestCase("list_camp_custom_fields", McpToolAccess.Read, new[] { UserRole.Organizer, UserRole.Parent })]
+    [TestCase("get_file_content", McpToolAccess.Read, new[] { UserRole.Organizer, UserRole.Parent })]
     [TestCase("delete_camp", McpToolAccess.Write, new[] { UserRole.Organizer })]
     [TestCase("propose_event_change", McpToolAccess.Propose, new[] { UserRole.Organizer })]
     [TestCase("draft_bulk_email", McpToolAccess.Propose, new[] { UserRole.Organizer })]

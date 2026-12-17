@@ -7,10 +7,11 @@ namespace Tabormat.Api.Mcp;
 
 /// <summary>
 /// The page "AI asistent → Nástroje": the owner of the instance turns the MCP server off and on for every connected AI application (the parents' too), turns the automatic
-/// use of proposals on (a warning first) and switches single tools. Only an account with the profile of an organizer may (the administrator passes
+/// use of proposals on (a warning first), gives the AI applications access to every value of the data (a confirmation first) and switches single tools. Only an account with the profile of an organizer may (the administrator passes
 /// the policy and is refused here). An AI client never reaches it: it is REST with the JWT of the application. Turning the automatic use on takes the confirmed warning and the
 /// password of the account (checked like a sign-in, through the counters of <see cref="LoginLockout"/>), so a stolen token or a script in the page cannot turn on what lifts the step
-/// of a person; turning it on and off goes to the audit of the instance, a wrong password too, and turning it on e-mails the sign-in address of who did it. A save writes only the switches
+/// of a person; turning it on and off goes to the audit of the instance, a wrong password too, and turning it on e-mails the sign-in address of who did it. The
+/// access to every value takes one confirmation that the responsibility is the organizer's and no password; turning it on and off goes to the audit of the instance. A save writes only the switches
 /// the request names, and one that names the automatic use writes only while it is still what the save decided from: a save that read "already on" cannot keep it on without the
 /// password when another save turned it off between its read and its write (409, nothing saved or audited). A save forgets the kept state of <see cref="McpInstanceState"/>, so this instance of
 /// the API applies it at once. The log says what changed and who did it, nothing else.
@@ -27,6 +28,9 @@ public sealed class McpInstanceSettingsService(
     public const string PasswordRequiredText = "Automatické použití návrhů AI zapnete jen s heslem k účtu.";
 
     public const string WrongPasswordText = "Heslo je nesprávné.";
+
+    public const string ConfirmSensitiveDataText =
+        "Přístup AI ke všem údajům je potřeba potvrdit: za zpracování údajů dětí a rodičů připojenou AI aplikací odpovídá pořadatel.";
 
     public const string TooManyToolsText = "Najednou lze přepnout nejvýše 200 nástrojů.";
 
@@ -45,7 +49,7 @@ public sealed class McpInstanceSettingsService(
     }
 
     /// <summary>
-    /// Saves the switches the request names. Turning the automatic use on: without the confirmed warning or the password 400, a locked password check 429, a wrong password 400 and
+    /// Saves the switches the request names. Turning the automatic use on: without the confirmed warning or the password 400 (the access to every value: without its confirmation 400), a locked password check 429, a wrong password 400 and
     /// an entry of the audit; the automatic use changed by another save since this one read it 409 <see cref="ChangedMeanwhileText"/>. <paramref name="clientNetwork"/> is the network of
     /// the client (<c>ClientNetwork.PartitionKey</c>) for the counters and the audit.
     /// </summary>
@@ -62,6 +66,13 @@ public sealed class McpInstanceSettingsService(
         var enabled = request.Enabled ?? stored.McpEnabled;
         var autoApply = request.AutoApplyProposals ?? stored.AutoApplyProposals;
         var autoApplySwitched = autoApply != stored.AutoApplyProposals;
+        var allowSensitiveData = request.AllowSensitiveData ?? stored.AllowSensitiveData;
+        var sensitiveDataSwitched = allowSensitiveData != stored.AllowSensitiveData;
+        if (sensitiveDataSwitched && allowSensitiveData && !request.ConfirmSensitiveDataRisk)
+        {
+            return (null, ConfirmSensitiveDataText, StatusCodes.Status400BadRequest);
+        }
+
         User? turnedOnBy = null;
         // Turning it on needs the warning read and the password; keeping it on or turning it off does not.
         if (autoApplySwitched && autoApply)
@@ -101,6 +112,7 @@ public sealed class McpInstanceSettingsService(
             McpEnabled: request.Enabled,
             ExpectedAutoApply: request.AutoApplyProposals is null ? null : stored.AutoApplyProposals,
             AutoApplyProposals: autoApplySwitched ? autoApply : null,
+            AllowSensitiveData: sensitiveDataSwitched ? allowSensitiveData : null,
             UserId: userId,
             Now: now), cancellationToken);
         state.Invalidate();
@@ -118,6 +130,12 @@ public sealed class McpInstanceSettingsService(
         {
             logger.LogInformation("The automatic use of AI proposals was turned {State} by user {UserId}.", autoApply ? "on" : "off", userId);
             await audit.RecordAsync(autoApply ? InstanceAuditActions.AiAutoApplyOn : InstanceAuditActions.AiAutoApplyOff, userId, null, clientNetwork, cancellationToken);
+        }
+
+        if (sensitiveDataSwitched)
+        {
+            logger.LogInformation("The access of AI applications to every value of the data was turned {State} by user {UserId}.", allowSensitiveData ? "on" : "off", userId);
+            await audit.RecordAsync(allowSensitiveData ? InstanceAuditActions.AiSensitiveDataOn : InstanceAuditActions.AiSensitiveDataOff, userId, null, clientNetwork, cancellationToken);
         }
 
         if (turnedOnBy is not null)
@@ -185,6 +203,7 @@ public sealed class McpInstanceSettingsService(
             Available = snapshot.Available,
             AutoApplyProposals = snapshot.AutoApplyProposals,
             AutoApplyChangedAt = stored?.AutoApplyChangedAt,
+            AllowSensitiveData = snapshot.AllowSensitiveData,
             Tools =
             [
                 .. McpToolGroups.All.Select(tool => new McpToolSettingResponse
@@ -195,6 +214,7 @@ public sealed class McpInstanceSettingsService(
                     Access = tool.Access,
                     Roles = [.. tool.Roles],
                     Enabled = !snapshot.IsToolDisabled(tool.Name),
+                    NeedsAllData = McpToolSwitches.NeedsAllData(tool.Name),
                 }),
             ],
         };

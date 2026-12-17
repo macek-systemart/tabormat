@@ -39,4 +39,10 @@ public static class InstanceAuditActions
 
     /// <summary>A wrong password was given to turn the automatic use of AI proposals on.</summary>
     public const string AiAutoApplyWrongPassword = "ai.auto-apply.wrong-password";
+
+    /// <summary>The access of AI applications to every value of the data was turned on (after the confirmation).</summary>
+    public const string AiSensitiveDataOn = "ai.sensitive-data.on";
+
+    /// <summary>The access of AI applications to every value of the data was turned off.</summary>
+    public const string AiSensitiveDataOff = "ai.sensitive-data.off";
 }

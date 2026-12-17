@@ -30,8 +30,8 @@ instance ani veřejné demo a do hlášení nikdy nevkládejte skutečné osobn�
 - image `ghcr.io/macek-systemart/tabormat`,
 - instalační a aktualizační skripty a šablony nasazení (`deploy/compose`, `render.yaml`, `deploy/railway`),
 - hlavně: přístup k údajům cizí rodiny nebo cizí akce, obejití autorizace pořadatele a rodiče, únik rodného čísla,
-  zdravotních údajů nebo dokumentů dětí (i přes AI asistenta), obejití průvodce prvním spuštěním, únik klíčů
-  a hesel k poště.
+  zdravotních údajů nebo dokumentů dětí (i přes AI asistenta, když k nim pořadatel AI přístup nepovolil, a vždy
+  k údajům cizí rodiny nebo cizí akce), obejití průvodce prvním spuštěním, únik klíčů a hesel k poště.
 
 ## Co v rozsahu není
 

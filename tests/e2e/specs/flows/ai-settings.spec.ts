@@ -13,7 +13,8 @@ import { toast } from '../../support/ui';
 // položku v menu nevidí; připojení zůstanou a po zapnutí fungují bez nového připojení) a zapne automatické použití návrhů (karta i varování
 // vyjmenují, co se automaticky nepoužije; „Zrušit“ nic nezmění, Enter v poli hesla nic nepotvrdí, špatné heslo a zamčené ověření řekne varování
 // u pole, „Zapnout“ ano; čistý návrh AI se pak použije hned a stránka AI asistenta ho ukáže jako „Použito automaticky“; uložení, které se střetne
-// s jinou změnou, načte aktuální stav).
+// s jinou změnou, načte aktuální stav). Přístup AI ke všem údajům se zapne po jednom potvrzení bez hesla („Zrušit“ nic nezmění), platí hned i pro
+// připojenou AI aplikaci rodiče (přečte obsah svého dokumentu, před zapnutím ne) a stránka AI asistenta pak řekne, co AI uvidí; vypnutí ho hned vezme.
 // Nastavení platí pro celou instanci, proto spec běží v projektu platform-wide po ostatních (playwright.config.ts) a po každém testu vše vrátí.
 
 test.describe.configure({ mode: 'serial' });
@@ -40,9 +41,9 @@ interface Settings {
   tools: Array<{ name: string; enabled: boolean }>;
 }
 
-/** Výchozí stav instance: AI asistent zapnutý, návrhy čekají na pořadatele, všechny nástroje zapnuté. */
+/** Výchozí stav instance: AI asistent zapnutý, návrhy čekají na pořadatele, citlivé údaje jsou před AI skryté, všechny nástroje zapnuté. */
 async function restore(request: APIRequestContext, org: Session) {
-  await api.call(request, 'PUT', '/api/mcp/settings', { session: org, data: { enabled: true, autoApplyProposals: false } });
+  await api.call(request, 'PUT', '/api/mcp/settings', { session: org, data: { enabled: true, autoApplyProposals: false, allowSensitiveData: false } });
   const settings = (await (await api.call(request, 'GET', '/api/mcp/settings', { session: org })).json()) as Settings;
   const off = settings.tools.filter((tool) => !tool.enabled).map((tool) => ({ name: tool.name, enabled: true }));
   if (off.length > 0) await api.call(request, 'PUT', '/api/mcp/settings/tools', { session: org, data: { tools: off } });
@@ -270,5 +271,67 @@ test('automatické použití návrhů: varování s heslem, „Zrušit“ nic ne
     problems.assertClean();
   } finally {
     await disconnectApps(request, org, [clientName]);
+  }
+});
+
+test('přístup AI ke všem údajům: potvrzení bez hesla, AI rodiče přečte jeho dokument jen se zapnutým přístupem a stránky řeknou, co AI uvidí', async ({ page, browser, request, problems }, testInfo) => {
+  const org = await ownerOf(request, api.seedOrganizerReadyToOpen(request));
+  const camp = await api.seedOpenCamp(request, org);
+  const { applicationId, parent, uploadedDocumentId } = await api.seedSubmittedApplication(request, camp);
+  const clientName = api.e2eName('Claude').slice(0, 60);
+  const readDocument = async (accessToken: string) =>
+    callMcpTool(request, accessToken, 'get_file_content', { source: 'ApplicationDocument', fileId: uploadedDocumentId, applicationId });
+  try {
+    const { tokens } = await connectViaApi(request, parent, clientName, 'Read');
+    expect(await readDocument(tokens.access_token), 'bez přístupu obsah souboru nedostane').toEqual({ status: 200, isError: true });
+
+    await useSession(page, org);
+    await openSettings(page);
+    const card = page.locator('[data-all-data-card]');
+    const name = 'Povolit AI přístup ke všem údajům';
+    const allData = switchIn(card, name);
+    const fileTool = page.locator('[data-tool="get_file_content"]');
+    await expect(allData).not.toBeChecked();
+    await expect(fileTool.locator('[data-tool-needs-all-data]')).toBeVisible();
+
+    await flip(card, name);
+    const dialog = page.getByRole('dialog', { name: 'Povolit AI přístup ke všem údajům?' });
+    await expect(dialog).toContainText('odpovídáte vy jako pořadatel');
+    await expect(dialog.locator('input'), 'žádné heslo').toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Zrušit' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(allData, '„Zrušit“ nic neuložilo').not.toBeChecked();
+
+    await flip(card, name);
+    await dialog.getByRole('button', { name: 'Povolit' }).click();
+    await expect(toast(page, 'AI má přístup ke všem údajům.', 'success')).toBeVisible();
+    await expect(fileTool.locator('[data-tool-needs-all-data]')).toHaveCount(0);
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(allData).toBeChecked();
+    expect(await readDocument(tokens.access_token), 'platí hned i pro připojenou aplikaci').toEqual({ status: 200, isError: false });
+
+    // Rodič se na stránce AI asistenta dozví, co jeho AI uvidí.
+    const parentContext = await newContextLikeProject(browser, testInfo);
+    try {
+      const parentPage = await parentContext.newPage();
+      await useSession(parentPage, parent);
+      await parentPage.goto('/ai-asistent');
+      await waitForAppReady(parentPage);
+      await expect(parentPage.getByRole('heading', { name: 'Co AI uvidí' })).toBeVisible();
+      await expect(parentPage.getByRole('heading', { name: 'Co AI nikdy neuvidí' })).toHaveCount(0);
+    } finally {
+      await parentContext.close();
+    }
+
+    await flip(card, name);
+    await expect(toast(page, 'Citlivé údaje jsou před AI zase skryté.', 'success')).toBeVisible();
+    await expect(allData).not.toBeChecked();
+    expect(await readDocument(tokens.access_token), 'vypnutí přístup hned vezme').toEqual({ status: 200, isError: true });
+    problems.assertClean();
+  } finally {
+    await disconnectApps(request, parent, [clientName]);
   }
 });

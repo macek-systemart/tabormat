@@ -36,6 +36,8 @@
     <PackageVersion Include="MailKit" Version="5.0.0" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
     <PackageVersion Include="MimeKit.Cryptography" Version="5.0.0" />
+    <!-- Text z PDF pro AI asistenta (get_file_content, s limity v PdfText) a v testech. -->
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
     <PackageVersion Include="QuestPDF" Version="2026.9.2" />
     <!-- Obrázky (fotky táborů, loga): dekódování a přeuložení bez metadat, D-057. Linux nativní knihovna bez fontconfig/freetype. -->
@@ -92,7 +94,6 @@
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <PackageVersion Include="NUnit3TestAdapter" Version="6.3.1" />
-    <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
   </ItemGroup>
 

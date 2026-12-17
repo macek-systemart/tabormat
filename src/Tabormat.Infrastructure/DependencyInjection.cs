@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.Configure<FileStorageSettings>(configuration.GetSection(FileStorageSettings.SectionName));
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        services.AddSingleton<IFileContentExtractor, FileContentExtractor>();
         services.AddScoped<IPdfGeneratorService, QuestPdfGeneratorService>();
         services.AddScoped<ISpdQrCodeService, SpdQrCodeService>();
 

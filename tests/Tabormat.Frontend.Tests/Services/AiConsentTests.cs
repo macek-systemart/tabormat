@@ -41,6 +41,20 @@ public class AiConsentTests
     }
 
     [Test]
+    public void WithTheAccessToAllData_TheListNamesWhatWasHidden_AndOnlyThePasswordsStayOut()
+    {
+        var all = string.Join(" | ", AiConsent.SeenWithAllData);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(all, Does.Contain("rodná čísla").And.Contain("zdravotní omezení").And.Contain("zdravotní pojišťovnu").And.Contain("adresy").And.Contain("citlivé").And.Contain("obsah nahraných souborů"));
+            Assert.That(all, Does.Not.Contain("hesla"));
+            Assert.That(AiConsent.AllDataText, Does.StartWith("Pořadatel povolil AI přístup ke všem údajům."));
+            Assert.That(AiConsent.NeverSeenWithAllDataText, Is.EqualTo("Hesla k účtům neuvidí nikdy."));
+        });
+    }
+
+    [Test]
     public void ShortName_AShortNameIsReturnedAsItIs()
     {
         Assert.Multiple(() =>

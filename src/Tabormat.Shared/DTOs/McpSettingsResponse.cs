@@ -4,7 +4,7 @@ namespace Tabormat.Shared.DTOs;
 
 /// <summary>
 /// The AI assistant of the instance as its owner sets it on the page "AI asistent → Nástroje": whether the server offers MCP at all (<see cref="Configured"/>, decided by
-/// the operator and never on the public demo), the switch of the owner, the automatic use of proposals and every tool of the server with its switch.
+/// the operator and never on the public demo), the switch of the owner, the automatic use of proposals, the access to every value and every tool of the server with its switch.
 /// </summary>
 public class McpSettingsResponse
 {
@@ -25,6 +25,9 @@ public class McpSettingsResponse
 
     /// <summary>When the automatic use of proposals was last switched; null while it never was.</summary>
     public DateTime? AutoApplyChangedAt { get; set; }
+
+    /// <summary>Whether connected AI applications read every value of the data, the sensitive ones and the files included (off by default).</summary>
+    public bool AllowSensitiveData { get; set; }
 
     /// <summary>Every tool of the server, in the order of the groups of the page.</summary>
     public List<McpToolSettingResponse> Tools { get; set; } = [];
@@ -48,4 +51,7 @@ public class McpToolSettingResponse
     public List<UserRole> Roles { get; set; } = [];
 
     public bool Enabled { get; set; }
+
+    /// <summary>The tool works only while <see cref="McpSettingsResponse.AllowSensitiveData"/> is on (<c>get_file_content</c>).</summary>
+    public bool NeedsAllData { get; set; }
 }

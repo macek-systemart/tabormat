@@ -119,7 +119,7 @@
     {
         CzechLabels.ForCustomFieldType(question.FieldType),
         question.IsRequired ? "povinné" : "nepovinné",
-        question.IsSensitive ? "skryto před AI asistenty" : null,
+        question.IsSensitive ? "citlivý údaj" : null,
         question.EditableAfterSubmit ? "rodič může měnit po odeslání" : null
     }.Where(part => part is not null));
 

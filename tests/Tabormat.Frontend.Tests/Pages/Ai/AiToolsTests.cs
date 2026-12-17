@@ -134,6 +134,29 @@ public class AiToolsTests
         });
     }
 
+    // The tool for the content of files works only with the access to every value: its row says so until the access is on.
+    [Test]
+    public void TheAccessToAllData_IsBetweenTheAutomaticUseAndTheTools_AndAToolThatNeedsItSaysSo()
+    {
+        var fileTool = FakeMcpSettingsApiClient.Tool("get_file_content", "Obsah souboru", "Přihlášky", McpToolAccess.Read);
+        fileTool.NeedsAllData = true;
+        _api.Settings.Tools.Add(fileTool);
+        var cut = Render();
+        var before = cut.FindAll("[data-tool-needs-all-data]").Select(note => note.TextContent.Trim()).ToList();
+
+        cut.Find("[data-all-data-card] input[role='switch']").Change(true);
+        cut.Find("[data-confirm]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-all-data-card]").GetAttribute("data-all-data-allowed"), Is.EqualTo("true")));
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.EqualTo(new[] { "Funguje, až povolíte AI přístup ke všem údajům." }), "one tool needs it");
+            Assert.That(cut.FindAll("[data-tool-needs-all-data]"), Is.Empty, "it works now");
+            Assert.That(cut.FindAll("[data-auto-apply-card], [data-all-data-card], [data-tool-settings]").Select(card => card.HasAttribute("data-all-data-card")), Is.EqualTo(new[] { false, true, false }));
+            Assert.That(_features.Invalidations, Is.EqualTo(1), "the page of the AI assistant asks again what the AI sees");
+        });
+    }
+
     // The main switch names the setting, not a state: switched off, its label must not say the assistant is on (UX review).
     [Test]
     public void TheMainSwitch_NamesTheSetting_NotItsState()

@@ -57,6 +57,10 @@
                                 }
                             </span>
                         </div>
+                        @if (tool.NeedsAllData && !AllDataAllowed)
+                        {
+                            <p class="basis-full text-xs text-text-secondary" data-tool-needs-all-data>Funguje, až povolíte AI přístup ke všem údajům.</p>
+                        }
                     </li>
                 }
             </ul>
@@ -77,6 +81,10 @@
     /// <summary>The tools as the server has them, in the order of its groups.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<McpToolSettingResponse> Tools { get; set; } = [];
+
+    /// <summary>The AI applications have access to every value; a tool that works only with it says so while they do not.</summary>
+    [Parameter]
+    public bool AllDataAllowed { get; set; }
 
     /// <summary>The server does not offer the AI assistant (the operator, the demo): nothing to switch.</summary>
     [Parameter]

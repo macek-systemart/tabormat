@@ -1,8 +1,8 @@
 namespace Tabormat.Shared.DTOs;
 
 /// <summary>
-/// The switches of the AI assistant of the instance: MCP for connected AI applications and the automatic use of proposals. A switch left out (null) stays as the server has
-/// it, so a page that shows an older state of one switch does not turn the other back (every organizer of the instance shares the settings).
+/// The switches of the AI assistant of the instance: MCP for connected AI applications, the automatic use of proposals and the access to every value of the data. A switch left out (null) stays as the server has
+/// it, so a page that shows an older state of one switch does not turn another back (every organizer of the instance shares the settings).
 /// </summary>
 public class UpdateMcpSettingsRequest
 {
@@ -17,4 +17,10 @@ public class UpdateMcpSettingsRequest
 
     /// <summary>The password of the account, given again: turning the automatic use of proposals on without it is refused (400). Nothing else asks for it.</summary>
     public string? Password { get; set; }
+
+    /// <summary>Whether connected AI applications read every value (birth numbers, health data, sensitive answers, notes, addresses, files); null leaves it.</summary>
+    public bool? AllowSensitiveData { get; set; }
+
+    /// <summary>The organizer read that the responsibility for the data is his: turning the access to every value on without it is refused (400).</summary>
+    public bool ConfirmSensitiveDataRisk { get; set; }
 }

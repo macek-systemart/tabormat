@@ -58,7 +58,7 @@ public sealed class McpReadWorld : IDisposable
     public static readonly byte[] AttachmentBytes = "%PDF-1.4 PRILOHA-OBSAH-MARKER-4711"u8.ToArray();
 
     /// <summary>
-    /// Everything that must not be in the answer of any tool, whoever asks: the birth numbers (with and without the slash) of both applications, the insurer, the health
+    /// Everything that must not be in the answer of any tool, whoever asks, while the owner of the instance has not given the AI applications access to every value: the birth numbers (with and without the slash) of both applications, the insurer, the health
     /// text, the answer to a sensitive question, the bytes of every file (as text and as base64).
     /// </summary>
     public static IReadOnlyList<string> ForbiddenMarkers { get; } =
@@ -154,6 +154,9 @@ public sealed class McpReadWorld : IDisposable
 
     public Guid OrdinaryFieldId { get; private set; }
 
+    /// <summary>The sensitive question the marked application answered with a file (the bytes are <see cref="CustomFieldFileBytes"/>).</summary>
+    public Guid FileFieldId { get; private set; }
+
     public string TemplateCode => AuthzScenario.TemplateCode;
 
     public ApiSession SessionOf(Actor actor) => Scenario.SessionOf(actor);
@@ -196,7 +199,7 @@ public sealed class McpReadWorld : IDisposable
             HttpStatusCode.OK, "the information for parents");
         SensitiveFieldId = await CreateFieldAsync(organizer, "Tajné poznámky", sensitive: true);
         OrdinaryFieldId = await CreateFieldAsync(organizer, "Oblíbená hra", sensitive: false);
-        var fileFieldId = await CreateFieldAsync(organizer, "Tajný soubor", sensitive: true, CustomFieldType.File);
+        FileFieldId = await CreateFieldAsync(organizer, "Tajný soubor", sensitive: true, CustomFieldType.File);
 
         var applicationId = await parent.CreateDraftAsync(CampId);
         await CampFlow.EnsureAsync(await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/child", new UpsertChildInfoRequest
@@ -220,7 +223,7 @@ public sealed class McpReadWorld : IDisposable
             ],
         }), HttpStatusCode.OK, "custom field values");
         // The file of a question is uploaded to a draft only (D-143); the documents until the application is approved.
-        await UploadCustomFieldFileAsync(parent, applicationId, fileFieldId);
+        await UploadCustomFieldFileAsync(parent, applicationId, FileFieldId);
         await CampFlow.EnsureAsync(await parent.SubmitResponseAsync(applicationId), HttpStatusCode.OK, "submit the marked application");
         MarkedDocumentId = await UploadDocumentAsync(parent, applicationId);
         await CampFlow.EnsureAsync(await organizer.SetStatusResponseAsync(applicationId, ApplicationStatus.Approved), HttpStatusCode.OK, "approve the marked application");

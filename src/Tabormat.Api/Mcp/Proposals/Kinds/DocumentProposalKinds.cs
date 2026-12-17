@@ -40,7 +40,7 @@ public sealed class DocumentIssuedOnProposalKind(IApplicationDocumentService doc
 
     public override string Title => "Datum vystavení dokumentu";
 
-    /// <summary>A date that decides the validity of a document the assistant never saw (D-121): a person always decides, even with the automatic use of proposals on.</summary>
+    /// <summary>A date that decides the validity of a document (D-121): a person always decides, even with the automatic use of proposals on.</summary>
     public override bool AutoApplicable => false;
 
     public override string? TargetType => "Application";

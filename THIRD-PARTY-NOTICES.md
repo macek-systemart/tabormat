@@ -147,6 +147,7 @@ publikovaná aplikace může pár z nich vynechat (sestavení ze sdíleného fra
 | [OpenTelemetry.Instrumentation.AspNetCore](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.AspNetCore/1.21.0) | 1.21.0 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Instrumentation.Http](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.Http/1.21.0) | 1.21.0 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Instrumentation.Runtime](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.Runtime/1.21.0) | 1.21.0 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | Copyright The OpenTelemetry Authors |
+| [PdfPig](https://www.nuget.org/packages/PdfPig/0.1.16) | 0.1.16 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | autoři: UglyToad |
 | [Polly.Core](https://www.nuget.org/packages/Polly.Core/8.4.2) | 8.4.2 | server | [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) | Copyright (c) 2024, App vNext |
 | [Polly.Extensions](https://www.nuget.org/packages/Polly.Extensions/8.4.2) | 8.4.2 | server | [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) | Copyright (c) 2024, App vNext |
 | [Polly.RateLimiting](https://www.nuget.org/packages/Polly.RateLimiting/8.4.2) | 8.4.2 | server | [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) | Copyright (c) 2024, App vNext |

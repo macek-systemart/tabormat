@@ -84,18 +84,11 @@
 
     <AiSamplePrompts Role="@_role" />
 
-    <section class="@CardClass" aria-labelledby="ai-never" data-never-seen>
-        <h2 id="ai-never" class="text-lg font-bold text-text-primary">Co AI nikdy neuvidí</h2>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
-            @foreach (var item in AiConsent.NeverSeen)
-            {
-                <li>@item</li>
-            }
-        </ul>
+    <AiDataScope data-never-seen>
         <p class="text-sm text-text-secondary">
             Co AI aplikace přečte, zpracovává její poskytovatel podle svých podmínek; zvažte to hlavně u údajů o dětech.
         </p>
-    </section>
+    </AiDataScope>
 </div>
 
 @code {

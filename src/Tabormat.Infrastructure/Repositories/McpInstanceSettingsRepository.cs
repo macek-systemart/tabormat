@@ -20,8 +20,8 @@ public class McpInstanceSettingsRepository(TabormatDbContext context) : IMcpInst
         var defaults = new InstanceAiSettings();
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""
-            INSERT INTO "InstanceAiSettings" ("Id", "McpEnabled", "AutoApplyProposals", "UpdatedAt")
-            VALUES ({InstanceAiSettings.SingleId}, {defaults.McpEnabled}, {defaults.AutoApplyProposals}, {update.Now})
+            INSERT INTO "InstanceAiSettings" ("Id", "McpEnabled", "AutoApplyProposals", "AllowSensitiveData", "UpdatedAt")
+            VALUES ({InstanceAiSettings.SingleId}, {defaults.McpEnabled}, {defaults.AutoApplyProposals}, {defaults.AllowSensitiveData}, {update.Now})
             ON CONFLICT ("Id") DO NOTHING
             """,
             cancellationToken);
@@ -38,6 +38,11 @@ public class McpInstanceSettingsRepository(TabormatDbContext context) : IMcpInst
             if (update.McpEnabled is { } enabled)
             {
                 set.SetProperty(s => s.McpEnabled, enabled);
+            }
+
+            if (update.AllowSensitiveData is { } allowSensitiveData)
+            {
+                set.SetProperty(s => s.AllowSensitiveData, allowSensitiveData);
             }
 
             if (update.AutoApplyProposals is { } autoApply)

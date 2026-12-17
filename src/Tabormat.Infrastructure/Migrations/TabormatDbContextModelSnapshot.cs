@@ -2206,6 +2206,9 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("AllowSensitiveData")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("AutoApplyChangedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2234,6 +2237,7 @@ namespace Tabormat.Infrastructure.Migrations
                         new
                         {
                             Id = 1,
+                            AllowSensitiveData = false,
                             AutoApplyProposals = false,
                             McpEnabled = true,
                             UpdatedAt = new DateTime(2026, 12, 12, 0, 0, 0, 0, DateTimeKind.Utc)

@@ -10,6 +10,7 @@
     <PackageReference Include="DnsClient" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="MimeKit.Cryptography" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="QuestPDF" />
     <PackageReference Include="SkiaSharp" />

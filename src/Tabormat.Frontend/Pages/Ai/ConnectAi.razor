@@ -2,6 +2,8 @@
 @layout AppShell
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
+@using Tabormat.Frontend.Components.Ai
+
 @inject ITabormatApiClient ApiClient
 @implements IAsyncDisposable
 
@@ -173,15 +175,7 @@
             <p class="text-xs text-text-muted">Připojení můžete kdykoli zrušit v záložce AI asistent.</p>
         </section>
 
-        <section class="@CardClass" aria-labelledby="consent-never" data-consent-never>
-            <h2 id="consent-never" class="text-lg font-bold text-text-primary">Co AI nikdy neuvidí</h2>
-            <ul class="list-disc pl-5 space-y-1 text-sm text-text-secondary">
-                @foreach (var item in AiConsent.NeverSeen)
-                {
-                    <li>@item</li>
-                }
-            </ul>
-        </section>
+        <AiDataScope data-consent-never />
 
         @if (_passwordRequired)
         {

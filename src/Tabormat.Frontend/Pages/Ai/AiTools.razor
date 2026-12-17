@@ -11,7 +11,7 @@
 <AppPageTitle Text="AI asistent – nástroje a nastavení" />
 
 @* The AI assistant of the instance as its owner sets it: the main switch (every connected AI application of the instance, the parents' too, gets nothing while it is
-   off; the connections stay), the automatic use of proposals and the switches of single tools. Every organizer of the instance sets the same settings. The server decides
+   off; the connections stay), the automatic use of proposals, the access to every value of the data and the switches of single tools. Every organizer of the instance sets the same settings. The server decides
    whether it offers MCP at all (Mcp__Enabled of the operator, the demo); then the switches are off and say why. *@
 <div class="max-w-3xl space-y-6" data-ai-tools-page>
     <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
@@ -61,7 +61,9 @@
 
         <AiAutoApplySetting Settings="_settings" Disabled="!_settings.Configured" OnSaved="OnSaved" />
 
-        <AiToolSettings Tools="_settings.Tools" Disabled="!_settings.Configured" OnSaved="OnSaved" />
+        <AiAllDataSetting Settings="_settings" Disabled="!_settings.Configured" OnSaved="OnSaved" />
+
+        <AiToolSettings Tools="_settings.Tools" AllDataAllowed="_settings.AllowSensitiveData" Disabled="!_settings.Configured" OnSaved="OnSaved" />
     }
 </div>
 

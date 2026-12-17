@@ -182,7 +182,7 @@ public sealed class ProposalTools(McpProposalService proposals, IMcpAuditService
         [Description("The first day the registration may be opened by itself, YYYY-MM-DD.")] string? registrationOpenFrom = null,
         [Description("The last day of the registration, YYYY-MM-DD.")] string? registrationOpenTo = null,
         [Description("The type of the event: Camp (Tábor), Training (Soustředění) or Other (Jiná akce).")] EventType? eventType = null,
-        [Description("Whether the application asks for the birth number of the child. It is only this switch: an assistant never reads or writes a birth number.")] bool? requireBirthNumber = null,
+        [Description("Whether the application asks for the birth number of the child. It is only this switch: an assistant never writes a birth number.")] bool? requireBirthNumber = null,
         [Description("Whether the public page of the event shows the occupancy and the capacity.")] bool? showCapacity = null,
         [Description("Whether the parent must agree to the terms of the event when applying (the text of the terms is termsText).")] bool? termsEnabled = null,
         [Description("The text of the terms the parent agrees to, at most 10000 characters. The organizer always applies it himself, even with the automatic use of proposals on.")] string? termsText = null,
@@ -234,7 +234,7 @@ public sealed class ProposalTools(McpProposalService proposals, IMcpAuditService
         [Description("The first day of the registration, YYYY-MM-DD.")] string? registrationOpenFrom = null,
         [Description("The last day of the registration, YYYY-MM-DD.")] string? registrationOpenTo = null,
         [Description("The type of the event: Camp (Tábor, the default), Training (Soustředění) or Other (Jiná akce).")] EventType? eventType = null,
-        [Description("Whether the application asks for the birth number of the child (the default is yes). It is only this switch: an assistant never reads or writes a birth number.")] bool? requireBirthNumber = null,
+        [Description("Whether the application asks for the birth number of the child (the default is yes). It is only this switch: an assistant never writes a birth number.")] bool? requireBirthNumber = null,
         [Description("Whether the public page of the event shows the occupancy and the capacity (the default is no).")] bool? showCapacity = null,
         [Description("Whether the parent must agree to the terms of the event when applying (the default is no; the text of the terms is termsText).")] bool? termsEnabled = null,
         [Description("The text of the terms the parent agrees to, at most 10000 characters.")] string? termsText = null,
@@ -370,7 +370,7 @@ public sealed class ProposalTools(McpProposalService proposals, IMcpAuditService
     [McpSoftTextGuard]
     [Description("Proposes the issue date of an uploaded document of an application. The date decides whether the document is valid for the event, and with it what the parent is told (the validity ends before the end of "
         + "the event, the readiness of the application, the urge of a missing document), so this tool does not set it by itself: the proposal is saved in the app, where the organizer sees the date next to the document and sets it with one "
-        + "click or throws it away. You do not see the content of any file: propose only a date the organizer told you, never one you guessed." + McpUntrusted.UserData)]
+        + "click or throws it away. Propose only a date the organizer told you or one you read in the document itself (get_file_content, when it is available), never one you guessed." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Write)]
     [Authorize(Policy = McpPolicies.Organizer)]
     public async Task<CallToolResult> ProposeDocumentIssuedDate(

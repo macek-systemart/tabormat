@@ -172,6 +172,27 @@ public class AiAssistantTests
         });
     }
 
+    // "Povolit AI přístup ke všem údajům": the page stops promising what is hidden and says what the AI reads, to the parent too.
+    [TestCase(UserRole.Organizer)]
+    [TestCase(UserRole.Parent)]
+    public void WithTheAccessToAllData_ThePageSaysWhatTheAiSees_InsteadOfWhatItNeverSees(UserRole role)
+    {
+        _features.AiReadsAllData = true;
+        _auth.SetState(new AuthState { Role = role.ToString() });
+
+        var cut = Render();
+
+        var section = cut.Find("[data-never-seen]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(section.GetAttribute("data-ai-data-scope"), Is.EqualTo("all"));
+            Assert.That(section.QuerySelector("h2")!.TextContent, Is.EqualTo("Co AI uvidí"));
+            Assert.That(section.QuerySelectorAll("li").Select(li => li.TextContent), Is.EqualTo(AiConsent.SeenWithAllData));
+            Assert.That(section.TextContent, Does.Contain(AiConsent.AllDataText).And.Contain(AiConsent.NeverSeenWithAllDataText).And.Contain("zpracovává její poskytovatel"));
+            Assert.That(cut.Markup, Does.Not.Contain("Co AI nikdy neuvidí"));
+        });
+    }
+
     [Test]
     public void TheLastActionsOfTheAi_SitBetweenTheConnectedApplicationsAndTheSamplePrompts_AndAskForTheTwentyLatest()
     {

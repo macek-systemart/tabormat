@@ -1,0 +1,106 @@
+@namespace Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+
+@* "Povolit AI přístup ke všem údajům": off by default; turning it on asks once, because the organizer then answers for the data of children and parents an AI application reads.
+   No password: who turns it on already sees the data in the application. Turning it off asks nothing. The switch saves at once; a refused save leaves it where it was. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-all-data-card data-all-data-allowed="@(Settings.AllowSensitiveData ? "true" : "false")">
+    <div class="space-y-1">
+        <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Přístup AI ke všem údajům</h2>
+        <p class="text-sm text-text-secondary" data-all-data-lead>
+            AI aplikace běžně nedostanou rodná čísla, zdravotní údaje, adresy, poznámky rodičů, odpovědi na citlivé otázky ani obsah souborů. Když přístup povolíte,
+            přečtou si všechno, co v Tabormatu vidí ten, kdo je připojil. Platí to i pro AI aplikace rodičů, ale jen u jejich vlastních přihlášek.
+        </p>
+    </div>
+
+    <Toggle Label="Povolit AI přístup ke všem údajům"
+            Value="Settings.AllowSensitiveData"
+            ValueChanged="OnToggledAsync"
+            Disabled="Disabled"
+            Loading="_isSaving" />
+
+    @if (_error is not null)
+    {
+        <p class="text-sm text-status-error-text font-medium" role="alert" data-all-data-error>@_error</p>
+    }
+
+    <ConfirmDialog IsOpen="_confirmOpen"
+                   Title="Povolit AI přístup ke všem údajům?"
+                   Message="@WarningText"
+                   ConfirmText="Povolit"
+                   CancelText="Zrušit"
+                   Danger="true"
+                   KeepOpenOnConfirm="true"
+                   ConfirmDisabled="_isSaving"
+                   OnConfirm="ConfirmAsync"
+                   OnCancel="() => _confirmOpen = false">
+        <p class="mt-3 text-sm text-text-secondary">Platí hned i pro aplikace, které už jsou připojené. Zapnutí se zapíše do posledních akcí na stránce Zálohy a vypnout ho můžete kdykoli.</p>
+    </ConfirmDialog>
+</section>
+
+@code {
+    /// <summary>What the organizer confirms before the access is on: whose the responsibility is.</summary>
+    public const string WarningText =
+        "Připojené AI aplikace pak uvidí i rodná čísla, zdravotní údaje a obsah nahraných souborů. "
+        + "Za to, kam se údaje dětí a rodičů dostanou a kdo je zpracuje, odpovídáte vy jako pořadatel.";
+
+    private readonly string _headingId = $"all-data-title-{Guid.NewGuid():N}";
+
+    private bool _isSaving;
+    private bool _confirmOpen;
+    private string? _error;
+
+    /// <summary>The settings as the server has them.</summary>
+    [Parameter, EditorRequired]
+    public McpSettingsResponse Settings { get; set; } = null!;
+
+    /// <summary>The server does not offer the AI assistant (the operator, the demo): nothing to switch.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The settings as the server has them after a save.</summary>
+    [Parameter]
+    public EventCallback<McpSettingsResponse> OnSaved { get; set; }
+
+    private async Task OnToggledAsync(bool on)
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _error = null;
+        if (on)
+        {
+            _confirmOpen = true;
+            return;
+        }
+
+        await SaveAsync(false);
+    }
+
+    private Task ConfirmAsync() => _isSaving ? Task.CompletedTask : SaveAsync(true);
+
+    private async Task SaveAsync(bool on)
+    {
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            // Only this switch: the others stay as the server has them, even when this page shows an older state of them.
+            var saved = await ApiClient.UpdateMcpSettingsAsync(new UpdateMcpSettingsRequest { AllowSensitiveData = on, ConfirmSensitiveDataRisk = on });
+            NotificationService.ShowSuccess(on ? "AI má přístup ke všem údajům." : "Citlivé údaje jsou před AI zase skryté.");
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Nastavení se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _confirmOpen = false;
+            _isSaving = false;
+        }
+    }
+}

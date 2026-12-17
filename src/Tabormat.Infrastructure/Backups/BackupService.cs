@@ -179,6 +179,8 @@ public sealed class BackupService(
         InstanceAuditActions.AiAutoApplyOn => "Zapnuto automatické použití návrhů AI",
         InstanceAuditActions.AiAutoApplyOff => "Vypnuto automatické použití návrhů AI",
         InstanceAuditActions.AiAutoApplyWrongPassword => "Špatné heslo u návrhů AI",
+        InstanceAuditActions.AiSensitiveDataOn => "Povolen AI přístup ke všem údajům",
+        InstanceAuditActions.AiSensitiveDataOff => "Vypnut AI přístup ke všem údajům",
         _ => action,
     };
 

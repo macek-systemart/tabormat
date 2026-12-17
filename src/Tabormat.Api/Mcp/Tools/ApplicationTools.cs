@@ -22,7 +22,7 @@ public sealed record MyApplicationSummary(Guid ApplicationId, Guid CampId, strin
 
 /// <summary>
 /// One application. The texts the organizer wrote when rejecting it or asking for more (<c>RejectionReason</c>, <c>CompletionMessage</c>) are the organizer's own
-/// words to the parent and are returned as they are; the birth number, the insurer and the health text of the child are not part of any tool. While the application waits for a
+/// words to the parent and are returned as they are; the birth number, the insurer and the health text of the child are the matter of <c>get_application_child</c>. While the application waits for a
 /// place (status Waitlisted) <c>WaitlistPosition</c> is its place in the line and <c>WaitlistOffer</c> the offer of a place the organizer made to it, if one was.
 /// </summary>
 public sealed record ApplicationOverview(Guid ApplicationId, ApplicationStatus Status, DateTime? SubmittedAt, Guid CampId, string CampName, DateTime CampStartDate,
@@ -31,29 +31,31 @@ public sealed record ApplicationOverview(Guid ApplicationId, ApplicationStatus S
     string? RejectionReason, string? CompletionMessage, DateTime? CompletionRequestedAt, DateTime? ResubmittedAt, int? WaitlistPosition, WaitlistOfferView? WaitlistOffer);
 
 /// <summary>
-/// The child of an application: name, birth date, age, gender, nationality. <c>HasHealthNote</c> says only that the parent filled in the field of health restrictions
-/// (the content is never returned, and it may be "none"); neither the note, nor the birth number, nor the insurer is returned (D-108, D-114).
+/// The child of an application: name, birth date, age, gender, nationality. <c>HasHealthNote</c> says that the parent filled in the field of health restrictions (it may say "none"). The
+/// birth number, the insurer and the text of the health restrictions are sensitive (<see cref="McpSensitiveAttribute"/>).
 /// </summary>
 public sealed record ChildProfile(Guid ApplicationId, string? FirstName, string? LastName, DateTime? DateOfBirth, int? Age, Gender? Gender, string? Nationality,
-    bool HasHealthNote);
+    bool HasHealthNote, [property: McpSensitive] string? BirthNumber = null, [property: McpSensitive] string? HealthInsuranceCompany = null,
+    [property: McpSensitive] string? UntrustedHealthRestrictions = null);
 
-/// <summary>A guardian of the child.</summary>
-public sealed record GuardianContact(string? FirstName, string? LastName, Relationship? Relationship, string? Email, string? Phone);
+/// <summary>A guardian of the child; the postal address is sensitive (<see cref="McpSensitiveAttribute"/>).</summary>
+public sealed record GuardianContact(string? FirstName, string? LastName, Relationship? Relationship, string? Email, string? Phone, [property: McpSensitive] string? Address = null);
 
-/// <summary>The guardians of an application (no postal address).</summary>
+/// <summary>The guardians of an application.</summary>
 public sealed record GuardiansOverview(Guid ApplicationId, GuardianContact? Primary, GuardianContact? Secondary);
 
 /// <summary>
-/// The consents given with an application. <c>HasParentNote</c> says only that the parent wrote a free note ("additional information about the child"): the form invites
-/// health details and birth numbers into it, so, like the health text, the note itself is never returned (D-114, audit S1).
+/// The consents given with an application. <c>HasParentNote</c> says that the parent wrote a free note ("additional information about the child"): the form invites
+/// health details and birth numbers into it, so, like the health text, the note itself is sensitive (<see cref="McpSensitiveAttribute"/>; D-114, audit S1).
 /// </summary>
 public sealed record ConsentsOverview(Guid ApplicationId, bool DataProcessingConsent, DateTime? DataProcessingConsentAt, bool CampTermsConsent,
     DateTime? CampTermsConsentAt, bool OrganizerPrivacyPolicyConsent, DateTime? OrganizerPrivacyPolicyConsentAt, int OrganizerPrivacyPolicyVersion,
-    int DataProcessingConsentVersion, int OrganizerPrivacyPolicyConsentTextVersion, bool HasParentNote);
+    int DataProcessingConsentVersion, int OrganizerPrivacyPolicyConsentTextVersion, bool HasParentNote,
+    [property: McpSensitive] string? UntrustedParentNote = null);
 
 /// <summary>
-/// The value of a custom field of an application. A field the organizer marked sensitive is listed (its label tells what was asked) but its value is
-/// never returned: <c>Hidden</c> is true and every value field is null.
+/// The value of a custom field of an application. A field the organizer marked sensitive is listed (its label tells what was asked), but without the access to every value
+/// (<see cref="McpDataAccess"/>) its value is not returned: <c>Hidden</c> is true and every value field is null.
 /// </summary>
 public sealed record CustomFieldValueView(Guid CustomFieldId, string Label, CustomFieldType FieldType, bool Hidden, string? UntrustedText, decimal? Number,
     DateTime? Date, bool? Checked, IReadOnlyList<string>? SelectedOptions, string? UntrustedFileName);
@@ -62,7 +64,7 @@ public sealed record CustomFieldValueView(Guid CustomFieldId, string Label, Cust
 public sealed record ApplicationCustomFields(Guid ApplicationId, IReadOnlyList<CustomFieldValueView> Fields, string Notice);
 
 /// <summary>
-/// A required document of an application with the file the parent uploaded (the name, the size and the state, never the content), and what the organizer of the event checks on it (W1): the
+/// A required document of an application with the file the parent uploaded (the name, the size and the state; the content is the matter of <c>get_file_content</c>), and what the organizer of the event checks on it (W1): the
 /// issue date, whether the document is valid on the last day of the event (<c>Validity</c>, <c>ValidUntil</c>, <c>ValidityDetail</c> in the words the parent reads, <c>ValidityAcceptedAnyway</c> when
 /// the organizer accepted a document that expires before the end), whether the type asks for the issue date and for the paper original at the entry, where the original is, and whether the
 /// parent used a document of an earlier application again.
@@ -74,12 +76,12 @@ public sealed record ApplicationDocumentView(Guid Id, Guid RequiredDocumentId, s
 
 /// <summary>
 /// A document of an earlier application of the parent that can be used again for a required document of an application (W1, D-140): the same child, the same type, valid for the event. It says
-/// only what the parent needs to recognize it (<c>SourceCampName</c> is the name of the event it was uploaded for); the file itself is never part of the answer.
+/// only what the parent needs to recognize it (<c>SourceCampName</c> is the name of the event it was uploaded for); the file itself is not part of the answer.
 /// </summary>
 public sealed record ReusableDocumentView(Guid SourceDocumentId, Guid RequiredDocumentId, string SourceCampName, string UntrustedFileName, DateTime UploadedAt, DateTime? IssuedOn,
     DateTime? ValidUntil);
 
-/// <summary>An extra file attached to an application ("Další soubor"): name, type, size and source; <c>Note</c> only with <c>detail=full</c>. Never the content.</summary>
+/// <summary>An extra file attached to an application ("Další soubor"): name, type, size and source; <c>Note</c> only with <c>detail=full</c>. The content is the matter of <c>get_file_content</c>.</summary>
 public sealed record ApplicationFileView(Guid Id, string UntrustedFileName, string ContentType, long Size, DateTime CreatedAt, ApplicationFileSource Source, string? Note);
 
 /// <summary>
@@ -117,13 +119,14 @@ public sealed class ApplicationTools(
     internal static PaymentSummary MapPayment(InvoicePaymentResponse p) => new(p.Id, p.Amount, p.Currency, p.Status, p.PaidAt, p.RefundedAt);
 
     internal static ChildProfile Map(Guid applicationId, GetChildInfoResponse c) =>
-        new(applicationId, c.FirstName, c.LastName, c.DateOfBirth, c.Age, c.Gender, c.Nationality, !string.IsNullOrWhiteSpace(c.HealthRestrictions));
+        new(applicationId, c.FirstName, c.LastName, c.DateOfBirth, c.Age, c.Gender, c.Nationality, !string.IsNullOrWhiteSpace(c.HealthRestrictions),
+            c.BirthNumber, c.HealthInsuranceCompany?.Name ?? c.HealthInsuranceCompanyOther, c.HealthRestrictions);
 
-    internal static GuardianContact? Map(PrimaryGuardianResponse? g) => g is null ? null : new(g.FirstName, g.LastName, g.Relationship, g.Email, g.Phone);
+    internal static GuardianContact? Map(PrimaryGuardianResponse? g) => g is null ? null : new(g.FirstName, g.LastName, g.Relationship, g.Email, g.Phone, g.Address);
 
-    internal static GuardianContact? Map(SecondaryGuardianResponse? g) => g is null ? null : new(g.FirstName, g.LastName, g.Relationship, g.Email, g.Phone);
+    internal static GuardianContact? Map(SecondaryGuardianResponse? g) => g is null ? null : new(g.FirstName, g.LastName, g.Relationship, g.Email, g.Phone, g.Address);
 
-    internal static CustomFieldValueView Map(ApplicationCustomFieldValueItem v) => v.IsSensitive
+    internal static CustomFieldValueView Map(ApplicationCustomFieldValueItem v) => v.IsSensitive && !McpDataAccess.AllowsSensitive
         ? new(v.CustomFieldId, v.CustomFieldLabel, v.FieldType, true, null, null, null, null, null, null)
         : new(v.CustomFieldId, v.CustomFieldLabel, v.FieldType, false, v.StringValue, v.NumberValue, v.DateValue, v.BoolValue,
             v.SelectedOptionLabels ?? v.MultiSelectValues, v.FileName);
@@ -185,7 +188,7 @@ public sealed class ApplicationTools(
     [McpServerTool(Name = "get_application_child", Title = "Dítě v přihlášce", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(ChildProfile))]
     [Description("Returns the child of an application: name, date of birth, age, gender and nationality, and whether a health note was filled in. The birth number, "
-        + "the health insurer and the health note itself are never returned by any tool." + McpUntrusted.UserData)]
+        + "the health insurer and the health note itself are there only when the organizer allowed AI access to all data." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> GetApplicationChild(ClaimsPrincipal user, [Description("Id of the application.")] Guid applicationId, CancellationToken cancellationToken) =>
@@ -194,7 +197,8 @@ public sealed class ApplicationTools(
 
     [McpServerTool(Name = "get_application_guardians", Title = "Zákonní zástupci v přihlášce", ReadOnly = true, Idempotent = true, Destructive = false,
         OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(GuardiansOverview))]
-    [Description("Returns the guardians (parents) named in an application with their e-mail and phone: the primary guardian and, when given, a second one." + McpUntrusted.UserData)]
+    [Description("Returns the guardians (parents) named in an application with their e-mail and phone: the primary guardian and, when given, a second one. The address is there only when "
+        + "the organizer allowed AI access to all data." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> GetApplicationGuardians(ClaimsPrincipal user, [Description("Id of the application.")] Guid applicationId, CancellationToken cancellationToken) =>
@@ -205,7 +209,8 @@ public sealed class ApplicationTools(
     [McpServerTool(Name = "get_application_consents", Title = "Souhlasy v přihlášce", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(ConsentsOverview))]
     [Description("Returns which consents were given with an application (data processing, the terms of the event, the privacy policy of the organizer), when, to which "
-        + "version of the organizer's privacy policy and consent texts, and whether the parent wrote a free note (the note itself is never returned).")]
+        + "version of the organizer's privacy policy and consent texts, and whether the parent wrote a free note (the note itself is there only when the organizer allowed AI access to all data)."
+        + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> GetApplicationConsents(ClaimsPrincipal user, [Description("Id of the application.")] Guid applicationId, CancellationToken cancellationToken) =>
@@ -213,12 +218,12 @@ public sealed class ApplicationTools(
             await consents.GetConsentsAsync(applicationId, caller.UserId, caller.RoleName, caller.IsAdmin, cancellationToken),
             c => new ConsentsOverview(applicationId, c.DataProcessingConsent, c.DataProcessingConsentAt, c.CampTermsConsent, c.CampTermsConsentAt,
                 c.OrganizerPrivacyPolicyConsent, c.OrganizerPrivacyPolicyConsentAt, c.OrganizerPrivacyPolicyVersion,
-                c.DataProcessingConsentVersion, c.OrganizerPrivacyPolicyConsentTextVersion, !string.IsNullOrWhiteSpace(c.ParentNote))));
+                c.DataProcessingConsentVersion, c.OrganizerPrivacyPolicyConsentTextVersion, !string.IsNullOrWhiteSpace(c.ParentNote), c.ParentNote)));
 
     [McpServerTool(Name = "get_application_custom_fields", Title = "Vlastní pole přihlášky", ReadOnly = true, Idempotent = true, Destructive = false,
         OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(ApplicationCustomFields))]
     [Description("Returns the answers a parent gave to the custom questions of an event. A question the organizer marked as sensitive is listed with hidden=true and "
-        + "no answer; the contents of uploaded files are never returned, only their names." + McpUntrusted.UserData)]
+        + "no answer, unless the organizer allowed AI access to all data. Of an uploaded file only the name is returned; get_file_content reads it." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> GetApplicationCustomFields(ClaimsPrincipal user, [Description("Id of the application.")] Guid applicationId, CancellationToken cancellationToken) =>
@@ -229,7 +234,7 @@ public sealed class ApplicationTools(
     [McpServerTool(Name = "list_application_documents", Title = "Dokumenty přihlášky", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<ApplicationDocumentView>))]
     [Description("Lists the documents an application has to carry (a medical certificate, a consent form) with the file uploaded for each: name, size and review "
-        + "status. The contents of the files are never returned." + McpUntrusted.UserData)]
+        + "status. The contents are not part of the list; get_file_content reads one file." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> ListApplicationDocuments(
@@ -257,7 +262,7 @@ public sealed class ApplicationTools(
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<ReusableDocumentView>))]
     [Description("Lists the documents of the parent's earlier applications that can be used again for the required documents of this application: the same child, the same type of document, "
         + "and valid on the last day of this event. At most one for each required document, with the event it was uploaded for, the issue date and the day its validity ends. The contents of the "
-        + "files are never returned. Use reuse_document with the sourceDocumentId and the requiredDocumentId of one of them." + McpUntrusted.UserData)]
+        + "files are not part of the list. Use reuse_document with the sourceDocumentId and the requiredDocumentId of one of them." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.Parent)]
     public Task<CallToolResult> ListReusableDocuments(
@@ -281,8 +286,8 @@ public sealed class ApplicationTools(
 
     [McpServerTool(Name = "list_application_files", Title = "Další soubory přihlášky", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<ApplicationFileView>))]
-    [Description("Lists the extra files attached to an application: name, type, size and where they came from. The contents are never returned. detail=full adds the "
-        + "note the organizer wrote to a file." + McpUntrusted.UserData)]
+    [Description("Lists the extra files attached to an application: name, type, size and where they came from. The contents are not part of the list; get_file_content reads one file. "
+        + "detail=full adds the note the organizer wrote to a file." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> ListApplicationFiles(

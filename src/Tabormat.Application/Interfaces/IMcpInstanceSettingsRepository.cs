@@ -22,7 +22,7 @@ public interface IMcpInstanceSettingsRepository
 }
 
 /// <summary>
-/// What a save of the settings of the AI assistant writes: <see cref="McpEnabled"/> and <see cref="AutoApplyProposals"/> (with who and when) only when not null, and all of it only
-/// while the automatic use is <see cref="ExpectedAutoApply"/> when that is not null: the value the caller decided from (whether the password was needed).
+/// What a save of the settings of the AI assistant writes: <see cref="McpEnabled"/>, <see cref="AutoApplyProposals"/> (with who and when) and <see cref="AllowSensitiveData"/> only
+/// when not null, and all of it only while the automatic use is <see cref="ExpectedAutoApply"/> when that is not null: the value the caller decided from (whether the password was needed).
 /// </summary>
-public sealed record InstanceAiSettingsUpdate(bool? McpEnabled, bool? ExpectedAutoApply, bool? AutoApplyProposals, Guid UserId, DateTime Now);
+public sealed record InstanceAiSettingsUpdate(bool? McpEnabled, bool? ExpectedAutoApply, bool? AutoApplyProposals, bool? AllowSensitiveData, Guid UserId, DateTime Now);

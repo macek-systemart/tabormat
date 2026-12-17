@@ -1,5 +1,6 @@
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Tabormat.Api.Mcp.Tools;
 using Tabormat.Shared;
 
 namespace Tabormat.Api.Mcp;
@@ -10,11 +11,22 @@ namespace Tabormat.Api.Mcp;
 /// list it read (a stateless server sends no <c>list_changed</c>), so the refusal of the call is what enforces the switch. The call filter runs after the audit and the log
 /// (a refusal is audited) and before the input guard and the budgets (a refused call costs nothing). A call of a tool that writes by a grant that only reads is answered by
 /// <see cref="McpGuardMiddleware"/> with the same sentence, because the SDK would refuse it for the scope before this filter runs.
+/// <para>
+/// A tool that has nothing to give without the access to every value (<see cref="NeedsAllData"/>) is off in the same way while the owner has not given it.
+/// </para>
 /// </summary>
 public static class McpToolSwitches
 {
     /// <summary>The refusal of a tool that is off, in the words the model passes on to the user.</summary>
     public static string DisabledText(string title) => $"Nástroj „{title}“ má pořadatel vypnutý. Zapnout ho může v aplikaci: AI asistent → Nástroje.";
+
+    /// <summary>The refusal of a tool that needs the access to every value while the owner has not given it.</summary>
+    public const string AllDataText = "Obsah souborů asistent čte jen s přístupem AI ke všem údajům. Povolit ho může pořadatel v aplikaci: AI asistent → Nástroje.";
+
+    /// <summary>Whether <paramref name="tool"/> works only with the access to every value (<see cref="McpInstanceSnapshot.AllowSensitiveData"/>).</summary>
+    public static bool NeedsAllData(string tool) => tool == FileTools.ToolName;
+
+    private static bool IsOff(McpInstanceSnapshot snapshot, string tool) => snapshot.IsToolDisabled(tool) || NeedsAllData(tool) && !snapshot.AllowSensitiveData;
 
     /// <summary>The refusal of a call of <paramref name="tool"/>: its title, or its name when the server does not know it.</summary>
     public static CallToolResult Refusal(string tool) => McpToolResult.Error(DisabledText(McpToolCatalog.Find(tool)?.Attribute.Title ?? tool));
@@ -28,18 +40,14 @@ public static class McpToolSwitches
         }
 
         var snapshot = await state.GetAsync(cancellationToken);
-        if (snapshot.DisabledTools.Count > 0)
-        {
-            result.Tools = [.. result.Tools.Where(tool => !snapshot.IsToolDisabled(tool.Name))];
-        }
-
+        result.Tools = [.. result.Tools.Where(tool => !IsOff(snapshot, tool.Name))];
         return result;
     };
 
     public static McpRequestFilter<CallToolRequestParams, CallToolResult> CallFilter => next => async (context, cancellationToken) =>
     {
         if (context.MatchedPrimitive is not null && context.Params?.Name is { } tool && context.Services?.GetService<McpInstanceState>() is { } state
-            && (await state.GetAsync(cancellationToken)).IsToolDisabled(tool))
+            && await state.GetAsync(cancellationToken) is var snapshot && IsOff(snapshot, tool))
         {
             McpAudit.Refused(McpAuditReasons.ToolDisabled, StatusCodes.Status403Forbidden);
             if (!McpPolicies.IsWrite(context.MatchedPrimitive.Metadata) && context.User is { } user && McpPrincipal.UserIdOf(user) is { } userId)
@@ -48,7 +56,7 @@ public static class McpToolSwitches
                 await McpAudit.RecordDisabledToolAsync(context.Services!, userId, McpPrincipal.GrantIdOf(user), tool);
             }
 
-            return Refusal(tool);
+            return snapshot.IsToolDisabled(tool) ? Refusal(tool) : McpToolResult.Error(AllDataText);
         }
 
         return await next(context, cancellationToken);

@@ -16,8 +16,8 @@ public static class AiConsent
         + "Pokud vám odkaz na tuto stránku někdo poslal, připojení zamítněte: k vašim údajům by se mohl dostat on, i když je aplikace ověřená.";
 
     /// <summary>
-    /// What the AI never gets whatever the user approves (D-108, „nikdy přes MCP“): the list of the consent page and of the tab of the AI assistant, one
-    /// text so the two cannot disagree.
+    /// What the AI never gets whatever the user approves (D-108), unless the organizer gave the AI applications access to every value: the list of the consent page and of
+    /// the tab of the AI assistant, one text so the two cannot disagree.
     /// </summary>
     public static IReadOnlyList<string> NeverSeen { get; } =
     [
@@ -27,6 +27,21 @@ public static class AiConsent
         "vlastní pole formulářů, která pořadatel označil jako citlivá",
         "hesla k účtům",
     ];
+
+    /// <summary>What is said instead when the organizer gave the AI applications access to every value (<c>AiReadsAllData</c> of the instance).</summary>
+    public const string AllDataText =
+        "Pořadatel povolil AI přístup ke všem údajům. Připojená aplikace si přečte všechno, co v Tabormatu vidíte vy, tedy i:";
+
+    /// <summary>The sensitive values an application reads with the access to every value.</summary>
+    public static IReadOnlyList<string> SeenWithAllData { get; } =
+    [
+        "rodná čísla, zdravotní omezení a zdravotní pojišťovnu",
+        "adresy, poznámky rodičů a důvod dřívějšího vyzvednutí",
+        "odpovědi na otázky, které pořadatel označil jako citlivé",
+        "obsah nahraných souborů, příloh pošty a dokumentů",
+    ];
+
+    public const string NeverSeenWithAllDataText = "Hesla k účtům neuvidí nikdy.";
 
     /// <summary>How many characters of the name of the application a sentence of the page carries before it is cut (the whole name is in the row „Aplikace“).</summary>
     public const int NameInSentenceLength = 40;

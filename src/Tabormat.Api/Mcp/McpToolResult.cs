@@ -22,20 +22,32 @@ public static class McpToolResult
     public const string NoOrganizerText = "Uživatel nemá vyplněný profil pořadatele.";
 
     /// <summary>
-    /// The options every successful result is serialized with (D-114): those of the SDK plus the converter that cleans every string (<see cref="McpText.Clean"/>).
+    /// The options every successful result is serialized with (D-114) while the sensitive values stay hidden (the default): those of the SDK plus the converter that cleans every string
+    /// (<see cref="McpText.Clean"/>), without the properties marked <see cref="McpSensitiveAttribute"/>.
     /// A string that is an identifier opts out with <see cref="McpVerbatimAttribute"/>; ids, dates, numbers and enums are other types and never meet it.
     /// </summary>
-    public static JsonSerializerOptions Options { get; } = CreateOptions();
+    public static JsonSerializerOptions Options { get; } = CreateOptions(sensitive: false);
 
-    private static JsonSerializerOptions CreateOptions()
+    /// <summary>
+    /// The options of a call that returns every value (<see cref="McpDataAccess.AllowsSensitive"/>): the marked properties are written and birth numbers in texts are not masked. The
+    /// invisible characters are still taken out (<see cref="McpText.StripInvisible"/>): they are no data, and instructions hide in them.
+    /// </summary>
+    public static JsonSerializerOptions SensitiveOptions { get; } = CreateOptions(sensitive: true);
+
+    private static JsonSerializerOptions CreateOptions(bool sensitive)
     {
         var verbatim = new McpVerbatimStringConverter();
         var options = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions);
-        options.Converters.Insert(0, new McpCleanStringConverter());
+        options.Converters.Insert(0, sensitive ? new McpVisibleStringConverter() : new McpCleanStringConverter());
         options.TypeInfoResolver = (options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver()).WithAddedModifier(typeInfo =>
         {
             foreach (var property in typeInfo.Properties)
             {
+                if (!sensitive && property.AttributeProvider?.IsDefined(typeof(McpSensitiveAttribute), inherit: true) == true)
+                {
+                    property.ShouldSerialize = static (_, _) => false;
+                }
+
                 if (property.PropertyType == typeof(string) && property.AttributeProvider?.IsDefined(typeof(McpVerbatimAttribute), inherit: true) == true)
                 {
                     property.CustomConverter = verbatim;
@@ -47,11 +59,12 @@ public static class McpToolResult
 
     /// <summary>
     /// A successful call: the value as structured content (what the output schema of the tool describes) and the same JSON as text for clients that read only text.
-    /// Every string of the value is cleaned on the way (<see cref="McpText"/>): the one place, so no tool can forget it.
+    /// Every string of the value is cleaned on the way (<see cref="McpText"/>) and the sensitive properties are left out unless the owner allowed them
+    /// (<see cref="McpDataAccess"/>): the one place, so no tool can forget it.
     /// </summary>
     public static CallToolResult Ok<T>(T value)
     {
-        var element = JsonSerializer.SerializeToElement(value, Options);
+        var element = JsonSerializer.SerializeToElement(value, McpDataAccess.AllowsSensitive ? SensitiveOptions : Options);
         return new CallToolResult { StructuredContent = element, Content = [new TextContentBlock { Text = element.GetRawText() }] };
     }
 

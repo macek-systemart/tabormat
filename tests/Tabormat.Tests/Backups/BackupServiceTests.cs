@@ -266,6 +266,10 @@ public class BackupServiceTests
             _time.Advance(TimeSpan.FromMinutes(1));
         }
 
+        await audit.RecordAsync(InstanceAuditActions.AiSensitiveDataOn, _owner.Id, null, Network);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await audit.RecordAsync(InstanceAuditActions.AiSensitiveDataOff, _owner.Id, null, Network);
+        _time.Advance(TimeSpan.FromMinutes(1));
         await audit.RecordAsync(InstanceAuditActions.UpdateDeployHook, _owner.Id, null, Network);
         _time.Advance(TimeSpan.FromMinutes(1));
         await audit.RecordAsync(InstanceAuditActions.BackupDownloaded, _owner.Id, "Celá záloha, 10 B", Network);
@@ -277,10 +281,12 @@ public class BackupServiceTests
         {
             Assert.That(actions, Has.Count.EqualTo(BackupService.RecentActionCount));
             Assert.That(actions.Select(a => a.CreatedAt), Is.Ordered.Descending);
-            Assert.That(actions.Take(3).Select(a => (a.Action, a.Label)), Is.EqualTo(new[]
+            Assert.That(actions.Take(5).Select(a => (a.Action, a.Label)), Is.EqualTo(new[]
             {
                 (InstanceAuditActions.BackupDownloaded, "Záloha stažena"),
                 (InstanceAuditActions.UpdateDeployHook, "Spuštěna aktualizace"),
+                (InstanceAuditActions.AiSensitiveDataOff, "Vypnut AI přístup ke všem údajům"),
+                (InstanceAuditActions.AiSensitiveDataOn, "Povolen AI přístup ke všem údajům"),
                 (InstanceAuditActions.BackupLink, "Odkaz ke stažení zálohy"),
             }));
             Assert.That(actions[0].Detail, Is.EqualTo("Celá záloha, 10 B"));

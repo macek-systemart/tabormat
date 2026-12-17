@@ -61,7 +61,7 @@ public class CampCustomFieldDraftsTests
         Assert.That(cut.FindAll("[data-field-row]").Select(r => r.QuerySelector("[data-field-meta]")!.TextContent.Trim()), Is.EqualTo(new[]
         {
             "Výběr (jeden) · povinné",
-            "Krátký text · nepovinné · skryto před AI asistenty · rodič může měnit po odeslání"
+            "Krátký text · nepovinné · citlivý údaj · rodič může měnit po odeslání"
         }));
     }
 

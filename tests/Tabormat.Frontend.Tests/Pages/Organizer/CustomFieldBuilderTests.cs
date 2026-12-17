@@ -1619,7 +1619,7 @@ public class CustomFieldBuilderTests
 
         var cut = Render();
 
-        Assert.That(cut.Find($"[data-field-row='{sensitiveId}'] [data-sensitive]").TextContent, Does.Contain("Skryto před AI asistenty"));
+        Assert.That(cut.Find($"[data-field-row='{sensitiveId}'] [data-sensitive]").TextContent, Does.Contain("Citlivý údaj"));
         Assert.That(cut.FindAll($"[data-field-row='{FieldId1}'] [data-sensitive]"), Is.Empty);
     }
 

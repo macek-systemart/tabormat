@@ -31,8 +31,9 @@ chyb konzole. Nová logika má test, oprava začíná regresním testem.
 - Autorizace vždy na serveru: policy a kontrola vlastnictví ve službě. Nový endpoint pokryj v `AuthzMatrix.Rows`,
   novou stránku v `tests/e2e/routes.ts` a e2e. Změny UI ověř s agentem `ux-review`.
 - Bez CDN za běhu; fonty a ikony ukládej lokálně. Do repozitáře nepatří klíče, hesla, `.env`, soukromá konfigurace ani
-  skutečné osobní údaje. Rodná čísla, zdravotní údaje a soubory dětí nesmí do logu, URL, screenshotů, dokumentace ani AI
-  nástrojů. Bezpečnostní nálezy hlásit soukromě podle `SECURITY.md`.
+  skutečné osobní údaje. Rodná čísla, zdravotní údaje a soubory dětí nesmí do logu, auditu, URL, screenshotů ani
+  dokumentace. AI nástroje (MCP) je vracejí jen se zapnutým „Povolit AI přístup ke všem údajům“ (výchozí vypnuto,
+  atribut `McpSensitive`). Bezpečnostní nálezy hlásit soukromě podle `SECURITY.md`.
 - Pravidla pro MCP a osobní údaje jsou v [DECISIONS](docs/DECISIONS.md). Frontendové kontroly nejsou bezpečnostní brána.
 - Po vydání měň schéma dopřednými migracemi. Rušící migrace jen v hlavní verzi, se zálohou, ověřením zachovaných dat a
   testem na PostgreSQL.

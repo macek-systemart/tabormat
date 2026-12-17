@@ -116,7 +116,7 @@ public class McpReadCostTests
     }
 
     [Test]
-    public void TheMarkedTools_AreTheOnesMadeOfManyQueries_AtTheCostTheyAreBuiltWith()
+    public void TheMarkedTools_AreTheOnesMadeOfManyQueries_AndTheOneThatSendsAWholeFile_AtTheCostTheyAreBuiltWith()
     {
         // The set is pinned: a tool that grows into many queries is added here on purpose, and a mark that disappears fails here.
         var marked = typeof(McpEndpoints).Assembly.GetTypes().Where(t => t.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
@@ -124,9 +124,14 @@ public class McpReadCostTests
             .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null && m.GetCustomAttribute<McpReadCostAttribute>() is not null)
             .ToDictionary(m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name!, m => m.GetCustomAttribute<McpReadCostAttribute>()!.Permits);
 
-        Assert.That(marked, Is.EquivalentTo(new Dictionary<string, int> { ["triage_inbox"] = CompositeTools.TriageCost, ["get_event_readiness"] = CompositeTools.ReadinessCost, ["list_applications_not_ready"] = CompositeTools.NotReadyCost }));
+        Assert.That(marked, Is.EquivalentTo(new Dictionary<string, int>
+        {
+            ["triage_inbox"] = CompositeTools.TriageCost, ["get_event_readiness"] = CompositeTools.ReadinessCost, ["list_applications_not_ready"] = CompositeTools.NotReadyCost,
+            [FileTools.ToolName] = FileTools.FileCost,
+        }));
         Assert.That(CompositeTools.TriageCost, Is.EqualTo(10));
         Assert.That(CompositeTools.ReadinessCost, Is.EqualTo(5));
         Assert.That(CompositeTools.NotReadyCost, Is.EqualTo(3));
+        Assert.That(FileTools.FileCost, Is.EqualTo(5));
     }
 }

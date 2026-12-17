@@ -16,12 +16,16 @@ public sealed record ApplicationEditStateView(Guid ApplicationId, ApplicationEdi
 /// <summary>One change of a sent application (D-144). A field the history keeps no value of (the birth number, the insurer, a health field, a sensitive answer) has <c>ValuesHidden</c> and no values.</summary>
 public sealed record ChangeLogItemView(Guid Id, DateTime ChangedAt, ChangeActor Actor, string FieldLabel, string? UntrustedOldValue, string? UntrustedNewValue, bool ValuesHidden);
 
-/// <summary>One field of a request for a correction. The birth number and the insurer are <b>masked</b> (<c>Masked</c>, no values): an assistant never sees them (D-108, D-147).</summary>
+/// <summary>
+/// One field of a request for a correction. The birth number and the insurer are <b>masked</b> (<c>Masked</c>, no values) without the access to every value (<see cref="McpDataAccess"/>;
+/// D-108, D-147); a value the service itself keeps back (a decided request) is masked always.
+/// </summary>
 public sealed record ChangeRequestFieldView(string Key, string Label, string? UntrustedCurrentValue, string? UntrustedRequestedValue, bool Masked);
 
-/// <summary>A request of a parent to correct the core of the child after sending (D-144).</summary>
+/// <summary>A request of a parent to correct the core of the child after sending (D-144). What the parent wrote to it and what the organizer answered are sensitive (<see cref="McpSensitiveAttribute"/>).</summary>
 public sealed record ChangeRequestView(Guid Id, Guid ApplicationId, Guid CampId, string CampName, string? ChildName, ChangeRequestStatus Status, DateTime CreatedAt,
-    DateTime? DecidedAt, IReadOnlyList<ChangeRequestFieldView> Fields, bool HasMaskedFields);
+    DateTime? DecidedAt, IReadOnlyList<ChangeRequestFieldView> Fields, bool HasMaskedFields, [property: McpSensitive] string? UntrustedNote = null,
+    [property: McpSensitive] string? DecisionNote = null);
 
 /// <summary>The decision of an organizer about a request for a correction.</summary>
 public enum ChangeRequestDecision
@@ -32,21 +36,22 @@ public enum ChangeRequestDecision
 
 /// <summary>
 /// The tools around what a parent changes in a sent application (D-143, D-144, D-147): what may be changed now, the history of the changes, and the requests to correct the core of the child (name, date of
-/// birth): the parent asks, the organizer approves or rejects. The birth number and the insurer can be asked for only in the application and are masked in everything an assistant reads; a request that
-/// holds one of them is approved in the application, because an assistant would approve what it cannot see.
+/// birth): the parent asks, the organizer approves or rejects. The birth number and the insurer can be asked for only in the application and are masked in what an assistant reads unless the owner gave it
+/// access to every value; a request with a masked field is approved in the application, because an assistant would approve what it cannot see.
 /// </summary>
 [McpServerToolType]
 public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicationChangeLogService changeLog, IApplicationChangeRequestService requests, McpToolHost host)
 {
     private static bool IsMasked(ChangeRequestFieldResponse field) =>
-        field.ValuesHidden || field.Key is ApplicationChangeRequestService.KeyBirthNumber or ApplicationChangeRequestService.KeyHealthInsurance;
+        field.ValuesHidden || !McpDataAccess.AllowsSensitive && field.Key is ApplicationChangeRequestService.KeyBirthNumber or ApplicationChangeRequestService.KeyHealthInsurance;
 
     internal static ChangeRequestView Map(ChangeRequestResponse r)
     {
         var fields = r.Fields.Select(f => IsMasked(f)
             ? new ChangeRequestFieldView(f.Key, f.Label, null, null, true)
             : new ChangeRequestFieldView(f.Key, f.Label, f.CurrentValue, f.RequestedValue, false)).ToList();
-        return new ChangeRequestView(r.Id, r.ApplicationId, r.CampId, r.CampName, r.ChildName, r.Status, r.CreatedAt, r.DecidedAt, fields, fields.Any(f => f.Masked));
+        return new ChangeRequestView(r.Id, r.ApplicationId, r.CampId, r.CampName, r.ChildName, r.Status, r.CreatedAt, r.DecidedAt, fields, fields.Any(f => f.Masked),
+            r.Note, r.DecisionNote);
     }
 
     [McpServerTool(Name = "get_application_edit_state", Title = "Co jde v přihlášce změnit", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
@@ -62,8 +67,9 @@ public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicatio
 
     [McpServerTool(Name = "get_application_change_log", Title = "Historie změn přihlášky", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<ChangeLogItemView>))]
-    [Description("Lists the changes of a sent application, newest first: when, who (the parent, the organizer or an approved correction), which field and what it was before and after. A field the history "
-        + "keeps no value of (the birth number, the insurer, the health text, a sensitive answer) shows only that it changed. Only the parent of the application and the organizer of the event read it."
+    [Description("Lists the changes of a sent application, newest first: when, who (the parent, the organizer or an approved correction), which field and what it was before and after. The history "
+        + "never keeps the values of the birth number, the insurer, the health text and a sensitive answer, so such a field shows only that it changed, whatever the assistant may read. Addresses and the "
+        + "answers to questions that became sensitive later are shown only when the organizer allowed AI access to all data. Only the parent of the application and the organizer of the event read it."
         + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
@@ -81,7 +87,7 @@ public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicatio
                 return McpToolResult.Error(error);
             }
 
-            var answer = await changeLog.ListAsync(applicationId, caller.UserId, caller.IsAdmin, forAssistant: true, cancellationToken: cancellationToken);
+            var answer = await changeLog.ListAsync(applicationId, caller.UserId, caller.IsAdmin, forAssistant: !McpDataAccess.AllowsSensitive, cancellationToken: cancellationToken);
             return McpToolResult.From(answer, list => McpPaging.Slice<ChangeLogItemView>(
                 [.. list.Select(i => new ChangeLogItemView(i.Id, i.ChangedAt, i.Actor, i.FieldLabel, i.OldValue, i.NewValue, i.ValuesHidden))], page, pageSize));
         });
@@ -89,7 +95,8 @@ public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicatio
     [McpServerTool(Name = "list_change_requests", Title = "Žádosti o opravu údajů přihlášky", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<ChangeRequestView>))]
     [Description("Lists the requests to correct the name or the date of birth of the child of one application after sending, newest first, optionally of one status. Only the parent of the application and "
-        + "the organizer of the event read them. The birth number and the insurer are masked." + McpUntrusted.UserData)]
+        + "the organizer of the event read them. The birth number and the insurer are masked unless the organizer allowed AI access to all data; the birth number is then shown only to the organizer and "
+        + "only while the request is Pending (a decided request does not keep it), as in the application." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> ListChangeRequests(
@@ -114,7 +121,8 @@ public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicatio
     [McpServerTool(Name = "list_camp_change_requests", Title = "Žádosti o opravu údajů akce", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<ChangeRequestView>))]
     [Description("Lists the requests of parents to correct the name or the date of birth of a child after sending. With campId all requests of that event (optionally of one status); without it the requests "
-        + "that wait for a decision in all the events of the organizer. The birth number and the insurer are masked." + McpUntrusted.UserData)]
+        + "that wait for a decision in all the events of the organizer. The insurer is masked unless the organizer allowed AI access to all data, and the birth number is masked always: "
+        + "list_change_requests of the application shows it with that access." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.Organizer)]
     public Task<CallToolResult> ListCampChangeRequests(
@@ -186,8 +194,8 @@ public sealed class ChangeRequestTools(IApplicationEditService edit, IApplicatio
     [McpServerTool(Name = "review_change_request", Title = "Rozhodnout o žádosti o opravu", ReadOnly = false, Idempotent = false, Destructive = true, OpenWorld = true,
         UseStructuredContent = true, OutputSchemaType = typeof(ChangeRequestView))]
     [Description("Approves or rejects a request of a parent to correct the data of a child. Approving writes the requested values into the application and the parent gets an e-mail with a fixed text that "
-        + "names the fields; rejecting leaves the application as it is, and the parent gets a fixed text without a reason (a reason is written in the application). A request that holds the birth number or "
-        + "the insurer cannot be approved here, because they are masked: approve it in the application. This cannot be taken back: ask the organizer first." + McpUntrusted.UserData)]
+        + "names the fields; rejecting leaves the application as it is, and the parent gets a fixed text without a reason (a reason is written in the application). A request with a masked "
+        + "field (masked=true: the birth number or the insurer) cannot be approved here: approve it in the application. This cannot be taken back: ask the organizer first." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Write)]
     [Authorize(Policy = McpPolicies.Organizer)]
     public Task<CallToolResult> ReviewChangeRequest(

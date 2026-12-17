@@ -65,6 +65,7 @@ public class InstanceFeaturesTests
         Assert.Multiple(() =>
         {
             Assert.That(features.McpAvailable, Is.True);
+            Assert.That(features.AiReadsAllData, Is.False, "off until the organizer turns it on");
             Assert.That(features.Demo, Is.Null);
             Assert.That(snapshot.Configured, Is.True);
             Assert.That(snapshot.NotConfiguredReason, Is.Null);

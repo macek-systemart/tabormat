@@ -138,6 +138,8 @@ public static class McpToolCases
         Fixed("list_application_documents", w => new { applicationId = w.ApplicationId }, _ => "potvrzeni.pdf", Refusal.StrangersOfAnyRole),
         Checked("list_reusable_documents", w => new { applicationId = w.MarkedApplicationId }, (_, n) => Assert.That(n["items"], Is.Not.Null, n.ToJsonString()), Refusal.StrangersOfAnyRole),
         Case("list_application_files", (w, full) => new { applicationId = w.ApplicationId, detail = Detail(full) }, (_, _) => "posudek.pdf", Refusal.StrangersOfAnyRole),
+        // Off without the access to every value (McpToolSwitches.NeedsAllData): its sweeps are in McpAllDataTests.
+        Fixed("get_file_content", w => new { source = "ApplicationDocument", fileId = w.MarkedDocumentId, applicationId = w.MarkedApplicationId }, w => w.MarkedDocumentId.ToString(), Refusal.StrangersOfAnyRole),
         Case("list_application_emails", (w, full) => new { applicationId = w.ApplicationId, detail = Detail(full) }, (_, _) => "application_confirmed", Refusal.StrangersOfAnyRole),
 
         Fixed("list_organizer_camps", _ => new { }, w => w.CampId.ToString()),
@@ -201,6 +203,10 @@ public static class McpToolCases
         // The marked application: its document, its file, its invoice and its mail are the data the sweeps look for the bytes and the names of.
         Fixed("list_application_documents", w => new { applicationId = w.MarkedApplicationId }, w => w.MarkedDocumentId.ToString(), Refusal.StrangersOfAnyRole),
         Fixed("get_application_readiness", w => new { applicationId = w.MarkedApplicationId }, w => w.MarkedApplicationId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("get_file_content", w => new { source = "ApplicationFile", fileId = w.MarkedApplicationFileId, applicationId = w.MarkedApplicationId, textOnly = true }, w => w.MarkedApplicationFileId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("get_file_content", w => new { source = "CustomFieldFile", fileId = w.FileFieldId, applicationId = w.MarkedApplicationId }, w => w.FileFieldId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("get_file_content", w => new { source = "InboxAttachment", fileId = w.InboxAttachmentId, emailId = w.InboxEmailId }, w => w.InboxAttachmentId.ToString(), Refusal.StrangersOfAnyRole)
+            with { SkipSweepBecause = "a parent has no mailbox, so the attachment of a mail answers the organizer only: McpAllDataTests calls it as everybody" },
         Case("list_application_files", (w, full) => new { applicationId = w.MarkedApplicationId, detail = Detail(full) }, (w, _) => w.MarkedApplicationFileId.ToString(), Refusal.StrangersOfAnyRole),
         Case("list_application_emails", (w, full) => new { applicationId = w.MarkedApplicationId, detail = Detail(full) }, (_, _) => "application_confirmed", Refusal.StrangersOfAnyRole),
         Case("get_invoice", (w, full) => new { invoiceId = w.UploadedInvoiceId, detail = Detail(full) }, (w, _) => w.UploadedInvoiceId.ToString(), Refusal.StrangersOfAnyRole),
