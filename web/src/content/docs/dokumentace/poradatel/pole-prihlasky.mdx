@@ -37,10 +37,10 @@ Když má skrytí důsledek, Tabormat ho napíše přímo k údaji.
 | Skrytý údaj | Co se změní |
 |---|---|
 | Datum narození | Tabormat nehlídá věkové omezení, v seznamech chybí věk a rodič nemůže povolit samostatný odchod dítěte. |
-| Státní občanství | Každé dítě se bere jako občan Česka. |
+| Státní občanství | Každé dítě se bere jako občan Česka. Rodné číslo se pak vyžaduje u všech. |
 | Zákonný zástupce | Přihláška patří účtu rodiče. Zprávy chodí na e-mail účtu a faktura je na jméno dítěte. |
 
-Rodné číslo se vyžaduje jen u dětí s českým občanstvím. Nastavíte-li zdravotní omezení jako povinné, musí rodič něco napsat, i kdyby jen „žádná“.
+Je-li rodné číslo povinné, vyžaduje se jen u dětí s českým občanstvím. Nastavíte-li zdravotní omezení jako povinné, musí rodič něco napsat, i kdyby jen „žádná“.
 
 ## Přidejte vlastní otázky
 
@@ -80,8 +80,8 @@ Papíry, které chcete kontrolovat a schvalovat, nedávejte do pole typu Soubor.
 
 ### Citlivý údaj
 
-Ptáte-li se na alergie, léky nebo jiné zdraví, zapněte u pole volbu **Citlivý údaj**. Odpověď pak neuvidí [AI asistent](/dokumentace/ai-asistent/), pokud ho
-používáte. Vy i rodič ji vidíte dál. U názvů jako „Alergie“ se volba zapne sama, můžete ji vypnout.
+Ptáte-li se na alergie, léky nebo jiné zdraví, zapněte u pole volbu **Citlivý údaj**. Odpověď pak neuvidí [AI asistent](/dokumentace/ai-asistent/), pokud mu
+nepovolíte přístup ke všem údajům. Vy i rodič ji vidíte dál. U názvů jako „Alergie“ se volba zapne sama, můžete ji vypnout.
 
 <DemoScreenshot name="poradatel-pole-citlive" alt="Dialog pole s názvem Alergie na jídlo a zvýrazněnou volbou citlivého údaje" />
 
@@ -93,16 +93,18 @@ trička. U pole typu Soubor tato volba není.
 ## Vlastní pole hotové akce
 
 U založené akce pole přidáte a upravíte v úpravě akce v kroku **Přihláška**, nebo v jejím detailu v **Nastavení** na záložce **Vlastní pole**. Na obou místech se
-ukládají hned.
+ukládají hned. Pořadí tu změníte číslem **Pořadí** v úpravě pole.
 
 <DemoScreenshot name="poradatel-pole-hotova-akce" alt="Vlastní pole letního tábora: velikost trička a s kým chce být dítě ve stanu" />
 
 ## Co změna udělá s odeslanými přihláškami
 
 - Nové nastavení platí pro přihlášky, které rodiče teprve odešlou. Odeslané zůstanou, jak jsou, a rodiče nemusí nic doplňovat.
-- Skryjete-li údaj, který už někdo vyplnil, u jeho přihlášky ho uvidíte dál.
+- Na novou otázku se Tabormat dřívějších rodičů sám nezeptá. Odpovědět mohou u otázky s volbou **Rodič může odpověď měnit i po odeslání přihlášky**, nebo když jim
+  přihlášku [vrátíte k doplnění](/dokumentace/poradatel/detail-prihlasky/#vraťte-přihlášku-k-doplnění). Schválenou přihlášku vrátit nejde.
+- Skryjete-li údaj, který už někdo vyplnil, u jeho přihlášky ho uvidíte dál. Výjimkou je rodné číslo: když ho skryjete, neuvidíte ho ani u starších přihlášek.
 - Vlastní pole, na které už někdo odpověděl, smazat nejde.
 
 <Aside type="tip">
-  Nastavte přihlášku dřív, než otevřete registraci. Kdo se přihlásil před změnou, na nové otázky už neodpoví; budete se ho muset zeptat e-mailem.
+  Nastavte přihlášku dřív, než otevřete registraci. Kdo se přihlásil před změnou, o nové otázce neví: budete mu muset napsat.
 </Aside>

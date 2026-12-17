@@ -10,6 +10,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
 
 Když rodič odpoví na e-mail z Tabormatu, najdete odpověď v menu pod položkou **Pošta**, rovnou u správné přihlášky. Nemusíte přecházet do jiného programu.
+Týká-li se e-mail víc dětí, přihlášku u zprávy [vyberete sami](#přiřaďte-zprávu-k-přihlášce).
 
 Aby sem zprávy chodily, musí být připojená vaše e-mailová schránka. Připojení popisuje kapitola [Nastavení pošty](/dokumentace/posta/). Nové zprávy se stahují zhruba každých pět minut.
 
@@ -25,6 +26,8 @@ nepřiřazené či archivované.
 1. Klepněte na konverzaci. Otevřou se zprávy od nejstarší po nejnovější, vedle nich přihláška, ke které patří.
 
    <DemoScreenshot name="poradatel-posta-konverzace" alt="Otevřená konverzace s rodičem a vedle ní přiřazená přihláška" />
+
+   Je-li u zprávy rámeček s upozorněním na odesílatele, přečtěte si nejdřív část [Věřte jen ověřenému odesílateli](#věřte-jen-ověřenému-odesílateli).
 
 2. Pod zprávami napište odpověď. Text, který posíláte často, vložíte výběrem **Rychlá odpověď**. Soubor přidáte tlačítkem **Přidat přílohy**.
 
@@ -60,13 +63,14 @@ Poslal-li rodič podepsaný formulář e-mailem, uložte ho k přihlášce. Nemu
 
 1. U přílohy klepněte na **Uložit k dokumentu…**, nebo na **Uložit do Dalších souborů…**, pokud nepatří mezi požadované dokumenty.
 
-   <DemoScreenshot name="poradatel-posta-priloha" alt="Zpráva s přílohou a zvýrazněným tlačítkem Uložit k dokumentu" />
+   <DemoScreenshot name="poradatel-posta-priloha" alt="Zpráva s podepsaným táborovým řádem v příloze a zvýrazněným tlačítkem Uložit k dokumentu" />
 
 2. Zkontrolujte přihlášku a vyberte, o který dokument jde.
 
-   <DemoScreenshot name="poradatel-posta-ulozit-dokument" alt="Dialog pro uložení přílohy k dokumentu přihlášky" />
+   <DemoScreenshot name="poradatel-posta-ulozit-dokument" alt="Dialog Uložit k dokumentu s vybranou přihláškou a dokumentem Podepsaný táborový řád" />
 
-3. Je-li dokument v pořádku, zaškrtněte **Schválit rovnou**. Jinak ho uložíte a zkontrolujete [později](/dokumentace/poradatel/dokumenty/).
+3. Klepněte na **Uložit dokument**. Na schválení počká, [zkontrolujete ho](/dokumentace/poradatel/dokumenty/) později. Je-li v pořádku už teď, zaškrtněte **Schválit rovnou** a klepněte
+   na **Uložit a schválit**. Jde to, jen když e-mail přišel z adresy, kterou se rodič přihlašuje, a není u něj upozornění **Odesílatel neprošel ověřením**.
 
 </Steps>
 

@@ -21,8 +21,8 @@ Nezaplacené faktury ze všech akcí otevřete dlaždicí **Neuhrazené faktury*
 
 ## Než vystavíte první fakturu
 
-V **Profilu** na záložce **Fakturační údaje** vyplňte název, adresu, IČO a číslo účtu. Bez IČO Tabormat fakturu nevystaví, bez čísla účtu na ní nebude QR kód
-k zaplacení. Logo na faktuře popisuje kapitola [Vlastní značka](/dokumentace/vlastni-znacka/).
+V **Profilu** na záložce **Fakturační údaje** vyplňte název, adresu, IČO a číslo účtu. Bez IČO Tabormat fakturu nevystaví, plátci DPH ani bez DIČ. Bez čísla účtu na ní
+nebude QR kód k zaplacení. Logo na faktuře popisuje kapitola [Vlastní značka](/dokumentace/vlastni-znacka/).
 
 Faktury dostávají čísla samy, třeba `20260001`. Chcete-li pro akci vlastní řadu, klepněte na záložce **Faktury** na **Číslování faktur**.
 
@@ -40,11 +40,12 @@ Fakturu jde vystavit jen ke schválené přihlášce, která ještě žádnou pl
 
    <DemoScreenshot name="poradatel-faktury-vystavit" alt="Dialog pro vystavení faktury s vybranou přihláškou" />
 
-3. U nové faktury klepněte na obálku (**Odeslat e-mailem**). Rodič dostane fakturu v PDF. Do té doby o ní neví.
+3. U nové faktury klepněte na obálku (**Odeslat e-mailem**). Rodič dostane fakturu v PDF. Do té doby mu o ní
+   e-mail nepřijde, ve svém účtu ji ale už vidí.
 
 </Steps>
 
-Rodič fakturu najde i ve svém účtu u přihlášky. QR kód načte v bankovní aplikaci a platbu nemusí opisovat.
+Rodič fakturu najde ve svém účtu u přihlášky. QR kód načte v bankovní aplikaci a platbu nemusí opisovat.
 
 ### Vystavte více faktur najednou
 
@@ -54,14 +55,19 @@ Klepněte na **Hromadné generování**, zaškrtněte děti a potvrďte. Vystave
 
 ### Použijte faktury z účetního programu
 
-Vystavujete-li faktury jinde, nahrajte jejich PDF. Jednu tlačítkem **Nahrát fakturu**, více najednou tlačítkem **Hromadné nahrání**. Soubory pojmenujte `jmeno_prijmeni.pdf`,
-Tabormat je sám přiřadí k dětem. Nahraná faktura nahradí tu, kterou už přihláška má.
+Vystavujete-li faktury jinde, nahrajte jejich PDF:
+
+- **Jednu** nahrajete tlačítkem **Nahrát fakturu**. Má-li už přihláška fakturu, zaškrtněte **Rozumím, chci nahradit stávající fakturu** a potvrďte tlačítkem
+  **Nahradit a nahrát**. Stará faktura se stornuje. Fakturu, na kterou už přišla platba, nahradit nejde.
+- **Více najednou** nahrajete tlačítkem **Hromadné nahrání**. Soubory pojmenujte jménem a příjmením dítěte i s háčky a čárkami, třeba `šimon_procházka.pdf`. Tabormat je
+  přiřadí k dětem, zbylé přiřaďte ručně. Částka a splatnost platí pro všechny soubory najednou, faktury s různou cenou proto nahrajte zvlášť. U dítěte, které už fakturu má,
+  se nic nezmění a výsledek ho započítá mezi ty, které se nahrát nepodařilo.
 
 ## Zaznamenejte platbu
 
 <Steps>
 
-1. Až peníze dorazí na účet, klepněte u faktury na **Zaznamenat platbu**.
+1. Až peníze dorazí na účet, klepněte u faktury na bankovku (**Zaznamenat platbu**).
 
 2. Zkontrolujte částku a potvrďte.
 
@@ -78,8 +84,8 @@ Zvláštní zálohovou fakturu Tabormat nevystavuje.
 
 ## Připomeňte nezaplacenou fakturu
 
-Den po splatnosti se faktura sama označí **Po splatnosti**. Upomínka se ale sama nepošle. Otevřete u faktury nabídku se třemi tečkami a klepněte na **Odeslat upomínku**. Odejde hned, bez
-dalšího potvrzení.
+Den po splatnosti se odeslaná faktura sama označí **Po splatnosti**. Upomínka se ale sama nepošle. Otevřete u faktury nabídku se třemi tečkami a klepněte na
+**Odeslat upomínku**. Odejde hned, bez dalšího potvrzení. Faktura, kterou jste rodiči ještě neposlali, po splatnosti nebude a upomínku nemá: nejdřív ji odešlete.
 
 <DemoScreenshot name="poradatel-faktury-menu" alt="Nabídka dalších akcí u faktury: náhled, upomínka a vrácení platby" />
 
@@ -106,11 +112,13 @@ platbu vraťte.
 
 Rodič dostane hned e-mail, proto peníze pošlete dřív. Vrácení zapisujete vždy za celou platbu. Vrátíte-li jen část, poznamenejte to do důvodu.
 
+Faktura tím nezmizí: zase čeká na zaplacení a Tabormat ji počítá mezi neuhrazené. Nemá-li už rodič nic platit, [stornujte ji](#stornujte-fakturu).
+
 ## Co znamenají stavy
 
 | Stav | Co znamená |
 |---|---|
-| **Vystaveno** | faktura existuje, rodič ji ještě nedostal |
+| **Vystaveno** | faktura existuje, rodič ji vidí ve svém účtu, ale e-mailem ji ještě nedostal |
 | **Odesláno** | rodič ji dostal e-mailem, čeká se na platbu |
 | **Částečně uhrazeno** | přišla jen část |
 | **Uhrazeno** | zaplaceno celé |

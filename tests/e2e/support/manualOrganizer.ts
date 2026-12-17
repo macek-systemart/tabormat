@@ -19,6 +19,8 @@ export const EVENTS = {
 const ORGANIZATION = { organizationName: 'Táborníci z Vysočiny, z.s.', shortName: 'Táborníci' };
 
 const demoUrl = (path: string) => `${E2E.demoUrl}${path}`;
+/** Hlavní instance stacku: jen ona stahuje poštu ze schránky pořadatele (support/inbox.ts). */
+export const mainUrl = (path: string) => `${E2E.apiUrl}${path}`;
 
 export interface OrganizerDemo {
   request: APIRequestContext;
@@ -96,21 +98,32 @@ export async function blur(page: Page): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-/** Účty zkušební organizace mají v adrese náhodné slovo (`zkouska-<slovo>-rodic1@`); na obrázku je bez něj, aby další běh dal stejný obrázek. */
-export async function hideTrialWord(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = texts.currentNode.nodeValue ?? '';
-      if (text.includes('zkouska-')) texts.currentNode.nodeValue = text.replace(/zkouska-[^-@]+-/g, '');
-    }
-  });
+/** Přepíše texty stránky i náhledu e-mailu v ní: co je v každém běhu jiné nebo patří jen stacku, na obrázek nesmí. */
+export async function rewriteTexts(page: Page, pattern: RegExp, replacement: string): Promise<void> {
+  await page.evaluate(
+    (change) => {
+      const frames = [...document.querySelectorAll('iframe')].map((frame) => frame.contentDocument?.body);
+      for (const root of [document.body, ...frames]) {
+        if (!root) continue;
+        const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) {
+          const text = texts.currentNode.nodeValue ?? '';
+          const changed = text.replace(change.pattern, change.replacement);
+          if (changed !== text) texts.currentNode.nodeValue = changed;
+        }
+      }
+    },
+    { pattern, replacement },
+  );
 }
 
-/** Malá akce s čekací listinou, která se neptá na rodné číslo, pojišťovnu ani zdraví. */
-export async function openSmallCamp(request: APIRequestContext, organizer: Session, name: string, capacity: number): Promise<string> {
+/** Účty zkušební organizace mají v adrese náhodné slovo (`zkouska-<slovo>-rodic1@`); na obrázku je bez něj, aby další běh dal stejný obrázek. */
+export const hideTrialWord = (page: Page): Promise<void> => rewriteTexts(page, /zkouska-[^-@]+-/g, '');
+
+/** Malá akce s čekací listinou, která se neptá na rodné číslo, pojišťovnu ani zdraví. Vznikne v demu, s `url = mainUrl` v hlavní instanci stacku. */
+export async function openSmallCamp(request: APIRequestContext, organizer: Session, name: string, capacity: number, url = demoUrl): Promise<string> {
   const day = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
-  const created = await call(request, 'POST', demoUrl('/api/camps'), {
+  const created = await call(request, 'POST', url('/api/camps'), {
     session: organizer,
     data: {
       name,
@@ -128,15 +141,22 @@ export async function openSmallCamp(request: APIRequestContext, organizer: Sessi
     expectStatus: 201,
   });
   const { campId } = (await created.json()) as { campId: string };
-  await call(request, 'PATCH', demoUrl(`/api/camps/${campId}/registration`), { session: organizer, data: { isOpen: true } });
+  await call(request, 'PATCH', url(`/api/camps/${campId}/registration`), { session: organizer, data: { isOpen: true } });
   return campId;
 }
 
-/** Rodič odešle na akci z `openSmallCamp` přihlášku dítěte. */
-export async function sendApplication(request: APIRequestContext, parent: Session, campId: string, child: { firstName: string; lastName: string }, guardian: { firstName: string; lastName: string }): Promise<string> {
-  const created = await call(request, 'POST', demoUrl(`/api/camps/${campId}/applications`), { session: parent, expectStatus: 201 });
+/** Rodič odešle na akci z `openSmallCamp` přihlášku dítěte (`url` stejné jako u akce). */
+export async function sendApplication(
+  request: APIRequestContext,
+  parent: Session,
+  campId: string,
+  child: { firstName: string; lastName: string },
+  guardian: { firstName: string; lastName: string },
+  url = demoUrl,
+): Promise<string> {
+  const created = await call(request, 'POST', url(`/api/camps/${campId}/applications`), { session: parent, expectStatus: 201 });
   const { applicationId } = (await created.json()) as { applicationId: string };
-  const application = (path: string) => demoUrl(`/api/applications/${applicationId}/${path}`);
+  const application = (path: string) => url(`/api/applications/${applicationId}/${path}`);
   await call(request, 'PUT', application('child'), {
     session: parent,
     data: { ...child, dateOfBirth: `${new Date().getFullYear() - 9}-03-07`, gender: 'Female', nationality: 'CZ' },
@@ -145,7 +165,7 @@ export async function sendApplication(request: APIRequestContext, parent: Sessio
     session: parent,
     data: { primaryGuardian: { ...guardian, relationship: 'Guardian', email: parent.email, phone: '+420 000 240 340', address: 'Hradní 2, 588 56 Telč' } },
   });
-  const privacy = (await (await call(request, 'GET', demoUrl(`/api/camps/${campId}/privacy-policy`))).json()) as CampPrivacyInfo;
+  const privacy = (await (await call(request, 'GET', url(`/api/camps/${campId}/privacy-policy`))).json()) as CampPrivacyInfo;
   await call(request, 'PUT', application('consents'), {
     session: parent,
     data: { dataProcessingConsent: true, campTermsConsent: true, organizerPrivacyPolicyConsent: true, ...consentVersions(privacy) },

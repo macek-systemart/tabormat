@@ -22,5 +22,5 @@ test('den nástupu', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await demo.open(`${camp}?tab=check-in`);
   await page.locator('[data-tab="check-in"] section').first().evaluate((counts) => counts.scrollIntoView({ block: 'start' }));
-  await shot(page, 'poradatel-nastup-telefon', { mark: page.locator('[data-check-in-table] tbody tr').first().locator('td').nth(1) });
+  await shot(page, 'poradatel-nastup-telefon', { mark: page.locator('[data-original-presented]').first() });
 });

@@ -28,7 +28,7 @@ test('pole přihlášky v průvodci: režimy polí', async ({ page, request }) =
   await shot(page, 'poradatel-pole-zastupci', { of: part('guardian1') });
   await setFieldMode(page, 'guardian1', 'Skryté');
   await blur(page);
-  await shot(page, 'poradatel-pole-skryte', { of: part('guardian1'), mark: page.locator('[data-field-mode="guardian1"]') });
+  await shot(page, 'poradatel-pole-skryte', { of: part('guardian1'), mark: applicationField(page, 'guardian1').locator('> div').first() });
 });
 
 test('vlastní pole v průvodci', async ({ page, request }) => {
