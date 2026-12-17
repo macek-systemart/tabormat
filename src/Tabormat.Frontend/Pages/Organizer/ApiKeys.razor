@@ -130,7 +130,7 @@
                         </div>
                     }
 
-                    <button type="submit" class="@PrimaryButtonClass" disabled="@(!CanCreate)" data-api-key-create>
+                    <button type="submit" class="@PrimaryButtonClass" disabled="@(!CanCreate)" @ref="_createButton" data-api-key-create>
                         <span class="material-symbols-outlined text-[20px]" aria-hidden="true">key</span>
                         @(_creating ? "Zakládám…" : "Založit klíč")
                     </button>
@@ -286,10 +286,12 @@
 
     private ElementReference _createdTitle;
     private ElementReference _newTitle;
+    private ElementReference _createButton;
     private ElementReference _listTitle;
     private readonly Dictionary<Guid, ElementReference> _revokeButtons = [];
 
     // The control that had the focus is gone after a step (the form gives way to the key, the row disappears): the focus goes to the heading of what replaced it.
+    // A refused key leaves the form, but the form was disabled while it was sent and so lost the focus: it goes to the button under the reason.
     private Func<ElementReference>? _refocus;
 
     private bool CanCreate => !_creating && !string.IsNullOrWhiteSpace(_name) && !string.IsNullOrEmpty(_password);
@@ -382,10 +384,12 @@
             _error = ApiServerError.MessageOr(ex, ex.StatusCode == 429
                 ? ApiServerError.PasswordCheckLimited
                 : "Klíč se nepodařilo založit. Zkuste to prosím znovu.");
+            _refocus = () => _createButton;
         }
         catch (Exception ex)
         {
             (_error, _) = ApiServerError.Describe(ex, "Klíč se nepodařilo založit. Zkuste to prosím znovu.");
+            _refocus = () => _createButton;
         }
         finally
         {

@@ -44,11 +44,12 @@ test.describe('REST API s klíčem', () => {
     await form.getByLabel(/^Název klíče/).fill(name);
     await form.getByRole('radio', { name: /^Čtení i zápis/ }).check();
 
-    await test.step('špatné heslo: hláška serveru, žádný klíč', async () => {
+    await test.step('špatné heslo: hláška serveru, žádný klíč, klávesnice pokračuje od tlačítka', async () => {
       problems.allowStatus('/api/api-keys', 400); // záměrně špatné heslo
       await form.getByLabel(/^Vaše heslo/).fill('Spatne-Heslo-123!');
       await create.click();
       await expect(page.locator('[data-api-key-error]')).toContainText('Heslo je nesprávné.');
+      await expect(create).toBeFocused();
     });
 
     const key = await test.step('správné heslo: klíč se ukáže jednou a jde zkopírovat', async () => {

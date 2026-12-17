@@ -60,7 +60,7 @@ public class AiAssistantTests
             Assert.That(cut.FindAll("h1").Select(h => h.TextContent.Trim()), Is.EqualTo(new[] { "AI asistent" }));
             Assert.That(cut.FindAll("h2").Select(h => h.TextContent.Trim()), Is.EqualTo(new[]
             {
-                "Jak připojit", "Připojené aplikace", "Poslední akce AI", "Ukázkové pokyny", "Co AI nikdy neuvidí",
+                "Jak připojit", "Připojené aplikace", "Poslední akce AI", "Ukázkové pokyny", "Co AI neuvidí",
             }));
         });
     }
@@ -76,7 +76,7 @@ public class AiAssistantTests
 
         Assert.That(cut.FindAll("h2").Select(h => h.TextContent.Trim()), Is.EqualTo(new[]
         {
-            "Návrhy od AI asistenta", "Jak připojit", "Připojené aplikace", "Poslední akce AI", "Ukázkové pokyny", "Co AI nikdy neuvidí",
+            "Návrhy od AI asistenta", "Jak připojit", "Připojené aplikace", "Poslední akce AI", "Ukázkové pokyny", "Co AI neuvidí",
         }));
     }
 
@@ -189,7 +189,7 @@ public class AiAssistantTests
             Assert.That(section.QuerySelector("h2")!.TextContent, Is.EqualTo("Co AI uvidí"));
             Assert.That(section.QuerySelectorAll("li").Select(li => li.TextContent), Is.EqualTo(AiConsent.SeenWithAllData));
             Assert.That(section.TextContent, Does.Contain(AiConsent.AllDataText).And.Contain(AiConsent.NeverSeenWithAllDataText).And.Contain("zpracovává její poskytovatel"));
-            Assert.That(cut.Markup, Does.Not.Contain("Co AI nikdy neuvidí"));
+            Assert.That(cut.Markup, Does.Not.Contain("Co AI neuvidí"));
         });
     }
 

@@ -8,7 +8,7 @@ import { waitForAppReady } from '../../support/ready';
 import { openMenuLink, toast } from '../../support/ui';
 
 // Záložka AI asistent (D-108, D-119) pro každou roli: položka menu, adresa serveru (stejná, jakou API oznamuje v metadatech),
-// kopírování, návod, ukázkové pokyny podle role a co AI nikdy neuvidí, a seznam „Poslední akce AI“ (B-359, D-120): volání nástroje, který zapisuje,
+// kopírování, návod, ukázkové pokyny podle role a co AI neuvidí, a seznam „Poslední akce AI“ (B-359, D-120): volání nástroje, který zapisuje,
 // je v něm s aplikací, nástrojem slovy uživatele a výsledkem. Připojení a odpojení aplikace zkouší flows/ai-connection, vzhled v seznamu
 // s připojenými aplikacemi a akcemi (mobil, tmavé téma) specs/ai-assistant-screens.
 
@@ -80,7 +80,7 @@ for (const { role, home, prompts } of ROLES) {
     }
     await expect(page.locator('[data-prompt-safeguard-texts]')).toHaveCount(role === 'organizer' ? 1 : 0);
 
-    // Co AI nikdy neuvidí (o zásadách platformy už stránka nemluví: platforma žádné zásady nemá, zásady jsou organizace instance).
+    // Co AI neuvidí (o zásadách platformy už stránka nemluví: platforma žádné zásady nemá, zásady jsou organizace instance).
     await expect(page.locator('[data-never-seen]')).toContainText('rodná čísla');
     await expect(page.locator('[data-privacy-link]')).toHaveCount(0);
     problems.assertClean();

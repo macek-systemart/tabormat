@@ -131,7 +131,8 @@ public class ConnectAiTests
         var never = Text(cut, "[data-consent-never]");
         Assert.Multiple(() =>
         {
-            Assert.That(never, Does.Contain("Co AI nikdy neuvidí"));
+            Assert.That(never, Does.Contain("Co AI neuvidí"));
+            Assert.That(never, Does.Contain(AiConsent.NeverSeenUntilText), "the organizer may give the access later, to the connected applications too");
             Assert.That(never, Does.Contain("rodná čísla"));
             Assert.That(never, Does.Contain("zdravotní"));
             Assert.That(never, Does.Contain("pojišťovnu"));
@@ -155,7 +156,7 @@ public class ConnectAiTests
         {
             Assert.That(scope.GetAttribute("data-ai-data-scope"), Is.EqualTo("all"));
             Assert.That(scope.TextContent, Does.Contain("Co AI uvidí").And.Contain(AiConsent.AllDataText).And.Contain("rodná čísla"));
-            Assert.That(cut.Markup, Does.Not.Contain("Co AI nikdy neuvidí"));
+            Assert.That(cut.Markup, Does.Not.Contain("Co AI neuvidí").And.Not.Contain(AiConsent.NeverSeenUntilText));
             Assert.That(_features.Invalidations, Is.EqualTo(1), "asked anew: the organizer may have turned the access on since this browser asked");
         });
     }

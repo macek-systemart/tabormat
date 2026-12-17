@@ -127,7 +127,7 @@ for (const variant of VARIANTS) {
     await useSession(page, await world.session(variant.role));
     await openConsent(page, pending.requestId);
 
-    // Obsah stránky je stejný v každém viewportu a tématu: kdo žádá, kam se vrátíte, jaký účet, věta proti phishingu, co AI nikdy neuvidí.
+    // Obsah stránky je stejný v každém viewportu a tématu: kdo žádá, kam se vrátíte, jaký účet, věta proti phishingu, co AI neuvidí.
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Připojení AI aplikace');
     await expect(page.locator('[data-client-name]')).toHaveText(variant.name);
     await expect(page.locator('[data-phishing-warning]')).toContainText(PHISHING_SENTENCE);

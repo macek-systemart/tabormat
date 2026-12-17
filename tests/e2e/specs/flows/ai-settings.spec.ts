@@ -321,7 +321,7 @@ test('přístup AI ke všem údajům: potvrzení bez hesla, AI rodiče přečte 
       await parentPage.goto('/ai-asistent');
       await waitForAppReady(parentPage);
       await expect(parentPage.getByRole('heading', { name: 'Co AI uvidí' })).toBeVisible();
-      await expect(parentPage.getByRole('heading', { name: 'Co AI nikdy neuvidí' })).toHaveCount(0);
+      await expect(parentPage.getByRole('heading', { name: 'Co AI neuvidí' })).toHaveCount(0);
     } finally {
       await parentContext.close();
     }

@@ -16,7 +16,7 @@ public static class AiConsent
         + "Pokud vám odkaz na tuto stránku někdo poslal, připojení zamítněte: k vašim údajům by se mohl dostat on, i když je aplikace ověřená.";
 
     /// <summary>
-    /// What the AI never gets whatever the user approves (D-108), unless the organizer gave the AI applications access to every value: the list of the consent page and of
+    /// What the AI does not get whatever the user approves (D-108), unless the organizer gave the AI applications access to every value: the list of the consent page and of
     /// the tab of the AI assistant, one text so the two cannot disagree.
     /// </summary>
     public static IReadOnlyList<string> NeverSeen { get; } =
@@ -27,6 +27,13 @@ public static class AiConsent
         "vlastní pole formulářů, která pořadatel označil jako citlivá",
         "hesla k účtům",
     ];
+
+    /// <summary>
+    /// Under <see cref="NeverSeen"/>: how long the list holds. The organizer may give the access later and it then holds for the connected applications too, so whoever
+    /// approves the connection must know that the list is not a promise for ever.
+    /// </summary>
+    public const string NeverSeenUntilText =
+        "Platí to, dokud pořadatel nepovolí AI přístup ke všem údajům. Pak je uvidí i aplikace, které už jsou připojené. Hesla k účtům neuvidí ani potom.";
 
     /// <summary>What is said instead when the organizer gave the AI applications access to every value (<c>AiReadsAllData</c> of the instance).</summary>
     public const string AllDataText =

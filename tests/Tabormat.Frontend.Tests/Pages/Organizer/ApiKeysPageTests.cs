@@ -1,5 +1,6 @@
 using Bunit;
 using Fluxor;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Pages.Organizer;
@@ -134,6 +135,9 @@ public class ApiKeysPageTests
     {
         _api.CreateError = ApiErrorResponses.ServiceError(400, "Heslo je nesprávné.");
         var cut = RenderPage();
+        // bUnit prints the id of an ElementReference only in the render that created the element.
+        var buttonRef = cut.Find("[data-api-key-create]").GetAttribute("blazor:elementReference");
+        Assert.That(buttonRef, Is.Not.Null.And.Not.Empty);
         Fill(cut);
 
         cut.Find("[data-api-key-form]").Submit();
@@ -144,6 +148,8 @@ public class ApiKeysPageTests
             Assert.That(cut.Find("[data-api-key-form] input[type='text']").GetAttribute("value"), Is.EqualTo("Účetní program"));
             Assert.That(cut.FindAll("[data-api-key-created]"), Is.Empty);
         });
+        // The form was disabled while it was sent, so the browser dropped the focus to the page.
+        cut.WaitForAssertion(() => Assert.That(((ElementReference)_ctx.JSInterop.VerifyFocusAsyncInvoke().Arguments[0]!).Id, Is.EqualTo(buttonRef)));
     }
 
     // The limiter of the password checks answers 429 without a body: "try again" would only extend the block.
