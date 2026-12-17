@@ -24,8 +24,8 @@ O každém novém klíči přijde pořadateli e-mail a záznam je i v posledníc
 
 <Aside type="caution">
   Klíč otevře data všech vašich akcí. Nedávejte ho do adresy, do kódu webové stránky, do sdílené tabulky ani do
-  repozitáře. Když unikne, hned ho na stránce REST API **odvolejte**: přestane platit okamžitě. Změna hesla k účtu klíče
-  neruší.
+  repozitáře. Když unikne, hned ho na stránce REST API **odvolejte**: přestane platit okamžitě. Změna ani obnova hesla
+  k účtu klíče neruší; aplikace po ní jen řekne, kolik klíčů dál platí.
 </Aside>
 
 ## První volání
@@ -137,8 +137,10 @@ rodičů, adresy zástupců a odpovědi na otázky označené jako citlivé. Obj
 
 Nahrané soubory, přílohy e-mailů, exporty, přihlášku k tisku a fakturu v PDF takový klíč nestáhne (403).
 
-- Rodné číslo napsané ve volném textu nebo v e-mailu nahradí text `[rodné číslo skryto]`. Text s touto náhradou
-  nezapisujte zpátky, přepsali byste původní znění.
+- Rodné číslo napsané ve volném textu nebo v e-mailu nahradí text `[rodné číslo skryto]` a neviditelné znaky se z textů
+  odeberou. Text s touto náhradou nezapisujte zpátky, přepsali byste původní znění.
+- Z e-mailu dostane klíč jen text v poli `textBody`. Formátovanou podobu (`safeHtml`) odpověď vynechá, protože formátování
+  může rodné číslo rozdělit tak, že by ho náhrada nepoznala.
 - Jiné citlivé věci, které rodič napíše do e-mailu nebo do volného textu, Tabormat nepozná a klíč je přečte.
 - Zaškrtnutí nejde u hotového klíče změnit: založte nový a starý odvolejte.
 

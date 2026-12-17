@@ -19840,6 +19840,13 @@
                 "$ref": "#/components/schemas/InboxReplyDraftResponse"
               }
             ]
+          },
+          "hiddenFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Názvy citlivých polí, která odpověď klíči bez citlivých údajů vynechala. Když se nic nevynechalo, pole chybí."
           }
         }
       },

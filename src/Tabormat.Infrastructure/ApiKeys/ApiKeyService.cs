@@ -81,6 +81,12 @@ public sealed class ApiKeyService(
         return ([.. keys.Select(Map)], null, 200);
     }
 
+    public Task<int> CountWorkingAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var now = UtcNow;
+        return db.ApiKeys.CountAsync(k => k.UserId == userId && k.RevokedAt == null && (k.ExpiresAt == null || k.ExpiresAt > now), cancellationToken);
+    }
+
     public async Task<(CreateApiKeyResponse? Response, string? Error, int StatusCode)> CreateAsync(
         Guid userId, CreateApiKeyRequest request, string clientNetwork, CancellationToken cancellationToken = default)
     {
@@ -106,12 +112,12 @@ public sealed class ApiKeyService(
                 return (null, WrongPasswordError, 400);
         }
 
-        var now = UtcNow;
-        if (await db.ApiKeys.CountAsync(k => k.UserId == userId && k.RevokedAt == null && (k.ExpiresAt == null || k.ExpiresAt > now), cancellationToken) >= MaxActiveKeys)
+        if (await CountWorkingAsync(userId, cancellationToken) >= MaxActiveKeys)
         {
             return (null, TooManyError, 409);
         }
 
+        var now = UtcNow;
         var secret = OAuthTokens.NewToken(OAuthTokens.ApiKeyPrefix);
         var key = new ApiKey
         {

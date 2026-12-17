@@ -195,7 +195,7 @@ public class AuthController : ControllerBase
     [DemoBlocked(DemoTexts.Accounts)]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ResetPasswordResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
     {
@@ -206,14 +206,9 @@ public class AuthController : ControllerBase
 
         // Síť, ze které reset proběhl, je na čas vyjmutá ze stropu neúspěšných přihlášení účtu (LoginLockout).
         var clientNetwork = ClientNetwork.PartitionKey(HttpContext.Connection.RemoteIpAddress);
-        var (error, statusCode) = await _authService.ResetPasswordAsync(request, clientNetwork, cancellationToken);
+        var (response, error, _) = await _authService.ResetPasswordAsync(request, clientNetwork, cancellationToken);
 
-        if (error is not null)
-        {
-            return BadRequest(new { Error = error });
-        }
-
-        return Ok(new MessageResponse { Message = "Heslo bylo úspěšně resetováno." });
+        return response is null ? BadRequest(new { Error = error }) : Ok(response);
     }
 
     /// <summary>
@@ -282,7 +277,7 @@ public class AuthController : ControllerBase
     [DemoBlocked(DemoTexts.Accounts)]
     [Authorize]
     [EnableRateLimiting("password-check")]
-    [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ChangePasswordResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]

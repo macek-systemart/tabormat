@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Tabormat.Api.ApiKeys;
+using Tabormat.Api.Mcp;
 using Tabormat.Api.RateLimiting;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
+using Tabormat.Shared;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
@@ -193,7 +195,7 @@ public class InboxController : ControllerBase
             return Forbid();
 
         var (response, error, statusCode) = await _inbox.GetAsync(organizerId, userId, _currentUserService.IsAdmin, emailId, cancellationToken);
-        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+        return response is null ? this.ServiceError(error, statusCode) : Ok(ForCaller(response));
     }
 
     /// <summary>
@@ -235,7 +237,7 @@ public class InboxController : ControllerBase
         var (response, error, statusCode) = await _inbox.AssignAsync(
             organizerId, userId, _currentUserService.IsAdmin, emailId, request, cancellationToken);
 
-        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+        return response is null ? this.ServiceError(error, statusCode) : Ok(ForCaller(response));
     }
 
     /// <summary>
@@ -431,5 +433,16 @@ public class InboxController : ControllerBase
         // What the sender sent is never shown by the browser: it is saved, and not guessed to be something else.
         Response.Headers.XContentTypeOptions = "nosniff";
         return File(download.Content, download.ContentType, download.FileName);
+    }
+
+    /// <summary>A key without the sensitive data does not get the HTML of an e-mail (<see cref="SensitiveDataAttribute"/>): of a message that has nothing else it reads the text, like the AI assistant.</summary>
+    private InboxMessageDetailResponse ForCaller(InboxMessageDetailResponse message)
+    {
+        if (ApiKeyAuth.HidesSensitiveData(User) && string.IsNullOrWhiteSpace(message.TextBody))
+        {
+            message.TextBody = McpUntrusted.HtmlToText(message.SafeHtml);
+        }
+
+        return message;
     }
 }

@@ -64,11 +64,11 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<MessageResponse> ResendVerificationCodeAsync(ResendVerificationCodeRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<LoginResponse> LoginAsync(LoginRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<MessageResponse> ForgotPasswordAsync(ForgotPasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
-    public virtual Task<MessageResponse> ResetPasswordAsync(ResetPasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ResetPasswordResponse> ResetPasswordAsync(ResetPasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<PasswordResetTokenStatusResponse> ValidateResetPasswordTokenAsync(ValidateResetPasswordTokenRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CurrentUserResponse> GetCurrentUserAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<LoginResponse> RefreshTokenAsync(RefreshTokenRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
-    public virtual Task<LoginResponse> ChangePasswordAsync(ChangePasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ChangePasswordResponse> ChangePasswordAsync(ChangePasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<MessageResponse> RevokeTokenAsync(RevokeTokenRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<BackupOverviewResponse> GetBackupOverviewAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<BackupDownloadLinkResponse> CreateBackupDownloadLinkAsync(CreateBackupDownloadLinkRequest body, CancellationToken cancellationToken = default) => throw Unexpected();

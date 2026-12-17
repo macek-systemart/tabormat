@@ -18,6 +18,9 @@ public interface IApiKeyService
     /// <summary>The keys of the organizer that are not revoked (the expired ones too, so he sees why a program stopped), newest first.</summary>
     Task<(IReadOnlyList<ApiKeyResponse>? Keys, string? Error, int StatusCode)> ListAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>How many keys of the user work now (not revoked, not expired); 0 for a user who can have none.</summary>
+    Task<int> CountWorkingAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Makes a key after the password of the account is confirmed (checked like a sign-in): a wrong one 400 and an entry of the audit, a locked check 429, too many keys 409. The new key goes to the audit
     /// and to the sign-in address. <paramref name="clientNetwork"/> is the network of the client (<c>ClientNetwork.PartitionKey</c>).

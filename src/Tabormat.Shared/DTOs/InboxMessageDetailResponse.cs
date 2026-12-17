@@ -43,7 +43,11 @@ public class InboxMessageDetailResponse
 
     public string TextBody { get; set; } = string.Empty;
 
-    /// <summary>Sanitized HTML of the body for the sandboxed frame; null when the message has no HTML body.</summary>
+    /// <summary>
+    /// Sanitized HTML of the body for the sandboxed frame; null when the message has no HTML body. Sensitive as a whole: a tag or an entity may split a birth number, which only the text of it shows, so a key
+    /// without the sensitive data reads <see cref="TextBody"/> (for a message that has only HTML, the text of the HTML).
+    /// </summary>
+    [SensitiveData]
     public string? SafeHtml { get; set; }
 
     public List<InboxAttachmentResponse> Attachments { get; set; } = [];

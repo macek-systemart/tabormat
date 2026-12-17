@@ -41,7 +41,9 @@ instance ani veřejné demo a do hlášení nikdy nevkládejte skutečné osobn�
   serveru),
 - infrastruktura hostingů (Render, Railway, poskytovatelé serverů) a poštovních serverů organizací,
 - zahlcení služby objemem provozu, spam, sociální inženýrství a fyzický přístup,
-- výstupy automatických skenerů bez ukázky skutečného dopadu.
+- výstupy automatických skenerů bez ukázky skutečného dopadu,
+- klíč REST API, který platí i po změně nebo obnově hesla: je to záměr, aby program nepřestal fungovat. Aplikace po změně
+  hesla řekne, kolik klíčů dál platí, a klíč přestane platit hned po odvolání na stránce REST API.
 
 ## Opravy a podporované verze
 

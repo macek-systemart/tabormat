@@ -35,6 +35,7 @@ public class AuthService : IAuthService
     private readonly InstanceSettings _instance;
     private readonly TimeProvider _timeProvider;
     private readonly IDemoMode _demo;
+    private readonly IApiKeyService _apiKeys;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
@@ -58,6 +59,7 @@ public class AuthService : IAuthService
         IOptions<InstanceSettings> instanceSettings,
         TimeProvider timeProvider,
         IDemoMode demo,
+        IApiKeyService apiKeys,
         ILogger<AuthService> logger)
     {
         _userRepository = userRepository;
@@ -80,6 +82,7 @@ public class AuthService : IAuthService
         _instance = instanceSettings.Value;
         _timeProvider = timeProvider;
         _demo = demo;
+        _apiKeys = apiKeys;
         _logger = logger;
     }
 
@@ -471,7 +474,7 @@ public class AuthService : IAuthService
         return user is null ? null : (matchingToken, user);
     }
 
-    public async Task<(string? Error, int StatusCode)> ResetPasswordAsync(
+    public async Task<(ResetPasswordResponse? Response, string? Error, int StatusCode)> ResetPasswordAsync(
         ResetPasswordRequest request,
         string clientNetwork,
         CancellationToken cancellationToken = default)
@@ -480,13 +483,13 @@ public class AuthService : IAuthService
         var resettable = await FindResettableAccountAsync(request.Token, cancellationToken);
         if (resettable is null)
         {
-            return (invalidTokenError, 400);
+            return (null, invalidTokenError, 400);
         }
 
         // Validate new password
         if (!_passwordHasher.ValidatePasswordRequirements(request.NewPassword))
         {
-            return ("Heslo nesplňuje požadavky. Musí mít alespoň 8 znaků.", 400);
+            return (null, "Heslo nesplňuje požadavky. Musí mít alespoň 8 znaků.", 400);
         }
 
         // Update user's password
@@ -509,6 +512,7 @@ public class AuthService : IAuthService
         }
 
         await RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
+        var workingApiKeys = await _apiKeys.CountWorkingAsync(user.Id, cancellationToken);
 
         await _userRepository.SaveChangesAsync(cancellationToken);
         await _passwordResetTokenRepository.SaveChangesAsync(cancellationToken);
@@ -520,7 +524,7 @@ public class AuthService : IAuthService
         await _loginThrottleRepository.ClearAsync(accountKey, cancellationToken);
         await _loginThrottleRepository.GrantAfterResetAsync(accountKey, clientNetwork, UtcNow(), cancellationToken);
 
-        return (null, 200);
+        return (new ResetPasswordResponse { Message = "Heslo bylo úspěšně resetováno.", WorkingApiKeys = workingApiKeys }, null, 200);
     }
 
     public async Task<(CurrentUserResponse? Response, string? Error, int StatusCode)> GetCurrentUserAsync(
@@ -641,7 +645,7 @@ public class AuthService : IAuthService
         return (null, 200);
     }
 
-    public async Task<(LoginResponse? Response, string? Error, int StatusCode)> ChangePasswordAsync(
+    public async Task<(ChangePasswordResponse? Response, string? Error, int StatusCode)> ChangePasswordAsync(
         Guid userId,
         ChangePasswordRequest request,
         string clientNetwork,
@@ -674,7 +678,8 @@ public class AuthService : IAuthService
         // Server nepozná, který refresh token patří volajícímu: odvolá všechny (ukradená session změnu hesla
         // nepřežije) a volajícímu vydá nový pár, takže jeho session pokračuje. Vše se uloží jedním SaveChanges.
         await RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
-        var response = await CreateSessionAsync(user, cancellationToken);
+        var response = await CreateSessionAsync<ChangePasswordResponse>(user, cancellationToken);
+        response.WorkingApiKeys = await _apiKeys.CountWorkingAsync(user.Id, cancellationToken);
 
         await _userRepository.SaveChangesAsync(cancellationToken);
 
@@ -684,13 +689,17 @@ public class AuthService : IAuthService
     public Task<LoginResponse> StartSessionAsync(User user, CancellationToken cancellationToken = default) =>
         CreateSessionAsync(user, cancellationToken);
 
+    private Task<LoginResponse> CreateSessionAsync(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null) =>
+        CreateSessionAsync<LoginResponse>(user, cancellationToken, rotatedFrom);
+
     /// <summary>
     /// Vydá uživateli nový access token (JWT) a refresh token. Refresh token se jen přidá do kontextu, uloží ho
     /// volající (spolu s ostatními změnami requestu). Bez <paramref name="rotatedFrom"/> začíná nová relace s absolutním
     /// stropem <see cref="RefreshTokenSettings.MaxSessionDays"/>; rotace pokračuje v relaci svého předchůdce a platnost
     /// nového tokenu ten strop nepřekročí.
     /// </summary>
-    private async Task<LoginResponse> CreateSessionAsync(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null)
+    private async Task<TResponse> CreateSessionAsync<TResponse>(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null)
+        where TResponse : LoginResponse, new()
     {
         // Check if user has an organizer profile (needed for JWT claims)
         var organizer = await _organizerRepository.GetByUserIdAsync(user.Id, cancellationToken);
@@ -719,7 +728,7 @@ public class AuthService : IAuthService
             SessionExpiresAt = sessionExpiresAt
         }, cancellationToken);
 
-        return new LoginResponse
+        return new TResponse
         {
             Token = token,
             RefreshToken = rawRefreshToken,

@@ -92,8 +92,10 @@ ten, kdo ji připojil: i rodná čísla, zdravotní údaje, adresy, poznámky a 
 
 - Volba platí pro celou instanci, tedy i pro AI aplikace rodičů. Rodičova AI ale dál čte jen jeho vlastní přihlášky
   a pořadatelova jen jeho akce.
-- Pole, které akce v přihlášce skrývá, zůstává skryté i pro AI. Historie změn citlivé hodnoty neukazuje, protože je
-  Tabormat neukládá.
+- Pole, které akce v přihlášce skrývá, zůstává skryté i pro AI.
+- Historie změn neukládá rodné číslo, pojišťovnu, zdravotní omezení a odpovědi na otázky, které byly v době změny
+  označené jako citlivé, takže je v ní neuvidí ani AI. Původní i nové adresy zástupců a odpovědi na otázky, které jste
+  jako citlivé označili až později, v historii jsou a AI je přečte.
 - Dokumenty dál schvaluje jen člověk a text od AI se k rodiči bez kliknutí člověka nedostane.
 - Zapnutí a vypnutí se zapíše do posledních akcí na stránce **Zálohy**, přečtené hodnoty se nikam nezapisují.
 

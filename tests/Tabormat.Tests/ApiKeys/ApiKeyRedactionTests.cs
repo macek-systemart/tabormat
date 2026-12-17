@@ -92,6 +92,37 @@ public class ApiKeyRedactionTests
         Assert.That(json.Split(McpText.BirthNumberMask), Has.Length.EqualTo(6));
     }
 
+    /// <summary>A character nobody sees in the middle of the number must not carry it past the mask.</summary>
+    [TestCase("\u200B", TestName = "ABirthNumberSplitByAZeroWidthSpace_IsMasked")]
+    [TestCase("\u2060", TestName = "ABirthNumberSplitByAWordJoiner_IsMasked")]
+    [TestCase("\u00AD", TestName = "ABirthNumberSplitByASoftHyphen_IsMasked")]
+    [TestCase("\U000E0001", TestName = "ABirthNumberSplitByATagCharacter_IsMasked")]
+    public void ABirthNumberSplitByAnInvisibleCharacter_IsMasked(string invisible)
+    {
+        var consents = new { Text = $"Máme číslo 1405{invisible}03/00{invisible}33.", List = new List<string> { $"140503{invisible}/0033" } };
+
+        var json = JsonSerializer.Serialize(consents, Options);
+
+        Assert.That(JsonNode.Parse(json)!["text"]!.GetValue<string>(), Is.EqualTo($"Máme číslo {McpText.BirthNumberMask}."));
+        Assert.That(JsonNode.Parse(json)!["list"]![0]!.GetValue<string>(), Is.EqualTo(McpText.BirthNumberMask));
+    }
+
+    /// <summary>The HTML of an e-mail shows a number that its source splits with a tag or an entity, so the mask would not see it: the HTML does not go out at all.</summary>
+    [TestCase("140503<b>/0033</b>")]
+    [TestCase("140503&#47;0033")]
+    [TestCase("140503&nbsp;/0033")]
+    public void TheHtmlOfAnEmail_IsLeftOut(string html)
+    {
+        var message = Write(new InboxMessageDetailResponse { TextBody = "Dobrý den", SafeHtml = $"<p>{html}</p>" });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(message.ToJsonString(), Does.Not.Contain("140503"));
+            Assert.That(message["textBody"]!.GetValue<string>(), Is.EqualTo("Dobrý den"));
+            Assert.That(Hidden(message), Is.EqualTo(new[] { "safeHtml" }));
+        });
+    }
+
     /// <summary>Ten digits of a payment can look like a birth number; a masked symbol or number of an invoice would be an error in somebody's accounting.</summary>
     [Test]
     public void AnIdentifier_StaysAsItIs()

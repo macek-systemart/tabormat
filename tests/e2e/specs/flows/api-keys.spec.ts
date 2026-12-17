@@ -121,4 +121,63 @@ test.describe('REST API s klíčem', () => {
 
     problems.assertClean();
   });
+
+  test('nové heslo klíč neruší: stránka po obnově i změně hesla řekne, že dál platí, a vede na jeho odvolání', async ({ page, problems, request }) => {
+    const org = await api.registerOrganizer(request);
+    const name = api.e2eName('Tabulka');
+    const created = await api.call(request, 'POST', '/api/api-keys', { session: org, data: { name, access: 'Read', password: E2E.password }, expectStatus: 201 });
+    const key = (await created.json()).secret as string;
+    const afterReset = 'E2e-Obnovene-Heslo-456!';
+    const afterChange = 'E2e-Zmenene-Heslo-789!';
+    const notice = page.locator('[data-working-api-keys]');
+
+    await test.step('obnova hesla odkazem z e-mailu: odkaz na klíče vede přes přihlášení zpátky na ně', async () => {
+      await request.post(`${E2E.apiUrl}/api/auth/forgot-password`, { data: { email: org.email } });
+      const mail = await waitForMailWithSubject(request, org.email, 'reset hesla');
+      await page.goto(/href="([^"]*\/auth\/reset-password#token=[^"]+)"/.exec(mail.HTML)![1].replace(/&amp;/g, '&'));
+      await waitForAppReady(page);
+      await page.getByLabel(/^Nové heslo/).fill(afterReset);
+      await page.getByLabel(/^Potvrzení hesla/).fill(afterReset);
+      await page.getByRole('button', { name: 'Nastavit nové heslo' }).click();
+
+      await expect(notice.getByRole('heading', { name: 'Heslo je změněné' })).toBeFocused();
+      await expect(notice).toContainText('Dál platí 1 klíč REST API');
+      expect(await seriousA11yViolations(page), 'axe-core: klíč platí po obnově hesla').toEqual([]);
+      await notice.getByRole('link', { name: 'Zkontrolovat klíče API' }).click();
+      await page.getByLabel(/^E-mail/).fill(org.email);
+      await page.getByLabel(/^Heslo/).fill(afterReset);
+      await page.getByRole('button', { name: 'Přihlásit se' }).click();
+      await expect(page).toHaveURL(/\/organizer\/api$/);
+      await expect(page.locator('[data-api-key]').filter({ hasText: name })).toBeVisible();
+    });
+
+    await test.step('změna hesla: relace pokračuje, klíč jde hned odvolat a další změna už nic nehlásí', async () => {
+      await page.goto('/auth/change-password');
+      await waitForAppReady(page);
+      await changePassword(afterReset, afterChange);
+      await expect(notice).toContainText('Dál platí 1 klíč REST API');
+      expect(await seriousA11yViolations(page), 'axe-core: klíč platí po změně hesla').toEqual([]);
+      expect((await withKey(request, key, 'GET', '/api/auth/me')).status(), 'klíč platí dál').toBe(200);
+
+      await notice.getByRole('link', { name: 'Zkontrolovat klíče API' }).click();
+      await page.getByRole('button', { name: `Odvolat klíč ${name}` }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Odvolat' }).click();
+      await expect(page.locator('[data-api-key]')).toHaveCount(0);
+
+      await page.goto('/auth/change-password');
+      await waitForAppReady(page);
+      await changePassword(afterChange, afterReset);
+      await expect(toast(page, 'Heslo úspěšně změněno', 'success')).toBeVisible();
+      await expect(page).not.toHaveURL(/change-password/);
+    });
+
+    problems.assertClean();
+
+    async function changePassword(current: string, next: string) {
+      await page.getByLabel(/^Aktuální heslo/).fill(current);
+      await page.getByLabel(/^Nové heslo/).fill(next);
+      await page.getByLabel(/^Potvrzení nového hesla/).fill(next);
+      await page.getByRole('button', { name: 'Změnit heslo' }).click();
+    }
+  });
 });

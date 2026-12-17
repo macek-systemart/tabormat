@@ -11,8 +11,10 @@ using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Controllers;
 using Tabormat.Api.IntegrationTests.Infrastructure;
 using Tabormat.Api.IntegrationTests.Mcp;
+using Tabormat.Api.Mcp;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
+using Tabormat.Domain.Entities;
 using Tabormat.Infrastructure.ApiKeys;
 using Tabormat.Infrastructure.Services;
 using Tabormat.Shared.DTOs;
@@ -219,16 +221,42 @@ public class ApiKeyTests
         Assert.That(await ExpiredAsync(), Is.Null);
     }
 
-    [Test]
-    public async Task ANewPassword_KeepsTheKey()
+    /// <summary>A key is not a session: a new password keeps it, so both answers say how many keys still work. A revoked and an expired key are not counted.</summary>
+    [TestCase(false, TestName = "AChangedPassword_KeepsTheKeys_AndSaysHowMany")]
+    [TestCase(true, TestName = "AResetPassword_KeepsTheKeys_AndSaysHowMany")]
+    public async Task ANewPassword_KeepsTheKeys_AndSaysHowMany(bool byTheLinkOfAnEmail)
     {
         var organizer = await _factory.RegisterOrganizerAsync();
+        var ended = await organizer.CreateApiKeyAsync();
+        await organizer.Client.DeleteAsync($"/api/api-keys/{ended.Key.Id}");
+        await organizer.CreateApiKeyAsync(validDays: 1);
+        _time.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
+        organizer = await _factory.LoginAsync(organizer.Email, Sessions.Password);
+
+        Assert.That(await SetPasswordAsync("Nove-Heslo-456!"), Is.Zero, "a revoked and an expired key do not work");
+
+        organizer = await _factory.LoginAsync(organizer.Email, "Nove-Heslo-456!");
         var client = _factory.ClientWithKey((await organizer.CreateApiKeyAsync()).Secret);
+        await organizer.CreateApiKeyAsync(validDays: 30);
 
-        var changed = await organizer.Client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest { CurrentPassword = Sessions.Password, NewPassword = "Nove-Heslo-456!" });
-
-        Assert.That(changed.IsSuccessStatusCode, Is.True, await changed.Content.ReadAsStringAsync());
+        Assert.That(await SetPasswordAsync("Jine-Heslo-789!"), Is.EqualTo(2));
         Assert.That((await MeAsync(client)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        async Task<int> SetPasswordAsync(string password)
+        {
+            if (!byTheLinkOfAnEmail)
+            {
+                var changed = await organizer.Client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest { CurrentPassword = organizer.Password!, NewPassword = password });
+                Assert.That(changed.IsSuccessStatusCode, Is.True, await changed.Content.ReadAsStringAsync());
+                return (await changed.Content.ReadFromJsonAsync<ChangePasswordResponse>())!.WorkingApiKeys;
+            }
+
+            var anonymous = _factory.CreateClient();
+            var token = await PasswordResetTests.RequestResetTokenAsync(_factory, anonymous, organizer.Email, _factory.EmailQueue.EmailsTo(organizer.Email).Count() + 1);
+            var reset = await anonymous.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest { Token = token, NewPassword = password });
+            Assert.That(reset.IsSuccessStatusCode, Is.True, await reset.Content.ReadAsStringAsync());
+            return (await reset.Content.ReadFromJsonAsync<ResetPasswordResponse>())!.WorkingApiKeys;
+        }
     }
 
     [TestCase(true, TestName = "AnotherRole_EndsTheKey_ForGood")]
@@ -418,6 +446,62 @@ public class ApiKeyTests
             Assert.That(with["address"]!.GetValue<string>(), Is.EqualTo("Testovací 1, 110 00 Praha"));
             Assert.That(JsonNode.DeepEquals(with, person), Is.True, "a key with the sensitive data reads what the person does");
         });
+    }
+
+    /// <summary>
+    /// The HTML of an e-mail can split a birth number with a tag or an entity, which the mask does not see, so a key without the sensitive data reads the text: the one the sender wrote, or of a
+    /// message that has only HTML the text of the HTML. Both endpoints that return a message do the same.
+    /// </summary>
+    [TestCase("140503<b>/0033</b>", TestName = "AnEmailWithABirthNumberSplitByATag_IsReadAsMaskedText")]
+    [TestCase("140503&#47;0033", TestName = "AnEmailWithABirthNumberSplitByAnEntity_IsReadAsMaskedText")]
+    [TestCase("140503&nbsp;/0033", TestName = "AnEmailWithABirthNumberSplitByASpaceEntity_IsReadAsMaskedText")]
+    public async Task AnEmailOfHtmlOnly_IsReadAsMaskedText(string number)
+    {
+        var organizer = await _factory.RegisterOrganizerAsync();
+        var emailId = await SeedHtmlEmailAsync(organizer.OrganizerId!.Value, $"<p>Dobrý den,</p><p>číslo je {number}.</p>");
+        var url = $"/api/organizers/{organizer.OrganizerId}/inbox/{emailId}";
+        var program = (await organizer.WithApiKeyAsync(_factory, ApiKeyAccess.Write)).Client;
+
+        var read = await program.GetFromJsonAsync<JsonObject>(url);
+        var assigned = await (await program.PutAsJsonAsync($"{url}/assignment", new AssignInboxMessageRequest())).Content.ReadFromJsonAsync<JsonObject>();
+        var person = (await organizer.Client.GetFromJsonAsync<InboxMessageDetailResponse>(url))!;
+        var withAccess = (await (await organizer.WithApiKeyAsync(_factory, sensitiveData: true)).Client.GetFromJsonAsync<InboxMessageDetailResponse>(url))!;
+
+        Assert.Multiple(() =>
+        {
+            foreach (var answer in new[] { read!, assigned! })
+            {
+                Assert.That(answer["textBody"]!.GetValue<string>(), Is.EqualTo($"Dobrý den,\nčíslo je {McpText.BirthNumberMask}."));
+                Assert.That(answer.ContainsKey("safeHtml"), Is.False);
+                Assert.That(answer[ApiKeyRedaction.HiddenFieldsProperty]!.AsArray().Select(name => name!.GetValue<string>()), Is.EqualTo(new[] { "safeHtml" }));
+                Assert.That(answer.ToJsonString(), Does.Not.Contain("140503").And.Not.Contain("0033"));
+            }
+
+            Assert.That((person.TextBody, withAccess.TextBody), Is.EqualTo(("", "")), "a person and a key with the sensitive data get the message as it came");
+            Assert.That(person.SafeHtml, Does.Contain("140503"));
+            Assert.That(withAccess.SafeHtml, Is.EqualTo(person.SafeHtml));
+        });
+    }
+
+    private async Task<Guid> SeedHtmlEmailAsync(Guid organizerId, string html)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        var message = new InboundMessage
+        {
+            Id = Guid.NewGuid(), OrganizerId = organizerId, Source = InboundMessageSource.Imap, Size = 40, RawPath = "mail/raw/none.eml", ReceivedAt = now, Status = InboundMessageStatus.Processed, ProcessedAt = now,
+        };
+        var email = new InboundEmail
+        {
+            Id = Guid.NewGuid(), OrganizerId = organizerId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap, FromAddress = "jana@example.test", FromName = "Jana", Subject = "Dotaz",
+            HtmlBody = html, ReceivedAt = now, RawPath = message.RawPath, Size = 40, RawSha256 = new string('c', 64),
+        };
+        await _factory.WithDbAsync(async db =>
+        {
+            db.InboundMessages.Add(message);
+            db.InboundEmails.Add(email);
+            await db.SaveChangesAsync();
+        });
+        return email.Id;
     }
 
     /// <summary>The way around the mark: a key that may write could declare a question harmless and then read the answers.</summary>

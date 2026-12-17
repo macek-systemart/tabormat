@@ -53,10 +53,10 @@ public interface IAuthService
 
     /// <summary>
     /// Nastaví nové heslo podle tokenu z e-mailu, smaže počítadla neúspěšných přihlášení e-mailu a síť klienta vyjme
-    /// na čas ze stropu účtu (<see cref="Services.LoginLockout"/>).
+    /// na čas ze stropu účtu (<see cref="Services.LoginLockout"/>). Klíče REST API neruší, odpověď říká, kolik jich dál platí.
     /// </summary>
     /// <param name="clientNetwork">Síť klienta (<see cref="Services.ClientNetwork.PartitionKey"/>), ze které reset proběhl.</param>
-    Task<(string? Error, int StatusCode)> ResetPasswordAsync(
+    Task<(ResetPasswordResponse? Response, string? Error, int StatusCode)> ResetPasswordAsync(
         ResetPasswordRequest request,
         string clientNetwork,
         CancellationToken cancellationToken = default);
@@ -83,9 +83,10 @@ public interface IAuthService
     /// <summary>
     /// Změní heslo, odvolá všechny refresh tokeny uživatele a volajícímu vydá nový pár tokenů (jeho session
     /// pokračuje, ostatní sessions končí). Aktuální heslo se ověřuje přes <see cref="IPasswordConfirmationService"/>
-    /// (počítadla jako u přihlášení): zamčená síť nebo vyčerpaný strop účtu → 429, nesprávné heslo → 400.
+    /// (počítadla jako u přihlášení): zamčená síť nebo vyčerpaný strop účtu → 429, nesprávné heslo → 400. Klíče REST API
+    /// neruší, odpověď říká, kolik jich dál platí.
     /// </summary>
-    Task<(LoginResponse? Response, string? Error, int StatusCode)> ChangePasswordAsync(
+    Task<(ChangePasswordResponse? Response, string? Error, int StatusCode)> ChangePasswordAsync(
         Guid userId,
         ChangePasswordRequest request,
         string clientNetwork,

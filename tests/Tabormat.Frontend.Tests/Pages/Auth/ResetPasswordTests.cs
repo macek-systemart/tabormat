@@ -243,6 +243,31 @@ public class ResetPasswordTests
         Assert.That(_notificationService.LastSuccessMessage, Is.EqualTo("Heslo bylo změněno"));
     }
 
+    // A reset does not revoke the keys of the REST API: the page stays and says so (the link to them leads through the login).
+    [Test]
+    public void WithWorkingApiKeys_ThePageStays_AndSaysThatTheyStillWork()
+    {
+        _apiClient.WorkingApiKeys = 2;
+        var cut = RenderWithToken();
+
+        var inputs = cut.FindAll("input[type='password']");
+        inputs[0].Input("NoweHeslo123");
+        inputs[1].Input("NoweHeslo123");
+        cut.Find("form").Submit();
+
+        var notice = cut.Find("[data-working-api-keys]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(notice.TextContent, Does.Contain("Heslo je změněné").And.Contain("Dál platí 2 klíče REST API"));
+            Assert.That(notice.QuerySelector("[data-check-api-keys]")!.GetAttribute("href"), Is.EqualTo("/organizer/api"));
+            Assert.That(notice.QuerySelector("[data-continue]")!.GetAttribute("href"), Is.EqualTo("/auth/login"));
+            Assert.That(cut.FindAll("form"), Is.Empty);
+            Assert.That(cut.FindAll("[data-reset-validity]"), Is.Empty);
+            Assert.That(_ctx.Services.GetRequiredService<NavigationManager>().Uri, Does.EndWith("/auth/reset-password"));
+            Assert.That(_notificationService.LastSuccessMessage, Is.Null);
+        });
+    }
+
     [Test]
     public void RedirectsToLogin_OnSuccess()
     {
@@ -837,6 +862,7 @@ public class ResetPasswordTests
     {
         public Exception? ResetPasswordException { get; set; }
         public ResetPasswordRequest? LastResetPasswordRequest { get; private set; }
+        public int WorkingApiKeys { get; set; }
 
         // The check of the link when the page opens (B-030): valid unless a test says otherwise.
         public bool LinkIsValid { get; set; } = true;
@@ -852,11 +878,11 @@ public class ResetPasswordTests
             return Task.FromResult(new PasswordResetTokenStatusResponse { IsValid = LinkIsValid });
         }
 
-        public override Task<MessageResponse> ResetPasswordAsync(ResetPasswordRequest body, CancellationToken ct = default)
+        public override Task<ResetPasswordResponse> ResetPasswordAsync(ResetPasswordRequest body, CancellationToken ct = default)
         {
             LastResetPasswordRequest = body;
             if (ResetPasswordException != null) throw ResetPasswordException;
-            return Task.FromResult(new MessageResponse { Message = "Heslo bylo úspěšně resetováno." });
+            return Task.FromResult(new ResetPasswordResponse { Message = "Heslo bylo úspěšně resetováno.", WorkingApiKeys = WorkingApiKeys });
         }
     }
 

@@ -29,7 +29,7 @@ public class ApiKeyMatrixTests
     private static readonly string[] Markers =
     [
         ChildBirthNumber, BirthNumberInText, "ZNACKA-POJISTOVNA", "ZNACKA-ZDRAVI", "ZNACKA-RODIC", "ZNACKA-ADRESA1", "ZNACKA-ADRESA2", "ZNACKA-ODPOVED", "ZNACKA-DOPRAVA", "ZNACKA-ODJEZD",
-        "ZNACKA-ZADOST", "ZNACKA-NOVAPOJ", "ZNACKA-ROZHODNUTI", "ZNACKA-HISTORIE",
+        "ZNACKA-ZADOST", "ZNACKA-NOVAPOJ", "ZNACKA-ROZHODNUTI", "ZNACKA-HISTORIE", "ZNACKA-HTML",
     ];
 
     private TabormatApiFactory _factory = null!;
@@ -226,6 +226,7 @@ public class ApiKeyMatrixTests
             email.Subject = $"Rodné číslo {BirthNumberInText}";
             email.TextBody = $"Dobrý den, posílám rodné číslo {BirthNumberInText}.";
             email.Preview = email.TextBody;
+            email.HtmlBody = $"<p>ZNACKA-HTML</p><p>Posílám rodné číslo {BirthNumberInText.Replace("/", "<b>/</b>")}.</p>";
             await db.SaveChangesAsync();
         });
     }

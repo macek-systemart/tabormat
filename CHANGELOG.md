@@ -49,8 +49,9 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Demo: ve schránce pořadatele jsou dvě konverzace o více zprávách, jedna o faktuře přihlášky a druhá mimo přihlášky.
 - REST API s klíčem: pořadatel na stránce „REST API“ založí klíč pro vlastní program (jen čtení nebo i zápis, volitelná platnost, založení
   s heslem a e-mailem) a kdykoli ho odvolá. Klíč volá tytéž endpointy `api/…` jako aplikace v hlavičce `Authorization: Bearer` nebo `X-Api-Key`.
-  Citlivé údaje dostane jen klíč, u kterého to pořadatel zaškrtl; hesla, zálohy, správa klíčů a mazání účtů přes klíč nejdou nikdy. Popis
-  povolených operací je na `/api/openapi.json`, návod na webu, limit nastavuje `RateLimiting__ApiKeyPermitLimit` (120 požadavků za minutu).
+  Citlivé údaje dostane jen klíč, u kterého to pořadatel zaškrtl; hesla, zálohy, správa klíčů a mazání účtů přes klíč nejdou nikdy.
+  Změna hesla klíče neruší, stránka po ní řekne, kolik jich dál platí. Popis povolených operací je na `/api/openapi.json`, návod na webu,
+  limit nastavuje `RateLimiting__ApiKeyPermitLimit` (120 požadavků za minutu).
 
 ### Změněno
 

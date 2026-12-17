@@ -41,6 +41,7 @@ public class AuthServiceTests
     private Mock<IRefreshTokenRepository> _refreshTokenRepositoryMock = null!;
     private Mock<IEmailVerificationService> _emailVerificationMock = null!;
     private Mock<IUnitOfWork> _unitOfWorkMock = null!;
+    private Mock<IApiKeyService> _apiKeysMock = null!;
     private FakeTimeProvider _timeProvider = null!;
     private AccountMailLimiter _accountMailLimiter = null!;
     private RecordingLogger<AuthService> _logger = null!;
@@ -91,6 +92,7 @@ public class AuthServiceTests
         _unitOfWorkMock = new Mock<IUnitOfWork>();
         _unitOfWorkMock.Setup(x => x.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<bool>> action, CancellationToken ct) => action(ct));
+        _apiKeysMock = new Mock<IApiKeyService>();
         _logger = new RecordingLogger<AuthService>();
         _authService = CreateAuthService();
     }
@@ -121,6 +123,7 @@ public class AuthServiceTests
             Options.Create(new InstanceSettings { AllowMultipleOrganizers = allowMultipleOrganizers }),
             _timeProvider,
             new DemoMode(Options.Create(new DemoSettings { Enabled = demo })),
+            _apiKeysMock.Object,
             _logger);
     }
 
@@ -1343,12 +1346,14 @@ public class AuthServiceTests
         _passwordResetTokenRepositoryMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .Callback(() => linksInvalidatedAtTokenSave = new[] { olderToken, token, newerToken }.All(t => t.UsedAt == Now))
             .Returns(Task.CompletedTask);
+        _apiKeysMock.Setup(x => x.CountWorkingAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(2);
 
-        var (error, statusCode) = await _authService.ResetPasswordAsync(
+        var (response, error, statusCode) = await _authService.ResetPasswordAsync(
             new ResetPasswordRequest { Token = "raw-token", NewPassword = "NewPassword123" }, TestClientNetwork);
 
         Assert.That(error, Is.Null);
         Assert.That(statusCode, Is.EqualTo(200));
+        Assert.That(response!.WorkingApiKeys, Is.EqualTo(2), "the keys of the REST API stay, the answer says so");
         Assert.That(user.PasswordHash, Is.EqualTo("new-hashed-password"));
         Assert.That(user.UpdatedAt, Is.EqualTo(Now));
         Assert.That(user.SecurityStamp, Is.Not.EqualTo(stampBefore), "the new stamp invalidates the access tokens issued so far");
@@ -1371,7 +1376,7 @@ public class AuthServiceTests
         user.EmailVerifiedAt = alreadyVerified ? verifiedBefore : null;
         SetupValidReset(user, CreateActiveToken(user.Id));
 
-        var (error, statusCode) = await _authService.ResetPasswordAsync(
+        var (_, error, statusCode) = await _authService.ResetPasswordAsync(
             new ResetPasswordRequest { Token = "raw-token", NewPassword = "NewPassword123" }, TestClientNetwork);
 
         Assert.That(error, Is.Null);
@@ -1401,7 +1406,7 @@ public class AuthServiceTests
                 calls.Add($"grant:{(key == LoginLockout.AccountKey("rodic.novak@example.com") ? "email" : "other")}:{network}:{now:O}"))
             .Returns(Task.CompletedTask);
 
-        var (error, statusCode) = await _authService.ResetPasswordAsync(
+        var (_, error, statusCode) = await _authService.ResetPasswordAsync(
             new ResetPasswordRequest { Token = "raw-token", NewPassword = "NewPassword123" }, "198.51.100.7");
 
         Assert.That(error, Is.Null);
@@ -1438,9 +1443,10 @@ public class AuthServiceTests
                 break;
         }
 
-        var (error, statusCode) = await _authService.ResetPasswordAsync(
+        var (response, error, statusCode) = await _authService.ResetPasswordAsync(
             new ResetPasswordRequest { Token = "raw-token", NewPassword = newPassword }, TestClientNetwork);
 
+        Assert.That(response, Is.Null);
         Assert.That(error, Is.EqualTo(expectedError));
         Assert.That(statusCode, Is.EqualTo(400));
         Assert.That(user.PasswordHash, Is.EqualTo("old-hashed-password"));
@@ -1867,6 +1873,7 @@ public class AuthServiceTests
             .Callback(() => allSavedTogether = user.PasswordHash == "hashedNewPassword"
                 && sessions.All(t => t.RevokedAt == Now) && issued is not null)
             .Returns(Task.CompletedTask);
+        _apiKeysMock.Setup(x => x.CountWorkingAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(2);
 
         var (response, error, statusCode) = await _authService.ChangePasswordAsync(user.Id,
             new ChangePasswordRequest { CurrentPassword = "OldPassword123", NewPassword = "NewPassword456" }, TestClientNetwork);
@@ -1879,6 +1886,7 @@ public class AuthServiceTests
             Assert.That(user.UpdatedAt, Is.EqualTo(Now));
             Assert.That(response!.Token, Is.EqualTo("fresh-jwt"));
             Assert.That(response.UserId, Is.EqualTo(user.Id));
+            Assert.That(response.WorkingApiKeys, Is.EqualTo(2), "the keys of the REST API stay, the answer says so");
             Assert.That(sessions, Does.Not.Contain(issued));
             Assert.That(issued!.UserId, Is.EqualTo(user.Id));
             Assert.That(issued.RevokedAt, Is.Null);

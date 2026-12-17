@@ -172,6 +172,46 @@ public class ChangePasswordTests
         Assert.That(_notificationService.LastSuccessMessage, Is.EqualTo("Heslo úspěšně změněno"));
     }
 
+    // A new password does not revoke the keys of the REST API: the owner learns it on the page, which waits for him, and the session goes on.
+    [TestCase(1, "Dál platí 1 klíč REST API")]
+    [TestCase(2, "Dál platí 2 klíče REST API")]
+    [TestCase(5, "Dál platí 5 klíčů REST API")]
+    public async Task WithWorkingApiKeys_ThePageStays_AndSaysThatTheyStillWork(int keys, string title)
+    {
+        _apiClient.ChangePasswordResponse = new ChangePasswordResponse { Token = "novy-access-token", RefreshToken = "novy-refresh-token", WorkingApiKeys = keys };
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/auth/change-password");
+        var cut = Render();
+
+        FillAndSubmit(cut);
+
+        var notice = cut.Find("[data-working-api-keys]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(notice.QuerySelector("h2")!.TextContent, Is.EqualTo("Heslo je změněné"));
+            Assert.That(notice.QuerySelector("h3")!.TextContent, Is.EqualTo(title));
+            Assert.That(notice.QuerySelector("[data-check-api-keys]")!.GetAttribute("href"), Is.EqualTo("/organizer/api"));
+            Assert.That(notice.QuerySelector("[data-continue]")!.GetAttribute("href"), Is.EqualTo("/"));
+            Assert.That(cut.FindAll("form"), Is.Empty);
+            Assert.That(navigation.Uri, Does.EndWith("/auth/change-password"));
+            Assert.That(_notificationService.LastSuccessMessage, Is.Null);
+        });
+        Assert.That(await _browserStorage.GetAsync("authToken"), Is.EqualTo("novy-access-token"));
+    }
+
+    [Test]
+    public void WithoutAWorkingApiKey_ThePageGoesOn_AsBefore()
+    {
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/auth/change-password");
+        var cut = Render();
+
+        FillAndSubmit(cut);
+
+        Assert.That(cut.FindAll("[data-working-api-keys]"), Is.Empty);
+        Assert.That(new Uri(navigation.Uri).AbsolutePath, Is.EqualTo("/"));
+    }
+
     // Review security#6: změna hesla na serveru odvolá všechny refresh tokeny včetně toho, který má prohlížeč.
     // Stránka proto musí uložit nový pár z odpovědi, jinak by uživatele první refresh (do 60 minut) odhlásil.
     [Test]
@@ -179,7 +219,7 @@ public class ChangePasswordTests
     {
         _browserStorage.Seed("authToken", "stary-access-token");
         _browserStorage.Seed("refreshToken", "stary-refresh-token");
-        _apiClient.ChangePasswordResponse = new LoginResponse { Token = "novy-access-token", RefreshToken = "novy-refresh-token" };
+        _apiClient.ChangePasswordResponse = new ChangePasswordResponse { Token = "novy-access-token", RefreshToken = "novy-refresh-token" };
         var cut = Render();
 
         FillAndSubmit(cut);
@@ -711,9 +751,9 @@ public class ChangePasswordTests
     {
         public Exception? ChangePasswordException { get; set; }
         public ChangePasswordRequest? LastChangePasswordRequest { get; private set; }
-        public LoginResponse ChangePasswordResponse { get; set; } = new() { Token = "access-token", RefreshToken = "refresh-token" };
+        public ChangePasswordResponse ChangePasswordResponse { get; set; } = new() { Token = "access-token", RefreshToken = "refresh-token" };
 
-        public override Task<LoginResponse> ChangePasswordAsync(ChangePasswordRequest body, CancellationToken ct = default)
+        public override Task<ChangePasswordResponse> ChangePasswordAsync(ChangePasswordRequest body, CancellationToken ct = default)
         {
             LastChangePasswordRequest = body;
             if (ChangePasswordException != null) throw ChangePasswordException;

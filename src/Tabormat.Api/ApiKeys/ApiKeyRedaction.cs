@@ -16,7 +16,7 @@ namespace Tabormat.Api.ApiKeys;
 /// How an answer is written for a key of the REST API without the sensitive data: the JSON of the API, only
 /// <list type="bullet">
 /// <item>without the properties marked <see cref="SensitiveDataAttribute"/>, whose names the object then lists in <see cref="HiddenFieldsProperty"/>, so a program tells "not allowed to see" from "not filled in";</item>
-/// <item>with the birth numbers typed into free texts masked (<see cref="McpText.MaskBirthNumbers"/>, the rules of the AI assistant), except in identifiers (<see cref="IsIdentifier"/>), where ten digits are just ten digits.</item>
+/// <item>with the birth numbers typed into free texts masked and without invisible characters, which would split such a number (<see cref="McpText.Clean"/>, the rules of the AI assistant), except in identifiers (<see cref="IsIdentifier"/>), where ten digits are just ten digits.</item>
 /// </list>
 /// It is one place under every controller, so no endpoint has to remember it; a new sensitive property only needs its mark.
 /// </summary>
@@ -101,7 +101,7 @@ public sealed class ApiKeyRedaction
     {
         public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetString();
 
-        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(McpText.MaskBirthNumbers(value));
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(McpText.Clean(value));
     }
 
     private sealed class VerbatimStringConverter : JsonConverter<string>

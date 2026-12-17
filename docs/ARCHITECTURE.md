@@ -245,7 +245,9 @@ návrhy a nastavení zůstávají. `McpToolGroups` řadí nástroje do skupin st
   není ani její jméno, ve schématu je nepovinná. Totéž rozhoduje o hodnotě vlastního pole s `IsSensitive` (`Hidden`), o maskování žádostí
   o opravu a o rodném čísle v textech (`McpText.Clean` zamaskuje, se zapnutým přístupem se odeberou jen neviditelné znaky). Přístup mění
   jen to, **co** se z položky vrátí, nikdy **čí** položky uživatel čte: hodnoty dávají tytéž služby jako REST, takže pole skryté nastavením
-  akce zůstává skryté. Historie změn citlivé hodnoty nemá, protože se neukládají. Tisková přihláška, exporty, zálohy a nastavení SMTP/IMAP
+  akce zůstává skryté. Historie změn nemá hodnoty rodného čísla, pojišťovny, zdravotních omezení, poznámky k dopravě, osob k vyzvednutí
+  a otázek citlivých v době změny (neukládají se); staré i nové adresy zástupců a odpovědi na otázky označené jako citlivé až později má
+  a vydá je jen s přístupem ke všem údajům (`SensitiveRowsAsync`). Tisková přihláška, exporty, zálohy a nastavení SMTP/IMAP
   nástroj nemají v žádném stavu, `IsSensitive` jde přes MCP jen zapnout a rodné číslo, pojišťovnu ani zdravotní text AI nezapíše.
 - **Obsah souboru** (`get_file_content`, `FileTools`) je bez přístupu ke všem údajům vypnutý (`McpToolSwitches.NeedsAllData`: chybí v seznamu,
   volání se odmítne a zapíše do auditu). Dokument, další soubor, soubor vlastního pole a přílohu pošty čte přes službu stažení z aplikace se
@@ -325,10 +327,11 @@ Cizí program volá **tytéž endpointy jako frontend** s klíčem pořadatele; 
   AI, OAuth, `/setup`, hesla k poště, výmaz rodiče, deploy hook, demo a operace jen pro rodiče; důvody drží `ApiKeyCoverage` v testech.
 - **Citlivé údaje** bez zaškrtnutí u klíče: soubory, exporty, tisk přihlášky a PDF faktury jsou `[ApiKeySensitive]` (403). Vlastnosti DTO s `[SensitiveData]`
   (`When` = podle jiné vlastnosti, třeba otázka označená jako citlivá) vynechá `ApiKeyRedactionFilter` pro každý controller a jejich jména vypíše v `hiddenFields`
-  objektu; rodná čísla v ostatních textech maskuje jako MCP (`McpText.MaskBirthNumbers`), kromě čísel dokladů, účtů a adres URL. Výsledek, který filtr neumí přepsat, je
+  objektu; rodná čísla v ostatních textech maskuje a neviditelné znaky odebere jako MCP (`McpText.Clean`), kromě čísel dokladů, účtů a adres URL. HTML e-mailu
+  (`SafeHtml`) je citlivé celé, protože značka nebo entita rodné číslo rozdělí; u zprávy, která nic jiného nemá, dostane klíč její text (`McpUntrusted.HtmlToText`). Výsledek, který filtr neumí přepsat, je
   500, ne nezakrytá odpověď. Historie změn se čte jako pro AI bez přístupu ke všem údajům a klíč nezruší otázce označení za citlivou.
 - **Správa** (`api/api-keys`, jen JWT pořadatele): založení s heslem (limit `password-check`, e-mail `api_key_created`, audit instance), klíč je jen v té jedné odpovědi; nejvýš
-  20 platných. Odvolání platí hned. Změna hesla klíč neruší; smazaný účet nebo jiná role ho odvolá natrvalo. Poslední použití se zapisuje nejvýš jednou za 5 minut.
+  20 platných. Odvolání platí hned. Změna ani reset hesla klíč neruší, jejich odpověď nese počet platných klíčů (`WorkingApiKeys`) a stránka na ně upozorní; smazaný účet nebo jiná role ho odvolá natrvalo. Poslední použití se zapisuje nejvýš jednou za 5 minut.
   Odvolané a vypršené klíče smaže retence po 30 dnech. Log nese jen id klíče (`ApiKeyId`).
 - **Popis API:** anonymní `GET /api/openapi.json` vydá soubor `contract/Tabormat.Api_rest.json` vložený do sestavení; web z něj při buildu dělá `/rest-api/openapi.json`.
 
