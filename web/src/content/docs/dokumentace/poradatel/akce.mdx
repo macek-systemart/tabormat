@@ -1,0 +1,93 @@
+---
+title: Založení a úprava akce
+description: Jak založit tábor nebo jinou akci v pěti krocích, jak ji upravit a kdy ji jde smazat.
+obrazovky:
+  - /organizer/camps
+  - /organizer/camps/create
+  - /organizer/camps/{CampId:guid}/edit
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Každý tábor, soustředění nebo jiná akce má v Tabormatu vlastní stránku s přihláškami, dokumenty a fakturami. Založíte ji jednou a pak ji jen upravujete.
+
+Seznam akcí otevřete v menu položkou **Akce**. Pořádáte-li jen tábory, jmenuje se **Tábory**. Akce najdete podle názvu, roku nebo podle toho, jestli mají otevřenou registraci.
+
+<DemoScreenshot name="poradatel-akce-seznam" alt="Seznam akcí s termínem, obsazeností, stavem registrace a cenou; zvýrazněné je tlačítko Vytvořit novou akci" />
+
+## Založte akci
+
+Průvodce má pět kroků. Tlačítkem **Zpět** se můžete kdykoli vrátit, vyplněné údaje zůstanou. Povinná pole mají hvězdičku.
+
+<Steps>
+
+1. **Základní informace.** Klepněte na **Vytvořit novou akci** (nebo **Vytvořit nový tábor**) a zadejte název, typ akce a popis. Popis a fotku uvidí rodiče na stránce akce.
+   Pokud mají rodiče odsouhlasit vaše storno podmínky nebo táborový řád, zaškrtněte **Vyžadovat souhlas s podmínkami tábora** a vložte jejich text.
+   Pokračujte tlačítkem **Další**.
+
+   <DemoScreenshot name="poradatel-akce-krok-zaklad" alt="První krok průvodce s názvem, typem akce a popisem" />
+
+2. **Termíny a logistika.** Vyplňte datum zahájení, datum ukončení a místo. Jednodenní akce má obě data stejná. V části **Plán registrace** můžete
+   zadat, kdy se přihlašování samo otevře a zavře. Když ji necháte prázdnou, otevřete registraci ručně.
+
+   <DemoScreenshot name="poradatel-akce-krok-termin" alt="Druhý krok průvodce: data, místo konání a zvýrazněný plán registrace" />
+
+3. **Publikum a kapacita.** Zadejte počet míst a věk dětí. Nula u věku znamená bez omezení. Se zaškrtnutou **Čekací listinou** se na plnou akci rodiče
+   hlásí dál jako [náhradníci](/dokumentace/poradatel/nahradnici/); bez ní se přihlášky po naplnění odmítnou. **Zobrazit kapacitu veřejně** ukáže
+   rodičům, kolik míst je obsazených.
+
+   <DemoScreenshot name="poradatel-akce-krok-kapacita" alt="Třetí krok průvodce: kapacita, věk účastníků a zvýrazněná čekací listina" />
+
+4. **Přihláška.** Vyberte, na co se přihláška rodičů zeptá, a přidejte vlastní otázky. Podrobně to popisuje kapitola
+   [Pole přihlášky](/dokumentace/poradatel/pole-prihlasky/).
+
+   <DemoScreenshot name="poradatel-akce-krok-prihlaska" alt="Čtvrtý krok průvodce: u každého údaje přihlášky volba Skryté, Nepovinné nebo Povinné" />
+
+5. **Cena.** Zadejte cenu v korunách. Akce za 0 Kč je zdarma a faktury se k ní nevystavují. Klepněte na **Vytvořit tábor**.
+
+   <DemoScreenshot name="poradatel-akce-krok-cena" alt="Poslední krok průvodce s cenou a tlačítkem Vytvořit tábor" />
+
+6. **Hotovo.** Otevře se detail nové akce. Registrace je zatím zavřená, rodiče se přihlásit nemohou. Než ji
+   [otevřete](/dokumentace/poradatel/detail-akce/#otevřete-registraci), přidejte [požadované dokumenty](/dokumentace/poradatel/detail-akce/#požadované-dokumenty)
+   a případně [dopravu](/dokumentace/poradatel/detail-akce/#doprava).
+
+   <DemoScreenshot name="poradatel-akce-vytvorena" alt="Detail právě založeného tábora s uzavřenou registrací" />
+
+</Steps>
+
+<Aside type="caution">
+  Akce vznikne až tlačítkem **Vytvořit tábor** na konci. Když průvodce opustíte dřív, Tabormat se zeptá **Odejít bez vytvoření?** a po potvrzení rozepsané údaje zahodí.
+</Aside>
+
+## Typy akcí
+
+Typ vyberete v prvním kroku: **Tábor**, **Soustředění**, nebo **Jiná akce**. Mění jen slova, která vidíte vy i rodiče. Přihlášky, dokumenty i faktury fungují u všech stejně.
+
+## Zálohy a splátky
+
+U akce je jen celková cena. Když vám rodiče platí zálohu, vystavte fakturu na celou částku a zálohu na ní
+[zaznamenejte jako částečnou platbu](/dokumentace/poradatel/faktury/#zaznamenejte-platbu). Na faktuře pak uvidíte, kolik zbývá doplatit.
+
+## Upravte akci
+
+<Steps>
+
+1. Otevřete akci a klepněte na **Upravit**.
+
+2. Přejděte rovnou na krok, který chcete změnit. Uložíte z kteréhokoli kroku tlačítkem **Uložit změny**.
+
+   <DemoScreenshot name="poradatel-akce-uprava" alt="Úprava tábora: kroky průvodce a zvýrazněné tlačítko Uložit změny" />
+
+</Steps>
+
+Změna platí hned. Odeslané přihlášky a vystavené faktury zůstanou, jak jsou: nová cena platí jen pro faktury, které teprve vystavíte.
+
+## Smažte akci
+
+Smazat jde jen akce, na kterou se ještě nikdo nepřihlásil. V úpravě akce sjeďte dolů a klepněte na **Smazat tábor**.
+
+<DemoScreenshot name="poradatel-akce-smazani" alt="Dialog, ve kterém potvrdíte smazání tábora" />
+
+Akci s přihláškami smazat nejde, abyste nepřišli o údaje dětí a faktury. Když se nekoná, [zavřete registraci](/dokumentace/poradatel/detail-akce/#zavřete-registraci),
+rodičům napište [hromadný e-mail](/dokumentace/poradatel/hromadne-emaily/) a přihlášky [zrušte](/dokumentace/poradatel/detail-prihlasky/#zrušte-přihlášku).

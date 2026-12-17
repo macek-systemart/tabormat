@@ -1,0 +1,108 @@
+---
+title: Pole přihlášky
+description: Na co se přihláška rodičů ptá, jak údaj skrýt nebo vyžadovat a jak přidat vlastní otázky.
+obrazovky:
+  - /organizer/camps/{CampId:guid}/custom-fields
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+U každé akce si vyberete, co mají rodiče v přihlášce vyplnit. Ptejte se jen na to, co opravdu potřebujete: rodičům to ušetří čas a vám starost o cizí údaje.
+
+Nastavení najdete v kroku **Přihláška** v průvodci založením akce. U hotové akce ho otevřete tlačítkem **Upravit** v jejím detailu.
+
+## Nastavte běžné údaje
+
+U každého údaje zvolte jednu možnost:
+
+- **Skryté** – přihláška se na údaj nezeptá.
+- **Nepovinné** – rodič ho smí nechat prázdný.
+- **Povinné** – bez něj rodič přihlášku neodešle.
+
+<DemoScreenshot name="poradatel-pole-dite" alt="Údaje dítěte, u každého volba Skryté, Nepovinné nebo Povinné; zvýrazněná je volba u zdravotní pojišťovny" />
+
+Jméno a příjmení dítěte a e-mail účtu rodiče vypnout nejde. Mají zámek a nápis **Vždy povinné**, protože bez nich by přihláška nebyla komu patřit.
+
+Stejně nastavíte zákonné zástupce:
+
+<DemoScreenshot name="poradatel-pole-zastupci" alt="Údaje zákonného zástupce a druhého zástupce s volbou režimu" />
+
+### Co se stane, když údaj skryjete
+
+Když má skrytí důsledek, Tabormat ho napíše přímo k údaji.
+
+<DemoScreenshot name="poradatel-pole-skryte" alt="Skrytý zákonný zástupce se zvýrazněným vysvětlením, komu pak přihláška patří" />
+
+| Skrytý údaj | Co se změní |
+|---|---|
+| Datum narození | Tabormat nehlídá věkové omezení, v seznamech chybí věk a rodič nemůže povolit samostatný odchod dítěte. |
+| Státní občanství | Každé dítě se bere jako občan Česka. |
+| Zákonný zástupce | Přihláška patří účtu rodiče. Zprávy chodí na e-mail účtu a faktura je na jméno dítěte. |
+
+Rodné číslo se vyžaduje jen u dětí s českým občanstvím. Nastavíte-li zdravotní omezení jako povinné, musí rodič něco napsat, i kdyby jen „žádná“.
+
+## Přidejte vlastní otázky
+
+Velikost trička, plavec nebo neplavec, s kým chce být dítě ve stanu: na to se zeptáte vlastním polem. Přidáte ho už při zakládání akce.
+
+<Steps>
+
+1. Na konci kroku **Přihláška** klepněte na **Přidat pole**.
+
+   <DemoScreenshot name="poradatel-pole-pridat" alt="Část Vlastní pole přihlášky se zvýrazněným tlačítkem Přidat pole" />
+
+2. Vyberte typ a napište otázku do pole **Název pole**. U výběru přidejte možnosti tlačítkem **Přidat možnost**. Zaškrtněte **Povinné pole**, pokud musí
+   odpovědět každý.
+
+   <DemoScreenshot name="poradatel-pole-dialog" alt="Nové pole Velikost trička typu Výběr s možnostmi S, M a L" />
+
+3. Klepněte na **Uložit**. Pole se objeví v seznamu. Pořadí změníte šipkami, tužkou pole upravíte a košem odeberete.
+
+   <DemoScreenshot name="poradatel-pole-seznam" alt="Seznam tří vlastních polí se šipkami pro změnu pořadí, úpravou a odebráním" />
+
+</Steps>
+
+### Typy polí
+
+| Typ | Hodí se na | Co jde omezit |
+|---|---|---|
+| Krátký text | jméno kamaráda, přezdívku | nejmenší a největší délku, tvar textu |
+| Dlouhý text | poznámku na pár vět | nejmenší a největší délku, tvar textu |
+| Číslo | výšku, kolikátý rok jede | nejmenší a největší hodnotu |
+| Datum | den příjezdu | od kdy a do kdy |
+| Výběr (jeden) | velikost trička | seznam možností |
+| Výběr (více) | zájmové kroužky | seznam možností a kolik jich smí vybrat |
+| Zaškrtávací pole | „Umí plavat“ | – |
+| Soubor | fotku, potvrzení oddílu | typy souborů a velikost |
+
+Papíry, které chcete kontrolovat a schvalovat, nedávejte do pole typu Soubor. Přidejte je jako [požadovaný dokument](/dokumentace/poradatel/detail-akce/#požadované-dokumenty).
+
+### Citlivý údaj
+
+Ptáte-li se na alergie, léky nebo jiné zdraví, zapněte u pole volbu **Citlivý údaj**. Odpověď pak neuvidí [AI asistent](/dokumentace/ai-asistent/), pokud ho
+používáte. Vy i rodič ji vidíte dál. U názvů jako „Alergie“ se volba zapne sama, můžete ji vypnout.
+
+<DemoScreenshot name="poradatel-pole-citlive" alt="Dialog pole s názvem Alergie na jídlo a zvýrazněnou volbou citlivého údaje" />
+
+### Změna odpovědi po odeslání
+
+S volbou **Rodič může odpověď měnit i po odeslání přihlášky** si rodič odpověď upraví sám až do [uzávěrky změn](/dokumentace/poradatel/detail-akce/#uzávěrka-změn). Hodí se třeba na velikost
+trička. U pole typu Soubor tato volba není.
+
+## Vlastní pole hotové akce
+
+U založené akce pole přidáte a upravíte v úpravě akce v kroku **Přihláška**, nebo v jejím detailu v **Nastavení** na záložce **Vlastní pole**. Na obou místech se
+ukládají hned.
+
+<DemoScreenshot name="poradatel-pole-hotova-akce" alt="Vlastní pole letního tábora: velikost trička a s kým chce být dítě ve stanu" />
+
+## Co změna udělá s odeslanými přihláškami
+
+- Nové nastavení platí pro přihlášky, které rodiče teprve odešlou. Odeslané zůstanou, jak jsou, a rodiče nemusí nic doplňovat.
+- Skryjete-li údaj, který už někdo vyplnil, u jeho přihlášky ho uvidíte dál.
+- Vlastní pole, na které už někdo odpověděl, smazat nejde.
+
+<Aside type="tip">
+  Nastavte přihlášku dřív, než otevřete registraci. Kdo se přihlásil před změnou, na nové otázky už neodpoví; budete se ho muset zeptat e-mailem.
+</Aside>

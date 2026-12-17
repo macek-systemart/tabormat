@@ -1,0 +1,126 @@
+---
+title: Detail akce
+description: Všechno k jedné akci na jednom místě – registrace, požadované dokumenty, doprava, informace pro rodiče a připravenost.
+obrazovky:
+  - /organizer/camps/{CampId:guid}
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+V detailu akce otevřete registraci, nastavíte, co od rodičů potřebujete, a uvidíte, jak jste na akci připravení. Otevřete ho názvem akce v Přehledu nebo
+v seznamu akcí.
+
+<DemoScreenshot name="poradatel-detail-akce" alt="Detail letního tábora: hlavička s termínem a registrací, pod ní záložky a souhrn" />
+
+| Záložka | Co v ní je |
+|---|---|
+| **Přehled** | popis, kapacita, cena, obsazenost a pošta k akci |
+| **Účastníci** | [přihlášky na akci](/dokumentace/poradatel/prihlasky/#účastníci-jedné-akce), [hromadné e-maily](/dokumentace/poradatel/hromadne-emaily/) a [exporty](/dokumentace/poradatel/exporty/) |
+| **Náhradníci** | [čekací listina](/dokumentace/poradatel/nahradnici/), jen když je u akce zapnutá |
+| **Připravenost** | [co komu chybí](#připravenost) |
+| **Dokumenty** | [dokumenty ke kontrole](/dokumentace/poradatel/dokumenty/) a [seznam požadovaných](#požadované-dokumenty) |
+| **Nástup** | [seznam na den příjezdu](/dokumentace/poradatel/nastup/) |
+| **Faktury** | [faktury a platby](/dokumentace/poradatel/faktury/) |
+| **Nastavení** | [šablony e-mailů](/dokumentace/poradatel/sablony-emailu/), [vlastní pole](/dokumentace/poradatel/pole-prihlasky/), [informace pro rodiče](#informace-pro-rodiče), [doprava](#doprava) a [uzávěrka změn](#uzávěrka-změn) |
+
+## Otevřete registraci
+
+Dokud je registrace zavřená, rodiče se přihlásit nemohou.
+
+<Steps>
+
+1. Zkontrolujte akci: pole přihlášky, požadované dokumenty a dopravu. Kdo se přihlásí dřív, než je doplníte, na nové otázky už neodpoví.
+
+2. V hlavičce akce zapněte přepínač **Registrace**. Štítek vedle se změní na **Otevřená**.
+
+   <DemoScreenshot name="poradatel-detail-registrace" alt="Tábor s uzavřenou registrací a zvýrazněným přepínačem Registrace" />
+
+3. Pošlete rodičům odkaz. Klepněte na **Sdílet** a vyberte **Kopírovat link na tábor**, nebo rovnou **Kopírovat link na přihlášku**. Tlačítkem
+   **Stáhnout plakát** získáte PDF s termínem, cenou a věkem dětí k vyvěšení.
+
+   <DemoScreenshot name="poradatel-detail-sdilet" alt="Nabídka Sdílet s odkazem na tábor a na přihlášku" />
+
+</Steps>
+
+Když se registrace nechce otevřít, ukáže se rámeček **Registraci zatím nejde otevřít** a v něm, co chybí. Bývají to zásady ochrany osobních údajů nebo texty
+souhlasů. Odkaz v rámečku vás zavede na místo, kde je doplníte; víc v kapitole [Zásady pro pořadatele](/dokumentace/zasady-pro-poradatele/).
+
+### Naplánujte otevření dopředu
+
+V úpravě akce v kroku **Termíny a logistika** vyplňte **Otevřít registraci od** a **Otevřít registraci do**. Plán pak uvidíte v hlavičce akce. Tabormat čas
+kontroluje každých 15 minut, registrace se proto může otevřít o chvíli později. Otevře se, jen když nic z rámečku výše nechybí.
+
+### Zavřete registraci
+
+Vypněte přepínač **Registrace**. Nové přihlášky pak nejdou poslat, odeslané zůstanou a pracujete s nimi dál. Registraci můžete kdykoli znovu otevřít.
+
+## Požadované dokumenty
+
+Papíry, které po rodičích chcete, vypište na záložce **Dokumenty**. Rodič je nahraje v přihlášce a vy je [zkontrolujete](/dokumentace/poradatel/dokumenty/).
+
+<DemoScreenshot name="poradatel-detail-dokumenty" alt="Záložka Dokumenty: nahoře dokumenty ke kontrole, pod nimi požadované dokumenty se zvýrazněným tlačítkem Přidat dokument" />
+
+Klepněte na **Přidat dokument**, vyplňte ho a uložte tlačítkem **Uložit**:
+
+<DemoScreenshot name="poradatel-detail-dokument-novy" alt="Nový požadovaný dokument Prohlášení o bezinfekčnosti" />
+
+- **Povinný pro odeslání přihlášky** – bez nahraného souboru rodič přihlášku neodešle. Vypněte to u papírů, které rodiče shánějí později, třeba
+  u potvrzení od lékaře. Přihlášku pak pošlou hned a dokument doplní.
+- **Platnost dokumentu (měsíce)** – rodič zadá datum vystavení a Tabormat pohlídá, že dokument platí do posledního dne akce. Když dokument neexpiruje, nechte pole prázdné.
+- **Originál se předkládá při nástupu** – papír si při příjezdu odškrtnete na záložce [Nástup](/dokumentace/poradatel/nastup/).
+
+Přepínačem **Potvrzovat rodičům přijetí dokumentu e-mailem** určíte, jestli rodič po nahrání dostane potvrzení.
+
+## Doprava
+
+Vezete děti společně? Na záložce **Nastavení → Doprava** klepněte na **Přidat možnost** a vyplňte směr, název, místo a čas. Cestu tam a zpět zadejte zvlášť.
+
+<DemoScreenshot name="poradatel-detail-doprava" alt="Nová možnost dopravy: autobus z Brna, pod ní seznam možností tam a zpět" />
+
+Rodič si v přihlášce vybere jednu možnost tam a jednu zpět, nebo napíše, že dítě veze sám. U každé možnosti vidíte, kolik přihlášek ji zvolilo. Vybranou možnost už
+smazat nejde, jen upravit. Bez možností se přihláška na dopravu neptá.
+
+Seznam, kdo jak přijede, stáhnete na záložce [Účastníci](/dokumentace/poradatel/exporty/).
+
+## Informace pro rodiče
+
+Co s sebou, kdy přijet, komu volat: napište to na záložku **Nastavení → Informace pro rodiče** a klepněte na **Uložit**.
+
+<DemoScreenshot name="poradatel-detail-informace" alt="Editor informací pro rodiče s tlačítkem Uložit" />
+
+Rodiče text najdou u své odeslané přihlášky v části **Informace k akci**. Uložení samo žádný e-mail nepošle. Chcete-li ho dostat i do e-mailů, vložte do
+[šablony](/dokumentace/poradatel/sablony-emailu/) zástupnou hodnotu `{{campParentInfo}}`.
+
+<Aside type="caution">
+  Text čtou všichni přihlášení rodiče. Nepište do něj údaje jednotlivých dětí, hesla ani kódy od zámku.
+</Aside>
+
+## Uzávěrka změn
+
+Po odeslání přihlášky si rodič sám opraví kontakty na zákonné zástupce a odpovědi, u kterých jste to [povolili](/dokumentace/poradatel/pole-prihlasky/#změna-odpovědi-po-odeslání). Do kdy, určíte na záložce
+**Nastavení → Změny po odeslání**. Pokud nic nenastavíte, platí tři dny před začátkem akce.
+
+<DemoScreenshot name="poradatel-detail-zmeny" alt="Uzávěrka změn pro rodiče s výběrem posledního dne" />
+
+Vyberte den a klepněte na **Uložit uzávěrku**. Ve vybraný den rodič změnu ještě udělá, druhý den už ne a musí vám napsat. Jméno, datum narození, rodné číslo a pojišťovnu
+dítěte rodič nemění nikdy sám, jen [vás o opravu požádá](/dokumentace/poradatel/zadosti-o-opravu/).
+
+## Připravenost
+
+Záložka **Připravenost** vypíše přihlášky, u kterých ještě něco chybí, a řekne co.
+
+<DemoScreenshot name="poradatel-detail-pripravenost" alt="Připravenost letního tábora: počty podle toho, co chybí, a seznam přihlášek" />
+
+<Steps>
+
+1. Klepněte nahoře na to, co vás zajímá, třeba na chybějící dokumenty. Seznam ukáže jen tyhle přihlášky.
+
+2. Chybějící papíry připomeňte tlačítkem [**Urgovat chybějící dokumenty**](/dokumentace/poradatel/dokumenty/#připomeňte-chybějící-dokumenty).
+
+3. Na cokoli jiného zaškrtněte přihlášky a klepněte na **Urgovat vybrané**. Otevře se [hromadný e-mail](/dokumentace/poradatel/hromadne-emaily/)
+   s předepsaným textem a každý rodič v něm dostane seznam toho svého.
+
+</Steps>
+
+Položky s přesýpacími hodinami čekají na vás, ne na rodiče. Třeba dokument, který jste ještě neschválili.

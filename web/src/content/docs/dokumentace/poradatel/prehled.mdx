@@ -1,0 +1,56 @@
+---
+title: Přehled
+description: První stránka po přihlášení – co čeká na vyřízení a kde to najdete.
+obrazovky:
+  - /organizer/dashboard
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Přehled ukáže po přihlášení, co na vás čeká. Projděte dlaždice zleva a máte hotovo.
+
+<DemoScreenshot name="prehled" alt="Přehled pořadatele: vlevo menu, nahoře dlaždice s počty věcí k vyřízení, pod nimi akce" />
+
+Zpátky na Přehled se dostanete odkudkoli položkou **Přehled** v menu vlevo. Na telefonu menu otevřete tlačítkem se třemi čárkami v hlavičce.
+
+## Dlaždice
+
+Číslo na dlaždici říká, kolik věcí čeká. Klepnutím na dlaždici otevřete jejich seznam.
+
+<DemoScreenshot name="poradatel-prehled-dlazdice" alt="Dlaždice přehledu, zvýrazněná je dlaždice Nové přihlášky" />
+
+| Dlaždice | Co počítá | Kam vede |
+|---|---|---|
+| **Nové přihlášky** | odeslané přihlášky, o kterých jste ještě nerozhodli | [Přihlášky](/dokumentace/poradatel/prihlasky/) |
+| **Dokumenty ke kontrole** | nahrané dokumenty, které čekají na schválení | [Dokumenty](/dokumentace/poradatel/dokumenty/) |
+| **Neuhrazené faktury** | faktury, které rodiče ještě nezaplatili celé | [Faktury](/dokumentace/poradatel/faktury/) |
+| **Žádosti o opravu** | rodiče žádají o opravu údajů dítěte | [Žádosti o opravu](/dokumentace/poradatel/zadosti-o-opravu/) |
+| **Volné místo** | náhradníci, kterým můžete nabídnout uvolněné místo | [Náhradníci](/dokumentace/poradatel/nahradnici/) |
+| **Akce do … dnů: nepřipraveno** | přihlášky na blížící se akce, u kterých něco chybí | [Připravenost](/dokumentace/poradatel/detail-akce/#připravenost) |
+
+První tři dlaždice vidíte vždy. Ostatní se objeví, jen když je co řešit.
+
+**Čím začít:** nejdřív nové přihlášky, protože rodiče čekají na odpověď. Potom dokumenty a žádosti o opravu, nakonec faktury.
+
+## Aktivní akce
+
+Tabulka **Aktivní akce** ukazuje pět akcí, které jste založili naposled, i když už skončily: termín, cenu, obsazenost a přepínač registrace. Názvem akce otevřete její [detail](/dokumentace/poradatel/detail-akce/).
+Tlačítko se třemi tečkami nabídne **Detail**, **Upravit** a **Účastníci**. Všechny akce otevřete odkazem **Zobrazit všechny akce**.
+
+<DemoScreenshot name="poradatel-prehled-akce" alt="Tabulka akcí s obsazeností a registrací, u první je otevřená nabídka Detail, Upravit a Účastníci" />
+
+Přepínačem ve sloupci **Registrace** přihlašování zavřete nebo znovu otevřete, aniž byste akci otevírali. Novou akci založíte tlačítkem
+[**Vytvořit akci**](/dokumentace/poradatel/akce/).
+
+## Začínáme: první kroky nové organizace
+
+Dokud jste neotevřeli první registraci, je na Přehledu nahoře seznam **Začínáme**. Hotové kroky odškrtává sám a u dalšího má tlačítko, které vás
+k němu zavede. Jakmile registraci otevřete, seznam zmizí.
+
+<DemoScreenshot name="poradatel-prehled-zaciname" alt="Seznam Začínáme s kroky, které zbývají do otevření první registrace" />
+
+<Aside type="note" title="Tábor, soustředění, nebo akce?">
+  Tabormat mluví podle toho, co pořádáte. Máte-li jen tábory, najdete v menu **Tábory** a tlačítko **Vytvořit tábor**. U soustředění píše **Soustředění**, a když typy
+  mícháte, **Akce**. Na obrázcích návodu proto uvidíte obojí, postup je stejný.
+</Aside>
