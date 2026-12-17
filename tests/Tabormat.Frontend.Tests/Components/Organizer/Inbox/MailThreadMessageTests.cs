@@ -92,6 +92,16 @@ public class MailThreadMessageTests
     }
 
     [Test]
+    public void ThePreview_ReadsOnlyTheStartOfALongText()
+    {
+        var quotation = string.Concat(Enumerable.Repeat("> Kdy přijedete?\n", 5000));
+
+        var cut = Render(InboxDetail.Received(m => m.TextBody = quotation + "Až pod citací."), expanded: false);
+
+        Assert.That(Text(cut, "[data-thread-message-preview]"), Does.StartWith("> Kdy přijedete?").And.Not.Contain("Až pod citací"));
+    }
+
+    [Test]
     public void ThePreview_SkipsTheQuotation_AndIsTheQuotationWhenThereIsNothingElse()
     {
         var answer = Render(InboxDetail.Received(m => m.TextBody = "Dne 1. 12. 2026 tábor napsal(a):\n> Kdy přijedete?\n\nV sobotu ráno."), expanded: false);

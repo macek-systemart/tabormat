@@ -264,6 +264,7 @@ Pravidla práce jsou v `CLAUDE.md`, testovací proces a brány v `docs/TESTING.m
 - Řádek schránky je vlákno a akce nad ním i nad výběrem (archiv, spam, smazání, přečteno) platí pro všechny jeho přijaté zprávy (nejvýš 100 nejnovějších, `ReceivedMessageIds`); „Nepřečtené“ vrátí jen nejnovější. Dialog smazání řekne počet zpráv a jednu zprávu jde smazat u ní.
 - Přečtená je jen zpráva, kterou pořadatel rozbalil (nebo otevřel s konverzací: nejnovější a ta z adresy); sbalená zůstane nepřečtená a řekne to. Příchod na záložku E-maily nepřečte nic.
 - Změna přiřazení v panelu konverzace přiřadí i ostatní zobrazené zprávy téhož odesílatele, které měly totéž přiřazení, a oznámí jejich počet. Zprávy jiných odesílatelů nemění: cizí zpráva ve vlákně nesmí dostat přihlášku omylem, má vlastní „Změnit přiřazení“.
+- Citace se dělí nejvýš na 200 částí (`MailQuotation.MaxParts`), text s více částmi se ukáže vcelku: nepřátelský e-mail nesmí zaseknout seznam ani detail.
 - Odkazy ve formátovaném obsahu povolí jen ověření odesílatele té zprávy, nikdy jiné zprávy vlákna.
 - Řádek `ApplicationEmailLog` vytváří jen `SentEmailLog.Create`: uloží text, který odešel (`BodyText`), a názvy příloh. Kódy, hesla ani odkazy s tokenem do něj nepatří: e-maily účtu text nemají vůbec a odkaz s tokenem se nahradí větou. E-mail odeslaný před verzí 1.1.0 text nemá (`null`) a aplikace i MCP to řeknou.
 - Název akce se v šablonách neskloňuje a nestojí za předložkou ani slovem „tábor“ a seedované šablony rodičům slovo „tábor“ neobsahují.

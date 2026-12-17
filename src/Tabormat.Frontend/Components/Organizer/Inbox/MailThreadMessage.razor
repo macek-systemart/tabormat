@@ -182,6 +182,9 @@
     // The line of a preview is cut by CSS; more than this is never seen.
     private const int PreviewLength = 400;
 
+    // The preview of a collapsed message is made of the start of its text only: the whole can have half a million characters, and a page has twenty messages.
+    private const int PreviewSource = 20_000;
+
     private readonly string _panelId = $"thread-message-{Guid.NewGuid():N}";
     private readonly string _filesId = $"thread-message-files-{Guid.NewGuid():N}";
     private ElementReference _element;
@@ -255,7 +258,7 @@
     // The start of what the sender wrote; of a message that only quotes, the start of the quotation.
     private static string StartOf(string? text)
     {
-        var parts = MailQuotation.Split(text);
+        var parts = MailQuotation.Split(text is { Length: > PreviewSource } ? text[..PreviewSource] : text);
         var part = parts.FirstOrDefault(p => !p.IsQuoted) ?? parts.FirstOrDefault();
         if (part is null)
         {

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Tabormat.Shared;
@@ -12,6 +13,9 @@ public sealed record MailTextPart(string Text, bool IsQuoted);
 /// </summary>
 public static partial class MailQuotation
 {
+    /// <summary>The most parts a text is divided into: one with more (a hostile e-mail of lines in turn) is left whole, the page would draw an element for each.</summary>
+    public const int MaxParts = 200;
+
     // The header block of Outlook has From, Sent, To, Cc and Subject; the date and the subject have to come within these lines after the sender.
     private const int HeaderBlockLines = 8;
 
@@ -46,7 +50,7 @@ public static partial class MailQuotation
 
     /// <summary>
     /// The text in the order it was written, own and quoted parts in turn, so an answer written between the quoted lines stays where it belongs. Empty lines around a part are left out;
-    /// a text without a quotation is one part, exactly as it came. Empty for a text with nothing in it.
+    /// a text without a quotation is one part, exactly as it came, and so is a text of more than <see cref="MaxParts"/> parts. Empty for a text with nothing in it.
     /// </summary>
     public static IReadOnlyList<MailTextPart> Split(string? text)
     {
@@ -77,7 +81,7 @@ public static partial class MailQuotation
             return [new MailTextPart(text, false)];
         }
 
-        var parts = new List<MailTextPart>();
+        var parts = new List<(StringBuilder Text, bool IsQuoted)>();
         for (var start = 0; start < lines.Length;)
         {
             var end = start;
@@ -87,10 +91,15 @@ public static partial class MailQuotation
             }
 
             Add(parts, string.Join('\n', lines[start..end]).Trim('\n'), quoted[start]);
+            if (parts.Count > MaxParts)
+            {
+                return [new MailTextPart(text, false)];
+            }
+
             start = end;
         }
 
-        return parts;
+        return [.. parts.Select(part => new MailTextPart(part.Text.ToString(), part.IsQuoted))];
     }
 
     private static bool IsMarked(string line) => line.AsSpan().TrimStart() is ['>', ..];
@@ -136,20 +145,20 @@ public static partial class MailQuotation
         return date && subject;
     }
 
-    // Two quotations with nothing but empty lines between them are one.
-    private static void Add(List<MailTextPart> parts, string text, bool isQuoted)
+    // Two quotations with nothing but empty lines between them are one. Appended to what is there: a hostile text has a hundred thousand of them.
+    private static void Add(List<(StringBuilder Text, bool IsQuoted)> parts, string text, bool isQuoted)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return;
         }
 
-        if (parts is [.., { } last] && last.IsQuoted == isQuoted)
+        if (parts is [.., var last] && last.IsQuoted == isQuoted)
         {
-            parts[^1] = last with { Text = $"{last.Text}\n\n{text}" };
+            last.Text.Append("\n\n").Append(text);
             return;
         }
 
-        parts.Add(new MailTextPart(text, isQuoted));
+        parts.Add((new StringBuilder(text), isQuoted));
     }
 }

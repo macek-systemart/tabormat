@@ -64,6 +64,14 @@ public class MailQuotationTests
         Assert.That(words, Is.EqualTo(text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
     }
 
+    // Not an assertion about the collections: the message of a failed one would be the whole text, half a million characters.
+    private static void AssertNotDivided(string text)
+    {
+        var parts = MailQuotation.Split(text);
+        Assert.That(parts, Has.Count.EqualTo(1));
+        Assert.That(!parts[0].IsQuoted && parts[0].Text == text, Is.True, "the text as it came");
+    }
+
     // A hostile e-mail can be large and full of lines that almost introduce a quotation: the split must stay quick.
     [Test]
     [MaxTime(5000)]
@@ -71,6 +79,41 @@ public class MailQuotationTests
     {
         var text = string.Concat(Enumerable.Repeat($"On {new string('a', 400)} wrot:\n{new string('-', 400)}\n> citace\n", 5000));
 
-        Assert.That(MailQuotation.Split(text), Has.Count.EqualTo(10000));
+        AssertNotDivided(text);
+    }
+
+    // The largest text the mailbox keeps (MailProcessingSettings.MaxTextChars), made of nothing but quotations that join into one.
+    [TestCase(">\n\n")]
+    [TestCase("> x\n \n\n")]
+    [MaxTime(5000)]
+    public void ManyQuotationsWithEmptyLinesBetweenThem_AreOne_Quickly(string block)
+    {
+        var text = string.Concat(Enumerable.Repeat(block, 500_000 / block.Length));
+
+        var parts = MailQuotation.Split(text);
+
+        Assert.That(parts, Has.Count.EqualTo(1));
+        Assert.That(parts[0].IsQuoted, Is.True);
+        Assert.That(parts[0].Text.Count(c => c == '>'), Is.EqualTo(500_000 / block.Length), "every quoted line is there");
+    }
+
+    // Own and quoted lines in turn would be a hundred thousand parts for the page to draw: a text with so many is shown as it came.
+    [TestCase("a\n>b\n")]
+    [TestCase("a\n>\n")]
+    [MaxTime(5000)]
+    public void TooManyParts_AreNotDivided(string block)
+    {
+        var text = string.Concat(Enumerable.Repeat(block, 500_000 / block.Length));
+
+        AssertNotDivided(text);
+    }
+
+    [Test]
+    public void TheMostParts_AreStillDivided()
+    {
+        var most = string.Concat(Enumerable.Repeat("a\n>b\n", MailQuotation.MaxParts / 2));
+
+        Assert.That(MailQuotation.Split(most), Has.Count.EqualTo(MailQuotation.MaxParts));
+        Assert.That(MailQuotation.Split(most + "a"), Has.Count.EqualTo(1));
     }
 }
