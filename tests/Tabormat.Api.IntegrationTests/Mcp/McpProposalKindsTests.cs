@@ -30,7 +30,7 @@ public class McpProposalKindsTests
 
     private HttpClient Organizer => _world.SessionOf(Actor.OrganizerA).Client;
 
-    private static string Marker() => "MARKER" + Guid.NewGuid().ToString("N")[..10];
+    private static string Marker() => McpTestText.Unique("MARKER")[..17];
 
     private async Task<Guid> ProposeAsync(string tool, object arguments)
     {

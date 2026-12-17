@@ -28,7 +28,7 @@ public class McpReplySnippetToolsTests
     [OneTimeTearDown]
     public void TearDown() => _world.Dispose();
 
-    private static string Marker() => "MARKER" + Guid.NewGuid().ToString("N")[..10];
+    private static string Marker() => McpTestText.Unique("MARKER")[..17];
 
     private Task<OrganizerReplySnippet?> RowAsync(Guid id) => _world.WithDbAsync(db => db.OrganizerReplySnippets.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id));
 

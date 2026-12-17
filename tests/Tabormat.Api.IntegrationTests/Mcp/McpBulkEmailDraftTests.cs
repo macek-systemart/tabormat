@@ -44,7 +44,7 @@ public class McpBulkEmailDraftTests
 
     private Task<int> ProposalsAsync() => _world.WithDbAsync(db => db.McpProposals.CountAsync());
 
-    private static string Marker() => "MARKER" + Guid.NewGuid().ToString("N")[..10];
+    private static string Marker() => McpTestText.Unique("MARKER")[..17];
 
     private async Task<Guid> DraftAsync(string? body = null, string? subject = null)
     {

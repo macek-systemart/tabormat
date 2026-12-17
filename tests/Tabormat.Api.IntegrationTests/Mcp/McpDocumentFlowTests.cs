@@ -41,7 +41,7 @@ public class McpDocumentFlowTests
 
     private ApiSession ParentB => _world.SessionOf(Actor.ParentB);
 
-    private static string Marker() => "MARKER" + Guid.NewGuid().ToString("N")[..10];
+    private static string Marker() => McpTestText.Unique("MARKER")[..17];
 
     private static string Day(int monthsAgo) => DateTime.UtcNow.Date.AddMonths(-monthsAgo).ToString("s");
 

@@ -37,7 +37,7 @@ public class McpProposalTests
 
     private HttpClient Parent => _world.SessionOf(Actor.ParentA).Client;
 
-    private static string Marker() => "MARKER" + Guid.NewGuid().ToString("N")[..10];
+    private static string Marker() => McpTestText.Unique("MARKER")[..17];
 
     private Task<string?> StoredAsync() => _world.WithDbAsync(db => db.Camps.AsNoTracking().Where(c => c.Id == _world.CampId).Select(c => c.ParentInfoHtml).SingleAsync());
 
