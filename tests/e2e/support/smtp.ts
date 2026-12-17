@@ -129,8 +129,8 @@ export interface MimeAttachment {
 
 /**
  * Zpráva MIME (RFC 2045): textová část, volitelně HTML alternativa (`multipart/alternative`) a přílohy v base64
- * (`multipart/mixed`). Hlavičky dává `rfc822`; všechno zůstává ASCII (název přílohy, text i HTML), ať je velikost řádků
- * = velikost bajtů. Bez HTML a příloh je to prostá textová zpráva s hlavičkami MIME.
+ * (`multipart/mixed`). Hlavičky dává `rfc822`; název přílohy a HTML jsou ASCII, ať je velikost řádků = velikost bajtů, text smí mít
+ * diakritiku (pak jde jako UTF-8). Bez HTML a příloh je to prostá textová zpráva s hlavičkami MIME.
  */
 export function rfc822Mime(options: {
   from: string;
@@ -147,7 +147,8 @@ export function rfc822Mime(options: {
   const attachments = options.attachments ?? [];
   // rfc822 končí prázdným řádkem a tělem; tady se tělo skládá z částí MIME, takže se oba odřežou.
   const headers = rfc822({ from: options.from, to: options.to, subject: options.subject, body: '', inReplyTo: options.inReplyTo }).slice(0, -2);
-  const text = ['Content-Type: text/plain; charset=us-ascii', 'Content-Transfer-Encoding: 7bit', '', options.body];
+  const ascii = Buffer.byteLength(options.body) === options.body.length;
+  const text = [`Content-Type: text/plain; charset=${ascii ? 'us-ascii' : 'utf-8'}`, `Content-Transfer-Encoding: ${ascii ? '7bit' : '8bit'}`, '', options.body];
   const textPart =
     options.html === undefined
       ? text
