@@ -91,17 +91,19 @@ public class CampReadinessTabTests
         Assert.That(chips, Is.EqualTo(new[] { ("DocumentMissing", "12 bez dokumentu"), ("InvoiceUnpaid", "5 neuhrazeno") }));
     }
 
-    [Test]
-    public void WhenEverythingIsReady_SaysSo_WithoutATable()
+    [TestCase(1, "Jediná přihláška je připravená.")]
+    [TestCase(4, "Všechny 4 přihlášky jsou připravené.")]
+    [TestCase(5, "Všech 5 přihlášek je připraveno.")]
+    public void WhenEverythingIsReady_SaysSo_WithoutATable(int count, string headline)
     {
-        _api.Camp = FakeReadinessApiClient.Event(4, 4, []);
+        _api.Camp = FakeReadinessApiClient.Event(count, count, []);
         _api.Camp.KindCounts = [];
 
         var cut = Render();
 
         Assert.Multiple(() =>
         {
-            Assert.That(Text(cut, "[data-readiness-headline]"), Is.EqualTo("Všech 4 přihlášky je připraveno."));
+            Assert.That(Text(cut, "[data-readiness-headline]"), Is.EqualTo(headline));
             Assert.That(cut.Markup, Does.Contain("Vše je připraveno"));
             Assert.That(cut.FindAll("[data-readiness-table]"), Is.Empty);
         });

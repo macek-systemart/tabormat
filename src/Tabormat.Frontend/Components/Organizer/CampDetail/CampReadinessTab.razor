@@ -40,7 +40,7 @@
                 }
                 else if (_data.ReadyCount == _data.ApplicableCount)
                 {
-                    <text>Všech @CzechPlural.Format(_data.ApplicableCount, "přihláška", "přihlášky", "přihlášek") je připraveno.</text>
+                    <text>@AllReadyText(_data.ApplicableCount)</text>
                 }
                 else
                 {
@@ -458,6 +458,12 @@
         var name = $"{row.ChildFirstName} {row.ChildLastName}".Trim();
         return name.Length == 0 ? "Bez jména" : name;
     }
+
+    private static string AllReadyText(int count) => CzechPlural.Select(
+        count,
+        "Jediná přihláška je připravená.",
+        $"Všechny {CzechPlural.Format(count, "přihláška", "přihlášky", "přihlášek")} jsou připravené.",
+        $"Všech {CzechPlural.Format(count, "přihláška", "přihlášky", "přihlášek")} je připraveno.");
 
     private static string KindClass(bool active) =>
         "inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border text-sm transition-colors "
