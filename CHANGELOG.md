@@ -42,6 +42,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   poště. Odpověď rodiče na odpověď ze schránky se nově přiřadí k přihlášce.
 - MCP: nástroj `get_mail_thread` přečte celou konverzaci včetně odeslaných zpráv a seznamu příloh, dlouhé texty po
   částech. `list_application_emails` vrací skutečný text odeslaných e-mailů místo náhledu (`bodyPreview` odpadl).
+- Demo: ve schránce pořadatele jsou dvě konverzace o více zprávách, jedna o faktuře přihlášky a druhá mimo přihlášky.
 
 ### Změněno
 

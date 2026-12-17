@@ -1,13 +1,9 @@
-using System.Buffers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using MimeKit;
-using MimeKit.Utils;
 using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
 using Tabormat.Infrastructure.Data;
-using Tabormat.Infrastructure.MailProcessing;
 using Tabormat.Shared.Enums;
 using Tabormat.Shared.DTOs;
 
@@ -83,7 +79,7 @@ internal sealed class DemoSeeder(IServiceScopeFactory scopes, TimeProvider time,
             await steps.RequestChangeAsync(row, applications[row.Key], insurers, cancellationToken);
         }
 
-        var inbox = await ReceiveMailAsync(organization.OrganizerId, applications["summer-adam"].ApplicationId, cancellationToken);
+        var inbox = await new DemoMailbox(scopes, _runner, steps, organization, time.GetUtcNow()).FillAsync(applications["summer-adam"].ApplicationId, cancellationToken);
 
         await steps.Step("minulá akce: zavření registrace", sp => sp.GetRequiredService<ICampService>().ToggleRegistrationAsync(
             events[DemoEventKey.Past].CampId, organizer, false, new ToggleRegistrationRequest { IsOpen = false }, cancellationToken));
@@ -103,72 +99,6 @@ internal sealed class DemoSeeder(IServiceScopeFactory scopes, TimeProvider time,
             "Demo data seeded: {Users} accounts, {Events} events, {Applications} applications, {Invoices} invoices, {InboxMessages} messages in the mailbox",
             summary.Users, summary.Events, summary.Applications, summary.Invoices, summary.InboxMessages);
         return summary;
-    }
-
-    // Two messages in the organizer's mailbox, stored as a download from it would store them and processed at once: a reply of a parent to the invoice the
-    // demo sent (the thread assigns it to the application) and a message of somebody who is no parent.
-    private async Task<int> ReceiveMailAsync(Guid organizerId, Guid invoicedApplicationId, CancellationToken cancellationToken)
-    {
-        var sent = await _runner.RunAsync(sp => sp.GetRequiredService<TabormatDbContext>().ApplicationEmailLogs.AsNoTracking()
-            .Where(l => l.ApplicationId == invoicedApplicationId && l.TemplateCode == "invoice_sent" && l.EmailMessageId != null)
-            .Select(l => new { l.EmailMessageId, l.Subject })
-            .SingleAsync(cancellationToken));
-        var parent = DemoData.Family("rodic2");
-        var now = time.GetUtcNow();
-
-        var reply = new MimeMessage();
-        reply.From.Add(new MailboxAddress($"{parent.FirstName} {parent.LastName}", parent.Email));
-        reply.To.Add(new MailboxAddress(DemoData.OrganizationName, DemoData.OrganizerEmail));
-        reply.Subject = $"Re: {sent.Subject}";
-        reply.MessageId = MimeUtils.GenerateMessageId(DemoAccounts.Domain);
-        reply.InReplyTo = $"{sent.EmailMessageId!.Value:N}@{DemoAccounts.Domain}";
-        reply.References.Add(reply.InReplyTo);
-        reply.Date = now.AddHours(-3);
-        reply.Body = new TextPart("plain")
-        {
-            Text = "Dobrý den,\n\nfakturu jsme dostali, děkujeme. Můžeme ji zaplatit ve dvou splátkách, polovinu teď a zbytek do konce příštího měsíce?\n\n" +
-                   $"S pozdravem\n{parent.FirstName} {parent.LastName}",
-        };
-
-        var other = new MimeMessage();
-        other.From.Add(new MailboxAddress("Srub U Rybníka", "rezervace@srub-u-rybnika.test"));
-        other.To.Add(new MailboxAddress(DemoData.OrganizationName, DemoData.OrganizerEmail));
-        other.Subject = "Potvrzení rezervace srubu";
-        other.MessageId = MimeUtils.GenerateMessageId("srub-u-rybnika.test");
-        other.Date = now.AddDays(-1);
-        other.Body = new TextPart("plain")
-        {
-            Text = "Dobrý den,\n\npotvrzujeme rezervaci srubu na víkendovou výpravu. Klíče si prosím vyzvedněte v pátek od 16 hodin u správce. " +
-                   "Dřevo na oheň je připravené pod přístřeškem.\n\nS pozdravem\nJiří Malý, Srub U Rybníka",
-        };
-
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            var writer = scope.ServiceProvider.GetRequiredService<InboundMessageWriter>();
-            foreach (var message in new[] { other, reply })
-            {
-                using var raw = new MemoryStream();
-                await message.WriteToAsync(raw, cancellationToken);
-                await writer.SaveAsync(
-                    new InboundMessageDraft { OrganizerId = organizerId, Source = InboundMessageSource.Imap },
-                    new ReadOnlySequence<byte>(raw.ToArray()),
-                    inTransaction: null,
-                    cancellationToken);
-            }
-        }
-
-        var processor = await _runner.RunAsync(sp => Task.FromResult(sp.GetRequiredService<IInboundMailProcessor>()));
-        for (var round = 0; round < 10 && await processor.ProcessPendingAsync(cancellationToken) > 0; round++)
-        {
-        }
-
-        var stored = await _runner.RunAsync(sp => sp.GetRequiredService<TabormatDbContext>().InboundEmails.CountAsync(e => e.OrganizerId == organizerId, cancellationToken));
-        if (stored != 2)
-        {
-            throw new InvalidOperationException($"Demo seed: {stored} messages reached the mailbox, 2 expected.");
-        }
-
-        return stored;
     }
 
     // No service makes an event in the past, so the one that is over is made in the future and moved to its days.

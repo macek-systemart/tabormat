@@ -132,8 +132,8 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 Smyšlená data veřejného dema dělá `DemoSeeder` (`src/Tabormat.Infrastructure/Demo/`, data v `DemoData.cs`): ukázková organizace „Táborníci
 z Vysočiny, z.s.“ (`poradatel@tabormat.test`), rodiče `rodic1@`–`rodic6@`, šest akcí (letní a příměstský tábor, den otevřených dveří zdarma, plná
 víkendová výprava, rozpracovaný tábor, proběhlá akce) a 14 přihlášek ve všech stavech, které pořadatel vidí, s fakturami, dokumenty, čekací
-listinou, žádostí o opravu a dvěma zprávami ve schránce. Účty a organizace jdou přímo do DB, zbytek přes služby aplikace; termíny jsou relativní
-k dnešku v Praze. Heslo všech účtů je veřejné (`DemoAccounts.Password`), rodná čísla fiktivní. Zásady OÚ, texty souhlasů a podmínky akcí
+listinou, žádostí o opravu a dvěma vlákny ve schránce (jedno o faktuře přihlášky, druhé mimo přihlášky, `DemoMailbox`). Účty a organizace jdou
+přímo do DB, zbytek přes služby aplikace; termíny jsou relativní k dnešku v Praze. Heslo všech účtů je veřejné (`DemoAccounts.Password`), rodná čísla fiktivní. Zásady OÚ, texty souhlasů a podmínky akcí
 jsou zjevně smyšlený zástupný text (`DemoData.*Placeholder`, „Ukázkový text … není právní vzor“); stejně e2e (`E2E_LEGAL` v `support/api.ts`)
 a integrační testy (`CampFlow.ConsentTexts`).
 - **Kdy vzniknou:** při startu instance s `Demo__Enabled=true` nad prázdnou databází (`DemoStartup`); po každém nočním `demo-reset`

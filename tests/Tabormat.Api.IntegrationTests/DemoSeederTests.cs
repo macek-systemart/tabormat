@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using Tabormat.Api.IntegrationTests.Infrastructure;
 using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
+using Tabormat.Application.Models;
 using Tabormat.Infrastructure.Data;
 using Tabormat.Infrastructure.Demo;
 using Tabormat.Shared.DTOs;
@@ -103,7 +104,7 @@ public class DemoSeederTests
         ApplicationStates: "Approved 6, Cancelled 1, Draft 1, New 2, PendingCompletion 1, Rejected 1, Waitlisted 2",
         InvoiceStates: "Issued 1, Overdue 1, Paid 2, PartiallyPaid 1, Sent 1",
         DocumentStates: "Approved 2, PendingReview 1, Rejected 1",
-        PendingChangeRequests: 1, PendingOffers: 1, InboxMessages: 2, ReplySnippets: 2);
+        PendingChangeRequests: 1, PendingOffers: 1, InboxMessages: 5, ReplySnippets: 2);
 
     [TestCaseSource(nameof(Days))]
     public async Task Seed_MakesEveryStateTheDemoShows(string now)
@@ -186,15 +187,47 @@ public class DemoSeederTests
     }
 
     [TestCaseSource(nameof(Days))]
-    public async Task ReplyOfAParent_IsAssignedToItsApplication(string now)
+    public async Task MessagesOfAParent_AreAssignedToHisApplication(string now)
     {
         var (demo, _) = Seeded(now);
         await using var scope = demo.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TabormatDbContext>();
         var inbox = await db.InboundEmails.AsNoTracking().ToListAsync();
 
-        Assert.That(inbox.Count(e => e.ApplicationId != null), Is.EqualTo(1));
-        Assert.That(inbox.Single(e => e.ApplicationId != null).FromAddress, Is.EqualTo(DemoData.Family("rodic2").Email));
+        var assigned = inbox.Where(e => e.ApplicationId != null).ToList();
+        Assert.That(assigned, Has.Count.EqualTo(3));
+        Assert.That(assigned.Select(e => e.FromAddress), Has.All.EqualTo(DemoData.Family("rodic2").Email));
+        Assert.That(assigned.Select(e => e.ApplicationId), Has.All.EqualTo(assigned[0].ApplicationId));
+    }
+
+    [TestCaseSource(nameof(Days))]
+    public async Task TheMailbox_HoldsTwoConversations_OneAboutAnApplicationAndOneAboutNone(string now)
+    {
+        var (demo, time) = Seeded(now);
+        await using var scope = demo.Services.CreateAsyncScope();
+        var organizer = await scope.ServiceProvider.GetRequiredService<TabormatDbContext>().Organizers.AsNoTracking().SingleAsync();
+        var mail = scope.ServiceProvider.GetRequiredService<IMailThreadService>();
+
+        var (threads, _, _) = await mail.ListInboxThreadsAsync(organizer.Id, organizer.UserId, false, new InboxFilter(null, null, false, false, false, null), 1, 20);
+
+        Assert.That(threads!.Items.Select(t => (t.MessageCount, t.UnreadCount)), Is.EqualTo(new[] { (6, 1), (3, 1) }), "the parent wrote last; the last message of both waits for the organizer");
+        var (about, cabin) = (threads.Items[0], threads.Items[1]);
+        Assert.That(about.ApplicationId, Is.Not.Null);
+        Assert.That(cabin.ApplicationId, Is.Null);
+
+        foreach (var (thread, directions) in new[] { (about, "Sent Received Sent Received Sent Received"), (cabin, "Received Sent Received") })
+        {
+            var (conversation, _, _) = await mail.GetInboxThreadAsync(organizer.Id, organizer.UserId, false, thread.Id, 1, 20);
+            var messages = Enumerable.Reverse(conversation!.Messages.Items).ToList();
+            Assert.That(string.Join(' ', messages.Select(m => m.Direction)), Is.EqualTo(directions));
+            Assert.That(messages.Select(m => m.At), Is.Ordered.Ascending.And.Unique.And.All.LessThan(time.GetUtcNow().UtcDateTime));
+            Assert.That(messages.Select(m => m.IsTextStored), Has.All.True);
+            Assert.That(messages.SelectMany(m => m.Attachments).Count(a => a.Id != null), Is.EqualTo(thread == about ? 1 : 0), "one message came with a file");
+        }
+
+        var (ofApplication, _, _) = await mail.ListApplicationThreadsAsync(about.ApplicationId!.Value, organizer.UserId, false, 1, 20);
+        Assert.That(ofApplication!.Items[0].Id, Is.EqualTo(about.Id), "the conversation goes on after the e-mails about the state of the application");
+        Assert.That(ofApplication.Items[0].MessageCount, Is.EqualTo(6));
     }
 
     [TestCaseSource(nameof(Days))]
