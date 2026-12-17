@@ -476,6 +476,7 @@ public class McpConsentAndNoticeTests
     public async Task TheTraceOfAConsentCall_NamesNoRequestId()
     {
         var paths = new ConcurrentQueue<string?>();
+        var readSpanStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var approveSpanStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var listener = new ActivityListener
         {
@@ -485,7 +486,11 @@ public class McpConsentAndNoticeTests
             {
                 var path = activity.GetTagItem("url.path") as string;
                 paths.Enqueue(path);
-                if (path == "/api/oauth/requests/{redacted}/approve")
+                if (path == "/api/oauth/requests/{redacted}")
+                {
+                    readSpanStopped.TrySetResult();
+                }
+                else if (path == "/api/oauth/requests/{redacted}/approve")
                 {
                     approveSpanStopped.TrySetResult();
                 }
@@ -500,9 +505,10 @@ public class McpConsentAndNoticeTests
         await user.Client.GetAsync($"/api/oauth/requests/{requestId}");
         await OAuthClientHelper.ApproveAsync(user, requestId);
         // The server stops the span of a request after the response has gone out, so the client can have the answer before the listener has the span (the gate
-        // saw exactly that under load); the test waits for the event itself, not for a time.
-        Assert.That(await Task.WhenAny(approveSpanStopped.Task, Task.Delay(TimeSpan.FromSeconds(30))), Is.SameAs(approveSpanStopped.Task),
-            "the span of the approval stopped with the path redacted: a span without the tag would prove nothing");
+        // saw exactly that under load), and the span of the first call can stop after the one of the second; the test waits for both events, not for a time.
+        var bothSpansStopped = Task.WhenAll(readSpanStopped.Task, approveSpanStopped.Task);
+        Assert.That(await Task.WhenAny(bothSpansStopped, Task.Delay(TimeSpan.FromSeconds(30))), Is.SameAs(bothSpansStopped),
+            "the spans of both calls stopped with the path redacted: a span without the tag would prove nothing");
 
         var seen = paths.ToList();
         Assert.That(seen, Does.Contain("/api/oauth/requests/{redacted}/approve"), "the span of the call carries the path, redacted: a span without the tag would prove nothing");
