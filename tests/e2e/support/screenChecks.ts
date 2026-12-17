@@ -48,6 +48,13 @@ export async function checkScreen(page: Page, route: RouteSpec, target: string, 
     )
     .toBeLessThanOrEqual(overflow.viewportWidth + 1);
 
+  // AppShell posouvá obsah ve své oblasti a dokument je vysoký jako okno. Skrytý text (sr-only je absolutní), který v té oblasti nemá
+  // pozicovaného předka, by dokument prodloužil a stránka by šla odrolovat do prázdna.
+  const below = await page.evaluate(() =>
+    document.querySelector('[data-app-scroll]') ? document.documentElement.scrollHeight - document.documentElement.clientHeight : 0,
+  );
+  expect.soft(below, 'stránka aplikace jde odrolovat pod svůj obsah (px)').toBeLessThanOrEqual(1);
+
   const dir = join(ARTIFACTS, testInfo.project.name);
   mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: join(dir, `${slug(route)}.png`), fullPage: true });

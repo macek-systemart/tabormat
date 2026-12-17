@@ -94,6 +94,7 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 - Katalog akcí při rychlé změně filtrů občas ukázal výsledek předchozího filtru.
 - Pruh obsazenosti je dlouhý podle všech obsazených míst, i když část dětí nemá vyplněné pohlaví.
 - Oslovení v e-mailech a odpovědích bez jména zástupce nenechá prázdné místo s čárkou.
+- Stránky aplikace už nejdou odrolovat pod svůj obsah do prázdna (nejvíc to bylo vidět v průvodci akce).
 - Záložka Připravenost píše správně česky i u jedné až čtyř hotových přihlášek (dřív „Všech 1 přihláška je připraveno.“).
 - Blueprint pro Render: limit přihlášení počítá adresu návštěvníka místo adresy Cloudflare a databáze se zakládá s 5 GB
   úložiště místo výchozích 15 GB (zhruba 17 USD měsíčně místo 20 USD). Instance založená na Renderu dřív potřebuje

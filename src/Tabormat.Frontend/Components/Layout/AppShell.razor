@@ -97,7 +97,7 @@
            reached by Tab is scrolled above the bar, not under it (WCAG 2.4.11), also with a three-line save error.
            The browser brings in only the line with the caret of a textarea; wwwroot/js/tabormat.js then brings in
            the whole box when it fits between the top of the view and the reserved bottom. *@
-        <div class="flex-1 overflow-y-auto scroll-smooth scroll-pb-36" data-app-scroll @ref="_scroller">
+        <div class="relative flex-1 overflow-y-auto scroll-smooth scroll-pb-36" data-app-scroll @ref="_scroller">
             <div class="px-4 sm:px-6 md:px-10 py-6 sm:py-8 md:py-10 max-w-[1600px] mx-auto">
                 @if (AuthState.Value.IsStoreInitialized)
                 {
