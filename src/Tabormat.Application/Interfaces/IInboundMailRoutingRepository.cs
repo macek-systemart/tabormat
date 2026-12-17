@@ -22,8 +22,8 @@ public interface IInboundMailRoutingRepository
     /// is one of <paramref name="emailMessageIds"/> or <c>ApplicationEmailLog.ProviderMessageId</c> is one of
     /// <paramref name="providerMessageIds"/> (the identifier Amazon SES gave back, which replaces our <c>Message-ID</c>). An e-mail to a parent
     /// about several applications (a bulk e-mail) is one message, so one identifier can name several applications. An answer sent from the mailbox
-    /// (<c>InboundEmailReply.EmailMessageId</c>) names the application the message it answered is assigned to now, before the one its history was written to: the
-    /// organizer may have assigned or moved the message since, and an answer to an address that is not the parent's account has no history at all.
+    /// (<c>InboundEmailReply.EmailMessageId</c>) names the application the message it answered is assigned to now, not the one its history was written to: the
+    /// organizer may have assigned or moved the message since. It does so only when it went to the e-mail of the parent's account; an answer to any other address (the sender chose it, D-121) names none.
     /// </summary>
     Task<IReadOnlyList<InboundApplicationRef>> FindApplicationsBySentMessagesAsync(
         Guid organizerId,

@@ -20,6 +20,7 @@ namespace Tabormat.Api.Controllers;
 public class InboxController : ControllerBase
 {
     private readonly IInboxService _inbox;
+    private readonly IMailThreadService _threads;
     private readonly IInboxAttachmentSaveService _attachmentSaver;
     private readonly IInboxReplyService _replies;
     private readonly IInboxReplyDraftService _drafts;
@@ -27,10 +28,11 @@ public class InboxController : ControllerBase
     private readonly InboxReplyBudget _replyBudget;
 
     public InboxController(
-        IInboxService inbox, IInboxAttachmentSaveService attachmentSaver, IInboxReplyService replies, IInboxReplyDraftService drafts, ICurrentUserService currentUserService,
+        IInboxService inbox, IMailThreadService threads, IInboxAttachmentSaveService attachmentSaver, IInboxReplyService replies, IInboxReplyDraftService drafts, ICurrentUserService currentUserService,
         InboxReplyBudget replyBudget)
     {
         _inbox = inbox;
+        _threads = threads;
         _attachmentSaver = attachmentSaver;
         _replies = replies;
         _drafts = drafts;
@@ -65,6 +67,55 @@ public class InboxController : ControllerBase
         var (response, error, statusCode) = await _inbox.ListAsync(
             organizerId, userId, _currentUserService.IsAdmin, filter, page, pageSize, cancellationToken);
 
+        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+    }
+
+    /// <summary>
+    /// The mailbox by conversations, the one with the newest message (received or sent) first: the threads of the e-mails <c>GET inbox</c> shows with the same filters. The messages of a thread
+    /// are found by their headers (<c>Message-ID</c>, <c>In-Reply-To</c>, <c>References</c>), never by the subject.
+    /// </summary>
+    [HttpGet("threads")]
+    [ProducesResponseType(typeof(PaginatedResponse<MailThreadSummaryResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListInboxThreads(
+        Guid organizerId,
+        [FromQuery] Guid? campId,
+        [FromQuery] Guid? applicationId,
+        [FromQuery] bool unassigned,
+        [FromQuery] bool unread,
+        [FromQuery] bool archived,
+        [FromQuery] string? search,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (_currentUserService.UserId is not { } userId)
+            return Forbid();
+
+        var filter = new InboxFilter(campId, applicationId, unassigned, unread, archived, search);
+        var (response, error, statusCode) = await _threads.ListInboxThreadsAsync(
+            organizerId, userId, _currentUserService.IsAdmin, filter, page, pageSize, cancellationToken);
+
+        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+    }
+
+    /// <summary>
+    /// One conversation with a page of its messages, the newest first: the received ones, the answers sent from the mailbox and the e-mails sent about applications, also a conversation that has
+    /// only sent ones. It does not mark anything as read.
+    /// </summary>
+    [HttpGet("threads/{threadId:guid}")]
+    [ProducesResponseType(typeof(MailThreadResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetInboxThread(
+        Guid organizerId, Guid threadId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    {
+        if (_currentUserService.UserId is not { } userId)
+            return Forbid();
+
+        var (response, error, statusCode) = await _threads.GetInboxThreadAsync(
+            organizerId, userId, _currentUserService.IsAdmin, threadId, page, pageSize, cancellationToken);
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 

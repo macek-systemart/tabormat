@@ -311,7 +311,8 @@ objevit u rodiče, jiné rodiny, veřejnosti ani v e-mailu mimo pořadatele a ad
 | `Invoices` | `api/invoices` | `GET {id}`, `file`, `qr`; `send[-bulk]`, `payments`, `send-reminder`, `cancel`, `refund` | `[Authorize]` / Organizer | S |
 | `Organizers` | `api/organizers` | profil, dashboard, akce, zásady OÚ, fakturace, logo, řada faktur, `mail-settings` (+ `smtp-test`, `signature`, `mailbox`) | Organizer (admin čte, `mailbox` ne) | S |
 | `OrganizerOverviews`, `Readiness` | `api/organizers/{id}/…`, `…/readiness` | přehledy napříč akcemi; připravenost přihlášek | Organizer / podle endpointu | S |
-| `Inbox`, `ReplySnippets` | `api/organizers/{id}/inbox`, `reply-snippets` | schránka (seznam, detail, přiřazení, přílohy, `reply`, `reply-draft`, `bulk`); rychlé odpovědi | Organizer (schránka: admin 403) | S |
+| `Inbox`, `ReplySnippets` | `api/organizers/{id}/inbox`, `reply-snippets` | schránka (seznam, detail, `threads`, přiřazení, přílohy, `reply`, `reply-draft`, `bulk`); rychlé odpovědi | Organizer (schránka: admin 403) | S |
+| `ApplicationMailThreads` | `api/applications/{id}/mail-threads` | pošta přihlášky po vláknech (odeslané e-maily, přiřazené zprávy a odpovědi na ně) | Organizer (admin 403) | S |
 | `Waitlist` | `api` | `Camps/{campId}/waitlist`, `Applications/{id}/waitlist-offer[/accept\|/decline]` | Organizer / Parent | S |
 | `ApplicationEdit`, `ApplicationChangeRequests` | `api/Applications/{id}`, `api/Camps/{id}`, `api/ChangeRequests` | `edit-state`, `change-log`, `parent-edit-deadline` (`GET`, `PUT`); žádosti o opravu: `change-requests` (podání, seznamy akce a pořadatele), `approve`, `reject`, `withdraw` | podle endpointu | S |
 | `CampTransport`, `ApplicationLogistics` | `api/Camps/{campId}`, `api/Applications/{id}` | `transport-options` (CRUD), `transport-overview[/pdf]`; `logistics`, `early-pickup` (podání, zrušení, `confirm`) | podle endpointu (admin čte dopravu, předání ne) | S |
@@ -496,6 +497,10 @@ aby chyba nebyla uloženým souborem) a dokončení či přerušení zapíše do
 8. **Schránka** (`IInboxService`): každý dotaz je omezený `OrganizerId` vlastníka; admin dostane 403 dřív, než se cokoli přečte.
    Počty bez obsahu ukazuje pořadateli Nastavení pošty (`IOrganizerMailStatusService`). HTML zprávy jen přes `EmailHtml.SanitizeInbound` a ve frontendu jen v `iframe
    sandbox=""`. Uložení přílohy k přihlášce rozhoduje obsah, ne odesílatel. Odpověď (`IInboxReplyService`) jde outboxem s vláknem.
+   **Vlákna** (`IMailThreadService`): `InboundEmail` s odpověďmi `InboundEmailReply` a `ApplicationEmailLog` se stejným `ThreadKey`, řazená podle poslední
+   zprávy oběma směry. Seznam schránky vrací vlákna zpráv, které by se stejnými filtry vrátil `GET inbox`; vlákno přihlášky obsahuje jen zprávy,
+   které k ní patří. Odpověď je v přihlášce i v historii, ve vláknu jednou (shoda `EmailMessageId`), hromadný e-mail o více přihláškách
+   ve schránce taky. Zprávy vlákna se stránkují od nejnovější a u e-mailu bez uloženého textu je `IsTextStored=false`.
 9. **Upozornění o změnách a pevné e-maily rodiči:** upozornění pořadatele na změny přihlášek (`application_change_notice`, `application_change_digest`) zabere řádky historie a zařadí e-mail v jedné transakci (`ExecuteInTransactionAsync`, odmítnutý e-mail ji vrátí zpět); e-maily rodiči o rozhodnutí o žádosti o opravu (`application_change_request_approved` a `_rejected`) a potvrzení dřívějšího vyzvednutí odesílá `IParentNoticeMailer` pevným textem z identity pořadatele a s podpisem, bez šablony v seedu.
 
 ### 6.7 Exporty

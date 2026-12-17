@@ -37,6 +37,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   `Demo__MaxTrialOrganizers` (50) a `Demo__TrialOrganizersPerHour` (5 ze sítě). Pořadatel dema čte jen poštu své organizace.
 - U e-mailů odeslaných k přihlášce se ukládá celý text a názvy příloh, dřív jen předmět. Kódy a odkazy s přístupem se
   neukládají. Text se maže s výmazem rodiče a u odpovědi ze schránky se smazáním zprávy, na kterou odpovídá.
+- Vlákna pošty v API: schránka pořadatele i pošta přihlášky po konverzacích (`inbox/threads`, `mail-threads`) s počtem
+  zpráv, nepřečtenými a poslední zprávou. Skládají se podle hlaviček zpráv, ne podle předmětu, a migrace je doplní i starší
+  poště. Odpověď rodiče na odpověď ze schránky se nově přiřadí k přihlášce.
+- MCP: nástroj `get_mail_thread` přečte celou konverzaci včetně odeslaných zpráv a seznamu příloh, dlouhé texty po
+  částech. `list_application_emails` vrací skutečný text odeslaných e-mailů místo náhledu (`bodyPreview` odpadl).
 
 ### Změněno
 

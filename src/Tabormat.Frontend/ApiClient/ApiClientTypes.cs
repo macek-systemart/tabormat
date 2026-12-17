@@ -12,6 +12,7 @@ public class PaginatedResponseOfCampListItemResponse : PaginatedResponse<CampLis
 public class PaginatedResponseOfChangeRequestResponse : PaginatedResponse<ChangeRequestResponse> { }
 public class PaginatedResponseOfDemoEmailListItemResponse : PaginatedResponse<DemoEmailListItemResponse> { }
 public class PaginatedResponseOfInboxListItemResponse : PaginatedResponse<InboxListItemResponse> { }
+public class PaginatedResponseOfMailThreadSummaryResponse : PaginatedResponse<MailThreadSummaryResponse> { }
 public class PaginatedResponseOfMcpAuditEntryResponse : PaginatedResponse<McpAuditEntryResponse> { }
 public class PaginatedResponseOfOrganizerApplicationListItemResponse : PaginatedResponse<OrganizerApplicationListItemResponse> { }
 public class PaginatedResponseOfOrganizerPendingDocumentListItemResponse : PaginatedResponse<OrganizerPendingDocumentListItemResponse> { }

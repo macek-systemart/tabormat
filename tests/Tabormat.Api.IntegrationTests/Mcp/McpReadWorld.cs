@@ -407,9 +407,10 @@ public sealed class McpReadWorld : IDisposable
         {
             Id = Guid.NewGuid(), OrganizerId = OrganizerAId, Source = InboundMessageSource.Imap, Size = 100, RawPath = rawPath, ReceivedAt = now, Status = InboundMessageStatus.Processed, ProcessedAt = now,
         };
+        var id = Guid.NewGuid();
         var email = new InboundEmail
         {
-            Id = Guid.NewGuid(), OrganizerId = OrganizerAId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap, CampId = CampId, ApplicationId = applicationId,
+            Id = id, ThreadKey = id, OrganizerId = OrganizerAId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap, CampId = CampId, ApplicationId = applicationId,
             MessageIdHeader = $"{Guid.NewGuid():N}@it.example.test", FromAddress = fromAddress, FromName = "Rodič značky", To = "tabor@poradatel.example.test",
             Subject = subject, TextBody = text, Preview = text, ReceivedAt = now, RawPath = rawPath, Size = 100,
             RawSha256 = new string('d', 64),

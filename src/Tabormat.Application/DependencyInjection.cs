@@ -108,6 +108,7 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerMailboxService, OrganizerMailboxService>();
         services.AddScoped<IInboxAttachmentReader, InboxAttachmentReader>();
         services.AddScoped<IInboxService, InboxService>();
+        services.AddScoped<IMailThreadService, MailThreadService>();
         services.AddScoped<IApplicationFileService, ApplicationFileService>();
         services.AddScoped<IInboxAttachmentSaveService, InboxAttachmentSaveService>();
         services.AddScoped<IInboxReplyService, InboxReplyService>();

@@ -30,7 +30,7 @@ public class McpOutputTextTests
         "InvoiceBrief.InvoiceNumber", "SentEmailView.TemplateCode",
         "EmailTemplateBrief.Code", "EmailTemplateDetail.Code",
         "InvoiceNumberingView.Template", "InvoiceNumberingView.EventCode", "InvoiceNumberingView.NextInvoiceNumber",
-        "CampInvoiceView.InvoiceNumber", "InboxMessagePage.NextCursor", "DocumentLink.Url", "PaymentInstructionsView.BankAccount", "PaymentInstructionsView.Iban",
+        "CampInvoiceView.InvoiceNumber", "InboxMessagePage.NextCursor", "MailThreadView.NextCursor", "DocumentLink.Url", "PaymentInstructionsView.BankAccount", "PaymentInstructionsView.Iban",
         "InvoiceView.InvoiceNumber", "InvoiceView.VariableSymbol", "UnpaidInvoiceView.InvoiceNumber", "BillingView.BankAccount",
         "McpPage.NextCursor",
         // The write tools (D-120): the reference of a bulk item is the number the caller sees, the link leads to the form of the parent.
@@ -51,7 +51,7 @@ public class McpOutputTextTests
         "CustomFieldValueView.Label", "CustomFieldValueView.SelectedOptions",
         "ApplicationDocumentView.RequiredDocumentName", "ApplicationDocumentView.ReviewComment", "ReusableDocumentView.SourceCampName",
         "ApplicationFileView.Note",
-        "SentEmailView.Subject", "SentEmailView.SentBy", "SentEmailView.BodyPreview",
+        "SentEmailView.Subject", "SentEmailView.SentBy", "SentEmailView.AttachmentNames",
         "OrganizerCampSummary.Name", "OrganizerCampSummary.Location",
         "ParticipantView.ChildFirstName", "ParticipantView.ChildLastName", "ParticipantView.ParentEmail", "ParticipantView.ParentPhone",
         "WaitlistEntryView.ChildFirstName", "WaitlistEntryView.ChildLastName", "WaitlistEntryView.ParentEmail", "WaitlistEntryView.ParentPhone",
@@ -73,7 +73,7 @@ public class McpOutputTextTests
         "InboxMessageSummary.CampName", "InboxMessageSummary.ApplicationChildName",
         "InboxTriageItem.CampName", "InboxTriageItem.ApplicationChildName",
         "InboxApplicationCandidateView.CampName", "InboxApplicationCandidateView.ChildName",
-        "InboxMessageView.CampName", "InboxMessageView.ApplicationChildName",
+        "InboxMessageView.CampName", "InboxMessageView.ApplicationChildName", "MailThreadMessageView.CampName", "MailThreadMessageView.ApplicationChildName",
         "EventReadiness.Name",
         // The readiness (D-124): the label carries the name of a required document or the label of a question the organizer typed, the detail his words (the reason of a rejection, what he
         // asked to complete) or an amount; the table names the child and the guardian as the parent wrote them. Never the value of an answer.
@@ -100,6 +100,8 @@ public class McpOutputTextTests
         "PaymentSummary.Currency", "InvoiceBrief.Currency", "InvoiceView.Currency", "CampInvoiceView.Currency", "UnpaidInvoiceView.Currency",
         "OrganizerCampSummary.Currency", "PublicCampSummary.Currency", "CampDetail.Currency",
         "ApplicationCustomFields.Notice", "InboxMessagePage.Notice", "InboxMessageView.Notice", "InboxTriage.Notice", "DocumentLink.Note",
+        // Why a sent e-mail has no text (McpTextBudget.NotStoredNote).
+        "MailThreadView.Notice", "MailThreadMessageView.TextNote", "SentEmailView.TextNote",
         // The type of an uploaded file comes from its extension, which the server checks against its own list (ApplicationFileTypes, DocumentFileTypes).
         "ApplicationDocumentView.ContentType", "ApplicationFileView.ContentType", "RequiredDocumentView.AllowedFileTypes",
         "ReadinessCondition.Message", "ReadinessIssue.Code", "ReadinessIssue.Summary",

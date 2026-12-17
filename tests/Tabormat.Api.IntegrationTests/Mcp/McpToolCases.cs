@@ -160,6 +160,7 @@ public static class McpToolCases
 
         Case("list_inbox_messages", (_, full) => new { detail = Detail(full) }, (w, _) => w.InboxEmailId.ToString()),
         Case("get_inbox_message", (w, full) => new { emailId = w.InboxEmailId, detail = Detail(full) }, (w, _) => w.InboxEmailId.ToString(), Refusal.StrangersOfAnyRole),
+        Case("get_mail_thread", (w, full) => new { threadId = w.InboxEmailId, detail = Detail(full) }, (w, _) => w.InboxEmailId.ToString(), Refusal.StrangersOfAnyRole),
         Checked("get_inbox_unread_count", _ => new { }, (_, n) => Assert.That(n["unreadCount"]?.GetValue<int>(), Is.EqualTo(2), "the mail of the world and the mail assigned to the marked application")),
         Checked("find_application_candidates_for_inbox_message", w => new { emailId = w.InboxEmailId }, (_, n) => Assert.That(n["items"], Is.InstanceOf<JsonArray>()), Refusal.StrangersOfAnyRole),
 
@@ -204,6 +205,8 @@ public static class McpToolCases
         Case("list_application_emails", (w, full) => new { applicationId = w.MarkedApplicationId, detail = Detail(full) }, (_, _) => "application_confirmed", Refusal.StrangersOfAnyRole),
         Case("get_invoice", (w, full) => new { invoiceId = w.UploadedInvoiceId, detail = Detail(full) }, (w, _) => w.UploadedInvoiceId.ToString(), Refusal.StrangersOfAnyRole),
         Case("get_inbox_message", (w, full) => new { emailId = w.MarkedMailId, detail = Detail(full) }, (w, _) => w.MarkedMailId.ToString(), Refusal.StrangersOfAnyRole),
+        Case("get_mail_thread", (w, full) => new { threadId = w.MarkedMailId, limit = 5, detail = Detail(full) }, (w, _) => w.MarkedMailId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("get_mail_thread", w => new { threadId = w.MarkedMailId, messageId = w.MarkedMailId, textFrom = 3 }, w => w.MarkedMailId.ToString(), Refusal.StrangersOfAnyRole),
         Fixed("find_application_candidates_for_inbox_message", w => new { emailId = w.MarkedMailId }, w => w.MarkedApplicationId.ToString(), Refusal.StrangersOfAnyRole),
         Fixed("find_application_candidates_for_inbox_message", w => new { emailId = w.InboxEmailId, search = McpReadWorld.MarkedChildLastName }, w => w.MarkedApplicationId.ToString(), Refusal.StrangersOfAnyRole),
         Fixed("preview_camp_email_template", w => new { campId = w.CampId, templateCode = w.TemplateCode, applicationId = w.ApplicationId }, _ => "Děkujeme za přihlášku", Refusal.OrganizerStrangers),

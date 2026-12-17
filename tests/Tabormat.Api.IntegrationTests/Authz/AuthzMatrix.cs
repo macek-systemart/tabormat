@@ -303,6 +303,11 @@ internal static partial class AuthzMatrix
             Values = [new CustomFieldValueItemRequest { CustomFieldId = await c.IdAsync("customField"), Value = "bez alergií" }],
         })),
         OrgRead("GET api/applications/{application}/emails"),
+        Mbx("GET api/applications/{application}/mail-threads"),
+        Mbx("GET api/applications/{application}/mail-threads/{applicationThread}") with
+        {
+            Note = "with the mail of the parent, which is the organizer's alone (D-098): the admin reads the history of the sent e-mails, not the conversations",
+        },
         OrgRead("GET api/applications/{application}/print-form"),
         Any("GET api/applications/{application}", [OrganizerA, ParentA, Admin]),
 
@@ -531,6 +536,8 @@ internal static partial class AuthzMatrix
 
         // ---- Mailbox of the organizer (D-098): the owner only, the admin gets 403 even on a read -----------------
         Mbx("GET api/organizers/{organizer}/inbox"),
+        Mbx("GET api/organizers/{organizer}/inbox/threads"),
+        Mbx("GET api/organizers/{organizer}/inbox/threads/{inboxThread}"),
         Mbx("GET api/organizers/{organizer}/inbox/unread-count"),
         Mbx("GET api/organizers/{organizer}/inbox/unread-count?campId={camp}"),
         Mbx("POST api/organizers/{organizer}/inbox/bulk",
@@ -677,6 +684,10 @@ internal static partial class AuthzMatrix
         Attack(OrganizerB, "GET organizers/{organizerB}/inbox/{inboxEmail}", Expectation.Refusal(404)),
         Attack(OrganizerB, "GET organizers/{organizerB}/inbox/{inboxEmail}/attachments/{inboxAttachment}", Expectation.Refusal(404)),
         Attack(OrganizerB, "GET organizers/{organizerB}/inbox/{inboxEmail}/source", Expectation.Refusal(404)),
+        Attack(OrganizerB, "GET organizers/{organizerB}/inbox/threads/{inboxThread}", Expectation.Refusal(404, MailThreadService.ThreadNotFound)),
+        Attack(OrganizerB, "GET organizers/{organizerB}/inbox/threads/{applicationThread}", Expectation.Refusal(404, MailThreadService.ThreadNotFound)),
+        Attack(OrganizerB, "GET applications/{applicationB}/mail-threads/{applicationThread}", Expectation.Refusal(404, MailThreadService.ThreadNotFound)),
+        Control(OrganizerA, "GET organizers/{organizer}/inbox/threads/{applicationThread}", Expectation.Exactly(200)),
         Attack(OrganizerB, "DELETE organizers/{organizerB}/inbox/{inboxEmail}", Expectation.Refusal(404)),
         Attack(OrganizerB, "POST organizers/{organizerB}/inbox/{inboxEmail}/reply", Expectation.Refusal(404), ReplyForm()),
         Attack(OrganizerB, "DELETE organizers/{organizerB}/inbox/{draftedInboxEmail!}/reply-draft", Expectation.Refusal(404)),

@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerMailSettingsRepository, OrganizerMailSettingsRepository>();
         services.AddScoped<IOrganizerMailboxRepository, OrganizerMailboxRepository>();
         services.AddScoped<IInboxRepository, InboxRepository>();
+        services.AddScoped<IMailThreadRepository, MailThreadRepository>();
         services.AddScoped<IMcpProposalRepository, McpProposalRepository>();
         services.AddScoped<IMcpInstanceSettingsRepository, McpInstanceSettingsRepository>();
         services.AddScoped<IApplicationFileRepository, ApplicationFileRepository>();

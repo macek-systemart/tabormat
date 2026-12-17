@@ -32,6 +32,8 @@ public partial class McpReadToolLogsAndLimitsTests
             (Actor.ParentA, "get_application_child", new { applicationId = world.MarkedApplicationId }),
             (Actor.ParentA, "get_application_guardians", new { applicationId = world.MarkedApplicationId }),
             (Actor.OrganizerA, "get_inbox_message", new { emailId = world.InboxEmailId, detail = "full" }),
+            (Actor.OrganizerA, "get_mail_thread", new { threadId = world.MarkedMailId, detail = "full" }),
+            (Actor.OrganizerA, "list_application_emails", new { applicationId = world.MarkedApplicationId, detail = "full" }),
             (Actor.OrganizerA, "triage_inbox", new { }),
             (Actor.ParentA, "get_invoice_document_link", new { invoiceId = world.InvoiceId }),
             (Actor.OrganizerB, "get_application_child", new { applicationId = world.MarkedApplicationId }),
@@ -50,7 +52,7 @@ public partial class McpReadToolLogsAndLimitsTests
         Assert.That(lines, Has.Count.EqualTo(calls.Length), "one line per call, nothing else about it");
         Assert.That(lines, Has.All.Matches(CallLine()), "a line holds the tool, the grant, how it ended and how long it took, in a fixed form");
         Assert.That(lines.Select(l => CallLine().Match(l).Groups["tool"].Value), Is.EqualTo(calls.Select(c => c.Tool)), "in the order of the calls");
-        Assert.That(lines.Select(l => CallLine().Match(l).Groups["outcome"].Value), Is.EqualTo(new[] { "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "error" }),
+        Assert.That(lines.Select(l => CallLine().Match(l).Groups["outcome"].Value), Is.EqualTo(new[] { "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "error" }),
             "the stranger's call ends as error");
 
         string[] data =
@@ -63,7 +65,7 @@ public partial class McpReadToolLogsAndLimitsTests
             Assert.That(texts.Where(t => t.Contains(marker, StringComparison.Ordinal)), Is.Empty, $"the log holds '{marker}', which is an argument or a part of an answer");
         }
 
-        var url = answers[7];
+        var url = answers[9];
         var token = Regex.Match(url, "tmatl_[A-Za-z0-9_-]{43}").Value;
         Assert.That(token, Is.Not.Empty, "the answer carried a link token");
         Assert.That(texts.Where(t => t.Contains(token, StringComparison.Ordinal)), Is.Empty, "the log holds a link token");

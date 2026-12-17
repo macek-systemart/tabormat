@@ -100,6 +100,7 @@ public sealed class AuthzScenario
         var (inboxEmailId, inboxAttachmentId) = await scenario.SeedInboxEmailAsync();
         scenario._shared["inboxEmail"] = inboxEmailId.ToString();
         scenario._shared["inboxAttachment"] = inboxAttachmentId.ToString();
+        scenario._shared["inboxThread"] = inboxEmailId.ToString();
 
         // The privacy policy and the consent texts let organizer A open registration, the billing details let it issue an invoice.
         await organizerA.SetLegalTextsAsync();
@@ -126,6 +127,9 @@ public sealed class AuthzScenario
         await CampFlow.EnsureAsync(
             await organizerA.SetStatusResponseAsync(applicationId, ApplicationStatus.Approved), HttpStatusCode.OK, "approve");
         scenario._shared["invoice"] = (await organizerA.GenerateInvoiceAsync(applicationId)).InvoiceId.ToString();
+        // The conversation of one of the e-mails that the steps above sent about the application.
+        scenario._shared["applicationThread"] = (await factory.WithDbAsync(db => db.ApplicationEmailLogs
+            .Where(l => l.ApplicationId == applicationId).OrderBy(l => l.SentAt).ThenBy(l => l.Id).Select(l => l.ThreadKey).FirstAsync())).ToString();
 
         scenario._shared["snippet"] = (await scenario.CreateSnippetOfOrganizerAAsync()).ToString();
         return scenario;
@@ -394,9 +398,10 @@ public sealed class AuthzScenario
                 Id = Guid.NewGuid(), OrganizerId = organizerId, Source = InboundMessageSource.Imap, Size = raw.Length, RawPath = rawPath,
                 ReceivedAt = now, Status = InboundMessageStatus.Processed, ProcessedAt = now,
             };
+            var emailId = Guid.NewGuid();
             var email = new InboundEmail
             {
-                Id = Guid.NewGuid(), OrganizerId = organizerId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap,
+                Id = emailId, ThreadKey = emailId, OrganizerId = organizerId, InboundMessageId = message.Id, Source = InboundMessageSource.Imap,
                 MessageIdHeader = messageId.Trim('<', '>'), FromAddress = from, FromName = fromName,
                 To = "tabor@poradatel.example.test", Subject = subject, TextBody = text, Preview = text, ReceivedAt = now,
                 RawPath = rawPath, Size = raw.Length, RawSha256 = new string('b', 64), SenderVerification = verification,

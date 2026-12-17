@@ -40,7 +40,7 @@ public class McpOutputCleaningTests
 
     public static IEnumerable<string> ProbeNames =>
     [
-        "get_inbox_message", "list_inbox_messages", "get_application of the organizer", "get_application of the parent", "get_application_custom_fields", "get_camp",
+        "get_inbox_message", "get_mail_thread", "list_inbox_messages", "get_application of the organizer", "get_application of the parent", "get_application_custom_fields", "get_camp",
     ];
 
     [OneTimeSetUp]
@@ -72,6 +72,12 @@ public class McpOutputCleaningTests
                 ("untrustedSubject", $"Doplnění přihlášky {mask}"),
                 ("untrustedBody", $"Dobrý den, moje dítě má rodné číslo {mask}, případně {mask}."),
                 ("untrustedBody", $"Také {mask}."),
+            ]),
+            ["get_mail_thread"] = new(Actor.OrganizerA, "get_mail_thread", new { threadId = _world.MarkedMailId },
+            [
+                ("untrustedSubject", $"Doplnění přihlášky {mask}"),
+                ("untrustedText", $"Dobrý den, moje dítě má rodné číslo {mask}, případně {mask}."),
+                ("untrustedText", $"Také {mask}."),
             ]),
             ["list_inbox_messages"] = new(Actor.OrganizerA, "list_inbox_messages", new { applicationId, detail = "full" },
             [

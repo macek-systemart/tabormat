@@ -33,6 +33,7 @@ public class MailboxMailProcessingTests
     private TabormatApiFactory _factory = null!;
     private ApiSession _organizer = null!;
     private Guid _campId;
+    private ApiSession _parent = null!;
     private Guid _applicationId;
     private Guid _sentMessageId;
     private DbMailboxPollStore _store = null!;
@@ -64,9 +65,9 @@ public class MailboxMailProcessingTests
         _campId = await _organizer.CreateOpenCampAsync();
 
         // An application and the e-mail sent about it: its id is what a reply points to.
-        var parent = await _factory.RegisterParentAsync();
-        _applicationId = await parent.SubmitNewApplicationAsync(_campId);
-        var sent = await _factory.EmailQueue.WaitForEmailAsync(parent.Email);
+        _parent = await _factory.RegisterParentAsync();
+        _applicationId = await _parent.SubmitNewApplicationAsync(_campId);
+        var sent = await _factory.EmailQueue.WaitForEmailAsync(_parent.Email);
         _sentMessageId = sent.MessageId;
 
         // The mailbox of the organizer that the messages come through, claimed once: the lease of the job is the fence of every store.
@@ -127,6 +128,14 @@ public class MailboxMailProcessingTests
     private static string NewSender() => $"sender-{Guid.NewGuid():N}@sender.example.test";
 
     private static string NewMessageId() => $"<{Guid.NewGuid():N}@mail.example.test>";
+
+    // A message the parent wrote from the e-mail of his account.
+    private byte[] FromParent(string? inReplyTo = null) => Raw("tabor@orlici.example", m =>
+    {
+        m.From.Clear();
+        m.From.Add(MailboxAddress.Parse(_parent.Email));
+        m.InReplyTo = inReplyTo;
+    });
 
     private static byte[] Raw(string to, Action<MimeMessage>? headers = null)
     {
@@ -254,17 +263,19 @@ public class MailboxMailProcessingTests
         return response!.MessageId;
     }
 
-    // The message is not the parent's (another address of the family), so the answer to it has no line in the history of the application: only the mailbox knows it was sent.
+    private Task AssignAsync(Guid emailId, Guid applicationId) => _factory.WithDbAsync(db => db.InboundEmails.Where(e => e.Id == emailId).ExecuteUpdateAsync(set => set
+        .SetProperty(e => e.ApplicationId, applicationId).SetProperty(e => e.CampId, _campId).SetProperty(e => e.AssignmentSource, InboundAssignmentSource.Manual)));
+
+    // The organizer answered first and assigned the message then, so the answer has no line in the history of the application: only the mailbox knows it was sent.
     [Test]
     public async Task AnAnswerToAnAnswerFromTheMailbox_FollowsTheApplicationTheMessageWasAssignedTo_AndStaysInTheThread()
     {
-        var first = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example")));
+        var first = await ProcessedAsync(await DownloadAsync(FromParent()));
         Assert.That(first.ApplicationId, Is.Null);
         var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
-        var unassigned = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{replyId:N}@{SentDomain}")));
-        await _factory.WithDbAsync(db => db.InboundEmails.Where(e => e.Id == first.Id).ExecuteUpdateAsync(set => set
-            .SetProperty(e => e.ApplicationId, _applicationId).SetProperty(e => e.CampId, _campId).SetProperty(e => e.AssignmentSource, InboundAssignmentSource.Manual)));
-        var assigned = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{replyId:N}@{SentDomain}")));
+        var unassigned = await ProcessedAsync(await DownloadAsync(FromParent($"{replyId:N}@{SentDomain}")));
+        await AssignAsync(first.Id, _applicationId);
+        var assigned = await ProcessedAsync(await DownloadAsync(FromParent($"{replyId:N}@{SentDomain}")));
 
         Assert.Multiple(async () =>
         {
@@ -276,28 +287,37 @@ public class MailboxMailProcessingTests
         });
     }
 
-    // The organizer moved the message to another application after he had answered it: the history of the first one still has the answer, the next message goes where the conversation is now.
+    // The address an answer goes to is the sender's choice (Reply-To), so an answer to anybody but the parent's account gives nobody a way into the application; the conversation still holds together.
     [Test]
-    public async Task AnAnswerToAnAnswer_OfAMessageMovedToAnotherApplication_GoesToTheNewOne()
+    public async Task AnAnswerToAnAnswer_ThatWentToAnAddressThatIsNotTheParents_IsInTheThread_ButNotAtTheApplication()
     {
-        var parent = await _factory.RegisterParentAsync();
-        var other = await parent.SubmitNewApplicationAsync(_campId);
         var first = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example")));
+        await AssignAsync(first.Id, _applicationId);
         var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
-        await _factory.WithDbAsync(async db =>
-        {
-            db.ApplicationEmailLogs.Add(new ApplicationEmailLog
-            {
-                Id = Guid.NewGuid(), ApplicationId = _applicationId, Subject = "Re: Dotaz", BodyPreview = "Re: Dotaz", EmailType = ApplicationEmailType.Custom, SentAt = DateTime.UtcNow,
-                EmailMessageId = replyId, ThreadKey = first.ThreadKey
-            });
-            await db.SaveChangesAsync();
-            await db.InboundEmails.Where(e => e.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(e => e.ApplicationId, other));
-        });
 
         var next = await ProcessedAsync(await DownloadAsync(Raw("tabor@orlici.example", m => m.InReplyTo = $"{replyId:N}@{SentDomain}")));
 
-        Assert.That(next.ApplicationId, Is.EqualTo(other));
+        Assert.That(next.ApplicationId, Is.Null);
+        Assert.That(next.ThreadKey, Is.EqualTo(first.ThreadKey));
+    }
+
+    // The organizer moved the message to another application of the family after he had answered it: the history of the first one still has the answer, the next message goes where the conversation
+    // is now. Moved to somebody else's application, it goes nowhere: the answer went to a parent who has nothing to do with that one.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnAnswerToAnAnswer_OfAMessageMovedToAnotherApplication_GoesToTheNewOne_OnlyWhenItIsOfTheSameParent(bool sameParent)
+    {
+        var other = await (sameParent ? _parent : await _factory.RegisterParentAsync()).SubmitNewApplicationAsync(_campId);
+        var first = await ProcessedAsync(await DownloadAsync(FromParent()));
+        await AssignAsync(first.Id, _applicationId);
+        var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
+        Assert.That(await _factory.WithDbAsync(db => db.ApplicationEmailLogs.AnyAsync(l => l.EmailMessageId == replyId && l.ApplicationId == _applicationId)), Is.True);
+        await AssignAsync(first.Id, other);
+
+        var next = await ProcessedAsync(await DownloadAsync(FromParent($"{replyId:N}@{SentDomain}")));
+
+        Assert.That(next.ApplicationId, Is.EqualTo(sameParent ? other : (Guid?)null));
+        Assert.That(next.ThreadKey, Is.EqualTo(first.ThreadKey));
     }
 
     // Somebody sends a message with the Message-ID of another one: it is stored without it, and it must not get into the conversation by it either.

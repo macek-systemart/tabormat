@@ -1148,6 +1148,40 @@ public class ParticipantQueryServiceDetailTests
         Assert.That(response!.Select(l => l.Subject), Is.EqualTo(new[] { "Přihláška schválena" }));
     }
 
+    // The text of the e-mails sent about the application is part of it and the admin reads it; what the organizer wrote from his mailbox is his mail, which the admin never reads (D-098).
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task GetApplicationEmailLogsAsync_GivesTheText_ButTheAnswersFromTheMailboxOnlyToTheOrganizer(bool asAdmin)
+    {
+        var applicationId = Guid.NewGuid();
+        var organizerUserId = Guid.NewGuid();
+        _applicationRepositoryMock.Setup(x => x.GetByIdWithCampAndOrganizerAsync(applicationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CampApplication
+            {
+                Id = applicationId, CampId = _campId, ParentId = Guid.NewGuid(), SubmittedAt = Now.AddDays(-1),
+                Camp = new Camp { Id = _campId, Organizer = new Organizer { UserId = organizerUserId } }
+            });
+        var thread = Guid.NewGuid();
+        _applicationEmailLogRepositoryMock.Setup(x => x.GetByApplicationIdAsync(applicationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new() { Subject = "Re: Dotaz", TemplateCode = InboxReplyService.TemplateCode, BodyText = "Ano, vezměte ho.", AttachmentNames = string.Empty, ThreadKey = thread },
+                new() { Subject = "Faktura", TemplateCode = "invoice_sent", BodyText = "Posíláme fakturu.", AttachmentNames = "FV-1.pdf\npokyny.pdf", ThreadKey = thread },
+                new() { Subject = "Starší e-mail", TemplateCode = "invoice_sent" }
+            ]);
+
+        var (response, _, _) = await _applicationService.GetApplicationEmailLogsAsync(applicationId, asAdmin ? Guid.NewGuid() : organizerUserId, asAdmin);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response!.Select(l => l.BodyText), Is.EqualTo(new[] { asAdmin ? null : "Ano, vezměte ho.", "Posíláme fakturu.", null }));
+            Assert.That(response!.Select(l => l.IsBodyStored), Is.EqualTo(new[] { true, true, false }));
+            Assert.That(response![1].AttachmentNames, Is.EqualTo(new[] { "FV-1.pdf", "pokyny.pdf" }));
+            Assert.That(response![2].AttachmentNames, Is.Empty);
+            Assert.That(response![0].ThreadId, Is.EqualTo(thread));
+        });
+    }
+
     [Test]
     public async Task GetApplicationEmailLogsAsync_OrganizerOwner_UnsubmittedDraft_Returns404()
     {

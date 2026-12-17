@@ -82,9 +82,12 @@ public sealed record ReusableDocumentView(Guid SourceDocumentId, Guid RequiredDo
 /// <summary>An extra file attached to an application ("Další soubor"): name, type, size and source; <c>Note</c> only with <c>detail=full</c>. Never the content.</summary>
 public sealed record ApplicationFileView(Guid Id, string UntrustedFileName, string ContentType, long Size, DateTime CreatedAt, ApplicationFileSource Source, string? Note);
 
-/// <summary>An e-mail the system or the organizer sent about an application.</summary>
-public sealed record SentEmailView(Guid Id, string Subject, ApplicationEmailType EmailType, DateTime SentAt, string? SentBy, [property: McpVerbatim] string? TemplateCode,
-    EmailDeliveryStatus DeliveryStatus, string? BodyPreview);
+/// <summary>
+/// An e-mail the system or the organizer sent about an application, with the text the parent got, cut at a limit (<c>TextTruncated</c>; the rest is in the conversation <c>ThreadId</c>). With
+/// <c>TextStored</c> false there is no text and <c>TextNote</c> says why. The text is untrusted: an answer can quote the mail it answers.
+/// </summary>
+public sealed record SentEmailView(Guid Id, Guid ThreadId, string Subject, ApplicationEmailType EmailType, DateTime SentAt, string? SentBy, [property: McpVerbatim] string? TemplateCode,
+    EmailDeliveryStatus DeliveryStatus, string? UntrustedText, bool TextTruncated, bool TextStored, string? TextNote, IReadOnlyList<string> AttachmentNames);
 
 /// <summary>
 /// The applications and what hangs on them (D-113). The administrator is offered only <c>get_application</c> (D-108, question 10): the child, the guardians,
@@ -96,6 +99,16 @@ public sealed class ApplicationTools(
     IParticipantQueryService queries, IChildInfoService children, IGuardianService guardians, IConsentsService consents, ICustomFieldValueService customFields,
     IApplicationDocumentService documents, IApplicationFileService files, McpToolHost host)
 {
+    private const int ConciseTextLimit = 500;
+    private const int FullTextLimit = 20_000;
+
+    internal static SentEmailView Map(ApplicationEmailLogResponse e, McpTextBudget budget)
+    {
+        var (text, nextFrom, _) = budget.Take(e.BodyText);
+        return new SentEmailView(e.Id, e.ThreadId, e.Subject, e.EmailType, e.SentAt, e.SentByUserName, e.TemplateCode, e.DeliveryStatus, e.IsBodyStored ? text : null, nextFrom is not null,
+            e.IsBodyStored, e.IsBodyStored ? null : McpTextBudget.NotStoredNote, e.AttachmentNames);
+    }
+
     internal static InvoiceBrief? Map(ApplicationDetailInvoiceSummary? invoice, bool full) => invoice is null
         ? null
         : new(invoice.Id, invoice.InvoiceNumber, invoice.Status, invoice.Amount, invoice.PaidAmount, invoice.AmountDue, invoice.Currency, invoice.DueDate,
@@ -295,8 +308,9 @@ public sealed class ApplicationTools(
 
     [McpServerTool(Name = "list_application_emails", Title = "E-maily k přihlášce", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<SentEmailView>))]
-    [Description("Lists the e-mails the system and the organizer sent to the parent about an application, newest first, with their delivery status. detail=full adds "
-        + "a preview of the body." + McpUntrusted.UserData)]
+    [Description("Lists the e-mails the system and the organizer sent to the parent about an application, newest first, with their delivery status, the names of their attachments and the start of "
+        + "their text as untrustedText (500 characters; detail=full up to 20000). textTruncated says that the text goes on; textStored false means that Tabormat does not have it (textNote says why). "
+        + "Pass threadId to get_mail_thread to read the whole conversation with the answers of the parent." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.Organizer)]
     public Task<CallToolResult> ListApplicationEmails(
@@ -316,7 +330,8 @@ public sealed class ApplicationTools(
             }
 
             var answer = await queries.GetApplicationEmailLogsAsync(applicationId, caller.UserId, caller.IsAdmin, cancellationToken);
-            return McpToolResult.From(answer, list => McpPaging.Slice<SentEmailView>([.. list.Select(e => new SentEmailView(e.Id, e.Subject, e.EmailType, e.SentAt,
-                e.SentByUserName, e.TemplateCode, e.DeliveryStatus, full ? e.BodyPreview : null))], page, pageSize));
+            var budget = new McpTextBudget(full ? FullTextLimit : ConciseTextLimit);
+            return McpToolResult.From(answer, list => McpPaging.Of<SentEmailView>(
+                [.. list.Skip((page - 1) * pageSize).Take(pageSize).Select(e => Map(e, budget))], list.Count, page, pageSize));
         });
 }

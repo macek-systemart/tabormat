@@ -148,7 +148,7 @@ public class McpReadToolMatrixTests
     private static readonly string[] ForOrganizersOnly =
     [
         "find_application", "find_application_candidates_for_inbox_message", "get_camp_email_templates", "get_camp_poster_link", "get_email_signature",
-        "get_event_readiness", "get_inbox_message", "get_inbox_unread_count", "get_invoice_numbering", "get_organizer_dashboard", "get_organizer_privacy_policy",
+        "get_event_readiness", "get_inbox_message", "get_inbox_unread_count", "get_mail_thread", "get_invoice_numbering", "get_organizer_dashboard", "get_organizer_privacy_policy",
         "get_organizer_profile", "get_registration_readiness", "list_application_emails",
         "list_applications_not_ready", "list_camp_invoices", "list_camp_participants", "list_inbox_messages", "list_organizer_applications", "list_organizer_camps", "list_pending_documents",
         "list_reply_snippets", "list_unpaid_invoices", "preview_camp_email_template", "triage_inbox", "get_transport_overview", "list_camp_change_requests",
@@ -663,12 +663,11 @@ public class McpReadToolMatrixTests
     [Test]
     public async Task TheConciseAnswers_HoldNoContactNoNoteNoPreviewNoPayments_AndTheFullOnesHoldWhatTheirDetailAdds()
     {
-        string[] onlyInTheFullDetail = ["parentEmail", "parentPhone", "note", "bodyPreview", "payments", "cancelReason", "untrustedPreview"];
+        string[] onlyInTheFullDetail = ["parentEmail", "parentPhone", "note", "payments", "cancelReason", "untrustedPreview"];
         var added = new (string Tool, string[] Properties)[]
         {
             ("list_camp_participants", ["parentEmail", "parentPhone"]),
             ("list_application_files", ["note"]),
-            ("list_application_emails", ["bodyPreview"]),
             ("get_invoice", ["payments"]),
             ("list_camp_invoices", ["payments"]),
             ("list_inbox_messages", ["untrustedPreview"]),

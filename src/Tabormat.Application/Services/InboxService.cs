@@ -518,13 +518,13 @@ public class InboxService : IInboxService
         var suggestions = rows.Select(row => ToCandidate(row, email.FromAddress)).ToList();
         var assigned = rows.FirstOrDefault(row => row.ApplicationId == email.ApplicationId);
         var replyAddress = InboxReplyAddress.Resolve(email.ReplyTo, email.FromAddress);
-        var safeHtml = string.IsNullOrWhiteSpace(email.HtmlBody) ? null : EmailHtml.SanitizeInbound(email.HtmlBody);
         var replies = await _inbox.GetRepliesAsync(email.Id, cancellationToken);
         var draft = await _inbox.GetDraftAsync(email.Id, cancellationToken);
 
         return new InboxMessageDetailResponse
         {
             Id = email.Id,
+            ThreadId = email.ThreadKey,
             FromAddress = email.FromAddress,
             FromName = email.FromName,
             To = email.To,
@@ -538,7 +538,7 @@ public class InboxService : IInboxService
             IsAutomatic = email.IsAutomatic,
             CanReply = !email.IsAutomatic && replyAddress is not null,
             TextBody = email.TextBody,
-            SafeHtml = string.IsNullOrWhiteSpace(safeHtml) ? null : safeHtml,
+            SafeHtml = SafeHtmlOf(email),
             Attachments = email.Attachments
                 .OrderBy(a => a.PartIndex)
                 .Select(a => new InboxAttachmentResponse
@@ -594,9 +594,14 @@ public class InboxService : IInboxService
         return response;
     }
 
+    // The HTML body for the sandboxed frame, null when there is none or nothing of it is left.
+    internal static string? SafeHtmlOf(InboundEmail email) =>
+        string.IsNullOrWhiteSpace(email.HtmlBody) ? null : NullIfBlank(EmailHtml.SanitizeInbound(email.HtmlBody));
+
     private static InboxListItemResponse ToListItem(InboxListRow row) => new()
     {
         Id = row.Id,
+        ThreadId = row.ThreadId,
         FromAddress = row.FromAddress,
         FromName = row.FromName,
         Subject = row.Subject,
@@ -698,7 +703,7 @@ public class InboxService : IInboxService
     }
 
     // The detail of the verification is the JSON of SenderVerificationResult; the sentence for the organizer is its Reason.
-    private static string? ReadVerificationReason(string? detail)
+    internal static string? ReadVerificationReason(string? detail)
     {
         if (string.IsNullOrWhiteSpace(detail))
         {

@@ -40,11 +40,15 @@ public static partial class SentEmailLog
         ThreadKey = threadKey ?? message.MessageId
     };
 
+    /// <summary>The names of the attachments of a line of the history; empty also when they are not known (an e-mail from before 1.1.0).</summary>
+    public static IReadOnlyList<string> AttachmentNamesOf(ApplicationEmailLog log) =>
+        string.IsNullOrEmpty(log.AttachmentNames) ? [] : log.AttachmentNames.Split(ApplicationEmailLog.AttachmentNameSeparator);
+
     /// <summary>The text to keep of an e-mail; null for an e-mail of an account, whose text is a secret.</summary>
     internal static string? TextOf(EmailMessage message) =>
         AccountTemplates.Contains(message.TemplateCode)
             ? null
-            : SecretLink().Replace(InboundText.Clean(EmailPlainText.FromHtml(message.Body), singleLine: false), RemovedLink);
+            : Url().Replace(InboundText.Clean(EmailPlainText.FromHtml(message.Body), singleLine: false), url => LetsIn(url.Value) ? RemovedLink : url.Value);
 
     // The e-mails that let whoever reads them into an account. None of them is about an application today; a text of theirs must not be kept even if one ever is.
     private static readonly HashSet<string> AccountTemplates = new(StringComparer.Ordinal)
@@ -52,9 +56,15 @@ public static partial class SentEmailLog
         AuthService.PasswordResetTemplate, EmailVerificationService.CodeTemplate, EmailVerificationService.ExistingAccountTemplate
     };
 
-    // The links of the platform that work for anybody who has them: the reset of a password (#token=), the confirmation of an address (#email=…&code=), the consent of an
-    // AI application (#request=), a signed document and a backup of the instance. A link an organizer wrote into his text stays as it is.
-    [GeneratedRegex("""https?://[^\s<>"]*(?:[#?&]token=|#request=|#email=[^\s<>"]*&code=|/api/(?:mcp/links|backups/download|oauth/requests)/)[^\s<>"]*""",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex SecretLink();
+    // The links of the platform that work for anybody who has them: the reset of a password, the consent of an AI application, a signed document, a backup of the instance.
+    private static readonly string[] SecretParts =
+        ["#token=", "?token=", "&token=", "#request=", "/api/mcp/links/", "/api/backups/download/", "/api/oauth/requests/"];
+
+    // A link an organizer wrote into his text stays as it is. The confirmation of an address has the code behind the address (#email=…&code=); a plain "code=" is a discount of a shop.
+    private static bool LetsIn(string url) =>
+        SecretParts.Any(part => url.Contains(part, StringComparison.OrdinalIgnoreCase))
+        || (url.Contains("#email=", StringComparison.OrdinalIgnoreCase) && url.Contains("&code=", StringComparison.OrdinalIgnoreCase));
+
+    [GeneratedRegex("""https?://[^\s<>"]+""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Url();
 }

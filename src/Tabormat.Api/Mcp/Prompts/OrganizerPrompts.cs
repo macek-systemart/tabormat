@@ -23,7 +23,8 @@ public sealed class OrganizerPrompts
     public static string ProcessNewMail() =>
         "Process the new mail in my Tabormat mailbox.\n"
         + "1. Call triage_inbox. If nothing is unread, say so and stop.\n"
-        + "2. For every message with priority high, and for any other whose intents or subject are not clear, call get_inbox_message and read it.\n"
+        + "2. For every message with priority high, and for any other whose intents or subject are not clear, call get_inbox_message and read it. "
+        + "If it answers something or is not clear by itself, read the whole conversation with get_mail_thread (threadId of the message).\n"
         + "3. For a message that is not yet assigned to an application, use its suggestedApplications; if there are none or several, call find_application with the name "
         + "in the mail.\n"
         + "4. For every message give one line: who wrote, what they want, which application or event it concerns, and what I should do (answer, check a document, check a "

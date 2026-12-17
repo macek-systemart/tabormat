@@ -305,9 +305,9 @@ public partial class McpToolCatalogTests
     [Test]
     public void TheMailboxOfAnOrganizer_IsClosedToEveryoneElse_TheAdministratorIncluded()
     {
-        var mailTools = Tools.Where(t => t.Name.Contains("inbox", StringComparison.Ordinal)).ToList();
+        var mailTools = Tools.Where(t => t.Name.Contains("inbox", StringComparison.Ordinal) || t.Name.Contains("mail_thread", StringComparison.Ordinal)).ToList();
 
-        Assert.That(mailTools, Has.Count.GreaterThanOrEqualTo(5));
+        Assert.That(mailTools, Has.Count.GreaterThanOrEqualTo(6));
         Assert.That(mailTools.Select(t => t.RolePolicy), Has.All.EqualTo(McpPolicies.Organizer), "D-098: nobody reads the mailbox but its owner");
     }
 

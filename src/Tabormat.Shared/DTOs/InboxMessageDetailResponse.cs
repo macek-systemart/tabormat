@@ -11,6 +11,9 @@ public class InboxMessageDetailResponse
 {
     public Guid Id { get; set; }
 
+    /// <summary>The conversation the e-mail is in (<c>GET inbox/threads/{threadId}</c>).</summary>
+    public Guid ThreadId { get; set; }
+
     public string FromAddress { get; set; } = string.Empty;
 
     public string FromName { get; set; } = string.Empty;

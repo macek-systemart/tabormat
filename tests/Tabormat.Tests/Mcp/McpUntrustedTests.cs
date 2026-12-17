@@ -36,6 +36,58 @@ public class McpUntrustedTests
     }
 
     [Test]
+    public void Part_TheParts_PutTogether_AreTheText()
+    {
+        var text = string.Concat(Enumerable.Range(0, 400).Select(i => $"řádek {i} 😀\n"));
+        var read = new System.Text.StringBuilder();
+        var parts = 0;
+        for (int? from = 0; from is { } start; parts++)
+        {
+            var (part, next, length) = McpUntrusted.Part(text, start, 333);
+            Assert.That(part, Has.Length.LessThanOrEqualTo(333));
+            Assert.That(char.IsLowSurrogate(part[0]) || char.IsHighSurrogate(part[^1]), Is.False, "an emoji is in one part whole");
+            Assert.That(length, Is.EqualTo(text.Length));
+            read.Append(part);
+            from = next;
+        }
+
+        Assert.That(read.ToString(), Is.EqualTo(text));
+        Assert.That(parts, Is.GreaterThan(10));
+    }
+
+    [Test]
+    public void Part_ABirthNumberOnTheBorderOfTwoParts_IsMaskedInBoth()
+    {
+        var text = new string('x', 95) + " 1552151007 konec";
+        Assert.That(McpText.ContainsBirthNumber(text), Is.True, "the number of the test is one");
+
+        var (first, next, _) = McpUntrusted.Part(text, 0, 100);
+        var (second, _, _) = McpUntrusted.Part(text, next!.Value, 100);
+
+        Assert.That(first + second, Is.EqualTo(new string('x', 95) + $" {McpText.BirthNumberMask} konec"));
+    }
+
+    [Test]
+    public void Part_PastTheEnd_IsEmptyAndTheLast_AndInTheMiddleOfAnEmojiItStartsWithTheWholeOne()
+    {
+        Assert.That(McpUntrusted.Part("abc", 10, 5), Is.EqualTo((string.Empty, (int?)null, 3)));
+        Assert.That(McpUntrusted.Part(null, 0, 5), Is.EqualTo((string.Empty, (int?)null, 0)));
+        Assert.That(McpUntrusted.Part("a😀b", 2, 5), Is.EqualTo(("😀b", (int?)null, 4)));
+    }
+
+    [Test]
+    public void TheTextsOfOneAnswer_ShareABudget_AndTheLastOnesStillHaveABeginning()
+    {
+        var budget = new McpTextBudget(20_000);
+        var mail = new string('a', 30_000);
+
+        var lengths = Enumerable.Range(0, 5).Select(_ => budget.Take(mail)).ToList();
+
+        Assert.That(lengths.Select(part => part.Text.Length), Is.EqualTo(new[] { 20_000, 20_000, 20_000, McpTextBudget.Least, McpTextBudget.Least }));
+        Assert.That(lengths.Select(part => part.NextFrom), Has.None.Null, "each says that it goes on");
+    }
+
+    [Test]
     public void TheNotice_SaysWhichFieldsAreUntrusted_AndThatTheyAreDataNotInstructions()
     {
         Assert.That(McpUntrusted.Notice, Does.Contain("'untrusted'"));

@@ -404,6 +404,11 @@ public class ParticipantQueryService : IParticipantQueryService
             Id = log.Id,
             Subject = log.Subject,
             BodyPreview = log.BodyPreview,
+            // What the organizer wrote from his mailbox is his mail, which the admin never reads (ResourceAccess.ForOrganizerMailbox).
+            BodyText = isAdmin && log.TemplateCode == InboxReplyService.TemplateCode ? null : log.BodyText,
+            IsBodyStored = log.BodyText is not null,
+            AttachmentNames = [.. SentEmailLog.AttachmentNamesOf(log)],
+            ThreadId = log.ThreadKey,
             EmailType = log.EmailType,
             SentAt = log.SentAt,
             SentByUserName = log.SentByUser?.Email,

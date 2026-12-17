@@ -20,9 +20,12 @@ public class InboxRepository : IInboxRepository
     }
 
     // The e-mails a list shows with these filters: the list, and "mark all as read" that must touch exactly what the list would show.
-    private IQueryable<InboundEmail> Selected(Guid organizerId, InboxFilter filter)
+    private IQueryable<InboundEmail> Selected(Guid organizerId, InboxFilter filter) => Selected(_context, organizerId, filter);
+
+    /// <summary>The same selection for the list of the threads (<see cref="MailThreadRepository"/>).</summary>
+    internal static IQueryable<InboundEmail> Selected(TabormatDbContext context, Guid organizerId, InboxFilter filter)
     {
-        var query = _context.InboundEmails.Where(e => e.OrganizerId == organizerId);
+        var query = context.InboundEmails.Where(e => e.OrganizerId == organizerId);
 
         query = filter.Archived ? query.Where(e => e.ArchivedAt != null) : query.Where(e => e.ArchivedAt == null);
 
@@ -87,7 +90,8 @@ public class InboxRepository : IInboxRepository
                 e.ApplicationId,
                 _context.ChildInfos.Where(c => c.ApplicationId == e.ApplicationId).Select(c => c.FirstName + " " + c.LastName).FirstOrDefault(),
                 e.AssignmentSource,
-                e.SenderVerification))
+                e.SenderVerification,
+                e.ThreadKey))
             .ToListAsync(cancellationToken);
 
         return (items, total);

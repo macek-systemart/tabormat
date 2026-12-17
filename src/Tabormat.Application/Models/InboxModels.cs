@@ -29,7 +29,8 @@ public sealed record InboxListRow(
     Guid? ApplicationId,
     string? ApplicationChildName,
     InboundAssignmentSource AssignmentSource,
-    SenderVerificationStatus SenderVerification);
+    SenderVerificationStatus SenderVerification,
+    Guid ThreadId);
 
 /// <summary>
 /// A submitted application of the organizer (its camp is not deleted) as the mailbox offers it: with the addresses the sender of an e-mail is

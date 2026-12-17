@@ -34,6 +34,28 @@ public static partial class McpUntrusted
         return (text[..end] + "…", true);
     }
 
+    /// <summary>
+    /// The part of the text from <paramref name="from"/> on, at most <paramref name="maxLength"/> characters (a surrogate pair is not split), and where the next part starts (null when nothing is left).
+    /// The parts put together are the text. The text is cleaned before it is cut (<see cref="McpText.Clean"/>): a birth number on the border of two parts would not be recognized in either.
+    /// </summary>
+    public static (string Text, int? NextFrom, int Length) Part(string? text, int from, int maxLength)
+    {
+        var clean = McpText.Clean(text);
+        var start = Math.Clamp(from, 0, clean.Length);
+        if (start > 0 && start < clean.Length && char.IsLowSurrogate(clean[start]))
+        {
+            start--;
+        }
+
+        if (clean.Length - start <= maxLength)
+        {
+            return (clean[start..], null, clean.Length);
+        }
+
+        var end = char.IsHighSurrogate(clean[start + maxLength - 1]) ? start + maxLength - 1 : start + maxLength;
+        return (clean[start..end], end, clean.Length);
+    }
+
     /// <summary>Plain text of an HTML body: scripts, styles and comments dropped, tags removed, entities decoded, whitespace collapsed. For a mail that has no text part.</summary>
     public static string HtmlToText(string? html)
     {

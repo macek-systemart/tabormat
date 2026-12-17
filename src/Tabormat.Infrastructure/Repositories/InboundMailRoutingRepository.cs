@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Tabormat.Application.Interfaces;
+using Tabormat.Application.Services;
 using Tabormat.Infrastructure.Data;
 
 namespace Tabormat.Infrastructure.Repositories;
@@ -28,7 +29,10 @@ public class InboundMailRoutingRepository : IInboundMailRoutingRepository
             .Where(reply => emailMessageIds.Contains(reply.EmailMessageId)
                 && reply.InboundEmail.OrganizerId == organizerId && reply.InboundEmail.Application != null
                 && reply.InboundEmail.Application.Camp.OrganizerId == organizerId && reply.InboundEmail.Application.Camp.DeletedAt == null)
-            .Select(reply => new { reply.EmailMessageId, ApplicationId = reply.InboundEmail.Application!.Id, reply.InboundEmail.Application.CampId })
+            .Select(reply => new
+            {
+                reply.EmailMessageId, reply.Recipient, ParentEmail = reply.InboundEmail.Application!.Parent.Email, ApplicationId = reply.InboundEmail.Application.Id, reply.InboundEmail.Application.CampId
+            })
             .ToListAsync(cancellationToken);
         var answered = answers.Select(answer => answer.EmailMessageId).ToHashSet();
         var ofHistory = await _context.ApplicationEmailLogs
@@ -39,7 +43,10 @@ public class InboundMailRoutingRepository : IInboundMailRoutingRepository
             .Select(log => new { log.EmailMessageId, log.ApplicationId, log.Application.CampId })
             .ToListAsync(cancellationToken);
 
-        return [.. answers.Select(answer => new InboundApplicationRef(answer.ApplicationId, answer.CampId))
+        // The Reply-To of a message is the sender's choice: an answer that went to anybody but the parent's account ties nothing to the application (D-121), the same rule as its line of the history.
+        return [.. answers
+            .Where(answer => AccountEmail.Normalize(answer.Recipient) == AccountEmail.Normalize(answer.ParentEmail))
+            .Select(answer => new InboundApplicationRef(answer.ApplicationId, answer.CampId))
             .Concat(ofHistory
                 .Where(log => log.EmailMessageId is not { } id || !answered.Contains(id))
                 .Select(log => new InboundApplicationRef(log.ApplicationId, log.CampId)))

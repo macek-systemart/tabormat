@@ -100,6 +100,9 @@ public sealed class InboxFixture : IDisposable
         Time,
         NullLogger<InboxService>.Instance);
 
+    public MailThreadService CreateThreadService() =>
+        new(new OrganizerRepository(Db.Context), new ApplicationRepository(Db.Context), new MailThreadRepository(Db.Context));
+
     public ApplicationFileService CreateFileService() => new(
         new ApplicationRepository(Db.Context),
         new ApplicationFileRepository(Db.Context),
