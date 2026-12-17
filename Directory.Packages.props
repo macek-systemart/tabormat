@@ -36,7 +36,7 @@
     <PackageVersion Include="MailKit" Version="5.0.0" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
     <PackageVersion Include="MimeKit.Cryptography" Version="5.0.0" />
-    <!-- Text z PDF pro AI asistenta (get_file_content, s limity v PdfText) a v testech. -->
+    <!-- Text z PDF pro AI asistenta (get_file_content, v samostatném procesu: PdfTextReader) a v testech. -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
     <PackageVersion Include="QuestPDF" Version="2026.9.2" />

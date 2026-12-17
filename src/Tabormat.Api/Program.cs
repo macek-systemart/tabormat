@@ -15,6 +15,7 @@ using Tabormat.Infrastructure;
 using Tabormat.Infrastructure.Backups;
 using Tabormat.Infrastructure.Data;
 using Tabormat.Infrastructure.Demo;
+using Tabormat.Infrastructure.Services;
 using Tabormat.ServiceDefaults;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -23,6 +24,12 @@ using Microsoft.Net.Http.Headers;
 using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Events;
+
+// `dotnet Tabormat.Api.dll read-pdf <max length>`: the application reads the text of a PDF in this process of its own (PdfTextReader). Before the log: the output is the text.
+if (args is [PdfTextCommand.Name, ..])
+{
+    return PdfTextCommand.Run(args[1..], Console.OpenStandardInput(), Console.OpenStandardOutput());
+}
 
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()

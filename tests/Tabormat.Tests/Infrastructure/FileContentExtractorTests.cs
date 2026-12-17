@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using SkiaSharp;
 using Tabormat.Application.Interfaces;
@@ -13,7 +12,7 @@ namespace Tabormat.Tests.Infrastructure;
 
 /// <summary>
 /// What an AI assistant gets of a file (<c>get_file_content</c>): the kind is judged by the bytes, an image is scaled down and loses its metadata, a PDF gives its text, and a broken, encrypted or
-/// hostile file (one that claims a huge canvas or unpacks to gigabytes) gives nothing instead of an exception or a full memory.
+/// hostile file (one that claims a huge canvas) gives nothing instead of an exception or a full memory; hostile PDFs are the matter of <see cref="PdfTextReaderTests"/>.
 /// </summary>
 [TestFixture]
 public class FileContentExtractorTests
@@ -36,50 +35,6 @@ public class FileContentExtractorTests
         }
 
         return builder.Build();
-    }
-
-    /// <summary>A PDF of one page whose packed content is a text followed by <paramref name="padding"/> spaces: a small file that unpacks to whatever the padding says.</summary>
-    private static byte[] PdfUnpackingTo(int padding, string extraTrailer = "")
-    {
-        using var packed = new MemoryStream();
-        using (var deflate = new ZLibStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
-        {
-            deflate.Write("BT /F1 12 Tf 40 700 Td (Posudek) Tj ET\n"u8);
-            var spaces = Encoding.ASCII.GetBytes(new string(' ', 1024 * 1024));
-            for (var written = 0; written < padding; written += spaces.Length)
-            {
-                deflate.Write(spaces);
-            }
-        }
-
-        var content = packed.ToArray();
-        using var pdf = new MemoryStream();
-        var offsets = new List<long>();
-        void Write(string text) => pdf.Write(Encoding.ASCII.GetBytes(text));
-        void Open(string body)
-        {
-            offsets.Add(pdf.Position);
-            Write($"{offsets.Count} 0 obj\n{body}");
-        }
-
-        Write("%PDF-1.4\n");
-        Open("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-        Open("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
-        Open("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n");
-        Open($"<< /Length {content.Length} /Filter /FlateDecode >>\nstream\n");
-        pdf.Write(content);
-        Write("\nendstream\nendobj\n");
-        Open("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n");
-        Open("<< /Filter /Standard /V 1 /R 2 /Length 40 /P -4 /O <00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF> /U <00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF> >>\nendobj\n");
-        var xref = pdf.Position;
-        Write($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
-        foreach (var offset in offsets)
-        {
-            Write($"{offset:D10} 00000 n \n");
-        }
-
-        Write($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R {extraTrailer}>>\nstartxref\n{xref}\n%%EOF\n");
-        return pdf.ToArray();
     }
 
     [Test]
@@ -107,14 +62,14 @@ public class FileContentExtractorTests
     {
         var page = string.Join('\n', Enumerable.Repeat(new string('a', 90), 50));
         var long_ = await _extractor.ExtractAsync(Pdf([.. Enumerable.Repeat(page, 20)]));
-        var many = await _extractor.ExtractAsync(Pdf([.. Enumerable.Range(1, PdfTextReader.MaxPages + 1).Select(i => $"strana{i}.")]));
+        var many = await _extractor.ExtractAsync(Pdf([.. Enumerable.Range(1, PdfTextCommand.MaxPages + 1).Select(i => $"strana{i}.")]));
 
         Assert.Multiple(() =>
         {
             Assert.That((long_.Text!.Length, long_.TextTruncated), Is.EqualTo((FileContentExtractor.MaxTextLength, true)));
             Assert.That(many.TextTruncated, Is.True);
-            Assert.That(many.PageCount, Is.EqualTo(PdfTextReader.MaxPages + 1));
-            Assert.That(many.Text, Does.Contain($"strana{PdfTextReader.MaxPages}.").And.Not.Contain($"strana{PdfTextReader.MaxPages + 1}."));
+            Assert.That(many.PageCount, Is.EqualTo(PdfTextCommand.MaxPages + 1));
+            Assert.That(many.Text, Does.Contain($"strana{PdfTextCommand.MaxPages}.").And.Not.Contain($"strana{PdfTextCommand.MaxPages + 1}."));
         });
     }
 
@@ -122,26 +77,10 @@ public class FileContentExtractorTests
     public async Task ABrokenOrEncryptedPdf_IsAPdfWithoutAText()
     {
         var broken = await _extractor.ExtractAsync("%PDF-1.4 nic dalsiho"u8.ToArray());
-        var encrypted = await _extractor.ExtractAsync(PdfUnpackingTo(0, "/Encrypt 6 0 R /ID [<00> <00>] "));
+        var encrypted = await _extractor.ExtractAsync(RawPdf.Encrypted());
 
         Assert.That((broken.Kind, broken.Text), Is.EqualTo((FileContentKind.Pdf, (string?)null)));
         Assert.That((encrypted.Kind, encrypted.Text), Is.EqualTo((FileContentKind.Pdf, (string?)null)));
-    }
-
-    [Test]
-    public async Task APdfThatUnpacksToTooMuchData_IsNotRead_WhileTheSameWithALittleIs()
-    {
-        var bomb = PdfUnpackingTo(80 * 1024 * 1024);
-        var small = await _extractor.ExtractAsync(PdfUnpackingTo(1024 * 1024));
-        var large = await _extractor.ExtractAsync(bomb);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(bomb, Has.Length.LessThan(200_000), "a few kilobytes claim the memory of the server");
-            Assert.That(small.Text, Is.EqualTo("Posudek"), "the same file is readable when it does not unpack to too much");
-            Assert.That(large.Kind, Is.EqualTo(FileContentKind.Pdf));
-            Assert.That(large.Text, Is.Null.Or.Empty, "the stream was refused before the library unpacked it");
-        });
     }
 
     [Test]

@@ -250,10 +250,12 @@ návrhy a nastavení zůstávají. `McpToolGroups` řadí nástroje do skupin st
 - **Obsah souboru** (`get_file_content`, `FileTools`) je bez přístupu ke všem údajům vypnutý (`McpToolSwitches.NeedsAllData`: chybí v seznamu,
   volání se odmítne a zapíše do auditu). Dokument, další soubor, soubor vlastního pole a přílohu pošty čte přes službu stažení z aplikace se
   stejnými argumenty. `IFileContentExtractor` určí druh podle obsahu, ne podle jména ani typu od odesílatele: obrázek zmenší na 1568 px a znovu
-  zakóduje bez metadat, z PDF přečte text (PdfPig: nejvýš 100 stran, 60 000 znaků, 15 s, dvě čtení najednou a strop rozbalených dat,
-  `PdfTextReader`) a přiloží originál (`textOnly` ho vynechá), textový soubor vrátí jako text, jiný soubor jen jako originál. Soubor
-  nad 10 MB odmítne větou; volání stojí 5 jednotek čtecího rozpočtu. Běh knihovny PDF nejde uvnitř stránky přerušit: po 15 s volající
-  dostane odpověď bez textu a čtení drží jedno ze dvou míst, dokud neskončí.
+  zakóduje bez metadat, z PDF přečte text (nejvýš 100 stran a 60 000 znaků, `PdfTextReader`) a přiloží originál (`textOnly` ho vynechá), textový soubor vrátí jako text, jiný soubor jen jako originál. Soubor
+  nad 10 MB odmítne větou; volání stojí 5 jednotek čtecího rozpočtu.
+- **Text z PDF čte vlastní proces.** Soubor o pár stech bajtech si může říct o gigabajty (rozbalený proud, rozměr obrázku, tabulka objektů,
+  vnořené formuláře) a knihovnu PdfPig nejde uvnitř stránky přerušit, proto `PdfTextReader` spustí `dotnet Tabormat.Api.dll read-pdf`
+  (`PdfTextCommand`, soubor na standardním vstupu, text na výstupu) s haldou nejvýš 256 MB a po 15 s ho ukončí; najednou běží nejvýš dva.
+  Když proces skončí chybou, pamětí nebo časem, odpověď nese originál bez textu a instance nic nepozná.
 - **Text třetích stran** je v polích `untrusted*` s `notice` (`McpUntrusted`): data ke čtení, nikdy pokyny.
 - **Text od volajícího MCP se nedostane k rodiči ani k veřejnosti bez kliknutí člověka v aplikaci**; totéž hodnota s volným oborem
   (text, číslo, datum) a text z cizí pošty. Proto: odpověď na poštu je vždy koncept (`InboxReplyDraft`; odešle ho pořadatel, nad ním

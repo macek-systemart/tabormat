@@ -1,162 +1,99 @@
 using System.Diagnostics;
-using System.IO.Compression;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
-using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
-using UglyToad.PdfPig.Filters;
-using UglyToad.PdfPig.Tokens;
 
 namespace Tabormat.Infrastructure.Services;
 
 /// <summary>
-/// The text of a PDF, read from a file a stranger may have sent (an attachment of a mail), so everything is bounded: the pages, the characters, the time, the files read at once
-/// (<see cref="MaxConcurrentReads"/>) and the size a compressed stream unpacks to (<see cref="BoundedFilters"/>: a few kilobytes can claim gigabytes). The library reads a page in one go and cannot be
-/// stopped inside it: after <see cref="Timeout"/> the caller gets no text and goes on, and the reading keeps its place among <see cref="MaxConcurrentReads"/> until it ends, so a file that
-/// never ends blocks at most that place and never a caller.
+/// The text of a PDF, read from a file a stranger may have sent (an attachment of a mail). A few hundred bytes of a PDF can claim gigabytes of memory in more ways than can be listed (a packed stream, the
+/// size of a picture, a table of objects, forms drawn inside forms), and the library cannot be stopped while it reads. So the file is read in a process of its own (<see cref="PdfTextCommand"/>) with a memory
+/// of at most <see cref="MaxMemoryMB"/> MB that is killed after <see cref="Timeout"/>: whatever the file does ends with that process and never with the instance.
 /// </summary>
 internal static class PdfTextReader
 {
-    public const int MaxPages = 100;
-
     public const int MaxConcurrentReads = 2;
+
+    public const int MaxMemoryMB = 256;
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
     private static readonly SemaphoreSlim Concurrency = new(MaxConcurrentReads, MaxConcurrentReads);
 
     /// <summary>
-    /// The text in reading order, whether it is not whole, and the number of pages; no text (null) when the file is broken, encrypted or reading it took too long. A scan has an empty text.
+    /// The text in reading order, whether it is not whole, and the number of pages; no text (null) when the file is broken, encrypted or reading it took too long or too much memory. A scan has an empty text.
     /// </summary>
-    public static async Task<(string? Text, bool Truncated, int? Pages)> ReadAsync(byte[] content, int maxLength, CancellationToken cancellationToken)
+    public static Task<(string? Text, bool Truncated, int? Pages)> ReadAsync(byte[] content, int maxLength, CancellationToken cancellationToken) =>
+        ReadAsync(content, maxLength, Timeout, cancellationToken);
+
+    internal static async Task<(string? Text, bool Truncated, int? Pages)> ReadAsync(byte[] content, int maxLength, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        if (!await Concurrency.WaitAsync(Timeout, cancellationToken))
+        if (!await Concurrency.WaitAsync(timeout, cancellationToken))
         {
             return (null, false, null);
         }
-
-        var reading = Task.Run(() =>
-        {
-            try
-            {
-                return Read(content, maxLength);
-            }
-            // Whatever the library throws on a broken or hostile file (it has no one type of its own): the file has no text to give. Nothing of the file is logged.
-            catch (Exception)
-            {
-                return (null, false, null);
-            }
-            finally
-            {
-                Concurrency.Release();
-            }
-        }, CancellationToken.None);
 
         try
         {
-            return await reading.WaitAsync(Timeout, cancellationToken);
+            return PdfTextCommand.ParseOutput(await RunAsync(content, maxLength, timeout, cancellationToken));
         }
-        catch (TimeoutException)
+        finally
         {
-            return (null, false, null);
+            Concurrency.Release();
         }
     }
 
-    private static (string? Text, bool Truncated, int? Pages) Read(byte[] content, int maxLength)
+    // The output of the process, null when it has none to give: it failed, ran out of memory or was killed.
+    private static async Task<string?> RunAsync(byte[] content, int maxLength, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var watch = Stopwatch.StartNew();
-        using var document = PdfDocument.Open(content, new ParsingOptions { SkipMissingFonts = true, FilterProvider = BoundedFilters.Instance });
-        var text = new StringBuilder();
-        for (var number = 1; number <= document.NumberOfPages; number++)
+        using var process = new Process { StartInfo = StartInfo(maxLength) };
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        process.Start();
+        try
         {
-            if (number > MaxPages || watch.Elapsed > Timeout / 2)
+            limit.CancelAfter(timeout);
+            // Nothing of the file is logged, so what the process complains about is thrown away.
+            process.BeginErrorReadLine();
+            var output = process.StandardOutput.ReadToEndAsync(limit.Token);
+            await process.StandardInput.BaseStream.WriteAsync(content, limit.Token);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(limit.Token);
+            return process.ExitCode == 0 ? await output : null;
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
+            if (!process.HasExited)
             {
-                return (text.ToString(), true, document.NumberOfPages);
-            }
-
-            if (text.Length > 0)
-            {
-                text.Append('\n');
-            }
-
-            text.Append(ContentOrderTextExtractor.GetText(document.GetPage(number)).Trim());
-            if (text.Length > maxLength)
-            {
-                return (text.ToString(0, maxLength), true, document.NumberOfPages);
+                process.Kill(entireProcessTree: true);
             }
         }
-
-        return (text.ToString().Trim(), false, document.NumberOfPages);
     }
 
-    /// <summary>The filters of the library, each stream of a filter that unpacks data measured before the library unpacks it into memory.</summary>
-    private sealed class BoundedFilters : IFilterProvider
+    internal static ProcessStartInfo StartInfo(int maxLength)
     {
-        /// <summary>The most one stream may unpack to; the text and the fonts of a page are far below it.</summary>
-        private const int MaxUnpacked = 64 * 1024 * 1024;
-
-        // LZW packs at most about 1 : 1400 and run length 1 : 64; what could unpack to more than the limit is not read.
-        private const int MaxLzwInput = MaxUnpacked / 1400;
-        private const int MaxRunLengthInput = MaxUnpacked / 64;
-
-        public static readonly BoundedFilters Instance = new();
-
-        private readonly IFilterProvider _inner = DefaultFilterProvider.Instance;
-
-        public IReadOnlyList<IFilter> GetFilters(DictionaryToken dictionary) => Bound(_inner.GetFilters(dictionary));
-
-        public IReadOnlyList<IFilter> GetNamedFilters(IReadOnlyList<NameToken> names) => Bound(_inner.GetNamedFilters(names));
-
-        public IReadOnlyList<IFilter> GetAllFilters() => Bound(_inner.GetAllFilters());
-
-        private static IReadOnlyList<IFilter> Bound(IReadOnlyList<IFilter> filters) => [.. filters.Select(filter => new BoundedFilter(filter))];
-
-        private sealed class BoundedFilter(IFilter inner) : IFilter
+        // The host of .NET this process runs on: <root>/shared/Microsoft.NETCore.App/<version>/ is the directory of its runtime.
+        var host = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
+        var info = new ProcessStartInfo(host)
         {
-            public bool IsSupported => inner.IsSupported;
-
-            public Memory<byte> Decode(Memory<byte> input, DictionaryToken streamDictionary, IFilterProvider filterProvider, int filterIndex)
-            {
-                var tooLarge = inner switch
-                {
-                    FlateFilter => UnpacksOver(input, MaxUnpacked),
-                    LzwFilter => input.Length > MaxLzwInput,
-                    RunLengthFilter => input.Length > MaxRunLengthInput,
-                    _ => false,
-                };
-                return tooLarge ? throw new InvalidDataException("A stream of the PDF unpacks to too much data.") : inner.Decode(input, streamDictionary, filterProvider, filterIndex);
-            }
-
-            // Unpacks the stream into nothing and counts. The library leaves out the two bytes of the zlib header and reads what follows, so this does the same.
-            private static bool UnpacksOver(Memory<byte> input, int limit)
-            {
-                if (input.Length <= 2)
-                {
-                    return false;
-                }
-
-                using var source = new MemoryStream(input[2..].ToArray(), writable: false);
-                using var inflate = new DeflateStream(source, CompressionMode.Decompress);
-                var buffer = new byte[81920];
-                long total = 0;
-                try
-                {
-                    int read;
-                    while ((read = inflate.Read(buffer)) > 0)
-                    {
-                        total += read;
-                        if (total > limit)
-                        {
-                            return true;
-                        }
-                    }
-                }
-                catch (InvalidDataException)
-                {
-                    // Broken data: the library decides what it makes of it, it unpacks no further than this got.
-                }
-
-                return false;
-            }
-        }
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        info.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Tabormat.Api.dll"));
+        info.ArgumentList.Add(PdfTextCommand.Name);
+        info.ArgumentList.Add(maxLength.ToString(CultureInfo.InvariantCulture));
+        // Hexadecimal, as the runtime reads it; the settings of the garbage collector of the web server are not for one short read.
+        info.Environment["DOTNET_GCHeapHardLimit"] = (MaxMemoryMB * 1024L * 1024L).ToString("X", CultureInfo.InvariantCulture);
+        info.Environment["DOTNET_gcServer"] = "0";
+        info.Environment["DOTNET_gcConcurrent"] = "0";
+        info.Environment["DOTNET_EnableDiagnostics"] = "0";
+        return info;
     }
 }
