@@ -1,0 +1,99 @@
+---
+title: Účet a přihlášení
+description: Registrace rodiče, přihlášení, zapomenuté heslo, změna hesla a smazání účtu.
+obrazovky:
+  - /auth/login
+  - /auth/register
+  - /auth/verify-email
+  - /auth/forgot-password
+  - /auth/reset-password
+  - /auth/change-password
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
+
+Do Tabormatu se přihlašujete e-mailem a heslem. Rodič si účet založí sám. Účet pořadatele vznikne při [prvním spuštění](/dokumentace/prvni-spusteni/) a je jen jeden.
+
+<DemoScreenshot name="ucet-prihlaseni" alt="Přihlašovací stránka s vyplněným e-mailem a heslem a zvýrazněným tlačítkem Přihlásit se" />
+
+## Založte si účet rodiče
+
+Zaregistrovat se můžete předem, nebo až v [přihlášce dítěte](/dokumentace/rodic/prihlaska/).
+
+<Steps>
+
+1. Na přihlašovací stránce klepněte na **Zaregistrujte se**. Vyplňte e-mail a dvakrát heslo, které má aspoň 8 znaků. Potvrďte tlačítkem **Zaregistrovat se**.
+
+   <DemoScreenshot name="ucet-registrace" alt="Registrace rodiče na telefonu s e-mailem, heslem a potvrzením hesla" />
+
+2. Otevřete e-mail, který vám přišel, a opište z něj šestimístný kód. Potom klepněte na **Ověřit a přihlásit se**.
+
+   <DemoScreenshot name="ucet-kod" alt="Zadání šestimístného ověřovacího kódu na telefonu" />
+
+</Steps>
+
+Kód platí 30 minut a máte na něj pět pokusů. Nový si pošlete tlačítkem **Poslat nový kód**.
+
+Místo opisování můžete klepnout na odkaz v e-mailu. Kód se vyplní sám a vy jen zadáte heslo z registrace.
+
+<DemoScreenshot name="ucet-odkaz" alt="Stránka Ověření e-mailu otevřená z odkazu: kód je už vyplněný, zvýrazněné je pole pro heslo" />
+
+## Obnovte zapomenuté heslo
+
+<Steps>
+
+1. Na přihlašovací stránce klepněte na **Zapomněli jste heslo?**, napište svůj e-mail a klepněte na **Odeslat odkaz**.
+
+   <DemoScreenshot name="ucet-zapomenute-heslo" alt="Stránka Zapomenuté heslo s vyplněným e-mailem a zvýrazněným tlačítkem Odeslat odkaz" />
+
+2. Otevřete odkaz z e-mailu, zadejte dvakrát nové heslo a klepněte na **Nastavit nové heslo**.
+
+   <DemoScreenshot name="ucet-nove-heslo" alt="Stránka Nastavení nového hesla se dvěma vyplněnými poli" />
+
+</Steps>
+
+Odkaz platí 24 hodin a použijete ho jen jednou. Nejvýš třikrát za hodinu si můžete poslat nový.
+
+## Změňte heslo
+
+<Steps>
+
+1. Vpravo nahoře otevřete nabídku svého účtu a vyberte **Změna hesla**. Rodič má v nabídce **Heslo a účet**.
+
+   <DemoScreenshot name="ucet-nabidka" alt="Otevřená nabídka účtu se zvýrazněnou položkou pro změnu hesla" />
+
+2. Zadejte současné heslo a dvakrát nové. Potvrďte tlačítkem **Změnit heslo**.
+
+   <DemoScreenshot name="ucet-zmena-hesla" alt="Změna hesla s vyplněným současným a novým heslem a zvýrazněným tlačítkem Změnit heslo" />
+
+</Steps>
+
+Na ostatních zařízeních vás Tabormat odhlásí.
+
+### Pořadatel s klíči REST API
+
+Nové heslo nezruší klíče [REST API](/dokumentace/rest-api/). Máte-li nějaké platné, Tabormat vám po změně i po obnově hesla řekne kolik. Klepněte na **Zkontrolovat klíče API** a odvolejte
+ty, které nepoznáváte.
+
+<DemoScreenshot name="ucet-klice-api" alt="Zpráva Heslo je změněné s počtem platných klíčů REST API a zvýrazněným tlačítkem Zkontrolovat klíče API" />
+
+## Smažte účet rodiče
+
+V nabídce účtu otevřete **Heslo a účet** a sjeďte na **Smazání účtu**. Zadejte heslo, zaškrtněte, že víte, že to nejde vrátit, a klepněte na **Smazat účet**.
+
+<DemoScreenshot name="ucet-smazani" alt="Karta Smazání účtu s heslem, zaškrtnutým potvrzením a zvýrazněným tlačítkem Smazat účet" />
+
+- Máte-li přihlášku na akci, která ještě neskončila, nejdřív ji [zrušte](/dokumentace/rodic/moje-prihlasky/#zrušte-přihlášku).
+- Odeslané přihlášky a faktury zůstanou pořadateli. Chcete-li smazat i údaje z přihlášek, napište mu o to.
+
+<Aside type="note">
+  Účet pořadatele v aplikaci smazat nejde.
+</Aside>
+
+## Časté potíže
+
+- **E-mail s kódem nebo odkazem nepřišel.** Počkejte pár minut a podívejte se do spamu. Potom si nechte poslat nový.
+- **Přišel e-mail, že účet už máte.** S touto adresou jste se už někdy zaregistrovali. Přihlaste se, nebo si obnovte heslo.
+- **Po přihlášení vidíte „Ověřte svůj e-mail“.** Registraci jste nedokončili. Opište kód z e-mailu.
+- **Při registraci jste napsali špatný e-mail.** Klepněte na **Upravit registraci** a opravte ho.

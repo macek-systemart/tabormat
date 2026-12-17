@@ -1,0 +1,63 @@
+---
+title: Ukázka
+description: Jak si Tabormat vyzkoušet na demo.tabormat.cz – hotové účty, vlastní pořadatel a odeslaná pošta.
+obrazovky:
+  - /ukazka/novy-poradatel
+  - /ukazka/posta
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
+
+Na [demo.tabormat.cz](https://demo.tabormat.cz) si vyzkoušíte celý Tabormat bez instalace a bez registrace. Nic tam nepokazíte: údaje jsou smyšlené, žádný e-mail se neodešle
+a každou noc se všechno vrátí do původního stavu.
+
+<Aside type="caution">
+  Nezadávejte do ukázky skutečné údaje dětí ani rodičů. Uvidí je každý, kdo ji zrovna zkouší.
+</Aside>
+
+## Přihlaste se hotovým účtem
+
+Na přihlašovací stránce jsou připravené účty. Tlačítkem **Vyplnit** vložíte e-mail i heslo do formuláře, potom klepněte na **Přihlásit se**.
+
+<DemoScreenshot name="ukazka-ucty" alt="Ukázkové účty na přihlašovací stránce: pořadatel a dva rodiče, zvýrazněné je první tlačítko Vyplnit" />
+
+- **Pořadatel** má několik akcí s přihláškami, fakturami, dokumenty a poštou.
+- **Rodiče** jsou dva: jeden má přihlášku schválenou a zaplacenou, druhý ji má doplnit.
+
+## Založte si vlastního pořadatele
+
+Chcete-li vidět Tabormat se svým názvem, logem a barvou, založte si zkušební organizaci.
+
+<Steps>
+
+1. Na úvodní stránce ukázky otevřete založení vlastního pořadatele. Napište název organizace a klepněte na **Pokračovat**.
+
+   <DemoScreenshot name="ukazka-poradatel" alt="Založení vlastního pořadatele s vyplněným názvem organizace a zvýrazněným tlačítkem Pokračovat" />
+
+2. Vyberte barvu a nahrajte logo. Náhled se mění hned. Potom klepněte na **Založit organizaci**.
+
+   <DemoScreenshot name="ukazka-znacka" alt="Náhled značky zkušební organizace: logo, název a tlačítka ve vybrané barvě" />
+
+3. Přihlašovací údaje si zkopírujte, podruhé je neuvidíte. Potom klepněte na **Otevřít přehled pořadatele**.
+
+   <DemoScreenshot name="ukazka-hotovo" alt="Přihlašovací údaje založené organizace: e-mail pořadatele, heslo a e-mail rodiče, u každého tlačítko Kopírovat" />
+
+</Steps>
+
+Organizace začíná s jedním táborem a několika přihláškami, abyste měli co vyřizovat. V noci se smaže.
+
+## Přečtěte si odeslané e-maily
+
+E-maily z ukázky nikam neodejdou. Najdete je v menu v části **Odeslaná pošta (ukázka)**. Pořadatel tam vidí, co přišlo rodičům, rodič jen své e-maily.
+
+<DemoScreenshot name="ukazka-posta" alt="Odeslaná pošta ukázky: vlevo seznam e-mailů, vpravo otevřená odpověď pořadatele rodiči" />
+
+## Co v ukázce nejde
+
+- registrovat nový účet, měnit heslo a mazat účty,
+- nastavovat poštu a připojovat schránku,
+- připojit AI aplikaci a zakládat klíče REST API,
+- nahrát jiný soubor než PDF, JPG nebo PNG do 2 MB.
+
+Tyto části návodu si vyzkoušíte až na [vlastní instalaci](/instalace/).
