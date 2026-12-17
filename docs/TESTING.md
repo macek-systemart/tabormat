@@ -195,6 +195,9 @@ Návod na webu (`web/src/content/docs/dokumentace`) popisuje každou obrazovku a
 - `node tools/manual.mjs --check` (brána `step` a výš, CI): každá routa má kapitolu nebo zdůvodněnou výjimku ve `web/src/data/manual.json`, každý
   obrázek soubor, právě jeden scénář a použití. `--changed` (brána `changed`, CI u pull requestu): se změněnou obrazovkou nebo komponentou se změní
   i kapitola nebo obrázek aspoň jedné stránky, která ji používá.
+- Hlavní instance má účty pokaždé nové a organizací víc. `openMain` (`support/manualMain.ts`) ji proto na obrázku ukáže jako hotovou instalaci jedné
+  organizace a `onPicture` přepíše na stránce jen hodnoty, které se s každým během mění (e-mail, kód, klíč, číslo přihlášky, velikost zálohy, adresa IP), na
+  ukázkové. Stav, popisky ani chování aplikace se takhle nemění. Čas pořízení na obrázku zůstává.
 - Když se změna na obrazovce neprojeví (refaktoring, oprava chyby), řekne to trailer commitu `Manual-Unchanged: <důvod>`.
 
 ## 6. Review checklist (review diffu v čerstvém kontextu)

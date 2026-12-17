@@ -99,7 +99,8 @@ test('přihláška: kroky průvodce', async ({ page, request }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Odeslat přihlášku' }).click();
   const success = page.locator('[data-submit-success]');
   await expect(success).toBeVisible();
-  await onPicture(page, mail);
+  const number = await success.getByText(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/).innerText();
+  await onPicture(page, { ...mail, [number]: '7c1d0b52-4e8a-4f36-9a25-3b6f8e0d1c94' });
   await shot(page, 'rodic-prihlaska-odeslana', { of: success });
 
   // Další přihláška na stejnou akci zůstala neodeslaná: průvodce v ní pokračuje.
