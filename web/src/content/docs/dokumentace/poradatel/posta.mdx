@@ -1,0 +1,89 @@
+---
+title: Pošta
+description: E-maily od rodičů přímo v Tabormatu – odpověď, rychlé odpovědi, přiřazení k přihlášce a uložení přílohy.
+obrazovky:
+  - /organizer/inbox
+  - /organizer/inbox/{EmailId:guid}
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Když rodič odpoví na e-mail z Tabormatu, najdete odpověď v menu pod položkou **Pošta**, rovnou u správné přihlášky. Nemusíte přecházet do jiného programu.
+
+Aby sem zprávy chodily, musí být připojená vaše e-mailová schránka. Připojení popisuje kapitola [Nastavení pošty](/dokumentace/posta/). Nové zprávy se stahují zhruba každých pět minut.
+
+<DemoScreenshot name="poradatel-posta" alt="Pošta se seznamem konverzací, nepřečtené jsou tučně" />
+
+Číslo u **Pošty** v menu říká, kolik zpráv jste ještě nečetli. Zprávy jedné konverzace drží pohromadě. Nahoře můžete hledat, vybrat jednu akci nebo zobrazit jen nepřečtené,
+nepřiřazené či archivované.
+
+## Odpovězte rodiči
+
+<Steps>
+
+1. Klepněte na konverzaci. Otevřou se zprávy od nejstarší po nejnovější, vedle nich přihláška, ke které patří.
+
+   <DemoScreenshot name="poradatel-posta-konverzace" alt="Otevřená konverzace s rodičem a vedle ní přiřazená přihláška" />
+
+2. Pod zprávami napište odpověď. Text, který posíláte často, vložíte výběrem **Rychlá odpověď**. Soubor přidáte tlačítkem **Přidat přílohy**.
+
+   <DemoScreenshot name="poradatel-posta-odpoved" alt="Formulář odpovědi s vloženou rychlou odpovědí a tlačítkem Odeslat odpověď" />
+
+3. Klepněte na **Odeslat odpověď**. Odpověď zůstane v konverzaci i na záložce [**E-maily**](/dokumentace/poradatel/detail-prihlasky/#e-maily-s-rodičem) v přihlášce.
+
+</Steps>
+
+Rychlé odpovědi si napíšete v [nastavení pošty](/dokumentace/posta/).
+
+## Přiřaďte zprávu k přihlášce
+
+Napíše-li rodič úplně nový e-mail, Tabormat sám neví, ke které přihlášce patří. Takové zprávy najdete v pohledu **Nepřiřazené**.
+
+<Steps>
+
+1. Otevřete zprávu a klepněte na **Změnit přiřazení**.
+
+2. Vyberte přihlášku, nebo jen akci, když se zpráva týká všech. Přihlášky, ve kterých je adresa odesílatele, Tabormat nabídne sám.
+
+   <DemoScreenshot name="poradatel-posta-prirazeni" alt="Dialog Přiřazení zprávy: zpráva se přiřadí k víkendové výpravě" />
+
+3. Klepněte na **Uložit přiřazení**.
+
+</Steps>
+
+## Uložte přílohu k přihlášce
+
+Poslal-li rodič podepsaný formulář e-mailem, uložte ho k přihlášce. Nemusíte ho stahovat ani chtít po rodiči, aby ho nahrál.
+
+<Steps>
+
+1. U přílohy klepněte na **Uložit k dokumentu…**, nebo na **Uložit do Dalších souborů…**, pokud nepatří mezi požadované dokumenty.
+
+   <DemoScreenshot name="poradatel-posta-priloha" alt="Zpráva s přílohou a zvýrazněným tlačítkem Uložit k dokumentu" />
+
+2. Zkontrolujte přihlášku a vyberte, o který dokument jde.
+
+   <DemoScreenshot name="poradatel-posta-ulozit-dokument" alt="Dialog pro uložení přílohy k dokumentu přihlášky" />
+
+3. Je-li dokument v pořádku, zaškrtněte **Schválit rovnou**. Jinak ho uložíte a zkontrolujete [později](/dokumentace/poradatel/dokumenty/).
+
+</Steps>
+
+## Ukliďte si
+
+Zaškrtněte konverzace v seznamu a vyberte, co s nimi:
+
+- **Archivovat** – zmizí z doručených a najdete je v **Archivu**.
+- **Spam** a **Smazat** – obojí zprávy v Tabormatu nenávratně smaže. Ve vaší e-mailové schránce zůstanou.
+
+## Věřte jen ověřenému odesílateli
+
+U zprávy se může ukázat upozornění na odesílatele. Řiďte se jím, než podle zprávy něco změníte nebo pošlete:
+
+- **Odesílatel neprošel ověřením** – může se za rodiče jen vydávat. Neposílejte mu žádné údaje a zavolejte rodiči.
+- **Odesílatel není ověřen** nebo **Odesílatele se nepodařilo ověřit** – Tabormat neví, jestli je adresa pravá. Jde-li o něco důležitého, ověřte si to telefonem.
+
+<Aside type="caution">
+  Zprávy maže jen pořadatel, samy nezmizí. Po skončení akce promažte konverzace, které už nepotřebujete.
+</Aside>

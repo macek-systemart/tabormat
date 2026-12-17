@@ -1,0 +1,45 @@
+---
+title: Exporty a tisk
+description: Tabulka účastníků pro Excel, přihlášky v PDF a seznam, kdo jak přijede – kde je najdete a co v nich je.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Seznam dětí si z Tabormatu stáhnete do tabulky nebo k vytištění.
+
+<Steps>
+
+1. Otevřete detail akce a záložku **Účastníci**. Zajímají-li vás jen děti v jednom stavu, nastavte filtr stavu.
+
+2. Klepněte na **Export** a vyberte, co chcete.
+
+   <DemoScreenshot name="poradatel-export" alt="Rozbalená nabídka Export nad seznamem účastníků" />
+
+</Steps>
+
+| Export | Co v něm je | K čemu se hodí |
+|---|---|---|
+| **Export Excel** | tabulka, jeden řádek na dítě: údaje dítěte, oba zástupci, stav přihlášky a platby, doprava a odpovědi na vlastní otázky | rozdělení do oddílů, vlastní seznamy |
+| **Export CSV** | stejná tabulka v obecném formátu | načtení do jiného programu |
+| **Export PDF přihlášek** | ZIP s vyplněnou přihláškou každého dítěte v PDF | papírová složka, kontrola na akci |
+| **Kdo jak přijede (PDF)** | děti podle autobusů a spojů, s telefony na rodiče | vedoucí u autobusu |
+
+**Kdo jak přijede (PDF)** je v nabídce, jen když má akce [možnosti dopravy](/dokumentace/poradatel/detail-akce/#doprava). Rodná čísla ani zdravotní údaje v něm nejsou.
+
+## Jen vybrané děti
+
+Zaškrtněte děti v seznamu a klepněte na **Export** v liště, která se objeví dole.
+
+<DemoScreenshot name="poradatel-export-vybranych" alt="Nabídka Export pro vybrané účastníky v plovoucí liště" />
+
+## Co je jinde
+
+- Seznam na den příjezdu a originály k vrácení stáhnete na záložce [Nástup](/dokumentace/poradatel/nastup/).
+- Jednu přihlášku vytisknete v jejím detailu tlačítkem **Tisk**.
+- Fakturu v PDF stáhnete u ní v [seznamu faktur](/dokumentace/poradatel/faktury/).
+- Kdo smí dítě vyzvednout, v tabulce není. Najdete to v [detailu přihlášky](/dokumentace/poradatel/detail-prihlasky/#doprava-a-vyzvednutí-dítěte).
+
+<Aside type="caution" title="Pozor na osobní údaje">
+  V tabulce i v přihláškách jsou rodná čísla a zdravotní omezení dětí, pokud je v přihlášce chcete. Neposílejte je e-mailem, neukládejte na sdílené disky a po akci je smažte.
+</Aside>

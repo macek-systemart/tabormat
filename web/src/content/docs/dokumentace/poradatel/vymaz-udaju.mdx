@@ -1,0 +1,56 @@
+---
+title: Výmaz údajů
+description: Jak vyhovět rodiči, který chce smazat svůj účet nebo údaje dítěte, a co po výmazu zůstane.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Požádá-li vás rodič o smazání údajů, vyřídíte to v menu v části **Ochrana údajů**, na kartě **Smazání účtu rodiče**.
+
+<DemoScreenshot name="poradatel-vymaz" alt="Karta Smazání účtu rodiče se zvýrazněným tlačítkem" />
+
+<Steps>
+
+1. Ověřte si, že o výmaz žádá opravdu rodič, třeba telefonem na číslo z přihlášky.
+
+2. Klepněte na **Smazat účet rodiče…** a napište e-mail, kterým se rodič přihlašuje.
+
+   <DemoScreenshot name="poradatel-vymaz-dialog" alt="Dialog Smazat účet rodiče s e-mailem a volbou vymazat i údaje z odeslaných přihlášek" />
+
+3. Má-li zmizet i to, co rodič vyplnil v přihláškách, zaškrtněte **Vymazat i údaje z odeslaných přihlášek**.
+
+4. Klepněte na **Smazat účet**.
+
+</Steps>
+
+<Aside type="danger">
+  Výmaz nejde vrátit. Potřebujete-li z přihlášky ještě něco, třeba kvůli pojistné události, údaje z přihlášek zatím nemažte.
+</Aside>
+
+## Co se smaže a co zůstane
+
+| | Jen účet | Účet i údaje z přihlášek |
+|---|---|---|
+| Přihlášení a e-mail rodiče | smaže se | smaže se |
+| Rozepsané přihlášky | smažou se | smažou se |
+| Dítě, zástupci, odpovědi, doprava | zůstane | smaže se |
+| Dokumenty a další soubory | zůstanou | smažou se |
+| Historie změn a záznamy e-mailů | zůstanou | smažou se |
+| Faktury a platby | zůstanou | zůstanou |
+
+Faktury musíte ze zákona uchovávat, proto je Tabormat nemaže.
+
+## Kdy to nejde
+
+- **Akce ještě neskončila.** Má-li rodič odeslanou přihlášku na budoucí nebo probíhající akci, nejdřív ji zamítněte nebo zrušte.
+- **Rodič u vás přihlášku nemá.** Smazat můžete jen účet rodiče, který vám nějakou poslal.
+- **Rodič má přihlášku i u jiného pořadatele.** Používá-li vaši instalaci víc organizací, smaže si účet rodič sám.
+
+Kdo chce zrušit jen svůj účet, zvládne to po přihlášení bez vás.
+
+## Co vymazat ještě
+
+- Zprávy rodiče v [Poště](/dokumentace/poradatel/posta/) smažte ručně.
+- Smažte i tabulky a PDF, které jste si [vyexportovali](/dokumentace/poradatel/exporty/).
+- V [záloze](/dokumentace/zalohy/) údaje zůstanou, dokud ji nesmažete.
