@@ -39,7 +39,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   neukládají. Text se maže s výmazem rodiče a u odpovědi ze schránky se smazáním zprávy, na kterou odpovídá.
 - Vlákna pošty v API: schránka pořadatele i pošta přihlášky po konverzacích (`inbox/threads`, `mail-threads`) s počtem
   zpráv, nepřečtenými a poslední zprávou. Skládají se podle hlaviček zpráv, ne podle předmětu, a migrace je doplní i starší
-  poště. Odpověď rodiče na odpověď ze schránky se nově přiřadí k přihlášce.
+  poště. Odpověď rodiče na odpověď ze schránky se nově přiřadí k přihlášce, u které je zpráva teď; po odebrání přihlášky
+  zůstane nepřiřazená.
 - MCP: nástroj `get_mail_thread` přečte celou konverzaci včetně odeslaných zpráv a seznamu příloh, dlouhé texty po
   částech. `list_application_emails` vrací skutečný text odeslaných e-mailů místo náhledu (`bodyPreview` odpadl).
 - Pošta ukazuje celé konverzace: seznam má řádek na konverzaci s počtem zpráv, nepřečtenými a začátkem poslední zprávy,

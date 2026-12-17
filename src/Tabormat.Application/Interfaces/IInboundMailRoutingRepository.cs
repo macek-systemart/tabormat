@@ -3,6 +3,14 @@ namespace Tabormat.Application.Interfaces;
 /// <summary>An application of a camp that has not been deleted, and the camp it belongs to.</summary>
 public sealed record InboundApplicationRef(Guid ApplicationId, Guid CampId);
 
+/// <summary>What the e-mails of the platform that the headers of a message name say about where the message belongs.</summary>
+/// <param name="Applications">The applications they were sent about; an answer from the mailbox names the one the message it answered is assigned to now.</param>
+/// <param name="HasAnswer">
+/// One of them is an answer from the mailbox. It decides even when it names no application: the organizer may have taken the answered message away from one, and an older e-mail of the chain must not
+/// bring the next message back to it.
+/// </param>
+public sealed record InboundSentMessages(IReadOnlyList<InboundApplicationRef> Applications, bool HasAnswer);
+
 /// <summary>A message of the organizer's mail that the headers of another one name, by one of its identifiers, and its thread.</summary>
 /// <param name="MessageId">The <c>Message-ID</c> of a received message.</param>
 /// <param name="EmailMessageId">The identifier of an e-mail the platform sent (an answer from the mailbox, an e-mail about an application).</param>
@@ -23,9 +31,9 @@ public interface IInboundMailRoutingRepository
     /// <paramref name="providerMessageIds"/> (the identifier Amazon SES gave back, which replaces our <c>Message-ID</c>). An e-mail to a parent
     /// about several applications (a bulk e-mail) is one message, so one identifier can name several applications. An answer sent from the mailbox
     /// (<c>InboundEmailReply.EmailMessageId</c>) names the application the message it answered is assigned to now, not the one its history was written to: the
-    /// organizer may have assigned or moved the message since. It does so only when it went to the e-mail of the parent's account; an answer to any other address (the sender chose it, D-121) names none.
+    /// organizer may have assigned, moved or unassigned the message since. It does so only when it went to the e-mail of the parent's account; an answer to any other address (the sender chose it, D-121) names none.
     /// </summary>
-    Task<IReadOnlyList<InboundApplicationRef>> FindApplicationsBySentMessagesAsync(
+    Task<InboundSentMessages> FindApplicationsBySentMessagesAsync(
         Guid organizerId,
         IReadOnlyCollection<Guid> emailMessageIds,
         IReadOnlyCollection<string> providerMessageIds,

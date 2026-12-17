@@ -15,7 +15,8 @@ public sealed record InboundRouting(Guid? CampId, Guid? ApplicationId, InboundAs
 /// data, and every lookup is bound to the organizer: an identifier of someone else's application finds nothing.
 /// The application comes from the thread: the identifier of an e-mail the platform sent is <c>ApplicationEmailLog.EmailMessageId</c>.
 /// The e-mails of <c>In-Reply-To</c> first, then those of <c>References</c> one by one, the newest first; the first one that names an
-/// application of the organizer decides. What was found must be one application to be assigned. An e-mail to a parent about several
+/// application of the organizer decides, and an answer from the mailbox decides even when it names none (the message it answered was
+/// taken away from its application). What was found must be one application to be assigned. An e-mail to a parent about several
 /// applications (a bulk e-mail) names several: when they are of one camp, the message gets only that camp; of several camps, nothing.
 /// A match of the sender with a parent is not looked at here: the sender can be forged, so that is only a suggestion E3 shows to the
 /// organizer.
@@ -42,11 +43,12 @@ public sealed class InboundMailRouter
         {
             var byThread = await _repository.FindApplicationsBySentMessagesAsync(
                 organizerId, group.EmailMessageIds, group.ProviderMessageIds, cancellationToken);
-            if (byThread.Count > 0)
+            if (byThread.Applications.Count > 0 || byThread.HasAnswer)
             {
                 // The closest e-mail of ours that names an application decides, even when that is ambiguous: an older message of
-                // the chain must not give the answer the closer one could not.
-                return Decide(byThread);
+                // the chain must not give the answer the closer one could not. An answer from the mailbox decides always, also that
+                // the message belongs to no application.
+                return Decide(byThread.Applications);
             }
         }
 

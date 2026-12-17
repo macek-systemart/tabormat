@@ -130,11 +130,12 @@ public class MailboxMailProcessingTests
     private static string NewMessageId() => $"<{Guid.NewGuid():N}@mail.example.test>";
 
     // A message the parent wrote from the e-mail of his account.
-    private byte[] FromParent(string? inReplyTo = null) => Raw("tabor@orlici.example", m =>
+    private byte[] FromParent(string? inReplyTo = null, params string[] references) => Raw("tabor@orlici.example", m =>
     {
         m.From.Clear();
         m.From.Add(MailboxAddress.Parse(_parent.Email));
         m.InReplyTo = inReplyTo;
+        m.References.AddRange(references);
     });
 
     private static byte[] Raw(string to, Action<MimeMessage>? headers = null)
@@ -318,6 +319,61 @@ public class MailboxMailProcessingTests
 
         Assert.That(next.ApplicationId, Is.EqualTo(sameParent ? other : (Guid?)null));
         Assert.That(next.ThreadKey, Is.EqualTo(first.ThreadKey));
+    }
+
+    // The organizer took the message away from the application after he had answered it. The history of the application still has the answer and the chain of the next message still names the e-mail
+    // the conversation began with; neither may put the next message back where the organizer does not want it.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnAnswerToAnAnswer_OfAMessageTakenAwayFromTheApplication_DoesNotReturnToIt(bool keptAtTheCamp)
+    {
+        var first = await ProcessedAsync(await DownloadAsync(FromParent()));
+        await AssignAsync(first.Id, _applicationId);
+        var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
+        Assert.That(await _factory.WithDbAsync(db => db.ApplicationEmailLogs.AnyAsync(l => l.EmailMessageId == replyId && l.ApplicationId == _applicationId)), Is.True);
+        await _factory.WithDbAsync(db => db.InboundEmails.Where(e => e.Id == first.Id).ExecuteUpdateAsync(set => set
+            .SetProperty(e => e.ApplicationId, (Guid?)null).SetProperty(e => e.CampId, keptAtTheCamp ? _campId : (Guid?)null)));
+
+        var next = await ProcessedAsync(await DownloadAsync(FromParent($"{replyId:N}@{SentDomain}")));
+        var withTheChain = await ProcessedAsync(await DownloadAsync(FromParent($"{replyId:N}@{SentDomain}", $"{_sentMessageId:N}@{SentDomain}", $"{replyId:N}@{SentDomain}")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.ApplicationId, Is.Null);
+            Assert.That(withTheChain.ApplicationId, Is.Null, "the older e-mail about the application does not decide instead of the answer");
+            Assert.That(next.ThreadKey, Is.EqualTo(first.ThreadKey));
+        });
+    }
+
+    // The same when the answer is known only by the identifier the provider gave it, and when the message is at an application of a camp that was deleted meanwhile.
+    [Test]
+    public async Task AnAnswerToAnAnswer_NamedByTheIdentifierOfTheProvider_FollowsTheMessageToo()
+    {
+        var first = await ProcessedAsync(await DownloadAsync(FromParent()));
+        await AssignAsync(first.Id, _applicationId);
+        var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
+        var sesId = "0102019b" + Guid.NewGuid().ToString("N")[..16] + "-ab12cd34-0000";
+        await _factory.WithDbAsync(db => db.ApplicationEmailLogs.Where(l => l.EmailMessageId == replyId).ExecuteUpdateAsync(set => set.SetProperty(l => l.ProviderMessageId, sesId)));
+        await _factory.WithDbAsync(db => db.InboundEmails.Where(e => e.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(e => e.ApplicationId, (Guid?)null)));
+
+        var next = await ProcessedAsync(await DownloadAsync(FromParent($"{sesId}@eu-central-1.amazonses.com")));
+
+        Assert.That(next.ApplicationId, Is.Null);
+    }
+
+    [Test]
+    public async Task AnAnswerToAnAnswer_OfAMessageAtAnApplicationOfADeletedCamp_IsNotAssignedByAnOlderEmail()
+    {
+        var deletedCamp = await _organizer.CreateOpenCampAsync();
+        var gone = await _parent.SubmitNewApplicationAsync(deletedCamp);
+        var first = await ProcessedAsync(await DownloadAsync(FromParent()));
+        await AssignAsync(first.Id, gone);
+        var replyId = await ReplyAsync(first.Id, "Dobrý den, ano.");
+        await _factory.WithDbAsync(db => db.Camps.Where(c => c.Id == deletedCamp).ExecuteUpdateAsync(set => set.SetProperty(c => c.DeletedAt, DateTime.UtcNow)));
+
+        var next = await ProcessedAsync(await DownloadAsync(FromParent($"{replyId:N}@{SentDomain}", $"{_sentMessageId:N}@{SentDomain}", $"{replyId:N}@{SentDomain}")));
+
+        Assert.That(next.ApplicationId, Is.Null);
     }
 
     // Somebody sends a message with the Message-ID of another one: it is stored without it, and it must not get into the conversation by it either.

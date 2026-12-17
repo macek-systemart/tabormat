@@ -36,7 +36,7 @@ public class InboundMailAnalyzerTests
         _routing = new Mock<IInboundMailRoutingRepository>();
         _routing.Setup(r => r.FindApplicationsBySentMessagesAsync(
                 It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
+            .ReturnsAsync(new InboundSentMessages([], false));
 
         _analyzer = new InboundMailAnalyzer(
             _verifier.Object,
@@ -193,7 +193,7 @@ public class InboundMailAnalyzerTests
         var appId = Guid.NewGuid();
         var campId = Guid.NewGuid();
         _routing.Setup(r => r.FindApplicationsBySentMessagesAsync(OrganizerId, It.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(sent)), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new InboundApplicationRef(appId, campId)]);
+            .ReturnsAsync(new InboundSentMessages([new InboundApplicationRef(appId, campId)], false));
         var analysis = _analyzer.Analyze(Simple(extraHeaders: [$"In-Reply-To: <{sent:N}@{MessageDomain}>"]), null);
 
         var routing = await _analyzer.RouteAsync(analysis, Delivery(source));
@@ -208,7 +208,7 @@ public class InboundMailAnalyzerTests
         var appId = Guid.NewGuid();
         var campId = Guid.NewGuid();
         _routing.Setup(r => r.FindApplicationsBySentMessagesAsync(OrganizerId, It.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(sent)), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new InboundApplicationRef(appId, campId)]);
+            .ReturnsAsync(new InboundSentMessages([new InboundApplicationRef(appId, campId)], false));
         var analysis = _analyzer.Analyze(Simple(extraHeaders: ["In-Reply-To: <other@mail.example.test>", $"References: <{sent:N}@{MessageDomain}> <other@mail.example.test>"]), null);
 
         var routing = await _analyzer.RouteAsync(analysis, Delivery());

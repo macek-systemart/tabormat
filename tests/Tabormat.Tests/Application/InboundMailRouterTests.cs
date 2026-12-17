@@ -26,6 +26,9 @@ public class InboundMailRouterTests
     private static readonly Guid SentBulkA = Guid.NewGuid();
     private static readonly Guid SentBulkAB = Guid.NewGuid();
 
+    // An answer from the mailbox to a message that is at no application (any more).
+    private static readonly Guid AnswerOfNoApplication = Guid.NewGuid();
+
     private Mock<IInboundMailRoutingRepository> _routing = null!;
     private InboundMailRouter _router = null!;
 
@@ -35,10 +38,10 @@ public class InboundMailRouterTests
         _routing = new Mock<IInboundMailRoutingRepository>();
         _routing.Setup(r => r.FindApplicationsBySentMessagesAsync(
                 It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
+            .ReturnsAsync(new InboundSentMessages([], false));
         _routing.Setup(r => r.FindApplicationsBySentMessagesAsync(OrganizerId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, IReadOnlyCollection<Guid> ids, IReadOnlyCollection<string> providerIds, CancellationToken _) =>
-                ids.SelectMany(SentTo).Concat(providerIds.SelectMany(SentViaSes)).ToList());
+                new InboundSentMessages([.. ids.SelectMany(SentTo), .. providerIds.SelectMany(SentViaSes)], ids.Contains(AnswerOfNoApplication)));
 
         _router = new InboundMailRouter(_routing.Object);
     }
@@ -128,6 +131,16 @@ public class InboundMailRouterTests
         var routing = await RouteAsync(references: [unknown, Id(SentToA1Older)]);
 
         Assert.That(routing, Is.EqualTo(new InboundRouting(CampA, AppA1, InboundAssignmentSource.Thread)));
+    }
+
+    // The organizer took the answered message away from the application: the invoice the conversation began with must not bring the next one back.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnAnswerFromTheMailbox_ThatNamesNoApplication_Ends_TheSearch(bool inReplyTo)
+    {
+        var routing = await RouteAsync(inReplyTo: inReplyTo ? [Id(AnswerOfNoApplication)] : [], references: [Id(AnswerOfNoApplication), Id(SentToA1)]);
+
+        Assert.That(routing, Is.EqualTo(Nothing));
     }
 
     [Test]
