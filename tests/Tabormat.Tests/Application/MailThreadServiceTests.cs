@@ -146,6 +146,76 @@ public class MailThreadServiceTests
         }
     }
 
+    // The row of the list says "Odpovězeno" by the last message: an answer that did not leave must not look like one.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task TheSummary_SaysWhatBecameOfTheLastSentMessage(bool fromTheMailbox)
+    {
+        var application = await _f.AddApplicationAsync("jana@example.test");
+        var invoice = await _f.AddSentEmailAsync(application, l => l.SentAt = At(8));
+        var question = await ReceiveAsync(application, invoice.ThreadKey, 9, "Re: Faktura za tábor", "Kdy je splatná?");
+        Assert.That((await ListAsync()).Items.Single().LastMessageDeliveryStatus, Is.Null, "the last message is a received one");
+
+        await (fromTheMailbox
+            ? (Task)_f.AddReplyAsync(question, r => { r.SentAt = At(10); r.DeliveryStatus = EmailDeliveryStatus.Failed; })
+            : _f.AddSentEmailAsync(application, l => { l.SentAt = At(10); l.ThreadKey = invoice.ThreadKey; l.DeliveryStatus = EmailDeliveryStatus.Failed; }));
+
+        var thread = (await ListAsync()).Items.Single();
+        Assert.That((thread.LastMessageDirection, thread.LastMessageDeliveryStatus), Is.EqualTo((MailDirection.Sent, (EmailDeliveryStatus?)EmailDeliveryStatus.Failed)));
+    }
+
+    // What the actions on a conversation are called with is all of it: "the whole conversation is deleted" must be true for a long one too.
+    [Test]
+    public async Task TheSummary_NamesEveryReceivedMessage_OfAConversationLongerThanOneRequestTakes()
+    {
+        var thread = Guid.NewGuid();
+        for (var i = 0; i <= InboxBulkRequest.MaxIds; i++)
+        {
+            await _f.AddEmailAsync(e => { e.ThreadKey = thread; e.ReceivedAt = At(1).AddMinutes(i); });
+        }
+
+        Assert.That((await ListAsync()).Items.Single().ReceivedMessageIds, Has.Count.EqualTo(InboxBulkRequest.MaxIds + 1));
+    }
+
+    // ---------- whom an answer would go to ----------
+
+    // The address of an answer is the sender's choice: one that nobody in the conversation wrote to and that did not begin it is said to be new, whatever the sender calls himself.
+    [Test]
+    public async Task AnAddressThatCameIntoTheConversation_IsNew_UntilSomethingIsSentToIt()
+    {
+        var application = await _f.AddApplicationAsync("jana@example.test");
+        var invoice = await _f.AddSentEmailAsync(application, l => l.SentAt = At(8));
+        var parent = await ReceiveAsync(application, invoice.ThreadKey, 9, "Re: Faktura za tábor", "Kdy je splatná?", from: "Jana@Example.test");
+        var forged = await _f.AddEmailAsync(e => { e.ThreadKey = invoice.ThreadKey; e.ReceivedAt = At(10); e.FromAddress = "jana@example.test"; e.ReplyTo = "jana@podvod.test"; });
+        var grandmother = await ReceiveAsync(null, invoice.ThreadKey, 11, "Re: Faktura za tábor", "Posílá babička.", from: "babicka@example.test");
+
+        async Task<bool> IsNewAsync(Guid id) => (await GetAsync(invoice.ThreadKey)).Messages.Items.Single(m => m.Id == id).IsNewAddress;
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await IsNewAsync(parent.Id), Is.False, "the invoice went to her account");
+            Assert.That(await IsNewAsync(forged.Id), Is.True);
+            Assert.That(await IsNewAsync(grandmother.Id), Is.True);
+            Assert.That(await IsNewAsync(invoice.Id), Is.False, "a sent message is not answered");
+        });
+
+        await _f.AddReplyAsync(grandmother, r => r.SentAt = At(12));
+        Assert.That(await IsNewAsync(grandmother.Id), Is.False);
+    }
+
+    [Test]
+    public async Task WhoBeganTheConversation_IsNotNewInIt()
+    {
+        var thread = Guid.NewGuid();
+        var form = await _f.AddEmailAsync(e => { e.ThreadKey = thread; e.ReceivedAt = At(8); e.FromAddress = "formular@skola.test"; e.ReplyTo = "Petr@Example.test"; });
+        var next = await ReceiveAsync(null, thread, 9, "Re: Dotaz", "Ještě něco.", from: "petr@example.test");
+        var stranger = await ReceiveAsync(null, thread, 10, "Re: Dotaz", "Já také.", from: "cizi@example.test");
+
+        var messages = (await GetAsync(thread)).Messages.Items;
+
+        Assert.That(messages.Where(m => m.IsNewAddress).Select(m => m.Id), Is.EqualTo(new[] { stranger.Id }), $"not {form.Id} nor {next.Id}");
+    }
+
     // An auto-reply that came last is nothing to answer: the row says so. An answer of a person after it takes the mark away.
     [Test]
     public async Task TheSummary_SaysThatTheNewestReceivedMessageIsAutomatic()

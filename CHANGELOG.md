@@ -62,8 +62,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   neviděl). Formulář ho u takové akce nenabízel.
 - Smazání účtu rodiče datum narození dítěte smaže, místo aby ho nahradilo 1. 1. 1900.
 - Pošta: archiv, spam, smazání a hromadné akce platí pro celou konverzaci (jednu zprávu jde smazat u ní) a přiřazení
-  k přihlášce i pro ostatní zprávy téhož odesílatele v konverzaci. Starší nepřečtená zpráva zůstane nepřečtená, dokud ji
-  nerozbalíte.
+  k přihlášce i pro ostatní zprávy téhož ověřeného odesílatele v konverzaci. Starší nepřečtená zpráva zůstane nepřečtená,
+  dokud ji nerozbalíte.
+- Pošta: když nejnovější zpráva konverzace přišla od neověřeného odesílatele nebo chce odpověď na novou adresu, míří odpověď
+  na předchozí zprávu toho, s kým si píšete, a formulář řekne proč. Konverzace, jejíž poslední odpověď neodešla, má v seznamu
+  „Neodesláno“ místo „Odpovězeno“.
 - Záložka E-maily u přihlášky ukazuje tytéž konverzace jako Pošta, každou zprávu jednou a odeslané e-maily s celým textem.
   U starších e-mailů, jejichž text uložený není, to řekne.
 - Schválení připojení AI aplikace výslovně vyzývá zamítnout připojení, na které odkaz poslal někdo jiný, i u ověřené

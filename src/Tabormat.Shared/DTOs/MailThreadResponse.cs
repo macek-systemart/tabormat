@@ -64,6 +64,12 @@ public class MailThreadMessageResponse
     /// <summary>The address a reply goes to: the first valid address of <c>Reply-To</c>, otherwise the sender; null when there is none.</summary>
     public string? ReplyAddress { get; set; }
 
+    /// <summary>
+    /// <see cref="ReplyAddress"/> came into the conversation with this message: nothing in it was sent there and it did not begin with it. The sender chooses that address himself, so a reply to it
+    /// may go to somebody else than the one the conversation is with. False for a sent message.
+    /// </summary>
+    public bool IsNewAddress { get; set; }
+
     /// <summary>Null for a sent message.</summary>
     public SenderVerificationStatus? SenderVerification { get; set; }
 

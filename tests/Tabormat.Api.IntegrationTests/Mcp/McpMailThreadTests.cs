@@ -1,11 +1,14 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Tabormat.Api.IntegrationTests.Authz;
 using Tabormat.Api.IntegrationTests.Infrastructure;
 using Tabormat.Api.Mcp;
 using Tabormat.Api.Mcp.Tools;
 using Tabormat.Domain.Entities;
 using Tabormat.Shared.Enums;
+
+using CampApplication = Tabormat.Domain.Entities.Application;
 
 namespace Tabormat.Api.IntegrationTests.Mcp;
 
@@ -23,6 +26,8 @@ public class McpMailThreadTests
     private Guid _oldInvoiceMail;
     private Guid _longQuestion;
     private Guid _answer;
+    private Guid _otherThread;
+    private Guid _otherQuestion;
 
     [OneTimeSetUp]
     public async Task SetUp()
@@ -38,6 +43,8 @@ public class McpMailThreadTests
             email.ReceivedAt = start.AddHours(1);
             email.Preview = "Řádek 0";
         });
+        _otherThread = Guid.NewGuid();
+        _otherQuestion = await _world.AddMailOfApplicationAsync(_world.MarkedApplicationId, "rodic@example.test", "Dotaz", "Krátký dotaz.", email => email.ThreadKey = _otherThread);
         await _world.WithDbAsync(async db =>
         {
             // An e-mail sent before the text was kept, and the answer to the question in the history and in the mailbox: one message.
@@ -127,6 +134,55 @@ public class McpMailThreadTests
         }
 
         Assert.That(text.ToString(), Is.EqualTo(LongText));
+    }
+
+    // The list of the e-mails of an application names a message by its line of the history; in the conversation the same message is the answer of the mailbox, and a bulk e-mail is one for all its
+    // applications. The identifier the assistant has got leads to the message either way.
+    [Test]
+    public async Task ALongEmailOfAnApplication_IsReadToItsEnd_ByTheIdentifierOfTheListOfItsEmails()
+    {
+        var applicationId = _world.MarkedApplicationId;
+        var sibling = await _world.WithDbAsync(async db =>
+        {
+            var marked = await db.Applications.AsNoTracking().SingleAsync(a => a.Id == applicationId);
+            var other = new CampApplication { Id = Guid.NewGuid(), CampId = marked.CampId, ParentId = marked.ParentId, Status = marked.Status, SubmittedAt = marked.SubmittedAt, CreatedAt = marked.CreatedAt, UpdatedAt = marked.UpdatedAt };
+            db.Applications.Add(other);
+            var (answerId, bulkId, bulkThread) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            var sentAt = DateTime.UtcNow.AddHours(-1);
+            ApplicationEmailLog Line(Guid application, Guid messageId, Guid thread, string subject) => new()
+            {
+                Id = Guid.NewGuid(), ApplicationId = application, Subject = subject, BodyPreview = subject, BodyText = LongText, EmailType = ApplicationEmailType.Custom, SentAt = sentAt,
+                ThreadKey = thread, EmailMessageId = messageId,
+            };
+            db.ApplicationEmailLogs.AddRange(
+                Line(applicationId, answerId, _otherThread, "Dlouhá odpověď"),
+                Line(applicationId, bulkId, bulkThread, "Hromadný e-mail"),
+                Line(other.Id, bulkId, bulkThread, "Hromadný e-mail"));
+            db.InboundEmailReplies.Add(new InboundEmailReply
+            {
+                Id = Guid.NewGuid(), InboundEmailId = _otherQuestion, Recipient = "rodic@example.test", Subject = "Dlouhá odpověď", Body = LongText, SentAt = sentAt, EmailMessageId = answerId,
+            });
+            await db.SaveChangesAsync();
+            return other.Id;
+        });
+
+        foreach (var (application, subject) in new[] { (applicationId, "Dlouhá odpověď"), (applicationId, "Hromadný e-mail"), (sibling, "Hromadný e-mail") })
+        {
+            var listed = await _world.CallAsync(Actor.OrganizerA, "list_application_emails", new { applicationId = application });
+            Assert.That(McpReadWorld.IsError(listed), Is.False, McpReadWorld.Searchable(listed));
+            var item = McpReadWorld.StructuredOf(listed)!["items"]!.AsArray().Single(i => i!["subject"]!.GetValue<string>() == subject)!;
+            Assert.That(item["textTruncated"]!.GetValue<bool>(), Is.True);
+
+            var text = new StringBuilder();
+            for (int? next = 0; next is not null;)
+            {
+                var part = (await ThreadAsync(new { threadId = item["threadId"]!.GetValue<Guid>(), messageId = item["id"]!.GetValue<Guid>(), textFrom = next, detail = "full" }))["messages"]!.AsArray().Single()!;
+                text.Append(part["untrustedText"]!.GetValue<string>());
+                next = part["nextTextFrom"]?.GetValue<int>();
+            }
+
+            Assert.That(text.ToString(), Is.EqualTo(LongText), $"{subject} of {application}");
+        }
     }
 
     [Test]

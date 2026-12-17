@@ -171,6 +171,9 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
 
     public List<MailThreadSummaryResponse> Related { get; set; } = new();
 
+    /// <summary>The addresses the server says are new in the conversation (nothing was sent to them and they did not begin it).</summary>
+    public HashSet<string> NewAddresses { get; } = new();
+
     /// <summary>Which messages the conversation of an application has; all of them when null.</summary>
     public Func<MailThreadMessageResponse, bool>? BelongsToApplication { get; set; }
 
@@ -181,6 +184,9 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
 
     public List<(Guid[] Ids, InboxBulkAction Action)> Bulks { get; } = new();
     public Exception? BulkError { get; set; }
+
+    /// <summary>The first call that fails with <see cref="BulkError"/>.</summary>
+    public int BulkErrorFromCall { get; set; } = 1;
 
     /// <summary>What the server says it changed; the number of the messages when null.</summary>
     public int? BulkAffected { get; set; }
@@ -255,7 +261,12 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
     /// <summary>The conversation as the server has it now.</summary>
     public List<MailThreadMessageResponse> Conversation =>
     [
-        .. Emails.Select(InboxDetail.Received)
+        .. Emails.Select(email =>
+            {
+                var message = InboxDetail.Received(email);
+                message.IsNewAddress = NewAddresses.Contains(email.ReplyAddress ?? string.Empty);
+                return message;
+            })
             .Concat(Emails.SelectMany(m => m.Replies.Select(reply => InboxDetail.Sent(sent =>
             {
                 sent.Id = reply.Id;
@@ -319,7 +330,7 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
     public override Task<InboxBulkResponse> BulkUpdateInboxMessagesAsync(Guid organizerId, InboxBulkRequest body, CancellationToken cancellationToken = default)
     {
         Bulks.Add((body.Ids.ToArray(), body.Action!.Value));
-        if (BulkError is not null)
+        if (BulkError is not null && Bulks.Count >= BulkErrorFromCall)
         {
             return Task.FromException<InboxBulkResponse>(BulkError);
         }
@@ -394,6 +405,8 @@ internal sealed class InboxDetailApiClient : FakeReplySnippetsApiClient
             m.Id = emailId;
             m.ReceivedAt = before.ReceivedAt;
             m.TextBody = before.TextBody;
+            m.FromAddress = before.FromAddress;
+            m.SenderVerification = before.SenderVerification;
             m.ApplicationId = body.ApplicationId;
             m.CampId = body.CampId ?? (body.ApplicationId is null ? null : InboxDetail.CampId);
             m.AssignmentSource = InboundAssignmentSource.Manual;

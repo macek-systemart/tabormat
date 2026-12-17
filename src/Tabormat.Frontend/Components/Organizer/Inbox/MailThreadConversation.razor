@@ -18,8 +18,9 @@
    (ApplicationId is set: only the messages that belong to the application, as the API gives them).
    The newest message is open, and so is the one the address names (Linked); the older ones are a line each. Opening a received message is reading it
    (the API's GET does not mark it, PATCH does), a message that stays collapsed stays unread and says so.
-   The reply answers the newest message that can be answered; "Odpovědět" at another message chooses that one. The choice is kept while the
-   conversation is read again, so a message that has just come does not throw away a text that is being written. *@
+   The reply answers the older message the page was opened with, otherwise the newest one of a sender the conversation is with (DefaultReply): a message anybody
+   sent into the conversation does not take the answer to itself. "Odpovědět" at another message chooses that one. The choice is kept while the conversation is
+   read again, so a message that has just come does not throw away a text that is being written. *@
 @if (_thread is null)
 {
     @if (_error is not null)
@@ -138,6 +139,12 @@ else
         }
 
         <div class="@(Embedded ? "px-4 sm:px-6 pb-4" : "min-w-0 lg:col-span-2 space-y-6")">
+            @if (!Embedded && DraftMessage is { } unread && unread.Id != ReplyMessage?.Id && _detailErrors.ContainsKey(unread.Id))
+            {
+                <div data-inbox-ai-draft-failed>
+                    <InlineLoadError Message="Koncept odpovědi od AI asistenta se nepodařilo načíst." OnRetry="@(() => LoadDetailAsync(unread.Id))" />
+                </div>
+            }
             @* While a draft of the assistant waits, it is the only form of a reply: two forms with two "Odeslat odpověď" buttons a screen apart read as a mistake
                (B-400). The ordinary form is behind "Napsat vlastní odpověď" (it is the one with attachments), and it is there as soon as the draft is gone. *@
             @if (!Embedded && DraftDetail is { AiReplyDraft: { } draft } drafted)
@@ -167,10 +174,10 @@ else
                         @if (NewestAnswerable is { } newest && newest.Id != target.Id)
                         {
                             <p class="text-sm text-text-secondary" data-reply-older>
-                                Odpovídáte na starší zprávu z @PragueTime.FormatDateTime(target.At). <button type="button" class="font-semibold text-link hover:underline" data-reply-newest @onclick="() => ReplyToAsync(newest)">Odpovědět na nejnovější</button>
+                                Odpovídáte na starší zprávu z @PragueTime.FormatDateTime(target.At). @WhyNotTheNewest(newest, target) <button type="button" class="font-semibold text-link hover:underline" data-reply-newest @onclick="() => ReplyToAsync(newest)">Odpovědět na nejnovější</button>
                             </p>
                         }
-                        <InboxReplyForm @key="detail.Id" @ref="_replyForm" OrganizerId="OrganizerId" Message="detail" Embedded="Embedded" OnSent="OnReplySentAsync" />
+                        <InboxReplyForm @key="detail.Id" @ref="_replyForm" OrganizerId="OrganizerId" Message="detail" IsNewAddress="target.IsNewAddress" Embedded="Embedded" OnSent="OnReplySentAsync" />
                     </div>
                 }
                 else if (_detailErrors.GetValueOrDefault(target.Id) is { } failure)
@@ -230,6 +237,7 @@ else
 
     private Guid? _replyTo;
     private bool _ownReply;
+    private bool _isDraftLoading = true;
     private bool _isBusy;
     private MailThreadMessageResponse? _deleting;
     private bool _confirmDelete;
@@ -277,13 +285,20 @@ else
 
     private MailThreadMessageResponse? NewestAnswerable => Received.FirstOrDefault(m => m.CanReply);
 
-    private MailThreadMessageResponse? ReplyMessage => Received.FirstOrDefault(m => m.Id == _replyTo) ?? NewestAnswerable ?? Received.FirstOrDefault();
+    // Whom the form answers until the organizer chooses. The list and the notifications open the newest message, so only an older one the page was opened with is a
+    // choice of its own. Otherwise the newest message of the best kind there is: a verified sender the conversation is with, then one it is with, then anybody.
+    private MailThreadMessageResponse? DefaultReply =>
+        Received.Where(m => m.CanReply).Skip(1).FirstOrDefault(m => m.Id == Linked?.Id)
+        ?? Received.Where(m => m.CanReply).MinBy(m => m.IsNewAddress ? 2 : IsVerified(m) ? 0 : 1);
+
+    private MailThreadMessageResponse? ReplyMessage => Received.FirstOrDefault(m => m.Id == _replyTo) ?? DefaultReply ?? Received.FirstOrDefault();
 
     private MailThreadMessageResponse? DraftMessage => Received.FirstOrDefault(m => m.HasAiReplyDraft);
 
     private InboxMessageDetailResponse? DraftDetail => DraftMessage is { } message && DetailOf(message.Id) is { AiReplyDraft: not null } detail ? detail : null;
 
-    private bool ShowsReplyForm => Embedded || DraftMessage is null || _ownReply;
+    // Away only for a draft that is really there, or is just being read: a draft that did not load must not leave the page without a reply.
+    private bool ShowsReplyForm => Embedded || _ownReply || (DraftDetail is null && !(_isDraftLoading && DraftMessage is not null));
 
     // The warning of the draft opens the dialog of the panel, so the panel is about the message the draft answers.
     private InboxMessageDetailResponse? PanelDetail => DraftDetail ?? (ReplyMessage is { } message ? DetailOf(message.Id) : null);
@@ -293,6 +308,13 @@ else
         : $"Zpráva z {PragueTime.FormatDateTime(_deleting.At)} se smaže i s přílohami a s textem vašich odpovědí na ni a nejde vrátit. Ostatní zprávy konverzace zůstanou.";
 
     private InboxMessageDetailResponse? DetailOf(Guid id) => _details.GetValueOrDefault(id);
+
+    private static bool IsVerified(MailThreadMessageResponse message) => message.SenderVerification == SenderVerificationStatus.Verified;
+
+    private static string WhyNotTheNewest(MailThreadMessageResponse newest, MailThreadMessageResponse target) =>
+        newest.IsNewAddress && !target.IsNewAddress ? "Nejnovější zpráva chce odpověď na adresu, na kterou jste v této konverzaci ještě nepsali."
+        : !IsVerified(newest) && IsVerified(target) ? "Nejnovější zpráva má neověřeného odesílatele."
+        : string.Empty;
 
     // The messages of one conversation belong together as a rule; the one that does not (a stranger who joined, a message assigned by hand) says where it is.
     private bool IsElsewhere(MailThreadMessageResponse message) =>
@@ -399,7 +421,7 @@ else
 
         var opened = _messages.Where((m, i) => i == 0 || m.Id == Linked?.Id).ToList();
         _expanded.UnionWith(opened.Select(m => m.Id));
-        _replyTo ??= NewestAnswerable?.Id;
+        _replyTo ??= DefaultReply?.Id;
         _revealId = _messages.Count > 1 ? Linked?.Id ?? opened[0].Id : null;
         StateHasChanged();
 
@@ -426,6 +448,9 @@ else
             _total = response.Messages.TotalCount;
         }
 
+        // A draft of the assistant takes the place of the form (B-400), but never of a text somebody is writing.
+        _ownReply |= _replyForm is { IsStarted: true };
+        _isDraftLoading = true;
         _messages = messages;
         _pages = page;
     }
@@ -448,6 +473,7 @@ else
             _isLoadingOlder = false;
         }
 
+        await LoadReplyDetailsAsync();
         await NotifyAsync();
     }
 
@@ -563,14 +589,15 @@ else
     }
 
     // The forms need the whole e-mail they answer: the suggested applications, the address, the draft.
-    private Task LoadReplyDetailsAsync()
+    private async Task LoadReplyDetailsAsync()
     {
         var needed = new[] { ReplyMessage, Embedded ? null : DraftMessage }
             .OfType<MailThreadMessageResponse>()
             .Where(m => DetailOf(m.Id) is not { } detail || (m.HasAiReplyDraft && detail.AiReplyDraft is null))
             .Select(m => m.Id)
             .Distinct();
-        return Task.WhenAll(needed.Select(LoadDetailAsync));
+        await Task.WhenAll(needed.Select(LoadDetailAsync));
+        _isDraftLoading = false;
     }
 
     private async Task ReplyToAsync(MailThreadMessageResponse message)
@@ -628,8 +655,8 @@ else
     // "Přiřaďte ji k přihlášce" in the warning of the draft about a message without an application opens the dialog of the panel (UX review B-417).
     private void OpenAssignmentFromDraft() => _assignmentPanel?.OpenAssignDialog();
 
-    // The panel speaks for the conversation: the other messages of the same sender that were where this one was go with it. A message of somebody else who joined
-    // the conversation does not: only what the organizer sees in the panel is assigned, the rest he decides at the message.
+    // The panel speaks for the conversation: the other messages of the same sender that were where this one was go with it, when the sender of both is verified. The address
+    // in From is what anybody can write, so a message without that proof, like one of somebody else who joined the conversation, the organizer decides at the message.
     // Assigned from the warning of the draft: the button that opened the dialog went away with the warning, so the focus goes to the heading of the draft,
     // where the organizer reads what is left to check (UX review B-417). Saved with "Jen k akci" the message stays without an application and the warning stays: the focus stays too.
     private async Task OnAssignedAsync(InboxMessageDetailResponse detail)
@@ -637,12 +664,10 @@ else
         _details[detail.Id] = detail;
         _focusAiDraft = _assignmentPanel?.OpenedFromOutside == true && detail.ApplicationId is not null && detail.AiReplyDraft is not null;
 
-        var others = new List<MailThreadMessageResponse>();
-        if (_messages.FirstOrDefault(m => m.Id == detail.Id) is { } before)
-        {
-            others = [.. Received.Where(m => m.Id != before.Id && (m.ApplicationId, m.CampId) == (before.ApplicationId, before.CampId)
-                && string.Equals(m.FromAddress, before.FromAddress, StringComparison.OrdinalIgnoreCase))];
-        }
+        var before = _messages.FirstOrDefault(m => m.Id == detail.Id);
+        var sameAddress = Received.Where(m => before is not null && m.Id != before.Id && (m.ApplicationId, m.CampId) == (before.ApplicationId, before.CampId)
+            && string.Equals(m.FromAddress, before.FromAddress, StringComparison.OrdinalIgnoreCase)).ToList();
+        var others = before is not null && IsVerified(before) ? sameAddress.Where(IsVerified).ToList() : [];
 
         var request = detail.ApplicationId is { } applicationId ? new AssignInboxMessageRequest { ApplicationId = applicationId } : new AssignInboxMessageRequest { CampId = detail.CampId };
         try
@@ -660,6 +685,13 @@ else
         catch (Exception ex)
         {
             NotificationService.ShowError(InboxLabels.Failure(ex, "Další zprávy konverzace se nepodařilo přiřadit."));
+        }
+
+        if (sameAddress.Count - others.Count is > 0 and var left)
+        {
+            NotificationService.ShowInfo(before is not null && IsVerified(before)
+                ? $"Zprávy s neověřeným odesílatelem zůstaly, kde byly ({left}). Přiřadíte je u zprávy."
+                : $"Odesílatel přiřazené zprávy není ověřený, další zprávy z téže adresy proto zůstaly, kde byly ({left}). Přiřadíte je u zprávy.");
         }
 
         await RefreshAsync();

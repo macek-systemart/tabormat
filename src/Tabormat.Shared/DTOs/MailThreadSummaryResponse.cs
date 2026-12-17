@@ -36,6 +36,9 @@ public class MailThreadSummaryResponse
 
     public MailDirection LastMessageDirection { get; set; }
 
+    /// <summary>What was reported about the delivery of the last message when it is a sent one (<c>Failed</c>: the other side has not got it); null for a received one.</summary>
+    public EmailDeliveryStatus? LastMessageDeliveryStatus { get; set; }
+
     /// <summary>The start of the text of the last message (about 140 characters). Plain text: show it as text, never as HTML. Empty when there is nothing to show.</summary>
     public string LastMessagePreview { get; set; } = string.Empty;
 
@@ -55,6 +58,6 @@ public class MailThreadSummaryResponse
     /// <summary>The child of the application as "First Last"; null without an application.</summary>
     public string? ApplicationChildName { get; set; }
 
-    /// <summary>The received messages, the newest first, at most 100: what the actions of the mailbox (read, archive, delete, reply) are called with.</summary>
+    /// <summary>All the received messages, the newest first: what the actions of the mailbox (read, archive, delete, reply) are called with. The bulk action takes 100 of them at once.</summary>
     public List<Guid> ReceivedMessageIds { get; set; } = [];
 }

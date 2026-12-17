@@ -340,6 +340,18 @@ public class InboxTests
         });
     }
 
+    // The SMTP servers refused the answer: the parent has got nothing, so the conversation is not answered.
+    [Test]
+    public void Row_WhoseLastAnswerDidNotLeave_SaysNotSent_InsteadOfReplied()
+    {
+        _api.Items = [Message(m => { m.LastMessageDirection = MailDirection.Sent; m.LastMessageDeliveryStatus = EmailDeliveryStatus.Failed; })];
+
+        var cut = Render();
+
+        Assert.That(cut.FindAll("[data-inbox-replied]"), Is.Empty);
+        Assert.That(cut.Find("[data-inbox-not-sent]").TextContent.Trim(), Is.EqualTo("Neodesláno"));
+    }
+
     // axe: nested-interactive. The box is next to the link of the row, never inside it.
     [Test]
     public void Row_HasASelectBox_ThatIsNotInsideTheLink_AndIsNamedByTheConversation()

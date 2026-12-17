@@ -4,7 +4,8 @@
 
 @* The reply to an e-mail of the mailbox (D-101, D-098): a text and attachments, sent from the organizer's address to the address the sender
    wants answers at (Reply-To, otherwise the sender). The address is shown BEFORE sending, because it can differ from the one the
-   sender wrote from, and AFTER it as the server states it. An automatic message or one without an address cannot be answered.
+   sender wrote from, and AFTER it as the server states it. A sender who is not verified and an address the conversation has not been led with yet are said at the
+   form, where the answer is decided; the notices at the message can be a screen above. An automatic message or one without an address cannot be answered.
    Embedded: inside the conversation of an application (B-292), which is already a card with headings of its own: no card and an h4. *@
 <section class="@(Embedded ? "space-y-4" : "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4")" aria-labelledby="@_headingId" data-inbox-reply>
     @if (Embedded)
@@ -35,6 +36,11 @@
             <Alert Variant="Alert.AlertVariant.Warning" Note="true"
                    Message="@($"Odesílatel chce odpovědi na jinou adresu, než ze které psal ({Message.FromAddress}). Odpověď půjde na adresu pro odpovědi.")"
                    data-inbox-reply-differs="true" />
+        }
+
+        @if (Caution is { Length: > 0 } caution)
+        {
+            <Alert Variant="Alert.AlertVariant.Warning" Note="true" Message="@caution" data-inbox-reply-caution="true" />
         }
 
         @if (_sent is not null)
@@ -155,6 +161,21 @@
     /// <summary>Inside another card (the conversation of an application): no card of its own, an h4 instead of an h2.</summary>
     [Parameter]
     public bool Embedded { get; set; }
+
+    /// <summary>Nothing in the conversation was sent to the address of the answer yet and it did not begin with it (<see cref="MailThreadMessageResponse.IsNewAddress"/>).</summary>
+    [Parameter]
+    public bool IsNewAddress { get; set; }
+
+    /// <summary>The organizer has written something or picked a file: the form must not go away with it.</summary>
+    public bool IsStarted => !string.IsNullOrWhiteSpace(_body) || _attachments.Count > 0;
+
+    private string Caution => string.Join(' ', new[]
+    {
+        Message.SenderVerification == SenderVerificationStatus.Verified
+            ? null
+            : "Odesílatel této zprávy není ověřený, mohl ji poslat i někdo jiný. Citlivé údaje posílejte, jen když jste si adresu ověřili jinak.",
+        IsNewAddress ? "Na tuto adresu jste v konverzaci ještě nepsali. Zkontrolujte, že patří tomu, komu chcete odpovědět." : null,
+    }.OfType<string>());
 
     private Guid? SnippetApplicationId =>
         Message.ApplicationId is { } applicationId && !DiffersFromSender

@@ -6,8 +6,8 @@
    for an action on several at once (B-283). The box stands beside the link, not in it: a control inside a link is not allowed. A conversation with an unread
    message is bold, has a dot and says so to a screen reader. The number behind the name is how many messages it has, received and sent; under the subject (of
    its first message) stands the start of the last one (B-280), a plain text. The flags under it are what the organizer decides by: how many messages are
-   unread, where the conversation belongs (application or camp) or "Nepřiřazeno", attachments, that the last word is the organizer's (B-282), an automatic
-   message and a sender that failed the check. The date is the one of the last message: the time for today, the day for this year, the whole date for an older
+   unread, where the conversation belongs (application or camp) or "Nepřiřazeno", attachments, that the last word is the organizer's (B-282) or that it did
+   not leave, an automatic message and a sender that failed the check. The date is the one of the last message: the time for today, the day for this year, the whole date for an older
    one (B-293); the whole date and time are in the tooltip and for a screen reader. The box and the link keep a scroll margin taller than the sticky bar of a
    selection (three to four lines on a phone, two on a tablet), so focus never lands under it. *@
 <li class="@RowClass" data-inbox-row data-thread-id="@Item.Id" data-email-id="@OpensAt" data-unread="@(IsUnread ? "true" : "false")">
@@ -88,7 +88,12 @@
                             <span class="sr-only">S přílohami</span>
                         </span>
                     }
-                    @if (Item.LastMessageDirection == MailDirection.Sent)
+                    @if (Item.LastMessageDeliveryStatus == EmailDeliveryStatus.Failed)
+                    {
+                        @* Nobody has got the answer: the conversation waits for the organizer as before it. *@
+                        <span class="inline-flex" data-inbox-not-sent><Badge Text="Neodesláno" Variant="Badge.BadgeVariant.Error" Size="Badge.BadgeSize.Sm" /></span>
+                    }
+                    else if (Item.LastMessageDirection == MailDirection.Sent)
                     {
                         <span class="inline-flex items-center gap-1" data-inbox-replied>
                             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">reply</span>

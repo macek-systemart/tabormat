@@ -355,6 +355,115 @@ public class MailThreadConversationTests
         });
     }
 
+    private const string StrangerAddress = "jana.novakova@podvod.test";
+
+    /// <summary>The newest message has the name and the address of the parent and wants the answer elsewhere; the older one is the parent's.</summary>
+    private void AForgedMessageAfterTheParents(Action<InboxMessageDetailResponse>? customize = null)
+    {
+        _api.Others.Add(Older());
+        _api.Detail = InboxDetail.Message(m =>
+        {
+            m.ReplyAddress = StrangerAddress;
+            m.SenderVerification = SenderVerificationStatus.Failed;
+            customize?.Invoke(m);
+        });
+        _api.NewAddresses.Add(StrangerAddress);
+    }
+
+    // The organizer opened the message of the parent by its address; a newer one of somebody else must not take the answer to himself.
+    [Test]
+    public void OpenedAtAnOlderMessage_TheReplyAnswersThatOne()
+    {
+        _api.Others.Add(Older(m => m.ReplyAddress = "babicka@rodic.test"));
+
+        var cut = RenderMailbox(_api.Others[0]);
+
+        Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo("babicka@rodic.test"));
+        Assert.That(cut.Find("[data-reply-older]").TextContent, Does.Contain("Odpovídáte na starší zprávu z 20.11.2026 10:00."));
+    }
+
+    // The list opens the newest message, so being opened there is no choice of it: the answer goes to whom the conversation is with, and the page says why not to the newest.
+    [Test]
+    public void ANewestMessageFromANewAddress_IsNotAnsweredByItself_AndTheFormSaysWhy()
+    {
+        AForgedMessageAfterTheParents();
+        var cut = RenderMailbox();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo("matka@rodic.test"));
+            Assert.That(cut.Find("[data-reply-older]").TextContent, Does.Contain("Nejnovější zpráva chce odpověď na adresu, na kterou jste v této konverzaci ještě nepsali."));
+            Assert.That(cut.FindAll("[data-inbox-reply-caution]"), Is.Empty, "the one that is answered is all right");
+        });
+
+        cut.Find("[data-reply-newest]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo(StrangerAddress));
+            Assert.That(cut.Find("[data-inbox-reply-caution]").TextContent, Does.Contain("není ověřený").And.Contain("ještě nepsali"));
+        });
+    }
+
+    // A stranger can be verified too (his own domain passes the check): what counts first is whether the conversation is with him.
+    [Test]
+    public void AVerifiedStranger_IsNotAnsweredByItself_Either()
+    {
+        AForgedMessageAfterTheParents(m => { m.FromAddress = StrangerAddress; m.SenderVerification = SenderVerificationStatus.Verified; });
+        _api.Others[0].SenderVerification = SenderVerificationStatus.Unverified;
+
+        var cut = RenderMailbox();
+
+        Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo("matka@rodic.test"));
+        Assert.That(cut.Find("[data-inbox-reply-caution]").TextContent, Does.Contain("není ověřený").And.Not.Contain("ještě nepsali"));
+    }
+
+    [Test]
+    public void AnUnverifiedNewestMessage_FromTheKnownAddress_LeavesTheReplyAtTheVerifiedOne()
+    {
+        _api.Others.Add(Older());
+        _api.Detail = InboxDetail.Message(m => m.SenderVerification = SenderVerificationStatus.Unverified);
+
+        var cut = RenderMailbox();
+
+        Assert.That(cut.Find("[data-reply-older]").TextContent, Does.Contain("Nejnovější zpráva má neověřeného odesílatele."));
+        cut.Find("[data-inbox-reply] textarea").Input("Děkujeme.");
+        cut.Find("[data-inbox-reply-send]").Click();
+        Assert.That(_replies.Sent.Single().EmailId, Is.EqualTo(OlderId));
+    }
+
+    // Where nothing is verified (a domain without DMARC), the newest is as good as any: it is answered, and the form says what is not known.
+    [TestCase(SenderVerificationStatus.Failed)]
+    [TestCase(SenderVerificationStatus.Unverified)]
+    [TestCase(SenderVerificationStatus.Unknown)]
+    public void WhenNoSenderIsVerified_TheNewestIsAnswered_WithACaution(SenderVerificationStatus status)
+    {
+        _api.Others.Add(Older(m => m.SenderVerification = status));
+        _api.Detail = InboxDetail.Message(m => m.SenderVerification = status);
+
+        var cut = RenderMailbox();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-reply-older]"), Is.Empty);
+            Assert.That(cut.Find("[data-inbox-reply-caution]").TextContent, Does.Contain("Odesílatel této zprávy není ověřený"));
+        });
+    }
+
+    // The message that was being answered is deleted: the next one offered is chosen by the same rule, not just the newest.
+    [Test]
+    public async Task WhenTheAnsweredMessageIsGone_TheReplyDoesNotFallToAStranger()
+    {
+        AForgedMessageAfterTheParents();
+        _api.Others.Add(Email(OldestId, new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc)));
+        var cut = RenderMailbox();
+        _api.Others.RemoveAt(0);
+
+        await cut.InvokeAsync(() => cut.Instance.RefreshAsync());
+
+        Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo("matka@rodic.test"));
+    }
+
     // Somebody wrote while the organizer was writing: reading the conversation again must not move the text to another message nor throw it away.
     [Test]
     public async Task AMessageThatComesMeanwhile_KeepsTheWrittenText_AndWhomItAnswers()
@@ -416,6 +525,65 @@ public class MailThreadConversationTests
         Assert.That(cut.FindAll("[data-inbox-ai-draft-older]"), Is.Empty);
     }
 
+    private IRenderedComponent<MailThreadConversation> ADraftOnTheOlderPage()
+    {
+        ALongConversation(25);
+        _api.Others[22].AiReplyDraft = AiDraft();
+        return RenderMailbox();
+    }
+
+    // The draft is at a message the first page does not have: it shows when the page with it is read, and a text that is being written stays where it is.
+    [Test]
+    public void ADraftOnAnOlderPage_ShowsOnceThePageIsRead_AndKeepsAWrittenReply()
+    {
+        var cut = ADraftOnTheOlderPage();
+        cut.Find("[data-inbox-reply] textarea").Input("Rozepsaná odpověď");
+
+        cut.Find("[data-thread-older]").Click();
+
+        Assert.That(cut.FindAll("[data-inbox-ai-draft], [data-inbox-ai-draft-bar]"), Has.Count.EqualTo(2));
+        cut.Find("[data-inbox-reply-send]").Click();
+        Assert.That((_replies.Sent.Single().EmailId, _replies.Sent.Single().Body), Is.EqualTo((InboxDetail.EmailId, "Rozepsaná odpověď")));
+    }
+
+    [Test]
+    public void ADraftOnAnOlderPage_TakesThePlaceOfAnEmptyReply()
+    {
+        var cut = ADraftOnTheOlderPage();
+
+        cut.Find("[data-thread-older]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-inbox-ai-draft]"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("[data-inbox-reply]"), Is.Empty, "one form of a reply (B-400)");
+            Assert.That(cut.FindAll("[data-inbox-own-reply]"), Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void ADraftThatDoesNotLoad_SaysSo_AndLeavesTheOrdinaryReply()
+    {
+        _api.Others.Add(Older(m => m.AiReplyDraft = AiDraft()));
+        _api.GetError = new HttpRequestException("offline");
+        var cut = RenderMailbox();
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-inbox-ai-draft]"), Is.Empty);
+            Assert.That(cut.Find("[data-inbox-ai-draft-failed]").TextContent, Does.Contain("Koncept odpovědi od AI asistenta se nepodařilo načíst."));
+            Assert.That(cut.FindAll("[data-inbox-reply] textarea"), Has.Count.EqualTo(1));
+        });
+
+        _api.GetError = null;
+        cut.Find("[data-inbox-ai-draft-failed] button").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-inbox-ai-draft]"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("[data-inbox-ai-draft-failed], [data-inbox-reply]"), Is.Empty);
+        });
+    }
+
     // ===== Where it belongs =====
 
     private static void Unassign(InboxMessageDetailResponse message)
@@ -448,6 +616,43 @@ public class MailThreadConversationTests
             Assert.That(_api.Assignments.Select(a => a.ApplicationId), Is.All.EqualTo(InboxDetail.ApplicationId));
             Assert.That(_notifications.LastSuccessMessage, Does.Contain("přiřazení dalších zpráv odesílatele v konverzaci (1)"));
             Assert.That(cut.FindAll("[data-thread-message-assignment]"), Is.Empty, "all of them are where the panel says");
+        });
+    }
+
+    // Anybody can write the address of the parent into From: only the messages whose sender is proved go along, the others wait for a decision of their own.
+    [TestCase(SenderVerificationStatus.Failed)]
+    [TestCase(SenderVerificationStatus.Unverified)]
+    [TestCase(SenderVerificationStatus.Unknown)]
+    public void AssigningInThePanel_LeavesTheMessagesOfTheSameAddress_WhoseSenderIsNotVerified_AndSaysSo(SenderVerificationStatus status)
+    {
+        _api.Detail = InboxDetail.Message(Unassign);
+        _api.Others.Add(Older(m => { Unassign(m); m.SenderVerification = status; }));
+        _api.Others.Add(Email(OldestId, new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc), Unassign));
+        var cut = RenderMailbox();
+
+        AssignInThePanel(cut);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.AssignedIds, Is.EqualTo(new[] { InboxDetail.EmailId, OldestId }));
+            Assert.That(_notifications.LastInfoMessage, Does.Contain("Zprávy s neověřeným odesílatelem zůstaly, kde byly (1)"));
+        });
+    }
+
+    [Test]
+    public void AssigningAMessageOfAnUnverifiedSender_InThePanel_TakesNothingWithIt()
+    {
+        _api.Detail = InboxDetail.Message(m => { Unassign(m); m.SenderVerification = SenderVerificationStatus.Unverified; });
+        _api.Others.Add(Older(Unassign));
+        var cut = RenderMailbox();
+        MessageOf(cut, InboxDetail.EmailId).QuerySelector("[data-thread-message-action='reply']")!.Click();
+
+        AssignInThePanel(cut);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.AssignedIds, Is.EqualTo(new[] { InboxDetail.EmailId }));
+            Assert.That(_notifications.LastInfoMessage, Does.Contain("Odesílatel přiřazené zprávy není ověřený").And.Contain("(1)"));
         });
     }
 

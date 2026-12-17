@@ -54,6 +54,7 @@ internal static class MailThreadMapping
                 IsArchived = message.IsArchived,
                 LastMessageAt = messages[0].At,
                 LastMessageDirection = messages[0].Direction,
+                LastMessageDeliveryStatus = messages[0].DeliveryStatus,
                 CampId = message.CampId,
                 CampName = message.CampName,
                 ApplicationId = message.ApplicationId,

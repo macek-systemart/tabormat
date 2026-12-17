@@ -240,19 +240,31 @@
         }
     }
 
-    // One action for the whole conversation. Null when it failed (the organizer was told), otherwise how many messages the server found.
+    // One action for the whole conversation, in as many requests as it takes. Null when it failed (the organizer was told), otherwise how many messages the server found.
     private async Task<int?> ApplyAsync(InboxBulkAction action, List<Guid> ids, string failure)
     {
         _isBusy = true;
+        var affected = 0;
         try
         {
-            var result = await ApiClient.BulkUpdateInboxMessagesAsync(OrganizerId, new InboxBulkRequest { Ids = ids, Action = action });
+            foreach (var chunk in ids.Chunk(InboxBulkRequest.MaxIds))
+            {
+                affected += (await ApiClient.BulkUpdateInboxMessagesAsync(OrganizerId, new InboxBulkRequest { Ids = [.. chunk], Action = action })).Affected;
+            }
+
             Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-            return result.Affected;
+            return affected;
         }
         catch (Exception ex)
         {
             NotificationService.ShowError(InboxLabels.Failure(ex, failure));
+            if (affected > 0)
+            {
+                // A part of the conversation was changed before the failure: the page shows what is true now.
+                Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
+                await RefreshAsync();
+            }
+
             return null;
         }
         finally

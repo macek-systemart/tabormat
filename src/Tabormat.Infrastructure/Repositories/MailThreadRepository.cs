@@ -72,6 +72,7 @@ public class MailThreadRepository : IMailThreadRepository
                 ThreadId = e.ThreadKey,
                 At = e.ReceivedAt,
                 Address = e.FromAddress,
+                ReplyTo = e.ReplyTo,
                 Name = e.FromName,
                 Subject = e.Subject,
                 Text = e.Preview,
@@ -100,7 +101,8 @@ public class MailThreadRepository : IMailThreadRepository
                 Subject = r.Subject,
                 Text = r.Body.Substring(0, Math.Min(TextHeadLength, r.Body.Length)),
                 HasAttachments = r.Attachments.Any(),
-                EmailMessageId = r.EmailMessageId
+                EmailMessageId = r.EmailMessageId,
+                DeliveryStatus = r.DeliveryStatus
             })
             .ToListAsync(cancellationToken);
 
@@ -120,18 +122,21 @@ public class MailThreadRepository : IMailThreadRepository
                 CampName = l.Application.Camp.Name,
                 ApplicationId = l.ApplicationId,
                 ApplicationChildName = _context.ChildInfos.Where(c => c.ApplicationId == l.ApplicationId).Select(c => c.FirstName + " " + c.LastName).FirstOrDefault(),
-                EmailMessageId = l.EmailMessageId
+                EmailMessageId = l.EmailMessageId,
+                DeliveryStatus = l.DeliveryStatus
             })
             .ToListAsync(cancellationToken);
 
         // One e-mail is one message: an answer is in the history too, and a bulk e-mail has a line in the history of every application of the parent it was about.
+        var lines = history.ToLookup(row => row.EmailMessageId ?? row.Id);
         var answered = answers.Select(answer => answer.EmailMessageId).ToHashSet();
-        var sent = history
-            .Where(row => row.EmailMessageId is null || !answered.Contains(row.EmailMessageId))
-            .GroupBy(row => row.EmailMessageId ?? row.Id)
-            .Select(rows => rows.MinBy(row => row.Id)!);
+        List<MailThreadRow> sent = [.. answers, .. lines.Where(rows => !answered.Contains(rows.Key)).Select(rows => rows.MinBy(row => row.Id)!)];
+        foreach (var message in sent)
+        {
+            message.HistoryIds = [.. lines[message.EmailMessageId ?? message.Id].Select(row => row.Id)];
+        }
 
-        return [.. received.Concat(answers).Concat(sent)
+        return [.. received.Concat(sent)
             .OrderByDescending(row => row.At)
             .ThenByDescending(row => row.Source)
             .ThenByDescending(row => row.Id)];

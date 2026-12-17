@@ -62,4 +62,13 @@ public sealed class MailThreadRow
 
     /// <summary>The identifier a sent message left with; one e-mail about several applications has a row of the history for each.</summary>
     public Guid? EmailMessageId { get; init; }
+
+    /// <summary>The lines of the history that are this message too: the history of an application names it by them.</summary>
+    public IReadOnlyList<Guid> HistoryIds { get; set; } = [];
+
+    /// <summary>The <c>Reply-To</c> of a received message.</summary>
+    public string? ReplyTo { get; init; }
+
+    /// <summary>What was reported about the delivery of a sent message; null for a received one.</summary>
+    public EmailDeliveryStatus? DeliveryStatus { get; init; }
 }

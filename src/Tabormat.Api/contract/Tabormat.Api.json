@@ -28635,6 +28635,9 @@
               "string"
             ]
           },
+          "isNewAddress": {
+            "type": "boolean"
+          },
           "senderVerification": {
             "oneOf": [
               {
@@ -28790,6 +28793,16 @@
           },
           "lastMessageDirection": {
             "$ref": "#/components/schemas/MailDirection"
+          },
+          "lastMessageDeliveryStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EmailDeliveryStatus"
+              }
+            ]
           },
           "lastMessagePreview": {
             "type": "string"

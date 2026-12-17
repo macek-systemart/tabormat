@@ -244,6 +244,7 @@ else
         MessageCount = emails.Count,
         LastMessageAt = emails[0].SentAt,
         LastMessageDirection = MailDirection.Sent,
+        LastMessageDeliveryStatus = emails[0].DeliveryStatus,
         // Most e-mails of the platform have their subject there: the line above it says that already.
         LastMessagePreview = emails[0].BodyPreview == emails[0].Subject ? string.Empty : emails[0].BodyPreview,
         HasAttachments = emails.Any(e => e.AttachmentNames.Count > 0),

@@ -351,6 +351,54 @@ public class InboxMessageTests
         });
     }
 
+    private void AConversationOf(int received)
+    {
+        for (var i = 1; i < received; i++)
+        {
+            _api.Others.Add(InboxDetail.Message(m => { m.Id = Guid.NewGuid(); m.ReceivedAt = m.ReceivedAt.AddHours(-i); }));
+        }
+    }
+
+    // The server takes 100 messages at once; "the whole conversation" is all of them.
+    [Test]
+    public void Delete_OfALongConversation_DeletesAllOfIt_InParts()
+    {
+        AConversationOf(130);
+        var cut = Render();
+
+        ClickAction(cut, "delete");
+        Assert.That(cut.Find("[role=alertdialog], [role=dialog]").TextContent, Does.Contain("Smaže se celá konverzace: 130 přijatých zpráv"));
+        cut.Find("[data-confirm]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.Bulks.Select(b => (b.Ids.Length, b.Action)), Is.EqualTo(new[] { (100, InboxBulkAction.Delete), (30, InboxBulkAction.Delete) }));
+            Assert.That(_api.Bulks.SelectMany(b => b.Ids).Distinct().Count(), Is.EqualTo(130));
+            Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Konverzace byla smazána."));
+            Assert.That(CurrentAddress, Is.EqualTo("/organizer/inbox"));
+        });
+    }
+
+    [Test]
+    public void AnActionOnALongConversation_ThatFailsInTheMiddle_SaysSo_AndReadsTheConversationAgain()
+    {
+        AConversationOf(130);
+        var cut = Render();
+        var reads = _api.ThreadReads.Count;
+        _api.BulkError = new HttpRequestException("offline");
+        _api.BulkErrorFromCall = 2;
+
+        ClickAction(cut, "archive");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_notifications.LastErrorMessage, Is.EqualTo("Nepodařilo se připojit k serveru."));
+            Assert.That(_notifications.SuccessMessages, Is.Empty);
+            Assert.That(_api.ThreadReads, Has.Count.GreaterThan(reads), "a part of it is in the archive now");
+            Assert.That(CurrentAddress, Is.EqualTo($"/organizer/inbox/{InboxDetail.EmailId}"));
+        });
+    }
+
     [Test]
     public void Delete_OfAMessageThatIsAlreadyGone_JustLeadsBack()
     {

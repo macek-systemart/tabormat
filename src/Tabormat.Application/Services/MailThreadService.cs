@@ -126,7 +126,8 @@ public class MailThreadService : IMailThreadService
             return (null, ThreadNotFound, 404);
         }
 
-        var listed = onlyMessageId is null ? rows : [.. rows.Where(row => row.Id == onlyMessageId)];
+        // The history of an application names the message by its own line; here it is one message with the answer, or with the lines of the other applications.
+        var listed = onlyMessageId is not { } wanted ? rows : [.. rows.Where(row => row.Id == wanted || row.HistoryIds.Contains(wanted))];
         if (listed.Count == 0)
         {
             return (null, MessageNotFound, 404);
@@ -166,6 +167,7 @@ public class MailThreadService : IMailThreadService
             IsAutomatic = received.FirstOrDefault()?.IsAutomatic == true,
             LastMessageAt = last.At,
             LastMessageDirection = DirectionOf(last),
+            LastMessageDeliveryStatus = last.DeliveryStatus,
             LastMessagePreview = last.Source == MailThreadMessageSource.Received ? last.Text : InboundPreview.Of(last.Text),
             HasAttachments = rows.Any(row => row.HasAttachments),
             SenderVerification = received.FirstOrDefault()?.SenderVerification,
@@ -173,7 +175,7 @@ public class MailThreadService : IMailThreadService
             CampName = place?.CampName,
             ApplicationId = place?.ApplicationId,
             ApplicationChildName = place?.ApplicationChildName,
-            ReceivedMessageIds = [.. received.Take(InboxBulkRequest.MaxIds).Select(row => row.Id)]
+            ReceivedMessageIds = [.. received.Select(row => row.Id)]
         };
     }
 
@@ -188,6 +190,7 @@ public class MailThreadService : IMailThreadService
         var answers = (await _threads.GetAnswersAsync(organizerId, IdsOf(MailThreadMessageSource.Answer), cancellationToken)).ToDictionary(r => r.Id);
         var history = (await _threads.GetHistoryAsync(organizerId, IdsOf(MailThreadMessageSource.History), cancellationToken)).ToDictionary(l => l.Id);
         var places = thread.Where(row => row.Source == MailThreadMessageSource.Received).ToDictionary(row => row.Id);
+        var known = KnownAddresses(thread);
 
         var messages = new List<MailThreadMessageResponse>(page.Count);
         foreach (var row in page)
@@ -195,7 +198,7 @@ public class MailThreadService : IMailThreadService
             // A message deleted since the rows were read is simply not there any more.
             var message = row.Source switch
             {
-                MailThreadMessageSource.Received => received.TryGetValue(row.Id, out var email) ? ToMessage(row, email) : null,
+                MailThreadMessageSource.Received => received.TryGetValue(row.Id, out var email) ? ToMessage(row, email, known) : null,
                 MailThreadMessageSource.Answer => answers.TryGetValue(row.Id, out var reply) ? ToMessage(row, reply, places.GetValueOrDefault(reply.InboundEmailId)) : null,
                 _ => history.TryGetValue(row.Id, out var log) ? ToMessage(row, log) : null
             };
@@ -208,7 +211,17 @@ public class MailThreadService : IMailThreadService
         return messages;
     }
 
-    private static MailThreadMessageResponse ToMessage(MailThreadRow row, InboundEmail email)
+    // Whom the conversation is with: those something was sent to, and the one who began it.
+    private static HashSet<string> KnownAddresses(IReadOnlyList<MailThreadRow> thread) =>
+    [
+        .. thread.Where(row => row.Source != MailThreadMessageSource.Received)
+            .Select(row => row.Address)
+            .Append(thread[^1].Address)
+            .Append(InboxReplyAddress.Resolve(thread[^1].ReplyTo, thread[^1].Address) ?? string.Empty)
+            .Select(AccountEmail.Normalize)
+    ];
+
+    private static MailThreadMessageResponse ToMessage(MailThreadRow row, InboundEmail email, HashSet<string> knownAddresses)
     {
         var replyAddress = InboxReplyAddress.Resolve(email.ReplyTo, email.FromAddress);
         return Placed(row, new MailThreadMessageResponse
@@ -236,6 +249,7 @@ public class MailThreadService : IMailThreadService
             IsAutomatic = email.IsAutomatic,
             CanReply = !email.IsAutomatic && replyAddress is not null,
             ReplyAddress = replyAddress,
+            IsNewAddress = replyAddress is not null && !knownAddresses.Contains(AccountEmail.Normalize(replyAddress)),
             SenderVerification = email.SenderVerification,
             SenderVerificationReason = InboxService.ReadVerificationReason(email.SenderVerificationDetail),
             HasMessageIdConflict = email.InboundMessage?.LastError == InboundMailFailure.MessageIdConflict,
