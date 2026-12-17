@@ -1,9 +1,12 @@
 ---
 title: Zálohy a obnova
 description: Stažení zálohy z aplikace, automatická záloha před aktualizací, zálohy na Railway a Renderu a postup obnovy.
+obrazovky:
+  - /organizer/backups
 ---
 
-import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Záloha Tabormatu má tři části: **databázi**, **nahrané soubory** (dokumenty, faktury, logo, stažená pošta) a **klíče
 instance** (`secrets.json`, na vlastním serveru i `.env`). Bez klíče k heslům pošty nepůjdou po obnově přečíst uložená
@@ -17,6 +20,24 @@ hesla SMTP a schránky.
 ## Záloha z aplikace
 
 Stránka **Zálohy** v menu pořadatele je jen pro vlastníka instance.
+
+<Steps>
+
+1. V menu otevřete **Zálohy**, zadejte své heslo a zaškrtněte, že rozumíte, co záloha obsahuje.
+
+   <DemoScreenshot name="sprava-zalohy" alt="Stránka Zálohy s vyplněným heslem, zaškrtnutým potvrzením a zvýrazněným tlačítkem Stáhnout celou zálohu" />
+
+2. Klepněte na **Stáhnout celou zálohu** a počkejte, než prohlížeč soubor stáhne. Nechte stránku otevřenou, u velkých instalací to trvá i několik minut.
+
+3. Soubor přesuňte na šifrované úložiště a ze složky stažených souborů ho smažte.
+
+</Steps>
+
+Kdo a kdy zálohu stáhl, uvidíte dole v části **Poslední akce**.
+
+<DemoScreenshot name="sprava-zalohy-akce" alt="Poslední akce: odmítnutá záloha se špatným heslem a založený klíč REST API" />
+
+Podrobnosti:
 
 - Před stažením znovu zadáte heslo a potvrdíte, že rozumíte obsahu zálohy. Stažení se zapíše do přehledu posledních
   akcí na téže stránce.

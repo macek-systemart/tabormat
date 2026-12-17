@@ -1,21 +1,59 @@
 ---
-title: Vlastní značka
-description: Název, logo a barva organizace v Tabormatu – kde se nastavují a kde se projeví.
+title: Profil a vlastní značka
+description: Název, kontakt, logo, barva a fakturační údaje organizace – kde se nastavují a kde se projeví.
+obrazovky:
+  - /organizer/profile
 ---
 
+import { Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
+
 Tabormat vystupuje pod jménem vaší organizace. Rodiče vidí váš název, logo a barvu, „Tabormat“ zůstává jen jako
-jméno softwaru v patičce.
+jméno softwaru v patičce. Všechno nastavíte v menu v části **Profil**.
+
+<DemoScreenshot name="sprava-profil" alt="Profil organizace s názvem, zkratkou, webem, kontaktním e-mailem a telefonem" />
+
+## Vyplňte kontakt
+
+Vyplňte **Kontaktní e-mail**, **Kontaktní telefon** a **Web** a klepněte na **Uložit profil**. Rodiče je uvidí na stránce každé akce a na kontaktní e-mail vám budou chodit odpovědi,
+pokud v [Nastavení pošty](/dokumentace/posta/#odpovědi-rodičů) nevyberete jinak.
+
+## Nahrajte logo a vyberte barvu
+
+<Steps>
+
+1. V části **Vzhled** nahrajte logo (JPG nebo PNG, nejvýš 5 MB) a vyberte barvu. Náhled se mění hned.
+
+   <DemoScreenshot name="sprava-profil-vzhled" alt="Část Vzhled s nahraným logem, zvolenou barvou a jejím náhledem" />
+
+2. Klepněte na **Uložit profil**. Nový vzhled platí hned v celé aplikaci, i pro rodiče.
+
+   <DemoScreenshot name="sprava-profil-barva" alt="Přehled pořadatele s logem organizace a tlačítky v její barvě" />
+
+</Steps>
 
 ## Co nastavíte
 
 | Co | Kde | Poznámka |
 |---|---|---|
 | Název a zkratka organizace | profil pořadatele | zkratka se hodí pro krátká místa, třeba název pod ikonou na ploše telefonu |
-| Logo | průvodce prvním spuštěním (krok Značka) a profil pořadatele | JPG nebo PNG; Tabormat ho zkontroluje, odstraní metadata a zmenší na 1024 px |
+| Logo | průvodce prvním spuštěním (krok Logo a barva) a profil pořadatele | JPG nebo PNG; Tabormat ho zkontroluje, odstraní metadata a zmenší na 1024 px |
 | Hlavní barva | průvodce prvním spuštěním a profil pořadatele (sekce Vzhled) | libovolná barva `#RRGGBB` s náhledem |
 
 Z hlavní barvy Tabormat odvodí odstíny pro tlačítka, odkazy a zvýraznění ve světlém i tmavém režimu tak, aby text zůstal
 čitelný. U velmi světlé barvy profil upozorní, že bude na bílém pozadí málo výrazná. Ostatní barvy rozhraní zůstávají.
+
+## Vyplňte fakturační údaje
+
+Na záložce **Fakturační údaje** vyplňte název, IČO, adresu a bankovní účet. Bez nich nejde rodičům vystavit fakturu. IBAN se dopočítá z čísla účtu, QR platba ho potřebuje.
+DIČ vyplňte, jen když jste plátce DPH.
+
+<DemoScreenshot name="sprava-profil-fakturace" alt="Záložka Fakturační údaje s názvem, IČO, adresou, bankovním účtem a zvýrazněným tlačítkem Uložit fakturační údaje" />
+
+Pod nimi v části **Číslování faktur** určíte, jak vypadá číslo faktury. Změna platí pro faktury, které vystavíte potom. Vystavení a platby popisují
+[Faktury a platby](/dokumentace/poradatel/faktury/).
+
+<DemoScreenshot name="sprava-profil-cislovani" alt="Číslování faktur se šablonou čísla a ukázkou příštího čísla" />
 
 ## Kde se značka projeví
 

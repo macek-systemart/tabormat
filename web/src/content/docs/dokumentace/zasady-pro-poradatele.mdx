@@ -1,9 +1,13 @@
 ---
 title: Zásady pro pořadatele
 description: Kdo je správcem a zpracovatelem osobních údajů při provozu Tabormatu, co v aplikaci nastavit a jak chránit údaje dětí.
+obrazovky:
+  - /organizer/privacy-policy
+  - /zasady-ochrany-osobnich-udaju
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 <Aside type="caution">
   Tato stránka popisuje, jak Tabormat funguje, a není právní radou. Své povinnosti si ověřte u odborníka na ochranu
@@ -20,6 +24,28 @@ import { Aside } from '@astrojs/starlight/components';
 - **Autor Tabormatu k vaší instanci přístup nemá** a data od ní nedostává: aplikace neposílá telemetrii a jediné, co
   sama stahuje, je informace o nové verzi. Kdybyste si objednali [placenou pomoc](/sluzby/), přístup dostane jen dočasně
   a po dohodě.
+
+## Vložte zásady a texty souhlasů
+
+Dokud je nevložíte, nejde otevřít registrace na žádnou akci. Znění si nechte připravit nebo schválit od odborníka.
+
+<Steps>
+
+1. V menu otevřete **Ochrana údajů**. Vložte text zásad (aspoň 100 znaků) a klepněte na **Uložit**. Jak ho uvidí rodiče, ukáže **Náhled**.
+
+   <DemoScreenshot name="sprava-zasady-editor" alt="Stránka Ochrana údajů s editorem zásad ochrany osobních údajů" />
+
+2. Níž vyplňte všechny tři **Texty souhlasů v přihlášce** a klepněte na **Uložit texty souhlasů**.
+
+   <DemoScreenshot name="sprava-zasady-souhlasy" alt="Tři texty souhlasů v přihlášce se zvýrazněným tlačítkem Uložit texty souhlasů" />
+
+3. Zkontrolujte veřejnou stránku. Odkaz na ni je v patičce úvodní stránky.
+
+   <DemoScreenshot name="sprava-zasady-verejne" alt="Veřejná stránka Zásady ochrany osobních údajů s textem organizace" />
+
+</Steps>
+
+Rodič si texty přečte v [přihlášce](/dokumentace/rodic/prihlaska/) a potvrdí je. Když je později změníte, dřív odeslané přihlášky zůstanou se zněním, se kterým rodič souhlasil.
 
 ## Co v aplikaci nastavit
 
@@ -42,8 +68,8 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Práva rodičů a mazání dat
 
-- Rodič si účet smaže sám v aplikaci. Na jeho žádost ho smaže i pořadatel (Zásady ochrany osobních údajů → Smazání účtu
-  rodiče); aktivní přihláška na akci, která ještě neskončila, smazání zablokuje. Odeslané přihlášky a faktury zůstávají
+- Rodič si [účet smaže sám](/dokumentace/ucet/#smažte-účet-rodiče) v aplikaci. Na jeho žádost ho smaže i pořadatel (**Ochrana údajů** → **Smazání účtu
+  rodiče**, viz [Výmaz údajů](/dokumentace/poradatel/vymaz-udaju/)); aktivní přihláška na akci, která ještě neskončila, smazání zablokuje. Odeslané přihlášky a faktury zůstávají
   pořadateli.
 - Tabormat sám maže staré technické záznamy: tokeny, záznamy o e-mailech a nezpracované zprávy po 90 dnech. Poštu ve
   schránce maže jen pořadatel.

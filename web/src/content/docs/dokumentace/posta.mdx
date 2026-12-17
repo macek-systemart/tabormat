@@ -1,13 +1,87 @@
 ---
 title: 'Pošta: SMTP a schránka'
 description: Jak Tabormat posílá a stahuje poštu a jak nastavit Seznam, Gmail, Google Workspace, vlastní doménu; proč nejde Microsoft 365.
+obrazovky:
+  - /organizer/mail-settings
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Tabormat posílá e-maily rodičům (potvrzení přihlášky, faktury, upomínky, hromadné zprávy) přes **SMTP server
 organizace** a volitelně stahuje odpovědi rodičů ze **schránky organizace** přes IMAP nebo POP3. K oběma se přihlašuje
 jménem a heslem. Přihlášení přes OAuth neumí.
+
+Všechno nastavíte na stránce **Nastavení pošty**. Otevřete ji v menu v části **Profil** tlačítkem **Otevřít Nastavení pošty**. Jak s poštou pracovat každý den, popisuje
+[Pošta](/dokumentace/poradatel/posta/) v části Pořadatel.
+
+## Nastavte odesílání
+
+Server z průvodce prvním spuštěním patří celé instalaci a posílá i kódy a odkazy k účtům. Chcete-li, aby e-maily rodičům odcházely z jiné adresy, přidejte vlastní server:
+
+<Steps>
+
+1. V části **Odesílání e-mailů** vyplňte server, port, zabezpečení, uživatelské jméno, heslo a adresu odesílatele. Údaje najdete v nápovědě své pošty nebo [níže](#poskytovatelé-pošty).
+
+   <DemoScreenshot name="sprava-posta-odesilani" alt="Část Odesílání e-mailů vyplněná pro Seznam se zvýrazněným tlačítkem Otestovat a uložit" />
+
+2. Klepněte na **Otestovat a uložit**. Tabormat se k serveru přihlásí a pošle vám zkušební e-mail. Teprve když to projde, začne přes něj posílat.
+
+</Steps>
+
+Jestli pošta funguje, poznáte nahoře v části **Stav pošty**.
+
+<DemoScreenshot name="sprava-posta-stav" alt="Stav pošty: počet zpráv ve schránce, poslední příchozí zpráva, stahování bez potíží a žádný neodeslaný e-mail" />
+
+### Odpovědi rodičů
+
+Vyberte, kam přijde odpověď, když rodič na váš e-mail odpoví: **Na kontaktní e-mail** z profilu, nebo **Do mé schránky**, kterou Tabormat stahuje. Druhá možnost je pohodlnější,
+protože odpověď uvidíte rovnou u přihlášky. Potvrďte tlačítkem **Uložit odpovědi**.
+
+<DemoScreenshot name="sprava-posta-odpovedi" alt="Odpovědi rodičů s vybranou možností Do mé schránky a zvýrazněným tlačítkem Uložit odpovědi" />
+
+### Podpis
+
+Pod každý e-mail rodičům Tabormat přidá podpis. Dokud ho nezměníte, skládá se z údajů v profilu. Upravte text a klepněte na **Uložit**. Máte-li v [profilu](/dokumentace/vlastni-znacka/)
+logo, vložíte ho do podpisu tlačítkem **Vložit logo**.
+
+<DemoScreenshot name="sprava-posta-podpis" alt="Editor podpisu e-mailů s názvem, adresou a kontaktem organizace" />
+
+Pod editorem vidíte, jak e-mail s podpisem uvidí rodič. S volbou **Přidat blok akce** se nad podpis doplní název, termín, místo a kontakt akce.
+
+<DemoScreenshot name="sprava-posta-podpis-nahled" alt="Náhled konce e-mailu: blok akce s termínem a místem a pod ním podpis organizace" />
+
+## Nastavte stahování odpovědí
+
+<Steps>
+
+1. V části **Pošta z vaší schránky** klepněte na **Nastavit stahování ze schránky**.
+
+2. Vyplňte server, uživatelské jméno a heslo. Na výběr máte IMAP a POP3, zvolte IMAP, pokud ho vaše pošta umí.
+
+   <DemoScreenshot name="sprava-posta-schranka" alt="Nastavení stahování ze schránky přes IMAP se zvýrazněným tlačítkem Uložit a vyzkoušet" />
+
+3. Klepněte na **Uložit a vyzkoušet**. Tabormat se ke schránce přihlásí a poštu začne stahovat sám.
+
+</Steps>
+
+Nechcete-li čekat, klepněte na **Stáhnout hned**. Stažené zprávy najdete v menu v části **Pošta**.
+
+### Upozornění
+
+- **Upozornění na novou poštu** pošle nejvýš jednou za 30 minut e-mail, že máte nepřečtené zprávy.
+- **Upozornění na změny přihlášek** řekne, co rodiče změnili po odeslání. Vyberte denní souhrn, e-mail hned, nebo nic.
+
+<DemoScreenshot name="sprava-posta-upozorneni" alt="Upozornění na novou poštu se zapnutým přepínačem" />
+
+<DemoScreenshot name="sprava-posta-zmeny" alt="Upozornění na změny přihlášek nastavené na jeden souhrn denně" />
+
+## Připravte si rychlé odpovědi
+
+Odpovídáte-li pořád na totéž, uložte si text. V odpovědi ho pak vložíte jedním klepnutím a před odesláním upravíte. Přidejte si některou z navržených odpovědí tlačítkem **Přidat**,
+nebo napište svou přes **Přidat vlastní odpověď**.
+
+<DemoScreenshot name="sprava-posta-rychle-odpovedi" alt="Nová rychlá odpověď s názvem Co s sebou a textem, zvýrazněné je tlačítko Uložit" />
 
 ## Odesílání (SMTP)
 

@@ -1,9 +1,12 @@
 ---
 title: První spuštění
 description: Průvodce /setup – setup token, organizace, účet vlastníka, ověření pošty, schránka a značka.
+obrazovky:
+  - /setup
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Čerstvě nainstalovaný Tabormat nemá žádnou organizaci ani účet. Založí je průvodce prvním spuštěním na adrese
 `https://vase-domena.cz/setup`. Odkaz na něj je i na přihlašovací stránce, dokud instance není nastavená.
@@ -26,18 +29,43 @@ nastavený, s odkazem na přihlášení.
 
 <Steps>
 
-1. **Token** – vložte setup token.
+1. **Setup token** – vložte setup token a klepněte na **Pokračovat**.
+
+   <DemoScreenshot name="sprava-setup-token" alt="Krok 1 ze 6 průvodce prvním spuštěním: pole pro setup token a zvýrazněné tlačítko Pokračovat" />
+
 2. **Organizace** – název, IČO a adresa. Údaje jdou později doplnit v profilu pořadatele.
+
+   <DemoScreenshot name="sprava-setup-organizace" alt="Krok Organizace s vyplněným názvem, IČO a adresou" />
+
 3. **Vlastník** – e-mail a heslo (aspoň 8 znaků) účtu, kterým budete Tabormat spravovat.
-4. **Pošta** – SMTP server organizace: server, port, zabezpečení, uživatelské jméno, heslo a adresa a jméno odesílatele. Tabormat pošle
-   na e-mail vlastníka 6místný kód přímo přes zadaný server. Kód platí 15 minut a máte na něj 5 pokusů. Teprve zadaný
-   kód založí organizaci a účet vlastníka a přihlásí vás. Který poskytovatel pošty funguje, popisuje
+
+   <DemoScreenshot name="sprava-setup-vlastnik" alt="Krok Vlastník s e-mailem a dvakrát zadaným heslem" />
+
+4. **Odesílání e-mailů** – SMTP server organizace: server, port, zabezpečení, uživatelské jméno, heslo a adresa a jméno odesílatele. Tabormat pošle
+   na e-mail vlastníka 6místný kód přímo přes zadaný server. Který poskytovatel pošty funguje, popisuje
    [Pošta](/dokumentace/posta/).
-5. **Schránka (volitelně)** – IMAP nebo POP3, ze kterého Tabormat stahuje odpovědi rodičů. Jde přidat i později
+
+   <DemoScreenshot name="sprava-setup-posta" alt="Krok Odesílání e-mailů vyplněný pro Seznam, zvýrazněné je tlačítko Poslat ověřovací kód" />
+
+   Kód z e-mailu opište a klepněte na **Dokončit nastavení**. Platí 15 minut a máte na něj 5 pokusů. Teprve zadaný
+   kód založí organizaci a účet vlastníka a přihlásí vás.
+
+   <DemoScreenshot name="sprava-setup-kod" alt="Krok Odesílání e-mailů po odeslání kódu se zvýrazněným polem pro ověřovací kód" />
+
+5. **Schránka pro odpovědi** (nepovinné) – IMAP nebo POP3, ze kterého Tabormat stahuje odpovědi rodičů. Jde přidat i později
    v Nastavení pošty.
-6. **Značka (volitelně)** – logo a hlavní barva organizace, viz [Vlastní značka](/dokumentace/vlastni-znacka/).
+
+   <DemoScreenshot name="sprava-setup-schranka" alt="Krok Schránka pro odpovědi s možností nastavit stahování pošty, nebo pokračovat bez ní" />
+
+6. **Logo a barva** (nepovinné) – logo a hlavní barva organizace, viz [Vlastní značka](/dokumentace/vlastni-znacka/).
+
+   <DemoScreenshot name="sprava-setup-znacka" alt="Krok Logo a barva s nahraným logem, zvolenou barvou a zvýrazněným tlačítkem Uložit a dokončit" />
 
 </Steps>
+
+Tabormat je nastavený a jste v něm přihlášení.
+
+<DemoScreenshot name="sprava-setup-hotovo" alt="Dokončený průvodce s odkazem do aplikace" />
 
 <Aside title="Klíče instance">
   Podpisový klíč přihlášení a klíč k uloženým heslům pošty si instance při prvním startu vygeneruje do
@@ -47,13 +75,15 @@ nastavený, s odkazem na přihlášení.
 
 ## Co dál
 
-- **Profil pořadatele** – kontaktní e-mail, telefon, web a logo; **fakturační údaje** (IČO, DIČ, plátce DPH, účet) jsou
+- **[Profil pořadatele](/dokumentace/vlastni-znacka/)** – kontaktní e-mail, telefon, web a logo; **fakturační údaje** (IČO, DIČ, plátce DPH, účet) jsou
   potřeba až pro faktury rodičům.
 - **Zásady ochrany osobních údajů a texty souhlasů** – bez nich nejde otevřít registrace na akci. Tabormat žádné
   právní znění nedodává, vložte vlastní, viz [Zásady pro pořadatele](/dokumentace/zasady-pro-poradatele/).
-- **První akce** – průvodce založením akce ve 4 krocích; akce vznikne se zavřenou registrací a otevřete ji, až bude
+- **První akce** – [průvodce v pěti krocích](/dokumentace/poradatel/akce/); akce vznikne se zavřenou registrací a otevřete ji, až bude
   připravená.
 - **Zálohy** – nastavte si je hned, viz [Zálohy a obnova](/dokumentace/zalohy/).
 
-Rodiče si účet zakládají sami při přihlášce. Registrace dalšího pořadatele je na instanci zavřená: jedna instalace
+Co ještě zbývá do otevření registrace, připomíná seznam **Začínáme** na [Přehledu](/dokumentace/poradatel/prehled/#začínáme-první-kroky-nové-organizace).
+
+Rodiče si [účet zakládají sami](/dokumentace/ucet/#založte-si-účet-rodiče) při přihlášce. Registrace dalšího pořadatele je na instanci zavřená: jedna instalace
 slouží jedné organizaci.

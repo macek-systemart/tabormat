@@ -1,9 +1,12 @@
 ---
 title: Aktualizace
 description: Jak se dozvíte o nové verzi a jak Tabormat aktualizovat na vlastním serveru, na Railway a na Renderu.
+obrazovky:
+  - /o-aplikaci
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Tabormat vychází ve verzích podle [SemVer](https://semver.org/): opravná verze (1.2.**3**) jen opravuje,
 vedlejší (1.**3**.0) přidává funkce, hlavní (**2**.0.0) může vyžadovat zásah, popsaný v poznámkách k vydání. Seznam
@@ -15,6 +18,12 @@ Před každou změnou databáze se aplikace sama zazálohuje, viz [Zálohy](/dok
 
 Vlastník instance uvidí na Přehledu upozornění, když vyjde nová verze, s odkazem na postup. Verzi instance najdete
 v patičce aplikace a na stránce **O aplikaci**.
+
+<DemoScreenshot name="sprava-verze-upozorneni" alt="Upozornění na Přehledu, že je k dispozici nová verze Tabormatu, se zvýrazněným odkazem Jak aktualizovat" />
+
+Stránku **O aplikaci** otevřete klepnutím na verzi v patičce. Zjistíte na ní i to, kdy Tabormat novou verzi naposledy hledal.
+
+<DemoScreenshot name="sprava-verze-aktualizace" alt="Část Aktualizace na stránce O aplikaci: nejnovější verze, odkaz na změny a postup" />
 
 Tabormat kvůli tomu jednou za 12 hodin stáhne soubor [`https://tabormat.cz/latest.json`](https://tabormat.cz/latest.json).
 Požadavek nenese verzi, identifikátor instance ani cookies a žádná jiná data z instance neodcházejí. Kontrolu vypne
