@@ -2,6 +2,7 @@ using ApplicationWizardSteps = Tabormat.Frontend.Components.Parent.ApplicationWi
 using Bunit;
 using Microsoft.Extensions.Time.Testing;
 using Tabormat.Frontend.ApiClient;
+using Tabormat.Frontend.Components.Parent.ApplicationWizard;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.ApplicationWizard;
 using Tabormat.Frontend.Store.Auth;
@@ -78,6 +79,30 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
 
         Assert.That(_dispatcher.DispatchedActions, Has.Some.TypeOf<ClearApplicationWizardValidationErrorsAction>());
         Assert.That(_dispatcher.DispatchedActions.OfType<SetApplicationWizardStepAction>().Any(a => a.Step == ApplicationWizardSteps.Review), Is.True);
+    }
+
+    // The step of the transport needs the draft on the server: postponing the optional documents led to a step without any content.
+    [Test]
+    public void Step5_SkipButton_OfACampWithTransport_LeadsToTheStepOfTheTransport()
+    {
+        _apiClient.CampDetailResult = CreateCamp(c => c.HasTransportOptions = true);
+        var onDocuments = CreateValidState(s => s with
+        {
+            CurrentStep = ApplicationWizardSteps.Documents,
+            UploadedDocuments = new Dictionary<Guid, ApplicationWizardUploadedDocument>
+            {
+                [ConsentDocumentId] = new(ConsentDocumentId, Guid.NewGuid(), "souhlas.pdf", ApplicationDocumentStatus.PendingReview, TestClock.PragueJustAfterMidnight.UtcDateTime)
+            }
+        });
+        _wizardState.SetState(onDocuments);
+        var cut = Render();
+
+        cut.Find("button[data-skip-documents]").Click();
+        Assert.That(_dispatcher.DispatchedActions.OfType<SetApplicationWizardStepAction>().Last().Step, Is.EqualTo(ApplicationWizardSteps.Logistics));
+        _wizardState.SetState(onDocuments with { CurrentStep = ApplicationWizardSteps.Logistics });
+        cut.Render();
+
+        Assert.That(cut.FindComponents<WizardLogisticsStep>(), Has.Count.EqualTo(1));
     }
 
     // B-204: the organizer rejected the document required for the submission (completing an application): uploading it

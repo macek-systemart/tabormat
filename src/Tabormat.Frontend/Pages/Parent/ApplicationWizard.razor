@@ -233,7 +233,7 @@ else
                                      OnReuseDocument="HandleReuseDocumentAsync"
                                      OnLoadOffers="LoadReusableOffersAsync"
                                      OnRemoveDocument="HandleRemoveDocumentAsync"
-                                     OnSkip="HandleSkipDocuments"
+                                     OnSkip="HandleNext"
                                      OnReload="() => _wizard.LoadRequiredDocumentsAsync(CampId)" />
             }
             else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Logistics && _logisticsApplicationId is { } logisticsApplicationId)
@@ -619,20 +619,6 @@ else
         {
             Dispatcher.Dispatch(new SetApplicationWizardValidationErrorsAction(updated));
         }
-    }
-
-    private void HandleSkipDocuments()
-    {
-        // Only optional documents can be postponed: the server rejects a submission without the ones required for it.
-        var errors = ValidateStep(ApplicationWizardSteps.Documents);
-        if (errors.Count > 0)
-        {
-            ShowStepErrors(errors);
-            return;
-        }
-
-        Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
-        Dispatcher.Dispatch(new SetApplicationWizardStepAction(_wizard.Steps.Next(ApplicationWizardSteps.Documents)));
     }
 
     // The step of the transport (D-145) has its own save and needs the draft on the server, so moving into it creates the draft and moving out of it saves the step.

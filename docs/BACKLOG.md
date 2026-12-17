@@ -2,7 +2,7 @@
 
 Jen otevřené chyby, odložené funkce a technický dluh; hotová nebo zrušená položka se maže. Otázka k produktu je řádek s defaultem v příslušné sekci. Plánované balíky po 1.0 jsou v `docs/ROADMAP.md`; bezpečnostní problémy se hlásí soukromě podle `SECURITY.md`.
 Formát řádku: `- **B-nnn** — co je potřeba nebo otázka (jedna věta). Default: co platí, dokud se nerozhodne.`
-Další volné číslo: B-566 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
+Další volné číslo: B-567 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
 
 ## Chyby
 
@@ -79,6 +79,7 @@ Další volné číslo: B-566 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-517** — Souhlas se samostatným odjezdem je právní úkon rodiče a MCP ho nikdy nedá ani nezmění; zvážit návrh od AI asistenta rodiče (`propose_self_departure_consent`), který rodič v aplikaci přečte celý a potvrdí. Default: ne, rodič souhlas dá v aplikaci jedním klikem; návrh pro rodiče by vyžadoval vlastní schránku návrhů rodiče, která dnes není.
 - **B-518** — Žádost o dřívější vyzvednutí a její zrušení přes MCP rodiče chybí, protože žádost nese důvod, který rodič píše o dítěti (může tam být zdravotní důvod, který AI zapisovat nesmí); doplnit nástroj jako návrh potvrzený v aplikaci. Default: ne, žádost podá rodič v aplikaci a pořadatel ji potvrdí nástrojem `confirm_early_pickup` nebo klikem.
 - **B-519** — MCP rodiče umí podat žádost o opravu (`request_application_correction`), ale ne ji vzít zpět; přidat `withdraw_change_request` jen pro vlastní čekající žádost. Default: ne, zpět ji vezme rodič v aplikaci a nic z toho neodchází nikomu cizímu.
+- **B-566** — Průvodce přihláškou ukládá před odesláním jen dokumenty a dopravu; údaje dítěte, zástupců a odpovědi se po zavření okna ztratí, ukládat i je po krocích. Default: beze změny, návod na to upozorňuje.
 
 ## Technický dluh
 - **B-554** — `Frontend:BaseUrl` a `PublicUrls:Api` jsou po sloučení frontendu s API stejná adresa, ale zůstávají dvě proměnné a dva validátory. Default: zůstávají dvě se shodnou hodnotou; sloučit do jedné veřejné adresy (výchozí `Frontend:BaseUrl`).
