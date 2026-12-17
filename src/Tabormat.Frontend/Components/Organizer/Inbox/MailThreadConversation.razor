@@ -142,7 +142,7 @@ else
             @if (!Embedded && DraftMessage is { } unread && unread.Id != ReplyMessage?.Id && _detailErrors.ContainsKey(unread.Id))
             {
                 <div data-inbox-ai-draft-failed>
-                    <InlineLoadError Message="Koncept odpovědi od AI asistenta se nepodařilo načíst." OnRetry="@(() => LoadDetailAsync(unread.Id))" />
+                    <InlineLoadError Message="Koncept odpovědi od AI asistenta se nepodařilo načíst." OnRetry="@(() => RetryAiDraftAsync(unread.Id))" />
                 </div>
             }
             @* While a draft of the assistant waits, it is the only form of a reply: two forms with two "Odeslat odpověď" buttons a screen apart read as a mistake
@@ -421,7 +421,12 @@ else
 
         var opened = _messages.Where((m, i) => i == 0 || m.Id == Linked?.Id).ToList();
         _expanded.UnionWith(opened.Select(m => m.Id));
-        _replyTo ??= DefaultReply?.Id;
+        if (_error is null)
+        {
+            // Of a conversation that did not load there is nothing to choose from: the retry chooses.
+            _replyTo ??= DefaultReply?.Id;
+        }
+
         _revealId = _messages.Count > 1 ? Linked?.Id ?? opened[0].Id : null;
         StateHasChanged();
 
@@ -448,8 +453,7 @@ else
             _total = response.Messages.TotalCount;
         }
 
-        // A draft of the assistant takes the place of the form (B-400), but never of a text somebody is writing.
-        _ownReply |= _replyForm is { IsStarted: true };
+        KeepWrittenReply();
         _isDraftLoading = true;
         _messages = messages;
         _pages = page;
@@ -576,7 +580,9 @@ else
         _detailErrors.Remove(id);
         try
         {
-            _details[id] = await ApiClient.GetInboxMessageAsync(OrganizerId, id);
+            var detail = await ApiClient.GetInboxMessageAsync(OrganizerId, id);
+            KeepWrittenReply();
+            _details[id] = detail;
         }
         catch (ApiException ex) when (ex.StatusCode == 404)
         {
@@ -586,6 +592,25 @@ else
         {
             _detailErrors[id] = ApiServerError.Describe(ex, "Zprávu se nepodařilo načíst.").Message;
         }
+    }
+
+    // A text somebody is writing stays where it is and for whom it is: a draft of the assistant takes the place of an empty form only (B-400), and so does a better message to answer.
+    // Called before anything new is put in the page.
+    private void KeepWrittenReply()
+    {
+        if (_replyForm is { IsStarted: true })
+        {
+            _ownReply = true;
+            _replyTo ??= ReplyMessage?.Id;
+        }
+    }
+
+    private async Task RetryAiDraftAsync(Guid id)
+    {
+        await LoadDetailAsync(id);
+
+        // The button went away with the error.
+        _focusAiDraft = DraftDetail is not null;
     }
 
     // The forms need the whole e-mail they answer: the suggested applications, the address, the draft.

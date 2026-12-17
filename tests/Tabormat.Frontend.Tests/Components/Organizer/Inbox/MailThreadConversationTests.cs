@@ -464,6 +464,26 @@ public class MailThreadConversationTests
         Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo("matka@rodic.test"));
     }
 
+    // Without the conversation the page has only the message it was opened with; it must not stay the answered one when the conversation loads, unless somebody is writing to it.
+    [TestCase(false, "matka@rodic.test")]
+    [TestCase(true, StrangerAddress)]
+    public void WhenTheConversationLoadsAtLast_TheReplyIsChosenAgain_UnlessItIsWritten(bool written, string expected)
+    {
+        AForgedMessageAfterTheParents();
+        _api.ThreadError = new HttpRequestException("offline");
+        var cut = RenderMailbox();
+        Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo(StrangerAddress), "there is nobody else");
+        if (written)
+        {
+            cut.Find("[data-inbox-reply] textarea").Input("Rozepsaná odpověď");
+        }
+
+        _api.ThreadError = null;
+        cut.Find("[data-inline-retry]").Click();
+
+        Assert.That(cut.Find("[data-inbox-reply-address]").TextContent, Is.EqualTo(expected));
+    }
+
     // Somebody wrote while the organizer was writing: reading the conversation again must not move the text to another message nor throw it away.
     [Test]
     public async Task AMessageThatComesMeanwhile_KeepsTheWrittenText_AndWhomItAnswers()
@@ -582,6 +602,46 @@ public class MailThreadConversationTests
             Assert.That(cut.FindAll("[data-inbox-ai-draft]"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("[data-inbox-ai-draft-failed], [data-inbox-reply]"), Is.Empty);
         });
+    }
+
+    // The organizer has begun to write under the error; the draft that loads at last, by the retry or by opening its message, must not throw his text away.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ADraftThatLoadsLate_KeepsAWrittenReply(bool byRetry)
+    {
+        _api.Others.Add(Older(m => m.AiReplyDraft = AiDraft()));
+        _api.GetError = new HttpRequestException("offline");
+        var cut = RenderMailbox();
+        cut.Find("[data-inbox-reply] textarea").Input("Rozepsaná odpověď");
+        _api.GetError = null;
+
+        if (byRetry)
+        {
+            cut.Find("[data-inbox-ai-draft-failed] button").Click();
+        }
+        else
+        {
+            Toggle(cut, OlderId);
+        }
+
+        Assert.That(cut.FindAll("[data-inbox-ai-draft]"), Has.Count.EqualTo(1));
+        cut.Find("[data-inbox-reply-send]").Click();
+        Assert.That(_replies.Sent.Single().Body, Is.EqualTo("Rozepsaná odpověď"));
+    }
+
+    // The button of the retry goes away with the error, so the focus goes to what it brought.
+    [Test]
+    public void TheRetryOfTheDraft_LeadsTheFocusToIt()
+    {
+        _api.Others.Add(Older(m => m.AiReplyDraft = AiDraft()));
+        _api.GetError = new HttpRequestException("offline");
+        var cut = RenderMailbox();
+        _api.GetError = null;
+        var before = FocusCalls;
+
+        cut.Find("[data-inbox-ai-draft-failed] button").Click();
+
+        Assert.That(FocusCalls, Is.EqualTo(before + 1));
     }
 
     // ===== Where it belongs =====
