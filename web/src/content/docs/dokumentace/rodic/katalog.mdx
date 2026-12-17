@@ -1,0 +1,52 @@
+---
+title: Výběr akce
+description: Jak najít tábor nebo jinou akci, jak číst její stránku a co znamená, když je obsazená.
+obrazovky:
+  - /parent/camps
+  - /parent/camps/{CampId:guid}
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Na úvodní stránce pořadatele vidíte akce, na které se dá právě přihlásit. Účet k prohlížení nepotřebujete, založíte si ho až s přihláškou.
+
+<DemoScreenshot name="rodic-katalog" alt="Katalog akcí přihlášeného rodiče: nahoře hledání a filtry, pod nimi karty akcí s termínem, věkem, cenou a volnými místy" />
+
+Po přihlášení najdete stejný seznam v menu pod položkou **Tábory**, nebo **Akce**, když pořadatel pořádá i něco jiného.
+
+## Vyberte akci
+
+Napište do hledání název nebo zúžte výběr podle věku dítěte, termínu a místa. Na telefonu filtry otevřete tlačítkem **Filtry**. Tlačítkem **Vymazat filtry** se vrátíte ke všem akcím.
+
+<DemoScreenshot name="rodic-katalog-filtry" alt="Úvodní stránka na telefonu se zvýrazněným tlačítkem Filtry a otevřenými filtry věku, termínu a místa" />
+
+Klepnutím na akci otevřete její stránku.
+
+<DemoScreenshot name="rodic-akce" alt="Stránka letního tábora s termínem, místem, věkem, cenou a popisem, zvýrazněné je tlačítko Přihlásit dítě" />
+
+| Údaj | Co znamená |
+|---|---|
+| **Termín** a **Místo** | kdy a kde akce je |
+| **Věkový rozsah** | kolik let má být dítěti v den začátku |
+| **Volná místa** | kolik míst zbývá; pořadatel ho může skrýt |
+| **Přihlášky do** | poslední den, kdy se dá přihlásit |
+| **Cena** | kolik zaplatíte, až pořadatel přihlášku schválí |
+| **Kontakt na pořadatele** | e-mail, telefon a web pro vaše dotazy |
+
+Má-li akce vlastní podmínky, najdete je dole na stránce. Souhlasíte s nimi až v přihlášce.
+
+## Přihlaste dítě
+
+Klepněte na **Přihlásit dítě**. Otevře se [přihláška](/dokumentace/rodic/prihlaska/). Místo tlačítka můžete vidět i něco jiného:
+
+| Tlačítko | Co to znamená |
+|---|---|
+| **Pokračovat v přihlášce** | přihlášku na tuto akci máte rozepsanou |
+| **Obsazeno — přihlásit jako náhradník** | akce je plná, ale přihlásit se můžete na čekací listinu |
+| **Obsazeno** | akce je plná a čekací listinu nemá |
+| **Registrace uzavřena** | přihlašování ještě nezačalo, nebo už skončilo |
+
+<Aside type="tip">
+  Dotaz na pořadatele pošlete e-mailem, který najdete v části **Kontakt na pořadatele**. Zprávy uvnitř Tabormatu se neposílají.
+</Aside>

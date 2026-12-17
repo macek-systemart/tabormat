@@ -1,0 +1,85 @@
+---
+title: Přihláška dítěte
+description: Celá přihláška krok za krokem – účet, dítě, zákonní zástupci, souhlasy, dokumenty, doprava a odeslání.
+obrazovky:
+  - /parent/camps/{CampId:guid}/apply
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Přihlášku vyplníte na počítači i na telefonu. Připravte si telefonní čísla na oba rodiče a dokumenty, které pořadatel chce hned.
+
+Na co přesně se přihláška ptá, určuje pořadatel. Některý krok proto u vaší akce možná nebude a pole označená hvězdičkou jsou povinná.
+
+<Steps>
+
+1. Na stránce akce klepněte na **Přihlásit dítě**. Nejste-li přihlášení, zaregistrujte se, nebo se přihlaste.
+
+   Při registraci vám přijde e-mail s kódem. Opište ho a pokračujete dál, viz [Účet](/dokumentace/ucet/#založte-si-účet-rodiče).
+
+   <DemoScreenshot name="rodic-prihlaska-ucet" alt="První krok přihlášky: záložky Registrace a Přihlášení, vyplněný e-mail a heslo" />
+
+2. Vyplňte údaje dítěte a klepněte na **Další**. Zpátky se kdykoli dostanete tlačítkem **Zpět** nebo klepnutím na předchozí krok. Kroky jsou na počítači vlevo, na telefonu nahoře.
+
+   <DemoScreenshot name="rodic-prihlaska-dite" alt="Krok Dítě s vyplněným jménem, příjmením a datem narození, zvýrazněné je tlačítko Další" />
+
+3. Vyplňte **zákonné zástupce**. Telefon uveďte ten, na který vám pořadatel opravdu dovolá.
+
+   <DemoScreenshot name="rodic-prihlaska-zastupci" alt="Krok Zákonní zástupci s vyplněným jménem, vztahem k dítěti, telefonem, e-mailem a adresou" />
+
+4. Odpovězte na **doplňující údaje**, jestli je pořadatel chce.
+
+   <DemoScreenshot name="rodic-prihlaska-udaje" alt="Krok Doplňující údaje s otázkou na velikost trička a na spolubydlícího" />
+
+5. Přečtěte si a zaškrtněte **souhlasy**. Celé znění otevřete tlačítky **Zobrazit podmínky** a **Zobrazit zásady**. Do poznámky dole napište, co má pořadatel ještě vědět.
+
+   <DemoScreenshot name="rodic-prihlaska-souhlasy" alt="Krok Souhlasy se třemi zaškrtnutými souhlasy, zvýrazněný je souhlas s podmínkami akce a odkaz Zobrazit podmínky" />
+
+6. Nahrajte **dokumenty**. Označené **Povinný** potřebujete hned. Ostatní můžete přeskočit tlačítkem **Další** a přidat je [až po odeslání](/dokumentace/rodic/moje-prihlasky/#nahrajte-dokument). Stačí čitelná fotka z telefonu.
+
+   <DemoScreenshot name="rodic-prihlaska-dokumenty" alt="Povinný dokument Podepsaný řád výpravy v kroku Dokumenty, zvýrazněný je název nahraného souboru" />
+
+7. Vyberte **dopravu** a napište, kdo kromě vás smí dítě vyzvednout. Krok uvidíte jen u akcí, které dopravu nabízejí.
+
+   <DemoScreenshot name="rodic-prihlaska-doprava" alt="Krok Doprava a předání se společným vlakem tam i zpět a babičkou, která smí dítě vyzvednout" />
+
+8. Zkontrolujte všechno na jedné stránce. Chybu opravíte tlačítkem **Upravit** u příslušné části.
+
+   <DemoScreenshot name="rodic-prihlaska-kontrola" alt="Krok Kontrola s přehledem údajů a zvýrazněným tlačítkem Odeslat" />
+
+9. Klepněte na **Odeslat** a potvrďte **Odeslat přihlášku**.
+
+   <DemoScreenshot name="rodic-prihlaska-odeslana" alt="Potvrzení, že přihláška byla odeslána, se seznamem Co bude dál" />
+
+</Steps>
+
+## Co se stane potom
+
+1. Přijde vám e-mail s potvrzením.
+2. Pořadatel přihlášku posoudí a výsledek pošle e-mailem.
+3. Po schválení vám pošle fakturu. [Zaplatíte ji převodem](/dokumentace/rodic/moje-prihlasky/#zaplaťte) podle údajů nebo QR kódu.
+
+Stav sledujete v menu v části [**Moje přihlášky**](/dokumentace/rodic/moje-prihlasky/).
+
+Byla-li akce plná, jste **náhradník**. Místo zatím nemáte a nic neplatíte. Až se některé uvolní, pořadatel vám ho [nabídne](/dokumentace/rodic/moje-prihlasky/#přijměte-nabídnuté-místo).
+
+## Když přihlášku nedokončíte
+
+<Aside type="caution">
+  Údaje dítěte, zástupců a odpovědi zůstávají jen v otevřeném okně, dokud přihlášku neodešlete. Když ho zavřete, vyplníte je znovu.
+</Aside>
+
+Nahrané dokumenty a doprava se ukládají hned. Když se k přihlášce vrátíte, najdete je v ní. Chcete-li zahodit i je, klepněte na **Začít znovu**.
+
+<DemoScreenshot name="rodic-prihlaska-rozpracovana" alt="Zpráva Pokračujete v rozpracované přihlášce se zvýrazněným tlačítkem Začít znovu" />
+
+Dokud přihlášku neodešlete, pořadatel ji nevidí a místo vám nedrží.
+
+## Časté potíže
+
+- **Tlačítko Další vás nepustí.** Některé povinné pole je prázdné nebo špatně vyplněné. Tabormat ho označí a napíše, co opravit.
+- **Dítě je mladší nebo starší, než akce dovoluje.** Věk se počítá ke dni, kdy akce začíná. O výjimku požádejte pořadatele.
+- **Soubor nejde nahrát.** Největší velikost je 20 MB a typ souboru musí být mezi těmi, které pořadatel přijímá. Povolené typy jsou napsané u dokumentu.
+- **Přihlašujete sourozence.** Pro každé dítě pošlete vlastní přihlášku.
+- **E-mail s potvrzením nepřišel.** Podívejte se do spamu. Přihlášku máte odeslanou, když ji v **Mých přihláškách** vidíte ve stavu **Nová**.

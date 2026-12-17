@@ -1,0 +1,135 @@
+---
+title: Moje přihlášky
+description: Stav přihlášky, dokumenty, platba QR kódem, změny po odeslání, vyzvednutí dítěte a zrušení.
+obrazovky:
+  - /parent/applications
+  - /parent/applications/{ApplicationId:guid}
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+V **Mých přihláškách** zjistíte, jak to s přihláškou vypadá a jestli ještě něco musíte udělat.
+
+<DemoScreenshot name="rodic-prihlasky" alt="Seznam přihlášek rodiče: u každé akce dítě, stav přihlášky a datum podání" />
+
+| Stav | Co znamená |
+|---|---|
+| **Neodeslaná** | ještě jste ji neodeslali, pořadatel ji nevidí |
+| **Nová** | čeká, až ji pořadatel posoudí |
+| **Čeká na doplnění** | pořadatel chce něco [doplnit nebo opravit](#doplňte-přihlášku) |
+| **Schváleno** | dítě jede |
+| **Zamítnuto** | dítě nejede, důvod najdete v detailu |
+| **Náhradník** | akce je plná, čekáte na místo; číslo říká, kolikátí jste |
+| **Zrušeno** | přihlášku jste zrušili vy, nebo pořadatel |
+
+Štítek vedle stavu napoví, kolik věcí ještě chybí. O každé změně stavu dostanete e-mail.
+
+Tlačítkem **Detail** přihlášku otevřete. Hned nahoře je napsané, co máte udělat teď.
+
+<DemoScreenshot name="rodic-detail" alt="Detail schválené přihlášky, zvýrazněná je výzva k zaplacení s částkou a datem splatnosti" />
+
+Na záložce **Údaje** najdete, co ještě chybí, informace od pořadatele k akci a průběh přihlášky.
+
+## Nahrajte dokument
+
+Otevřete záložku **Dokumenty** a u chybějícího dokumentu klepněte na nahrání souboru. Na telefonu můžete papír rovnou vyfotit.
+
+<DemoScreenshot name="rodic-dokument" alt="Chybějící dokument na telefonu s polem pro nahrání souboru" />
+
+Pořadatel dokument zkontroluje a dá vám vědět e-mailem. Když ho zamítne, u dokumentu uvidíte důvod a nahrajete nový.
+
+Soubor, který pořadatel nechtěl, ale potřebujete mu ho dát, třeba potvrzení pro zaměstnavatele k podpisu, přidejte dole v části **Další soubory**.
+
+<DemoScreenshot name="rodic-soubory" alt="Část Další soubory s jedním nahraným souborem a zvýrazněným tlačítkem Přidat soubor" />
+
+<Aside type="note">
+  O souboru v **Dalších souborech** pořadatel e-mail nedostane. Spěchá-li to, napište mu.
+</Aside>
+
+## Zaplaťte
+
+Fakturu vám pořadatel pošle e-mailem. Najdete ji i na záložce **Faktura a platby**.
+
+<DemoScreenshot name="rodic-platba" alt="Část Jak zaplatit: číslo účtu, variabilní symbol, částka, splatnost a zvýrazněný QR kód" />
+
+1. V aplikaci banky naskenujte QR kód. Vyplní účet, částku i variabilní symbol.
+2. Platíte-li bez QR kódu, opište údaje z obrazovky. Variabilní symbol nevynechejte, pořadatel podle něj platbu pozná.
+3. Fakturu v PDF stáhnete tlačítkem **Stáhnout fakturu**.
+
+Tabormat banku nevidí. Platbu zapíše pořadatel, až mu peníze přijdou, a vám přijde e-mail. Může to trvat i několik dní. Platíte-li na splátky, uvidíte, kolik zbývá.
+
+## Doplňte přihlášku
+
+Chce-li pořadatel něco doplnit, přečtete si jeho zprávu nahoře v detailu.
+
+<DemoScreenshot name="rodic-doplneni" alt="Přihláška ve stavu Čeká na doplnění se zprávou pořadatele a zvýrazněným tlačítkem Doplnit přihlášku" />
+
+Klepněte na **Doplnit přihlášku**, opravte, co je potřeba, a projděte ji až na konec. Teprve tlačítkem **Odeslat** se vrátí pořadateli. Místo vám zatím zůstává.
+
+## Změňte údaje po odeslání
+
+Na záložce **Změny** opravíte sami telefony a adresy zákonných zástupců a odpovědi, u kterých to pořadatel dovolil. Potom klepněte na **Uložit změny**.
+
+<DemoScreenshot name="rodic-zmeny" alt="Kontakty zákonného zástupce na záložce Změny, zvýrazněné je pole s novým telefonem" />
+
+Měnit jde do uzávěrky, obvykle tři dny před začátkem akce. Přesné datum je na záložce napsané. Potom už změnu napište pořadateli.
+
+### Opravte jméno nebo datum narození
+
+Údaje dítěte sami nezměníte, protože s nimi pořadatel už pracuje. Požádejte ho o opravu:
+
+<Steps>
+
+1. Na záložce **Změny** klepněte na **Požádat o opravu**.
+
+2. Přepište jen to, co je špatně, a připište vysvětlení. Odešlete tlačítkem **Odeslat žádost**.
+
+   <DemoScreenshot name="rodic-oprava" alt="Žádost o opravu údajů dítěte s opraveným příjmením, vysvětlením a zvýrazněným tlačítkem Odeslat žádost" />
+
+</Steps>
+
+Až pořadatel rozhodne, přijde vám e-mail. Do té doby platí původní údaje a žádost můžete vzít zpět. Požádat jde i po uzávěrce.
+
+## Domluvte vyzvednutí dítěte
+
+V části **Doprava a předání dítěte** na záložce **Změny** určíte, kdo kromě vás smí dítě vyzvednout. Klepněte na **Přidat osobu**, vyplňte jméno, vztah k dítěti a telefon
+a uložte to tlačítkem **Uložit dopravu a předání**. Osob může být nejvýš šest.
+
+<DemoScreenshot name="rodic-vyzvednuti" alt="Karta Doprava a předání dítěte, zvýrazněná je babička, která smí dítě vyzvednout" />
+
+Má-li dítě odjet samo, zaškrtněte **Souhlasím se samostatným odjezdem dítěte**.
+
+Potřebujete-li dítě dřív, než akce skončí, klepněte na **Požádat o dřívější vyzvednutí** a vyplňte den a hodinu.
+
+<DemoScreenshot name="rodic-drive" alt="Žádost o dřívější vyzvednutí s dnem, hodinou, důvodem a zvýrazněným tlačítkem pro odeslání" />
+
+Platí to, až pořadatel žádost potvrdí. Pozná se to ze štítku **Potvrzeno pořadatelem** a z e-mailu.
+
+## Přijměte nabídnuté místo
+
+Jste-li náhradník a místo se uvolní, pořadatel vám ho nabídne e-mailem. Platí jen do uvedeného času.
+
+<DemoScreenshot name="rodic-nabidka" alt="Nabídka místa náhradníkovi s časem, do kdy platí, a zvýrazněnými tlačítky Přijmout místo a Odmítnout" />
+
+- **Přijmout místo** – přihláška je zase **Nová** a pořadatel ji posoudí.
+- **Odmítnout** – místo se uvolní dalším. Na čekací listině zůstanete.
+
+Když neodpovíte včas, nabídka propadne a na listině zůstanete také.
+
+## Zrušte přihlášku
+
+Dole v detailu klepněte na **Zrušit přihlášku** a potvrďte **Ano, zrušit**.
+
+<DemoScreenshot name="rodic-zruseni" alt="Potvrzení zrušení přihlášky s tlačítky Ne a Ano, zrušit" />
+
+<Aside type="caution">
+  Zrušení nejde vzít zpět. Vystavená faktura se sama nezruší a zaplacené peníze se samy nevrátí. Domluvte se s pořadatelem, kolik vám podle svých podmínek vrátí.
+</Aside>
+
+## Napište pořadateli
+
+Odpovězte na kterýkoli e-mail, který vám k přihlášce přišel. Pořadatel odpověď uvidí u vaší přihlášky. Jeho e-mail a telefon najdete i na [stránce akce](/dokumentace/rodic/katalog/)
+v části **Kontakt na pořadatele**.
+
+Do e-mailu nepište rodné číslo ani zdravotní údaje dítěte. Patří do přihlášky.
