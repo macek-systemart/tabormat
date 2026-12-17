@@ -133,7 +133,7 @@ public sealed class CampTools(
     [McpServerTool(Name = "list_camp_custom_fields", Title = "Vlastní pole akce", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(McpPage<CustomFieldDefinition>))]
     [Description("Lists the custom questions of an event (label, type, whether required, the options of a select). isSensitive=true means the answers to the question "
-        + "are hidden from AI assistants." + McpUntrusted.UserData)]
+        + "are hidden from AI assistants unless the organizer allowed AI access to all data." + McpUntrusted.UserData)]
     [Authorize(Policy = McpPolicies.Read)]
     [Authorize(Policy = McpPolicies.ParentOrOrganizer)]
     public Task<CallToolResult> ListCampCustomFields(

@@ -156,6 +156,7 @@ public class ConnectAiTests
             Assert.That(scope.GetAttribute("data-ai-data-scope"), Is.EqualTo("all"));
             Assert.That(scope.TextContent, Does.Contain("Co AI uvidí").And.Contain(AiConsent.AllDataText).And.Contain("rodná čísla"));
             Assert.That(cut.Markup, Does.Not.Contain("Co AI nikdy neuvidí"));
+            Assert.That(_features.Invalidations, Is.EqualTo(1), "asked anew: the organizer may have turned the access on since this browser asked");
         });
     }
 

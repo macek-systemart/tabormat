@@ -3,7 +3,8 @@
 @inject IInstanceFeatures InstanceFeatures
 
 @* What an AI application never gets, or, when the organizer gave the AI applications access to every value, that it gets everything. The page of the consent and the page of the AI
-   assistant say the same. Nothing is said until the instance answered which of the two it is. *@
+   assistant say the same. Nothing is said until the instance answered which of the two it is, and it is asked anew each time: the organizer may have turned the access on since this
+   browser asked, and the page must not promise what no longer holds. *@
 @if (_readsAllData is { } all)
 {
     <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_headingId" data-ai-data-scope="@(all ? "all" : "limited")" @attributes="Attributes">
@@ -38,5 +39,9 @@
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? Attributes { get; set; }
 
-    protected override async Task OnInitializedAsync() => _readsAllData = (await InstanceFeatures.GetAsync()).AiReadsAllData;
+    protected override async Task OnInitializedAsync()
+    {
+        InstanceFeatures.Invalidate();
+        _readsAllData = (await InstanceFeatures.GetAsync()).AiReadsAllData;
+    }
 }

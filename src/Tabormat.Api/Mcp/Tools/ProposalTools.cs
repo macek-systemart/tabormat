@@ -275,7 +275,7 @@ public sealed class ProposalTools(McpProposalService proposals, IMcpAuditService
         [Description("The help text, at most 500 characters.")] string? description = null,
         [Description("true to remove the help text (instead of description).")] bool? clearDescription = null,
         [Description("A new question only: whether the parent must answer.")] bool? isRequired = null,
-        [Description("A new question only: whether the answers are hidden from AI assistants.")] bool? isSensitive = null,
+        [Description("A new question only: whether the answers are hidden from AI assistants unless the organizer allowed AI access to all data.")] bool? isSensitive = null,
         [Description("The position of the question.")] int? sortOrder = null,
         [Description("The options of a choice, as their labels in the order the parent sees them.")] string[]? options = null,
         [Description("The shortest answer, in characters.")] int? validationMinLength = null,

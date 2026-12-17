@@ -2,7 +2,7 @@
 
 Jen otevřené chyby, odložené funkce a technický dluh; hotová nebo zrušená položka se maže. Otázka k produktu je řádek s defaultem v příslušné sekci. Plánované balíky po 1.0 jsou v `docs/ROADMAP.md`; bezpečnostní problémy se hlásí soukromě podle `SECURITY.md`.
 Formát řádku: `- **B-nnn** — co je potřeba nebo otázka (jedna věta). Default: co platí, dokud se nerozhodne.`
-Další volné číslo: B-562 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
+Další volné číslo: B-563 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
 
 ## Chyby
 
@@ -51,7 +51,7 @@ Další volné číslo: B-562 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 
 - **B-490** — Rodič sám neopraví chybně zadané datum vystavení u dokumentu, který čeká na kontrolu. Default: opravuje pořadatel při kontrole, rodič může nahrát nový.
 - **B-491** — Posun termínu akce nebo kratší platnost typu zneplatní nahrané dokumenty bez upozornění; nabídnout pořadateli urgenci dotčených rodičů nebo jejich počet před uložením. Default: projeví se v připravenosti a urguje se z ní.
-- **B-492** — Datum vystavení se z dokumentu nečte automaticky (posudek je zdravotní údaj). Default: čte člověk; jen spolu s AI v aplikaci a vždy s potvrzením člověka.
+- **B-492** — Datum vystavení se z dokumentu nečte automaticky (posudek je zdravotní údaj). Default: čte člověk; AI s přístupem ke všem údajům si posudek přečte a datum jen navrhne (`propose_document_issued_date`).
 - **B-493** — Potvrzení přijetí dokumentu chodí za každý soubor zvlášť; slučovat v krátkém okně. Default: ne, jde vypnout na akci.
 - **B-494** — Výchozí stav potvrzení přijetí dokumentu na úrovni pořadatele, ne jen přepínač na každé akci. Default: zapnuto na každé akci.
 - **B-495** — Znovupoužití dokumentu pozná dítě jen podle stejného zápisu jména (diakritika se nezahazuje). Default: ne, chybná shoda by nabídla cizí dokument.
@@ -74,7 +74,7 @@ Další volné číslo: B-562 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-515** — Změna času nebo místa možnosti dopravy rodiče, kteří ji zvolili, sama neupozorní; nabídnout odeslání e-mailu pevného textu jen těm, kdo ji zvolili. Default: ne, pořadatel napíše hromadný e-mail se segmentem dopravy sám.
 - **B-516** — Osoby k vyzvednutí vidí jen pořadatel a rodič v detailu přihlášky a nejsou v exportu ani v přehledu „Kdo jak přijede“; přidat samostatný tisk „Předávací list“ pro vedoucího s varováním o osobních údajích. Default: ne, vedoucí otevře detail přihlášky a údaje dospělých zůstanou mimo soubory, které se kopírují a posílají dál.
 - **B-517** — Souhlas se samostatným odjezdem je právní úkon rodiče a MCP ho nikdy nedá ani nezmění; zvážit návrh od AI asistenta rodiče (`propose_self_departure_consent`), který rodič v aplikaci přečte celý a potvrdí. Default: ne, rodič souhlas dá v aplikaci jedním klikem; návrh pro rodiče by vyžadoval vlastní schránku návrhů rodiče, která dnes není.
-- **B-518** — Žádost o dřívější vyzvednutí a její zrušení přes MCP rodiče chybí, protože žádost nese důvod, který rodič píše o dítěti (může tam být zdravotní důvod); doplnit nástroj bez důvodu v odpovědi nebo jako návrh potvrzený v aplikaci. Default: ne, žádost podá rodič v aplikaci a pořadatel ji potvrdí nástrojem `confirm_early_pickup` nebo klikem.
+- **B-518** — Žádost o dřívější vyzvednutí a její zrušení přes MCP rodiče chybí, protože žádost nese důvod, který rodič píše o dítěti (může tam být zdravotní důvod, který AI zapisovat nesmí); doplnit nástroj jako návrh potvrzený v aplikaci. Default: ne, žádost podá rodič v aplikaci a pořadatel ji potvrdí nástrojem `confirm_early_pickup` nebo klikem.
 - **B-519** — MCP rodiče umí podat žádost o opravu (`request_application_correction`), ale ne ji vzít zpět; přidat `withdraw_change_request` jen pro vlastní čekající žádost. Default: ne, zpět ji vezme rodič v aplikaci a nic z toho neodchází nikomu cizímu.
 
 ## Technický dluh
@@ -90,6 +90,7 @@ Další volné číslo: B-562 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-046** — Integrační testy běží na `postgres:17-alpine`, produkce na Debian `postgres:17`, takže řazení příjmení s diakritikou se může lišit; sjednotit image (nebo ICU collation na sloupcích jmen) a pak napsat test řazení. Default: beze změny.
 - **B-182** — Jednoznačnost variabilního symbolu faktur hlídá jen kontrola před vložením, ne databáze, takže souběžné vystavení ve dvou řadách se stejnými číslicemi ji obejde; normalizovaný sloupec VS s filtrovaným unikátním indexem, nebo zámek řady pořadatele. Default: přijmout.
 - **B-219** — Enum pole starších requestů (`EventType`, `DocumentType`, `Gender`, `Relationship`) přijmou číslo mimo enum; přidat `[EnumDataType]`, guard test a integrační test odmítnutí. Default: beze změny.
+- **B-562** — Čtení textu z PDF pro AI (`PdfTextReader`) nejde uvnitř stránky přerušit: po 15 s volající dostane odpověď bez textu, ale záměrně zacyklený soubor drží jedno ze dvou míst a vlákno do restartu; číst v odděleném procesu, který jde ukončit. Default: přijmout, nástroj je vypnutý, dokud pořadatel nepovolí AI přístup ke všem údajům.
 - **B-385** — Rozpočty MCP (zápisy, e-maily, odpovědi) i jednorázovost `previewToken` žijí v paměti jednoho procesu API a pevná okna na hranici pustí dvojnásobek; před škálováním API na víc instancí je přesunout do sdíleného úložiště (databáze nebo Redis). Default: jedna instance API je podmínkou nasazení AI asistenta.
 - **B-448** — Stavy přihlášky, ve kterých rodič čte informace k akci, vystavit jako sdílenou konstantu v `Tabormat.Shared` a na serveru je testovat přes všechny hodnoty `ApplicationStatus`. Default: klientský test prochází všechny stavy, server hlídá jen `Waitlisted`.
 - **B-489** — Časově citlivé unit testy se `Stopwatch` a absolutním limitem padají pod cizí zátěží: `EmailHtmlLinearTimeTests` proto případ nad limitem měří znovu a platí nejlepší ze tří běhů (kvadratické čtení je pomalé ve všech, nedoběhnuté do 15 s padá hned), ostatní měřit poměrem dvou velikostí vstupu nebo časem CPU a holé běhy mimo `tools/cpu-lock.sh` případně blokovat hookem. Default: tři běhy ponechat, ostatní upravit při příští změně, blokovací hook nezavádět.

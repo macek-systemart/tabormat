@@ -86,7 +86,7 @@ internal static class CustomFieldProposalFields
     [
         new("fieldType", "Typ otázky"),
         new("isRequired", "Povinná odpověď"),
-        new("isSensitive", "Citlivá odpověď (skrytá před AI asistenty)"),
+        new("isSensitive", "Citlivý údaj"),
         .. Update.Where(f => !f.IsSelector),
     ];
 }

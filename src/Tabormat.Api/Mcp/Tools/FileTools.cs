@@ -69,7 +69,7 @@ public sealed class FileTools(
         [Description("Id of the document, of the file or of the attachment; for CustomFieldFile the customFieldId.")] Guid fileId,
         [Description("Id of the application the file belongs to; required for everything but InboxAttachment.")] Guid? applicationId = null,
         [Description("Id of the e-mail the attachment belongs to; required for InboxAttachment.")] Guid? emailId = null,
-        [Description("true returns only the text of a PDF, without the original (for a client that cannot take a large answer).")] bool textOnly = false,
+        [Description("true returns only the text of a PDF, without the original (for a client that cannot take a large answer). A scanned or protected PDF has no text: read it without textOnly.")] bool textOnly = false,
         CancellationToken cancellationToken = default) =>
         host.RunAsync(user, async caller =>
         {

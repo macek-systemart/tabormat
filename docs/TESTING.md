@@ -174,7 +174,8 @@ v `artifacts/ux/`. Náhled frontendu z worktree proti běžícímu stacku: `bash
   a rozlišenou hodnotu do každého čísla a data, zavolá nástroje a pak všechny, které poštu nebo stav pro rodiče otevírají, a hledá je všude,
   kde čte rodič, jiná rodina, veřejnost a v e-mailech včetně PDF. Text, číslo nebo datum od volajícího MCP nebo cizího odesílatele se k rodiči
   ani veřejnosti nesmí dostat bez kliknutí člověka; nový nástroj, který by to dělal, jde jen jako návrh (`propose_*`, `draft_*`). Výstup MCP
-  hlídá allowlist řetězců v `McpOutputTextTests`.
+  hlídá allowlist řetězců v `McpOutputTextTests`. Citlivá hodnota ve výstupu má atribut `McpSensitive` a je v seznamu v `McpToolCatalogTests`;
+  matice čtení běží s vypnutým přístupem AI ke všem údajům, zapnutý stav (vlastník, cizí tenant, log a audity) ověřuje `McpAllDataTests` ve vlastní databázi.
 - **Pošta:** IMAP a POP3 v unit testech přes skriptované servery `ScriptedImapServer`/`ScriptedPop3Server` po pojmenované rouře (antivirus na
   vývojovém stroji filtruje i loopback), integračně skutečný GreenMail v Testcontaineru; nic se neporovnává bajt po bajtu.
 - Že nový test bez opravy selhává, se ověřuje exportem commitu před opravou (`git archive`), nikdy stashem sdíleným s ostatními worktrees.

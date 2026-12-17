@@ -117,7 +117,7 @@ public sealed class CampWriteTools(
 
     [McpServerTool(Name = "update_camp_custom_field", Title = "Upravit vlastní pole", ReadOnly = false, Idempotent = true, Destructive = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(CustomFieldDefinition))]
-    [Description("Changes a custom question of an event: whether the parent must answer and whether the answers are hidden from AI assistants. "
+    [Description("Changes a custom question of an event: whether the parent must answer and whether the answers are hidden from AI assistants (unless the organizer allowed AI access to all data). "
         + "Send only what changes: what you leave out stays as it is, including isSensitive. The type of a question cannot be changed. "
         + "isSensitive can only be turned on here: turning it off is done in the Tabormat app (a call with isSensitive=false for a sensitive question is refused). "
         + "The question itself, its help text, its options, its pattern, its file types, its position and its limits (length, value, day, count, size) are what the parents read in the form: this tool does not write them, propose_custom_field proposes them and the organizer uses the proposal in the Tabormat app." + McpUntrusted.UserData)]
@@ -129,7 +129,7 @@ public sealed class CampWriteTools(
         [Description("Id of the question.")] Guid fieldId,
         [Description("true to remove the help text.")] bool? clearDescription = null,
         [Description("Whether the parent must answer.")] bool? isRequired = null,
-        [Description("true hides the answers from AI assistants; false is refused for a question that is sensitive (the organizer turns it off in the app).")] bool? isSensitive = null,
+        [Description("true hides the answers from AI assistants unless the organizer allowed AI access to all data; false is refused for a question that is sensitive (the organizer turns it off in the app).")] bool? isSensitive = null,
         CancellationToken cancellationToken = default) =>
         host.RunAsOrganizerAsync(user, async (caller, organizerId) =>
         {
