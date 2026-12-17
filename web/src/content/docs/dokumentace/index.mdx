@@ -1,0 +1,43 @@
+---
+title: Návod
+description: Kde v návodu začít jako pořadatel, rodič nebo správce instalace a jak si všechno vyzkoušet v ukázce.
+obrazovky:
+  - /
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
+
+Návod vás krok za krokem provede celým Tabormatem. Obrázky jsou ze skutečné aplikace se smyšlenými údaji.
+
+<DemoScreenshot name="navod-uvod" alt="Úvodní stránka pořadatele s nabídkou akcí, zvýrazněné je tlačítko Přihlásit se" />
+
+## Kde začít
+
+<CardGrid>
+  <Card title="Pořádám akce" icon="pencil">
+    Máte-li Tabormat nainstalovaný, projděte [první spuštění](/dokumentace/prvni-spusteni/) a [založte první akci](/dokumentace/poradatel/akce/). Co vás čeká každý den, ukáže
+    [Přehled](/dokumentace/poradatel/prehled/).
+  </Card>
+  <Card title="Přihlašuji dítě" icon="heart">
+    [Vyberte akci](/dokumentace/rodic/katalog/), [vyplňte přihlášku](/dokumentace/rodic/prihlaska/) a potom ji sledujte v [Mých přihláškách](/dokumentace/rodic/moje-prihlasky/).
+  </Card>
+  <Card title="Starám se o instalaci" icon="setting">
+    Tabormat [nainstalujte](/instalace/), nastavte [poštu](/dokumentace/posta/) a [zálohy](/dokumentace/zalohy/) a hlídejte [aktualizace](/dokumentace/aktualizace/).
+  </Card>
+  <Card title="Jen se rozhlížím" icon="open-book">
+    Většinu návodu si zkusíte v [ukázce](/dokumentace/ukazka/) bez instalace a bez registrace.
+  </Card>
+</CardGrid>
+
+## Od přihlášky k odjezdu
+
+| Krok | Pořadatel | Rodič |
+|---|---|---|
+| 1 | [založí akci a otevře registraci](/dokumentace/poradatel/akce/) | [najde akci](/dokumentace/rodic/katalog/) |
+| 2 | dostane novou přihlášku | [vyplní a odešle přihlášku](/dokumentace/rodic/prihlaska/) |
+| 3 | [přihlášku schválí](/dokumentace/poradatel/detail-prihlasky/#schvalte-přihlášku) a [pošle fakturu](/dokumentace/poradatel/faktury/) | [zaplatí](/dokumentace/rodic/moje-prihlasky/#zaplaťte) |
+| 4 | [zkontroluje dokumenty](/dokumentace/poradatel/dokumenty/) | [nahraje dokumenty](/dokumentace/rodic/moje-prihlasky/#nahrajte-dokument) |
+| 5 | [odbaví děti při nástupu](/dokumentace/poradatel/nastup/) | přiveze dítě |
+
+Nenašli jste odpověď? Podívejte se do [častých otázek](/dokumentace/caste-otazky/).
