@@ -108,7 +108,7 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 - **Pokrytí rout** (`specs/routes-coverage.spec.ts`): každá `@page` je v `routes.ts` a naopak; stará adresa má `redirectsTo`.
 - **Flow a journey testy** (`specs/flows`, `specs/journeys`): role a jejich cesty, e-maily přes Mailpit (`support/mailpit.ts`: odesílatel,
   Reply-To, hlavičky), příchozí pošta jen přes vlastní schránku pořadatele v GreenMailu (`support/greenmail.ts`; `support/inbox.ts`
-  ji pořadateli připojí, doručí do ní zprávu SMTP GreenMailu a počká, až ji API stáhne, kolo každé 2 s), připojení AI přes OAuth klienta bez SDK (`support/oauth.ts`, `callMcpTool`). Co v prohlížeči urychlit nejde
+  ji pořadateli připojí, doručí do ní zprávu SMTP GreenMailu a počká, až ji API stáhne, kolo každé 2 s), připojení AI přes OAuth klienta bez SDK (`support/oauth.ts`, `callMcpTool`, data nástroje `readMcpTool`). Co v prohlížeči urychlit nejde
   (vypršení, souběh), kryjí integrační testy.
 - **Data:** každý test si zakládá vlastní data s prefixem `e2e-` (`support/api.ts`, `support/world.ts`), testy jsou nezávislé. Jediný
   společný stav připraví `global-setup.ts` před prvním testem: organizace instance (nejstarší pořadatel) má uložené zásady OÚ, protože

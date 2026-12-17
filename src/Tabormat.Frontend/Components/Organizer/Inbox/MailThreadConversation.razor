@@ -723,8 +723,9 @@ else
         }
 
         Dispatcher.Dispatch(new InboxUnreadCountRequestedAction(Force: true));
-        _focusTimeline = true;
         await OnMessageDeleted.InvokeAsync(id);
+        // Only now is the message with its button gone from the list; a render before that would find the focus still on the button.
+        _focusTimeline = true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

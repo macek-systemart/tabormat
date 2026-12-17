@@ -846,14 +846,23 @@ test.describe('schránka pořadatele', () => {
       await expect(page.locator('[data-reply-older]')).toHaveCount(0);
     });
 
-    await test.step('smazání jedné zprávy nechá ostatní', async () => {
+    await test.step('smazání jedné zprávy nechá ostatní, odpověď na ni zůstane jako e-mail bez uloženého textu', async () => {
+      await message(ids.middle).locator('[data-thread-message-action="reply"]').click();
+      await page.getByLabel('Text odpovědi').fill('Dobry den, odpoved na druhy dotaz.');
+      await page.locator('[data-inbox-reply-send]').click();
+      await expect(threadMessages(page)).toHaveCount(5);
+      const answer = threadMessages(page).last();
+      await expect(answer.locator('[data-inbox-text]')).toHaveText('Dobry den, odpoved na druhy dotaz.');
       await message(ids.middle).locator('[data-thread-message-action="delete"]').click();
       const confirm = page.getByRole('dialog', { name: 'Smazat jednu zprávu' });
       await expect(confirm).toContainText('Ostatní zprávy konverzace zůstanou.');
       await confirm.locator('[data-confirm]').click();
       await expect(toast(page, 'Zpráva byla smazána.', 'success')).toBeVisible();
+      await expect(page.locator(':focus').locator('[data-thread-messages]'), 'fokus zůstal v konverzaci, ne na začátku stránky').toHaveCount(1);
       await expect(message(ids.middle)).toHaveCount(0);
-      await expect(threadMessages(page)).toHaveCount(3);
+      await expect(threadMessages(page)).toHaveCount(4);
+      await expandMessage(answer);
+      await expect(answer.locator('[data-thread-message-not-stored]')).toContainText('Text tohoto e-mailu není uložený.');
       expect((await listInbox(request, org)).map((item) => item.id).sort()).toEqual([ids.older, ids.newest].sort());
     });
 
