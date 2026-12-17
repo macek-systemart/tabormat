@@ -47,6 +47,11 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   detail je časová osa přijatých i odeslaných zpráv s přílohami u své zprávy, sbalenými citacemi a odpovědí dole. Odpovědět
   jde i na starší zprávu a konverzace se stejným předmětem a adresou se nabídnou jako související.
 - Demo: ve schránce pořadatele jsou dvě konverzace o více zprávách, jedna o faktuře přihlášky a druhá mimo přihlášky.
+- AI asistent: pořadatel může na stránce AI asistent → Nástroje zapnout „Povolit AI přístup ke všem údajům“ (výchozí vypnuto,
+  zapnutí se zapíše do auditu). AI aplikace pak vidí i rodná čísla, pojišťovnu, zdravotní omezení, adresy, poznámky rodičů
+  a odpovědi na citlivé otázky. Platí pro celou instanci, i pro aplikace připojené dřív, a odpovídá za to pořadatel.
+- MCP: nástroj `get_file_content` přečte se zapnutým přístupem dokumenty a soubory přihlášky i přílohy pošty (obrázek, text
+  z PDF s originálem, textový soubor), nejvýš 10 MB.
 - REST API s klíčem: pořadatel na stránce „REST API“ založí klíč pro vlastní program (jen čtení nebo i zápis, volitelná platnost, založení
   s heslem a e-mailem) a kdykoli ho odvolá. Klíč volá tytéž endpointy `api/…` jako aplikace v hlavičce `Authorization: Bearer` nebo `X-Api-Key`.
   Citlivé údaje dostane jen klíč, u kterého to pořadatel zaškrtl; hesla, zálohy, správa klíčů a mazání účtů přes klíč nejdou nikdy.
