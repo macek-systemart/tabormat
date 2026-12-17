@@ -1,15 +1,15 @@
-# ROADMAP — plán vývoje po 1.0
+# ROADMAP — plán vývoje po 1.1
 
-Balíky funkcí, které přijdou po vydání 1.0, v tomto pořadí. Každý balík je jedna vedlejší verze (1.1, 1.2, …).
+Balíky funkcí, které přijdou po vydání 1.1, v tomto pořadí. Každý balík je jedna vedlejší verze (1.2, 1.3, …).
 Termíny nejsou. Hotový balík se z tohoto souboru smaže a jeho funkce popíše `docs/FEATURES.md`; menší odložené
 funkce a technický dluh jsou v `docs/BACKLOG.md`.
 
 | Verze | Balík |
 |---|---|
-| 1.1 | W8 — Přihlásit znovu, sourozenci, pozvánky, validace |
-| 1.2 | W5 — Fakturace zaměstnavateli (FKSP, benefity) a ISDOC |
-| 1.3 | W6 — Banka a doručení faktur |
-| 1.4 | W9 — Po akci |
+| 1.2 | W8 — Přihlásit znovu, sourozenci, pozvánky, validace |
+| 1.3 | W5 — Fakturace zaměstnavateli (FKSP, benefity) a ISDOC |
+| 1.4 | W6 — Banka a doručení faktur |
+| 1.5 | W9 — Po akci |
 
 Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a vratky** (B-322) a **W10 Úrazy, diety a léky**
 (B-323).
@@ -23,7 +23,7 @@ Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a
   číslo, zdravotní údaje, pojišťovna, obsah dokumentů) jen se zapnutým „Povolit AI přístup ke všem údajům“.
 - Vydání se sekcí v `CHANGELOG.md`.
 
-## 1.1 — W8: Přihlásit znovu, sourozenci, pozvánky, validace
+## 1.2 — W8: Přihlásit znovu, sourozenci, pozvánky, validace
 
 - **Přihlásit znovu:** nová přihláška předvyplněná z poslední přihlášky dítěte (dítě, zástupci, kontakty) s nabídkou
   znovupoužití dokumentů. **Přidat sourozence** zkopíruje zástupce.
@@ -41,7 +41,7 @@ Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a
   registrace přijde e-mail a odběr se smaže.
 - **MCP:** `start_application_from_previous`, `send_event_invitation` (náhled a počet), `get_invitation_audience`.
 
-## 1.2 — W5: Fakturace zaměstnavateli (FKSP, benefity) a ISDOC
+## 1.3 — W5: Fakturace zaměstnavateli (FKSP, benefity) a ISDOC
 
 - **Kdo platí** v přihlášce:
   - `PayerType`: rodič, nebo zaměstnavatel (FKSP, benefit);
@@ -60,7 +60,7 @@ Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a
 - **Připravenost:** nový druh položky „plátce“ (B-433).
 - **MCP:** `set_application_payer`, `lookup_company_by_ico` a vystavení po částech v nástroji faktur.
 
-## 1.3 — W6: Banka a doručení faktur
+## 1.4 — W6: Banka a doručení faktur
 
 - **Import výpisu:**
   - formáty GPC/ABO a CSV (FIO, ČS, KB, ČSOB s mapováním sloupců), transakce bez duplicit podle ID transakce;
@@ -77,7 +77,7 @@ Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a
 - **MCP:** `propose_payment_matches` (text CSV do 1 MB), `record_payments_bulk`, `list_undelivered_emails`.
 - Automatické stahování pohybů z FIO API zůstává v backlogu (B-329).
 
-## 1.4 — W9: Po akci
+## 1.5 — W9: Po akci
 
 - **Potvrzení o účasti v PDF:**
   - dítě, datum narození, akce, termín, místo, pořadatel s IČO a adresou, volitelně uhrazená částka;

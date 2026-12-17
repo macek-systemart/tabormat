@@ -6,6 +6,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
 ### Upozornění
 
 - Aktualizace přidá do databáze nastavení polí přihlášky a adresu druhého zástupce a povolí přihlášku bez data narození
@@ -57,6 +59,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
   Citlivé údaje dostane jen klíč, u kterého to pořadatel zaškrtl; hesla, zálohy, správa klíčů a mazání účtů přes klíč nejdou nikdy.
   Změna hesla klíče neruší, stránka po ní řekne, kolik jich dál platí. Popis povolených operací je na `/api/openapi.json`, návod na webu,
   limit nastavuje `RateLimiting__ApiKeyPermitLimit` (120 požadavků za minutu).
+- Návod na webu: každá obrazovka pro pořadatele, rodiče i správu má kapitolu s postupem krok za krokem a skutečnými
+  snímky aplikace. Úvod webu ukazuje aplikaci místo kresby.
 
 ### Změněno
 

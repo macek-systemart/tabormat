@@ -55,7 +55,7 @@ hostingu, takže data dětí a rodičů zůstávají u ní.
 - **Provoz:** jeden image pro `linux/amd64` i `linux/arm64` a PostgreSQL 17, průvodce prvním spuštěním `/setup`,
   klíče vygenerované při prvním startu, světlý i tmavý vzhled.
 
-Co přijde po 1.0, popisuje [plán vývoje](docs/ROADMAP.md). Podrobný stav funkcí je v [docs/FEATURES.md](docs/FEATURES.md).
+Co přijde v dalších verzích, popisuje [plán vývoje](docs/ROADMAP.md). Podrobný stav funkcí je v [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Instalace
 
