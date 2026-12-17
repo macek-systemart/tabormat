@@ -322,6 +322,18 @@ public class ApplicationChangeLogServiceTests
     }
 
     [Test]
+    public async Task TheHistory_SaysThatALongValueWasCut()
+    {
+        _applications.Setup(a => a.GetByIdWithCampAndOrganizerAsync(_application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_application);
+        await Record(new FieldChange("long", "Dlouhé", new string('x', ApplicationChangeLog.ValueMaxLength - 1), new string('y', 2000)));
+        _changes.Setup(c => c.GetLogsByApplicationIdAsync(_application.Id, It.IsAny<CancellationToken>())).ReturnsAsync([.. _added]);
+
+        var item = (await _service.ListAsync(_application.Id, _application.ParentId, isAdmin: false)).Item1!.Single();
+
+        Assert.That((item.OldValue, item.NewValue), Is.EqualTo((new string('x', ApplicationChangeLog.ValueMaxLength - 1), new string('y', ApplicationChangeLog.ValueMaxLength) + "…")));
+    }
+
+    [Test]
     public async Task TheHistory_IsNotGivenToAnotherParent()
     {
         _applications.Setup(a => a.GetByIdWithCampAndOrganizerAsync(_application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_application);

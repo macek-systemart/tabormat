@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
+using Tabormat.Application.Services.InboundMail;
 using Tabormat.Domain.Entities;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
@@ -184,11 +185,14 @@ public class ApplicationChangeLogService(
             Actor = row.Actor,
             FieldLabel = row.FieldLabel,
             // Hidden again where it is given out: a row is never trusted to have dropped its values.
-            OldValue = hideValues ? null : row.OldValue,
-            NewValue = hideValues ? null : row.NewValue,
+            OldValue = hideValues ? null : Shown(row.OldValue),
+            NewValue = hideValues ? null : Shown(row.NewValue),
             ValuesHidden = hideValues,
         };
     }
+
+    // A value that fills the whole column was cut and says so, which the mask of a birth number on its end relies on too.
+    private static string? Shown(string? value) => value?.Length == ApplicationChangeLog.ValueMaxLength ? value + InboundPreview.Ellipsis : value;
 
     private async Task<ChangeNotificationMode> ModeOfAsync(CampApplication application, CancellationToken cancellationToken)
     {

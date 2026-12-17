@@ -513,7 +513,7 @@ public class ApiKeyTests
 
     /// <summary>
     /// A birth number in the mail that was sent, and in the previews: those are cut where their length ends, so a number on that place has neither its length nor its checksum. A stored preview, the start of
-    /// a sent text the database cuts and the preview of the history each end inside one here. Reading with a key marks nothing as read.
+    /// a sent text the database cuts, the preview of the history and a long value of the changes each end inside one here. Reading with a key marks nothing as read.
     /// </summary>
     [Test]
     public async Task ABirthNumberInASentEmail_OrOnTheEndOfAPreview_IsMasked_AndReadingMarksNothing()
@@ -523,8 +523,8 @@ public class ApiKeyTests
         var received = await SeedHtmlEmailAsync(organizer.OrganizerId!.Value, "<p>Dotaz</p>", scenario.CampId, scenario.ApplicationId);
         var answered = await SeedHtmlEmailAsync(organizer.OrganizerId!.Value, "<p>Dotaz</p>", scenario.CampId, scenario.ApplicationId);
         var history = Guid.NewGuid();
-        // The database cuts a sent text at 300 characters; the quoted line is left out of the preview, so the end of the cut is its end.
-        var sentText = "> " + new string('q', 280) + "\nčíslo 1405030033 máme\nzapsané, i 140503/0033.";
+        // The database cuts a sent text at 300 characters, here after the ninth digit; the quoted line is left out of the preview, so the end of the cut is its end.
+        var sentText = "> " + new string('q', 282) + "\nčíslo 1405030033 máme\nzapsané, i 140503/0033.";
         await _factory.WithDbAsync(async db =>
         {
             var question = await db.InboundEmails.SingleAsync(e => e.Id == received);
@@ -537,21 +537,32 @@ public class ApiKeyTests
                 Id = history, ApplicationId = scenario.ApplicationId, Subject = "Přihláška", BodyPreview = (new string('y', 190) + " 1405030033")[..200], BodyText = sentText, AttachmentNames = "1405030033.pdf",
                 EmailType = ApplicationEmailType.Custom, SentAt = later, EmailMessageId = history, ThreadKey = history,
             });
+            db.ApplicationChangeLogs.Add(new ApplicationChangeLog
+            {
+                Id = Guid.NewGuid(), ApplicationId = scenario.ApplicationId, ChangedAt = later, Actor = ChangeActor.Parent, FieldKey = "application.note", FieldLabel = "Vzkaz",
+                OldValue = "Číslo je 140503/0033.", NewValue = (new string('z', 490) + " 1405030033")[..ApplicationChangeLog.ValueMaxLength],
+            });
             await db.SaveChangesAsync();
         });
         var mailbox = $"/api/organizers/{organizer.OrganizerId}/inbox";
         var atApplication = $"/api/applications/{scenario.ApplicationId}/mail-threads";
         var reader = (await organizer.WithApiKeyAsync(_factory)).Client;
 
-        string[] urls = [mailbox, $"{mailbox}/threads", atApplication, $"{atApplication}/{history}", $"/api/applications/{scenario.ApplicationId}/emails", $"{mailbox}/threads/{received}", $"{mailbox}/threads/{answered}"];
+        string[] urls = [mailbox, $"{mailbox}/threads", atApplication, $"{atApplication}/{history}", $"/api/applications/{scenario.ApplicationId}/emails", $"/api/applications/{scenario.ApplicationId}/change-log", $"{mailbox}/threads/{received}", $"{mailbox}/threads/{answered}"];
+        var answers = new List<(string Url, string AsPerson, string WithKey)>();
         foreach (var url in urls)
         {
-            var asPerson = await organizer.Client.GetStringAsync(url);
-            var withKey = await reader.GetStringAsync(url);
-
-            Assert.That(asPerson, Does.Match("140503/?0"), $"{url}: the person reads the number");
-            Assert.That(withKey, Does.Not.Match("140503 ?/? ?[0-9]").And.Contain(McpText.BirthNumberMask), url);
+            answers.Add((url, await organizer.Client.GetStringAsync(url), await reader.GetStringAsync(url)));
         }
+
+        Assert.Multiple(() =>
+        {
+            foreach (var (url, asPerson, withKey) in answers)
+            {
+                Assert.That(asPerson, Does.Match("140503/?0"), $"{url}: the person reads the number");
+                Assert.That(withKey, Does.Not.Match("140503 ?/? ?[0-9]").And.Contain(McpText.BirthNumberMask), url);
+            }
+        });
 
         var threads = (await organizer.Client.GetFromJsonAsync<PaginatedResponse<MailThreadSummaryResponse>>($"{mailbox}/threads"))!.Items;
         Assert.That(threads.Select(thread => (thread.Id, thread.UnreadCount)), Is.EquivalentTo(new[] { (received, 1), (answered, 1) }), "still unread");
