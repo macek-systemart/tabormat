@@ -2,6 +2,7 @@ import { type APIRequestContext, type APIResponse, request as playwrightRequest 
 import * as api from './support/api';
 import { querySql } from './support/db';
 import { E2E } from './support/env';
+import { ensureGoogleSignIn } from './support/google';
 
 // Před prvním testem běhu: organizace instance (nejstarší pořadatel, jehož účet není smazaný) má uložené zásady ochrany osobních
 // údajů. Veřejná stránka /zasady-ochrany-osobnich-udaju ukazuje jen uložené zásady (jinak API odpoví 404), a e2e stack pořadatelů
@@ -13,6 +14,9 @@ import { E2E } from './support/env';
 // Pak zajistí neutrální značku: jediná organizace instance je její značkou (název, logo a barvy v rozvržení i v titulku), s více
 // organizacemi je značka neutrální („Tabormat“, výchozí zelená). Testy s neutrální značkou počítají (titulky „– Tabormat“, barvy) a stack
 // v prázdném stavu má po prvním kroku organizaci jedinou, proto krok založí další, dokud `GET api/system/instance` značku ukazuje.
+//
+// Nakonec zapne přihlášení rodičů přes Google (klient falešného Googlu stacku, support/google.ts): tlačítko „Pokračovat přes Google“ tak vidí
+// všechny specy stejně a flows/google-sign-in ho používá; vypíná ho jen platform-wide spec stránky nastavení a hned ho zase zapne.
 
 const POLICY_API = '/api/legal/privacy-policy';
 const INSTANCE_API = '/api/system/instance';
@@ -29,6 +33,7 @@ export default async function globalSetup() {
     }
     if (res.status() !== 200) await publishInstancePolicy(request, res);
     await ensureNeutralBrand(request);
+    await ensureGoogleSignIn(request);
   } finally {
     await request.dispose();
   }

@@ -21,6 +21,7 @@ const MAP = [
   [15432, 'postgres', 5432],
   [18081, 'greenmail', 8080],
   [13025, 'greenmail', 3025],
+  [18090, 'fake-google', 8080],
 ];
 
 function forward(port, host, targetPort, bindAddress) {

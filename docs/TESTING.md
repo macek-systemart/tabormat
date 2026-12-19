@@ -82,13 +82,13 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 
 ## 3. E2E (Playwright)
 - **Stack:** `bash tools/e2e-stack.sh up` postaví image z kořenového `Dockerfile` (stejný jako produkční, žádná e2e varianta: Tailwind,
-  publish API s frontendem, CSP s hashem importmapy) a spustí Postgres, Mailpit, GreenMail, službu `tabormat` (API i frontend, jeden origin,
+  publish API s frontendem, CSP s hashem importmapy) a spustí Postgres, Mailpit, GreenMail, falešný Google (`fake-google`), službu `tabormat` (API i frontend, jeden origin,
   `ASPNETCORE_ENVIRONMENT=E2E`) a `tabormat-demo`: tentýž image jako veřejné demo (`Demo__Enabled`, vlastní databáze
   `tabormat_demo`, kterou při startu nad prázdnou databází naplní `DemoSeeder`). Vrstvy drží Docker cache, takže změna zdrojů přestaví jen publish. `up` je idempotentní: zdravý
   stack se stejným otiskem vstupů (obsah `src/`, `Directory.*.props`, `global.json`, `Dockerfile`, `deploy/e2e`, i necommitnuté soubory) nechá
   být, jinak přestaví změněné image; `status` řekne, zda běžící stack odpovídá tomuto worktree. Data jsou v tmpfs (včetně `/data`), `down` je
   zahodí; přestavba s jiným otiskem založí znovu i Postgres, aby v databázi nezůstaly řádky se soubory, které zahodila. Porty: aplikace `15081` (frontend i API; `E2E.apiUrl` = `E2E.baseUrl`), demo `15082` (`E2E.demoUrl`), Mailpit `18025`, Postgres `15432`
-  (`support/db.ts`), GreenMail REST `18081` a SMTP `13025`.
+  (`support/db.ts`), GreenMail REST `18081` a SMTP `13025`, falešný Google `18090` (`E2E.fakeGoogleUrl`).
 - **Playwright v kontejneru** (`bash tools/e2e-stack.sh test [argumenty]`): obraz `mcr.microsoft.com/playwright:v<verze>-noble` (verze
   `@playwright/test` z `tests/e2e/package.json`, připnutá), v síti stacku, takže změny sítě hostu (VPN, Wi-Fi, jiné kontejnery) neshazují
   stránky s `net::ERR_NETWORK_CHANGED`. `tools/e2e-forward.mjs` v kontejneru drží stejné `localhost` porty (CORS, cookies, adresy v e-mailech
@@ -108,12 +108,13 @@ Dlouhé běhy (`changed`, `full`, e2e) pouští agent na pozadí a mezitím prac
 - **Pokrytí rout** (`specs/routes-coverage.spec.ts`): každá `@page` je v `routes.ts` a naopak; stará adresa má `redirectsTo`.
 - **Flow a journey testy** (`specs/flows`, `specs/journeys`): role a jejich cesty, e-maily přes Mailpit (`support/mailpit.ts`: odesílatel,
   Reply-To, hlavičky), příchozí pošta jen přes vlastní schránku pořadatele v GreenMailu (`support/greenmail.ts`; `support/inbox.ts`
-  ji pořadateli připojí, doručí do ní zprávu SMTP GreenMailu a počká, až ji API stáhne, kolo každé 2 s), připojení AI přes OAuth klienta bez SDK (`support/oauth.ts`, `callMcpTool`, data nástroje `readMcpTool`). Co v prohlížeči urychlit nejde
+  ji pořadateli připojí, doručí do ní zprávu SMTP GreenMailu a počká, až ji API stáhne, kolo každé 2 s), připojení AI přes OAuth klienta bez SDK (`support/oauth.ts`, `callMcpTool`, data nástroje `readMcpTool`), přihlášení rodičů přes falešný Google
+  (služba `fake-google` z `deploy/e2e/fake-google`, bez závislostí; test na jeho stránce vybere e-mail, `sub` a `hd`, `support/google.ts`). Co v prohlížeči urychlit nejde
   (vypršení, souběh), kryjí integrační testy.
 - **Data:** každý test si zakládá vlastní data s prefixem `e2e-` (`support/api.ts`, `support/world.ts`), testy jsou nezávislé. Jediný
   společný stav připraví `global-setup.ts` před prvním testem: organizace instance (nejstarší pořadatel) má uložené zásady OÚ, protože
   veřejná stránka zásad ukazuje jen uložené (prázdný stack ji založí, staršímu stacku zásady uloží za ni), a instance má aspoň dvě organizace,
-  takže značka je neutrální (titulky „– Tabormat“, výchozí zelená); značku podstrčí odpověďmi API jen `flows/branding`. Výjimky
+  takže značka je neutrální (titulky „– Tabormat“, výchozí zelená), a přihlášení přes Google je zapnuté s klientem falešného Googlu; značku podstrčí odpověďmi API jen `flows/branding`. Výjimky
   z kontrol (`allowStatus`, `allowConsole`) jen pro chybu, kterou test vyvolává, s komentářem. Stránky s `iframe[sandbox]` povolují hlášku
   Chromia přes `allowSandboxFrameNotice`; axe takové rámy vynechá a jejich název kontroluje `seriousA11yViolations` sama (`frame-title`).
 - **První nastavení:** `flows/setup` projde průvodce `/setup` na e2e stacku (token `E2E.setupToken` = `Setup__Token` v `deploy/e2e/compose.yml`,

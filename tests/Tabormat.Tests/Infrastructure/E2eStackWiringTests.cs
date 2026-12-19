@@ -31,7 +31,7 @@ public class E2eStackWiringTests
     {
         var compose = Read("deploy/e2e/compose.yml");
         var published = new List<(int Port, string Service, int TargetPort)>();
-        foreach (var service in new[] { "postgres", "mailpit", "greenmail", "tabormat", "tabormat-demo" })
+        foreach (var service in new[] { "postgres", "mailpit", "greenmail", "tabormat", "tabormat-demo", "fake-google" })
         {
             foreach (Match m in Regex.Matches(Service(compose, service), @"(?m)^\s+-\s+""127\.0\.0\.1:(?<host>\d+):(?<container>\d+)""\s*$"))
             {

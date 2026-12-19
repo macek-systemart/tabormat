@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E2E stack (deploy/e2e/compose.yml): tabormat (API i frontend v jednom image z kořenového Dockerfile), tabormat-demo (tentýž image jako veřejné
-# demo, port 15082), postgres, mailpit, greenmail.
+# demo, port 15082), postgres, mailpit, greenmail, fake-google (falešný Google pro přihlášení rodičů, port 18090).
 #   bash tools/e2e-stack.sh up             — build image z kořenového Dockerfile + start, čeká na zdravou aplikaci; idempotentní (viz níže)
 #   bash tools/e2e-stack.sh status         — běží stack? odpovídá otisk nasazeného stacku vstupům v tomto worktree? (exit 0 jen když ano)
 #   bash tools/e2e-stack.sh test [args]    — Playwright v kontejneru proti stacku z tohoto worktree (args = argumenty `playwright test`), pod výhradním

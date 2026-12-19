@@ -14,6 +14,8 @@ const targets = {
     mailpitUrl: 'http://localhost:18025',
     // Postgres e2e stacku (publikovaný jen na 127.0.0.1, data v tmpfs) — viz support/db.ts.
     dbUrl: 'postgres://tabormat:tabormat-e2e@127.0.0.1:15432/tabormat',
+    // Falešný Google stacku (služba fake-google, deploy/e2e/fake-google/server.mjs): stránka výběru účtu, kam aplikace pošle prohlížeč.
+    fakeGoogleUrl: 'http://localhost:18090',
   },
   demo: {
     baseUrl: 'https://demo.tabormat.cz',
@@ -21,6 +23,7 @@ const targets = {
     demoUrl: 'https://demo.tabormat.cz',
     mailpitUrl: '',
     dbUrl: '',
+    fakeGoogleUrl: '',
   },
 } as const;
 
@@ -39,6 +42,7 @@ export const E2E = {
   demoUrl: process.env.E2E_DEMO_URL ?? selected.demoUrl,
   mailpitUrl: process.env.E2E_MAILPIT_URL ?? selected.mailpitUrl,
   dbUrl: process.env.E2E_DB_URL ?? selected.dbUrl,
+  fakeGoogleUrl: selected.fakeGoogleUrl,
   password: 'E2e-Heslo-123!',
   // Podpisový klíč JWT e2e stacku (JwtSettings__SecretKey v deploy/e2e/compose.yml) — jen pro vyrobení opravdu
   // prošlého access tokenu (support/auth.ts). Mimo lokální stack se nepoužívá.

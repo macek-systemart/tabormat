@@ -16,6 +16,8 @@ export interface ProblemOptions {
   allowStatus?: Array<{ urlPart: string; status: number }>;
   /** Texty konzolových chyb, které test záměrně vyvolává. */
   allowConsole?: RegExp[];
+  /** Další originy, na které test záměrně posílá prohlížeč (falešný Google stacku); jinak je každý požadavek mimo aplikaci problém. */
+  allowOrigins?: string[];
 }
 
 export interface ProblemWatcher {
@@ -24,6 +26,8 @@ export interface ProblemWatcher {
   allowStatus(urlPart: string, status: number): void;
   /** Povolí konzolovou chybu, kterou test záměrně vyvolává (vždy s komentářem proč). */
   allowConsole(pattern: RegExp): void;
+  /** Povolí požadavky na další origin, kam test záměrně posílá prohlížeč (vždy s komentářem proč). */
+  allowOrigin(url: string): void;
   assertClean(): void;
   /** Přestane poslouchat (stránka, která přežívá víc testů, viz support/screenHost.ts); nalezené problémy zůstávají v `problems`. */
   stop(): void;
@@ -59,7 +63,9 @@ export function watchForProblems(page: Page, options: ProblemOptions = {}): Prob
     const url = req.url();
     if (url.startsWith('data:') || url.startsWith('blob:')) return;
     const origin = new URL(url).origin;
-    if (!origins.includes(origin)) problems.push(`foreign request: ${url}`);
+    if (!origins.includes(origin) && !options.allowOrigins?.some((allowed) => new URL(allowed).origin === origin)) {
+      problems.push(`foreign request: ${url}`);
+    }
   };
   page.on('console', onConsole);
   page.on('pageerror', onPageError);
@@ -74,6 +80,9 @@ export function watchForProblems(page: Page, options: ProblemOptions = {}): Prob
     },
     allowConsole(pattern) {
       (options.allowConsole ??= []).push(pattern);
+    },
+    allowOrigin(url) {
+      (options.allowOrigins ??= []).push(url);
     },
     assertClean() {
       expect(problems, 'konzole, síť a cizí požadavky musí být čisté').toEqual([]);

@@ -340,7 +340,7 @@ function select({ files, base = null, it = null, e2e = null }) {
 
   const runs = [];
   // Specy projektu platform-wide (PLATFORM_WIDE v tests/e2e/playwright.config.ts): mění nastavení celé instance, běží až po ostatních.
-  const platformWideSpec = /flows\/(one-day-event|ai-settings)\.spec\.ts$/;
+  const platformWideSpec = /flows\/(one-day-event|ai-settings|google-sign-in-settings)\.spec\.ts$/;
   const desktopSpecs = specs.filter(
     (s) => !/^specs\/(spa\/screens|demo-smoke|routes-coverage)\.spec\.ts$/.test(s) && !platformWideSpec.test(s) && !demoSpec.test(s),
   );

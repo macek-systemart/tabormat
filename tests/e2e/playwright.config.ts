@@ -17,7 +17,7 @@ import { GLOBAL_TIMEOUT_MS, scaled, workersFromEnv } from './support/timeouts';
 // Výstupy jdou do gitignored složek: test-results/, playwright-report/, ../../artifacts/e2e/.
 
 const DEMO_SMOKE = /demo-smoke\.spec\.ts/;
-const PLATFORM_WIDE = /flows[\\/](one-day-event|ai-settings)\.spec\.ts/;
+const PLATFORM_WIDE = /flows[\\/](one-day-event|ai-settings|google-sign-in-settings)\.spec\.ts/;
 const SCREENS_DEEP_LINK = /specs[\\/]screens\.spec\.ts/;
 const SCREENS_SPA = /spa[\\/]screens\.spec\.ts/;
 const DEMO = /specs[\\/]demo[\\/]/;
@@ -69,7 +69,7 @@ const localProjects: Project[] = [
   {
     // B-234: specy, které mění typy akcí celé platformy (katalog), běží až po ostatních projektech,
     // aby slovo „tábory / akce“ v jiných specech nezávodilo s jejich dočasnou akcí. Totéž nastavení AI asistenta instance:
-    // vypnutý AI asistent nebo nástroj by shodil specy, které MCP volají.
+    // vypnutý AI asistent nebo nástroj by shodil specy, které MCP volají. A přihlášení přes Google: stránka nastavení ho vypne a zase zapne.
     name: 'platform-wide',
     testMatch: PLATFORM_WIDE,
     dependencies: ['meta', 'desktop-light', 'mobile-dark'],
