@@ -159,6 +159,8 @@
                 </div>
             </EditForm>
 
+            <GoogleSignInButton ReturnUrl="@CurrentPath" />
+
             <div class="text-center text-sm">
                 <a href="@ForgotPasswordUrl" class="text-link hover:underline font-medium">
                     Zapomněli jste heslo?
@@ -225,6 +227,8 @@
                 </div>
                 </fieldset>
             </EditForm>
+
+            <GoogleSignInButton ReturnUrl="@CurrentPath" />
         }
     </div>
     }
@@ -258,6 +262,9 @@
     private bool _isDemo;
     private ElementReference _loginSubmit;
     private bool _focusLogin;
+
+    // The sign-in with Google returns to this application.
+    private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
 
     // The way back from the forgotten password leads to the login, which then returns to this application.
     private string ForgotPasswordUrl =>

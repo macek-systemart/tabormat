@@ -1,0 +1,82 @@
+@namespace Tabormat.Frontend.Components.Auth
+
+@using Tabormat.Frontend.ApiClient
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Components.Feedback
+@using Tabormat.Frontend.Services
+@using Tabormat.Shared.DTOs
+
+@inject ITabormatApiClient ApiClient
+@inject IGoogleSignInStash Stash
+@inject NavigationManager Navigation
+
+@* The button of GoogleSignInButton, rendered only where the sign-in with Google is on. A click asks the server for the address of Google's page, keeps the
+   binding of this tab and leaves for Google; the way back is the page /auth/google. *@
+<div class="space-y-4" data-google-sign-in>
+    <div class="flex items-center gap-3 text-sm text-text-muted" aria-hidden="true">
+        <span class="h-px flex-1 bg-border"></span>
+        <span>nebo</span>
+        <span class="h-px flex-1 bg-border"></span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-google-sign-in-error />
+    }
+
+    @* Google's branding for the button (colours in Styles/app.css, .google-sign-in-button) with the coloured "G". *@
+    <button type="button"
+            class="google-sign-in-button w-full h-12 rounded-lg font-semibold text-base cursor-pointer focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-3 disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled="@_busy"
+            data-google-sign-in-button
+            @onclick="StartAsync">
+        <GoogleMark />
+        <span>@(_busy ? "Přesměrování na Google…" : GoogleSignInButton.Text)</span>
+    </button>
+</div>
+
+@code {
+    /// <summary>The page of the application to return to after the sign-in (only a path of the application is kept, the server checks it again).</summary>
+    [Parameter]
+    public string? ReturnUrl { get; set; }
+
+    private bool _busy;
+    private string? _error;
+
+    private async Task StartAsync()
+    {
+        _busy = true;
+        _error = null;
+        GoogleSignInStartResponse start;
+        try
+        {
+            start = await ApiClient.StartGoogleSignInAsync(new GoogleSignInStartRequest { ReturnUrl = SafeReturnUrl.OrNull(ReturnUrl) });
+        }
+        catch (ApiException ex) when (ex.StatusCode == 429)
+        {
+            _error = ApiServerError.AuthRateLimited;
+            _busy = false;
+            return;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, GoogleSignInErrors.FailedText).Message;
+            _busy = false;
+            return;
+        }
+
+        try
+        {
+            await Stash.SaveAsync(start.Binding, link: false);
+        }
+        catch (Exception)
+        {
+            _error = GoogleSignInButton.StorageBlockedText;
+            _busy = false;
+            return;
+        }
+
+        // The button stays off: the browser is leaving for Google.
+        Navigation.NavigateTo(start.AuthorizationUrl, forceLoad: true);
+    }
+}

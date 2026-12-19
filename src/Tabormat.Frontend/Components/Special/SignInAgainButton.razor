@@ -1,0 +1,37 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+@* A step that an account without a password confirms with a recent sign-in (deleting the account, the first password, linking Google, connecting an AI
+   application) after the 15 minutes passed: the user signs out and in again, and the sign-in brings him back to this page. *@
+<button type="button" class="@Class" data-sign-in-again @onclick="SignInAgain">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+    Přihlásit se znovu
+</button>
+
+@code {
+    public const string SecondaryClass =
+        "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg border border-border bg-bg-card text-text-primary font-semibold text-sm " +
+        "cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5 focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all";
+
+    [Parameter]
+    public string Class { get; set; } = SecondaryClass;
+
+    private void SignInAgain()
+    {
+        // The address of this page without its fragment: the fragment holds nothing to come back to.
+        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        var hash = current.IndexOf('#');
+        if (hash >= 0)
+        {
+            current = current[..hash];
+        }
+
+        Dispatcher.Dispatch(new LogoutAction());
+        Navigation.NavigateTo($"/auth/login?returnUrl={Uri.EscapeDataString(current)}");
+    }
+}

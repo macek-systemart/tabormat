@@ -1,0 +1,265 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@using Tabormat.Frontend.Auth
+
+@inject ITabormatApiClient ApiClient
+@inject IGoogleSignInStash Stash
+@inject INotificationService NotificationService
+@inject NavigationManager Navigation
+@inject TabormatAuthStateProvider AuthStateProvider
+
+@* "Přihlašovací metody" on the page Heslo a účet of a parent: the password (an account made by Google sets its first one here) and the Google account (linked,
+   linked here, or unlinked). The steps that give the account a new way in want a recent sign-in, 15 minutes like the consent to an AI application: an older
+   session offers „Přihlásit se znovu“ instead. *@
+<section class="bg-bg-card rounded-xl border border-border p-6 md:p-8 space-y-5" aria-labelledby="sign-in-methods-title" data-sign-in-methods>
+    <div class="space-y-1">
+        <h2 id="sign-in-methods-title" class="text-xl font-bold text-text-primary">Přihlašovací metody</h2>
+        <p class="text-sm text-text-secondary">Jak se do svého účtu přihlašujete.</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(GoogleError))
+    {
+        <Alert Variant="Alert.AlertVariant.Warning" Message="@GoogleError" data-google-error />
+    }
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-sign-in-methods-error />
+    }
+
+    @if (IsDemo)
+    {
+        <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.Accounts" data-demo-notice />
+    }
+
+    <div class="space-y-3" data-sign-in-method="password">
+        <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined text-[22px] text-text-secondary" aria-hidden="true">password</span>
+            <div class="min-w-0">
+                <p class="font-semibold text-text-primary">Heslo</p>
+                <p class="text-sm text-text-secondary" data-password-state>
+                    @(Methods.HasPassword ? "Nastavené. Změníte ho ve formuláři výše." : "Účet zatím nemá heslo, přihlašujete se přes Google.")
+                </p>
+            </div>
+        </div>
+
+        @if (!Methods.HasPassword)
+        {
+            @if (!Methods.RecentSignIn)
+            {
+                <p class="text-sm text-text-secondary" data-set-password-reauth>Heslo si nastavíte do 15 minut po přihlášení. Přihlaste se prosím znovu.</p>
+                <SignInAgainButton />
+            }
+            else if (!_settingPassword)
+            {
+                <button type="button" class="@SecondaryButtonClass" disabled="@IsDemo" data-set-password-open @onclick="() => _settingPassword = true">
+                    Nastavit heslo
+                </button>
+            }
+            else
+            {
+                <EditForm novalidate Model="_password" OnValidSubmit="SetPasswordAsync" FormName="setPasswordForm" data-set-password-form>
+                    <div class="space-y-4">
+                        <TextInput Label="Nové heslo"
+                                   Autocomplete="new-password"
+                                   Type="password"
+                                   Placeholder="Minimálně 8 znaků"
+                                   Value="@_password.NewPassword"
+                                   ValueChanged="@((string? v) => _password.NewPassword = v ?? string.Empty)"
+                                   Required="true"
+                                   ErrorMessage="@_newPasswordError"
+                                   Disabled="@_busy" />
+                        <TextInput Label="Potvrzení hesla"
+                                   Autocomplete="new-password"
+                                   Type="password"
+                                   Placeholder="Zopakujte heslo"
+                                   Value="@_password.ConfirmPassword"
+                                   ValueChanged="@((string? v) => _password.ConfirmPassword = v ?? string.Empty)"
+                                   Required="true"
+                                   ErrorMessage="@_confirmError"
+                                   Disabled="@_busy" />
+                    </div>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <button type="submit" class="@PrimaryButtonClass" disabled="@_busy" data-set-password-save>
+                            @(_busy ? "Ukládání…" : "Uložit heslo")
+                        </button>
+                        <button type="button" class="@SecondaryButtonClass" disabled="@_busy" @onclick="CancelPassword">Zrušit</button>
+                    </div>
+                </EditForm>
+            }
+        }
+    </div>
+
+    @if (Methods.GoogleLinked || Methods.GoogleAvailable)
+    {
+        <div class="space-y-3 border-t border-border pt-5" data-sign-in-method="google">
+            <div class="flex items-start gap-3">
+                <GoogleMark Class="size-[22px] shrink-0" />
+                <div class="min-w-0">
+                    <p class="font-semibold text-text-primary">Google</p>
+                    <p class="text-sm text-text-secondary" data-google-state>
+                        @(Methods.GoogleLinked ? "Propojený, můžete se přihlásit přes Google." : "Nepropojený.")
+                    </p>
+                </div>
+            </div>
+
+            @if (Methods.GoogleLinked)
+            {
+                @if (Methods.HasPassword)
+                {
+                    <button type="button" class="@SecondaryButtonClass" disabled="@(_busy || IsDemo)" data-google-unlink @onclick="() => _unlinkOpen = true">
+                        Odpojit Google
+                    </button>
+                }
+                else
+                {
+                    <p class="text-sm text-text-muted" data-google-unlink-needs-password>Odpojit Google půjde, až si nastavíte heslo, jinak byste se do účtu nepřihlásili.</p>
+                }
+            }
+            else if (!Methods.RecentSignIn)
+            {
+                <p class="text-sm text-text-secondary" data-google-link-reauth>Propojení začnete do 15 minut po přihlášení. Přihlaste se prosím znovu.</p>
+                <SignInAgainButton />
+            }
+            else
+            {
+                <button type="button" class="@SecondaryButtonClass" disabled="@(_busy || IsDemo)" data-google-link @onclick="LinkAsync">
+                    @(_busy ? "Přesměrování na Google…" : "Propojit s Googlem")
+                </button>
+            }
+        </div>
+    }
+</section>
+
+<ConfirmDialog IsOpen="@_unlinkOpen"
+               IsOpenChanged="@((bool open) => _unlinkOpen = open)"
+               Title="Odpojit Google?"
+               Message="Přes Google se pak do účtu nepřihlásíte, jen e-mailem a heslem. Propojit ho můžete znovu."
+               ConfirmText="Odpojit"
+               OnConfirm="UnlinkAsync" />
+
+@code {
+    [Parameter, EditorRequired]
+    public SignInMethodsResponse Methods { get; set; } = null!;
+
+    /// <summary>The reason of a refused linking, which Google's return brought in the fragment of this page.</summary>
+    [Parameter]
+    public string? GoogleError { get; set; }
+
+    [Parameter]
+    public bool IsDemo { get; set; }
+
+    /// <summary>The methods changed (a password set, Google unlinked): the page reads them again.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private const string PrimaryButtonClass =
+        "inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-lg bg-primary text-on-primary text-sm font-bold cursor-pointer hover:bg-primary/90 " +
+        "focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string SecondaryButtonClass =
+        "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg border border-border bg-bg-card text-text-primary text-sm font-semibold cursor-pointer " +
+        "hover:bg-gray-50 dark:hover:bg-white/5 focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private readonly NewPasswordModel _password = new();
+    private bool _settingPassword;
+    private string? _newPasswordError;
+    private string? _confirmError;
+    private bool _busy;
+    private bool _unlinkOpen;
+    private string? _error;
+
+    private void CancelPassword()
+    {
+        _settingPassword = false;
+        _password.NewPassword = _password.ConfirmPassword = string.Empty;
+        _newPasswordError = _confirmError = null;
+    }
+
+    private async Task SetPasswordAsync()
+    {
+        _newPasswordError = _password.NewPassword.Length < 8 ? "Heslo musí mít alespoň 8 znaků." : null;
+        _confirmError = _password.NewPassword != _password.ConfirmPassword ? "Hesla se neshodují." : null;
+        if (_newPasswordError is not null || _confirmError is not null || IsDemo)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var session = await ApiClient.SetPasswordAsync(new SetPasswordRequest { NewPassword = _password.NewPassword });
+            // The other sessions ended, this one goes on with the new pair (like a change of the password).
+            await AuthStateProvider.UpdateTokensAsync(session.Token, session.RefreshToken);
+            CancelPassword();
+            NotificationService.ShowSuccess("Heslo je nastavené. Přihlásíte se jím i přes Google.");
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Heslo se nepodařilo nastavit. Zkuste to prosím znovu.").Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task LinkAsync()
+    {
+        _busy = true;
+        _error = null;
+        GoogleSignInStartResponse start;
+        try
+        {
+            start = await ApiClient.StartGoogleLinkAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, GoogleSignInErrors.FailedText).Message;
+            _busy = false;
+            return;
+        }
+
+        try
+        {
+            await Stash.SaveAsync(start.Binding, link: true);
+        }
+        catch (Exception)
+        {
+            _error = GoogleSignInButton.StorageBlockedText;
+            _busy = false;
+            return;
+        }
+
+        Navigation.NavigateTo(start.AuthorizationUrl, forceLoad: true);
+    }
+
+    private async Task UnlinkAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await ApiClient.UnlinkGoogleAsync();
+            NotificationService.ShowSuccess("Google je odpojený.");
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Google se nepodařilo odpojit. Zkuste to prosím znovu.").Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class NewPasswordModel
+    {
+        public string NewPassword { get; set; } = string.Empty;
+
+        public string ConfirmPassword { get; set; } = string.Empty;
+    }
+}

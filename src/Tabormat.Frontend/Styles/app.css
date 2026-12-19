@@ -470,3 +470,28 @@ input[type="radio"]:checked {
 @source "../**/*.razor";
 @source "../**/*.cs";
 @source "../**/*.html";
+
+/* ── The button of the sign-in with Google (GoogleSignInLauncher) ─ */
+/* Google's branding asks for its own colours, not the brand of the instance: white fill, a 1 px #747775 edge and #1F1F1F text, in the dark
+   theme #131314, #8E918F and #E3E3E3. Kept here rather than as arbitrary colours in the markup, where text colours are tokens only. */
+@layer components {
+  .google-sign-in-button {
+    background-color: #ffffff;
+    border: 1px solid #747775;
+    color: #1f1f1f;
+  }
+
+  .google-sign-in-button:hover:not(:disabled) {
+    background-color: #f2f2f2;
+  }
+
+  .dark .google-sign-in-button {
+    background-color: #131314;
+    border-color: #8e918f;
+    color: #e3e3e3;
+  }
+
+  .dark .google-sign-in-button:hover:not(:disabled) {
+    background-color: #232324;
+  }
+}

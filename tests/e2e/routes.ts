@@ -30,6 +30,8 @@ export const ROUTES: RouteSpec[] = [
   { template: '/auth/login', role: 'anonymous', title: 'Přihlášení' },
   { template: '/auth/register', role: 'anonymous', title: 'Registrace' },
   { template: '/auth/forgot-password', role: 'anonymous', title: 'Zapomenuté heslo' },
+  // Návrat od Googlu: bez lístku a vazby záložky stránka řekne, že přihlášení tu dokončit nejde; celé přihlášení projde flows/google-sign-in.
+  { template: '/auth/google', role: 'anonymous', title: 'Přihlášení přes Google' },
   // Token odkazu na reset hesla nese fragment (#), který prohlížeč serveru neposílá (B-155).
   { template: '/auth/reset-password', role: 'anonymous', title: 'Nové heslo', query: '#token=e2e-invalid-token' },
   // Odkaz z e-mailu s kódem registrace (D-059): e-mail a kód nese fragment (#), bez něj stránka řekne, že je odkaz neúplný;

@@ -57,6 +57,9 @@ public static class FrontendServiceCollectionExtensions
         // The id of the request the consent page of the AI connection decides (held by js/consent-boot.js for this tab only, D-118).
         services.AddSingleton<IConsentRequestStash, ConsentRequestStash>(); // the singleton session provider clears it at logout
 
+        // The binding of a sign-in with Google to the tab that started it (sessionStorage), sent with the ticket of Google's return.
+        services.AddScoped<IGoogleSignInStash, GoogleSignInStash>();
+
         // Whether the consent page has the user's attention (visible, focused for half a second): no decision before that, against DoubleClickjacking (D-119).
         services.AddScoped<IConsentAttention, ConsentAttention>();
 

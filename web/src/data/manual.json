@@ -2,6 +2,7 @@
   "withoutChapter": {
     "/not-found": "Stránka, která neexistuje: vysvětlí se sama a odkáže na úvodní stránku.",
     "/design-tokens": "Ukázka barev a komponent pro vývojáře aplikace, v menu není.",
+    "/auth/google": "Přechodová stránka návratu od Googlu: dokončí přihlášení a hned pošle dál, nebo řekne, proč to nejde.",
     "/organizer/sign-in": "Kapitola prihlaseni-rodicu zatím jen popisuje postup; obrazovku se screenshoty dostane s návodem k vydání."
   }
 }

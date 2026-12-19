@@ -1,0 +1,30 @@
+@namespace Tabormat.Frontend.Components.Auth
+
+@inject IInstanceFeatures Features
+
+@* The sign-in (and the registration, it is the same step) of a parent with Google, below the form of the e-mail and the password. Only when the organizer has
+   set the Google client up and not on the public demo, which signs nobody up. Everything the button needs is in GoogleSignInLauncher, which exists only then. *@
+@if (_available)
+{
+    <GoogleSignInLauncher ReturnUrl="@ReturnUrl" />
+}
+
+@code {
+    /// <summary>The page of the application to return to after the sign-in (only a path of the application is kept, the server checks it again).</summary>
+    [Parameter]
+    public string? ReturnUrl { get; set; }
+
+    /// <summary>One text for the sign-in and the registration: Google's own wording, the same step opens an account or makes one.</summary>
+    public const string Text = "Pokračovat přes Google";
+
+    public const string StorageBlockedText =
+        "Prohlížeč nedovolil stránce uložit si údaj o přihlášení, proto se přes Google přihlásit nedá. Přihlaste se e-mailem a heslem.";
+
+    private bool _available;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var features = await Features.GetAsync();
+        _available = features.GoogleSignIn && features.Demo is null;
+    }
+}

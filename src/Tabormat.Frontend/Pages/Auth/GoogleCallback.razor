@@ -1,0 +1,147 @@
+@page "/auth/google"
+@layout PublicLayout
+@implements IDisposable
+
+@using Tabormat.Frontend.Auth
+@using Tabormat.Frontend.Store.Auth
+@using Fluxor
+
+@inject IState<AuthState> AuthState
+@inject IDispatcher Dispatcher
+@inject NavigationManager Navigation
+@inject ITabormatApiClient ApiClient
+@inject IGoogleSignInStash Stash
+@inject INotificationService NotificationService
+
+<AppPageTitle Text="Přihlášení přes Google" />
+
+@* The way back from Google: the server sends the browser here with a one-time ticket in the fragment (/auth/google#ticket=…). The page takes the ticket out of
+   the address at once, takes the binding this tab kept when it left for Google, and trades both for the session (a sign-in) or for the link of the signed-in
+   account (a linking started in Heslo a účet). Whatever went wrong on the way to Google's page came back to the sign-in page as a code, not here. *@
+<div class="space-y-6" data-google-complete>
+    <div class="text-center">
+        <h1 class="text-xl font-bold text-text-primary">@(_link ? "Propojení s Googlem" : "Přihlášení přes Google")</h1>
+    </div>
+
+    @if (_error is null)
+    {
+        <div class="flex items-center justify-center gap-3 text-sm text-text-secondary" role="status" data-google-complete-progress>
+            <span class="inline-block size-4 border-2 border-current/30 border-t-current rounded-full animate-spin" aria-hidden="true"></span>
+            <span>@(_link ? "Dokončujeme propojení…" : "Dokončujeme přihlášení…")</span>
+        </div>
+    }
+    else
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" data-google-complete-error />
+        <div class="flex justify-center text-sm">
+            <a href="@BackUrl" class="inline-flex items-center min-h-11 text-link hover:underline font-medium" data-google-complete-back>
+                @(_link ? "Zpět na Heslo a účet" : "Zpět na přihlášení")
+            </a>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The tab has no binding (another browser or tab, the storage was cleared) or the address no ticket.</summary>
+    public const string NotThisTabText = "Přihlášení přes Google se v této záložce dokončit nedá. Začněte ho prosím znovu.";
+
+    public const string LinkedText = "Účet Google je propojený. Příště se můžete přihlásit i přes Google.";
+
+    private bool _link;
+    private string? _error;
+    private string? _target;
+
+    private string BackUrl => _link ? "/auth/change-password" : "/auth/login";
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthState.StateChanged += OnAuthStateChanged;
+
+        // Both are taken before anything is awaited on the network, so neither stays behind (in the address bar, in the history, in the tab).
+        var ticket = ReadTicket();
+        var stashed = await Stash.TakeAsync();
+        _link = stashed?.Link == true;
+        if (ticket is null || stashed is null)
+        {
+            _error = NotThisTabText;
+            return;
+        }
+
+        var request = new GoogleSignInCompleteRequest { Ticket = ticket, Binding = stashed.Binding };
+        if (_link)
+        {
+            await CompleteLinkAsync(request);
+            return;
+        }
+
+        try
+        {
+            var response = await ApiClient.CompleteGoogleSignInAsync(request);
+            _target = PostLoginRedirect.TargetFor(response.Role.ToString(), SafeReturnUrl.OrNull(response.ReturnUrl));
+            // Signs in like the verification of an e-mail: the tokens are stored and the state follows; OnAuthStateChanged goes on to the target.
+            Dispatcher.Dispatch(new EmailVerifiedAction(response));
+        }
+        catch (ApiException ex) when (ex.StatusCode == 429)
+        {
+            _error = ApiServerError.AuthRateLimited;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, GoogleSignInErrors.FailedText).Message;
+        }
+    }
+
+    private async Task CompleteLinkAsync(GoogleSignInCompleteRequest request)
+    {
+        try
+        {
+            await ApiClient.CompleteGoogleLinkAsync(request);
+            NotificationService.ShowSuccess(LinkedText);
+            Navigation.NavigateTo("/auth/change-password", new NavigationOptions { ReplaceHistoryEntry = true });
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+            // The session ended while the browser was at Google: the linking belongs to the account that started it, so it is started again after a sign-in.
+            _error = "Mezitím jste se odhlásili. Přihlaste se a propojení s Googlem začněte znovu v Heslo a účet.";
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, GoogleSignInErrors.FailedText).Message;
+        }
+    }
+
+    private void OnAuthStateChanged(object? sender, EventArgs e)
+    {
+        if (_target is not null && AuthState.Value.IsAuthenticated)
+        {
+            var target = _target;
+            _target = null;
+            Navigation.NavigateTo(target, new NavigationOptions { ReplaceHistoryEntry = true });
+        }
+    }
+
+    /// <summary>The ticket from the fragment (null without one); the fragment is then removed from the address bar.</summary>
+    private string? ReadTicket()
+    {
+        var fragment = new Uri(Navigation.Uri).Fragment.TrimStart('#');
+        if (string.IsNullOrEmpty(fragment))
+        {
+            return null;
+        }
+
+        string? ticket = null;
+        foreach (var pair in fragment.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = pair.IndexOf('=');
+            if (separator > 0 && pair[..separator] == "ticket")
+            {
+                ticket = Uri.UnescapeDataString(pair[(separator + 1)..]).Trim();
+            }
+        }
+
+        Navigation.NavigateTo("/auth/google", new NavigationOptions { ReplaceHistoryEntry = true });
+        return string.IsNullOrEmpty(ticket) ? null : ticket;
+    }
+
+    public void Dispose() => AuthState.StateChanged -= OnAuthStateChanged;
+}

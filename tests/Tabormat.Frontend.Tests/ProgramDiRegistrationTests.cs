@@ -52,6 +52,7 @@ public class ProgramDiRegistrationTests
         yield return Service<IInstanceFeatures, InstanceFeatures>();
         yield return Service<IThemeService, ThemeService>();
         yield return Service<IConsentRequestStash, ConsentRequestStash>();
+        yield return Service<IGoogleSignInStash, GoogleSignInStash>();
         yield return Service<ApiUrlProvider, ApiUrlProvider>();
         yield return Service<HttpClient, HttpClient>();
         yield return Service<IAuthorizationService, IAuthorizationService>();

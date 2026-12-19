@@ -177,7 +177,20 @@
 
         <AiDataScope data-consent-never />
 
-        @if (_passwordRequired)
+        @if (_signInAgain)
+        {
+            @* An account made by Google has no password to give (D-119): only a new sign-in approves after the 15 minutes. The sign-out ends this request with
+               the session, so the connection is started again from the AI application. *@
+            <section class="@CardClass" aria-labelledby="consent-sign-in-again" data-consent-sign-in-again>
+                <h2 id="consent-sign-in-again" class="text-lg font-bold text-text-primary">Potvrzení přihlášením</h2>
+                <p class="text-sm text-text-secondary">
+                    Připojení dává aplikaci trvalý přístup k vašemu účtu. Účet nemá heslo, proto ho potvrdíte jen do 15 minut po přihlášení. Přihlaste se znovu
+                    a připojení pak v AI aplikaci začněte ještě jednou. Zamítnout ho můžete i bez přihlášení.
+                </p>
+                <SignInAgainButton />
+            </section>
+        }
+        else if (_passwordRequired)
         {
             @* The sign-in is not a recent one (the password was typed more than 15 minutes ago, or the session was renewed since): the server asks for the
                password of the account before it gives an application lasting access (D-119). It is read here, sent with the approval and forgotten. *@
@@ -287,6 +300,8 @@
 
     // The password of the account, for an approval that needs it (D-119): kept in this field while the user types it, cleared whenever it has been sent.
     private bool _passwordRequired;
+    // The account has no password (made by Google) and the sign-in is older than 15 minutes: the page offers a new sign-in instead of the field.
+    private bool _signInAgain;
     private string _password = string.Empty;
     private string? _passwordError;
     private bool _passwordLocked;
@@ -391,7 +406,8 @@
             _request = await ApiClient.GetOAuthRequestAsync(_requestId);
             // The page starts at the narrowest access: the user widens it on purpose, never by default.
             _access = McpAccess.Read;
-            _passwordRequired = _request.PasswordRequired;
+            _signInAgain = _request.SignInAgainRequired;
+            _passwordRequired = _request.PasswordRequired && !_signInAgain;
             _phase = Phase.Ready;
         }
         catch (ApiException ex) when (ex.StatusCode == 404)
@@ -430,11 +446,29 @@
 
     private Task DenyAsync() => DecideAsync(approve: false);
 
+    private async Task<bool> SignInAgainRequiredAsync()
+    {
+        try
+        {
+            return _requestId is not null && (await ApiClient.GetOAuthRequestAsync(_requestId)).SignInAgainRequired;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     private async Task DecideAsync(bool approve)
     {
         // The buttons are off while the page has no attention, and so is Enter in the field of the password: a click that arrives anyway is not a decision.
         if (DecisionsOff || _requestId is null)
         {
+            return;
+        }
+
+        if (approve && _signInAgain)
+        {
+            _actionError = "Připojení potvrdíte až po novém přihlášení.";
             return;
         }
 
@@ -477,7 +511,15 @@
         catch (ApiException ex) when (approve && ex.StatusCode is 403 or 429)
         {
             // The sign-in is not a recent one, or the password was wrong, or the attempts are locked (D-119): the request stays open and the field asks again.
-            // A session that was recent when the page loaded may have aged meanwhile, so the field appears here too.
+            // A session that was recent when the page loaded may have aged meanwhile, so the field appears here too; an account without a password gets the
+            // new sign-in instead (the request says which).
+            if (ex.StatusCode == 403 && await SignInAgainRequiredAsync())
+            {
+                _signInAgain = true;
+                _passwordRequired = false;
+                return;
+            }
+
             _passwordRequired = true;
             _passwordError = ApiServerError.MessageOr(ex, ex.StatusCode == 429 ? ApiServerError.PasswordCheckLimited : "Heslo se nepodařilo ověřit.");
             _passwordLocked = ex.StatusCode == 429;

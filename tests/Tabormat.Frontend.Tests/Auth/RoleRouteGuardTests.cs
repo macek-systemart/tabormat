@@ -25,6 +25,8 @@ public class RoleRouteGuardTests
         // The facts of the software (version, licence, support), linked in every footer; the state of the update in it is the organizer's and the admin's.
         "About",
         "Auth.Login", "Auth.Register", "Auth.ForgotPassword", "Auth.ResetPassword", "Auth.VerifyEmail",
+        // The way back from Google: the ticket of the sign-in is the credential, the parent is not signed in yet.
+        "Auth.GoogleCallback",
         // A parent browses a camp and starts the application wizard anonymously; the wizard asks to sign in on its first step.
         "Parent.CampDetail", "Parent.ApplicationWizard"
     ];

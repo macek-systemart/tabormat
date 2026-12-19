@@ -42,7 +42,19 @@
         <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
     }
 
+    @if (!HasPassword && (!RecentSignIn || _signInAgain))
+    {
+        @* An account made by Google has no password to confirm with: a sign-in of the last 15 minutes stands for it. *@
+        <p class="text-sm text-text-secondary" data-account-deletion-reauth>
+            Účet nemá heslo, smazání proto potvrdíte novým přihlášením. Po přihlášení máte na smazání 15 minut.
+        </p>
+        <SignInAgainButton />
+    }
+    else
+    {
     <fieldset disabled="@_isDemo" class="min-w-0 space-y-4">
+    @if (HasPassword)
+    {
     <TextInput Label="Heslo pro potvrzení"
                Type="password"
                Placeholder="Zadejte své heslo"
@@ -50,6 +62,7 @@
                ValueChanged="@((string? v) => _password = v ?? string.Empty)"
                Required="true"
                Disabled="@_isDeleting" />
+    }
 
     @* The label is the touch target of the small box: give it a 44 px tall hit area. *@
     <div class="[&_label]:py-3" data-confirm-irreversible>
@@ -60,15 +73,27 @@
 
     <button type="button"
             class="w-full h-12 rounded-lg bg-danger text-on-danger font-semibold text-base hover:bg-danger-strong focus:ring-2 focus:ring-danger focus:ring-offset-2 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled="@(_isDeleting || !_confirmed || string.IsNullOrWhiteSpace(_password))"
+            disabled="@(_isDeleting || !_confirmed || (HasPassword && string.IsNullOrWhiteSpace(_password)))"
             data-account-delete
             @onclick="DeleteAsync">
         @(_isDeleting ? "Mazání…" : "Smazat účet")
     </button>
     </fieldset>
+    }
 </section>
 
 @code {
+    /// <summary>False for an account made by Google: no password field, the deletion wants a recent sign-in instead.</summary>
+    [Parameter]
+    public bool HasPassword { get; set; } = true;
+
+    /// <summary>The sign-in is of the last 15 minutes (what an account without a password needs to delete itself).</summary>
+    [Parameter]
+    public bool RecentSignIn { get; set; }
+
+    // The server refused an account without a password because its sign-in aged while the page was open.
+    private bool _signInAgain;
+
     private string _password = string.Empty;
     private bool _confirmed;
     private bool _isDeleting;
@@ -86,11 +111,16 @@
         _error = null;
         try
         {
-            await ApiClient.DeleteOwnAccountAsync(new DeleteAccountRequest { Password = _password });
+            await ApiClient.DeleteOwnAccountAsync(new DeleteAccountRequest { Password = HasPassword ? _password : null });
             NotificationService.ShowSuccess("Váš účet byl smazán.");
             // The server dropped the session with the account – a revoke would only answer 401.
             Dispatcher.Dispatch(new LogoutAction(RevokeRefreshToken: false));
             Navigation.NavigateTo("/");
+        }
+        catch (ApiException ex) when (ex.StatusCode == 403 && !HasPassword)
+        {
+            _signInAgain = true;
+            _error = ApiServerError.MessageOr(ex, "Pro smazání účtu se přihlaste znovu.");
         }
         catch (ApiException ex)
         {

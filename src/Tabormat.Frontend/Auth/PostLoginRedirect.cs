@@ -9,7 +9,7 @@ namespace Tabormat.Frontend.Auth;
 public static class PostLoginRedirect
 {
     private static readonly string[] VisitorPages =
-        ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"];
+        ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email", "/auth/google"];
 
     /// <summary>The safe local return URL, or null when there is none or it points at a visitor-only page.</summary>
     public static string? ReturnTarget(string? returnUrl)

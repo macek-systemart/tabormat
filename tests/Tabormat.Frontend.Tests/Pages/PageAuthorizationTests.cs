@@ -70,6 +70,7 @@ public class PageAuthorizationTests
         [typeof(AuthPages.Login)] = Public,
         [typeof(AuthPages.Register)] = Public,
         [typeof(AuthPages.ResetPassword)] = Public,
+        [typeof(AuthPages.GoogleCallback)] = Public,
         // The link of the registration e-mail (D-059): the account is not signed in yet.
         [typeof(AuthPages.VerifyEmail)] = Public,
         // The first-run setup: nobody has an account yet, the server opens it only while the instance has no organizer.

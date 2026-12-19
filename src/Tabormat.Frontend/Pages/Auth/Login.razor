@@ -70,6 +70,11 @@ else
         <Alert Variant="Alert.AlertVariant.Error" Message="@AuthState.Value.ErrorMessage" />
     }
 
+    @if (_googleError is not null)
+    {
+        <Alert Variant="Alert.AlertVariant.Warning" Message="@_googleError" data-google-error />
+    }
+
     @* The public demo publishes its fictional accounts: a click fills the form, the visitor signs in. *@
     <DemoAccountsCard OnFill="Fill" />
 
@@ -116,6 +121,8 @@ else
         </div>
     </EditForm>
 
+    <GoogleSignInButton ReturnUrl="@ReturnUrl" />
+
     <div class="flex flex-col items-center gap-1 text-sm">
         <a href="@GetForgotPasswordUrl()" class="inline-flex items-center min-h-11 text-link hover:underline font-medium">
             Zapomněli jste heslo?
@@ -147,8 +154,13 @@ else
         "focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-2 " +
         "disabled:opacity-50 disabled:cursor-not-allowed";
 
+    // A sign-in with Google that ended without a session (the parent cancelled it, the address belongs to an account with a password ...) comes back here with
+    // the code of the reason in the fragment (#google-error=…). The page says the sentence of the code, never a text from the address.
+    private string? _googleError;
+
     protected override void OnInitialized()
     {
+        _googleError = TakeGoogleError();
         _editContext = new EditContext(_model);
         _editContext.OnValidationRequested += OnValidationRequested;
         AuthState.StateChanged += OnAuthStateChanged;
@@ -217,6 +229,21 @@ else
     private void HandleValidSubmit()
     {
         Dispatcher.Dispatch(new LoginAction(_model.Email, _model.Password));
+    }
+
+    /// <summary>The sentence of the code in the fragment (null without one); the fragment is then removed from the address, the return URL stays.</summary>
+    private string? TakeGoogleError()
+    {
+        var uri = new Uri(Navigation.Uri);
+        const string prefix = "#google-error=";
+        if (!uri.Fragment.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var code = Uri.UnescapeDataString(uri.Fragment[prefix.Length..].Split('&')[0]);
+        Navigation.NavigateTo(uri.PathAndQuery, new NavigationOptions { ReplaceHistoryEntry = true });
+        return GoogleSignInErrors.TextOf(code);
     }
 
     // „Zpět na přihlášení“ from the code entry: the login form again, without the unverified state.
