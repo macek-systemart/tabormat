@@ -85,12 +85,12 @@ public class SidebarTests
     }
 
     [Test]
-    public void OrganizerRole_RendersNineNavItems()
+    public void OrganizerRole_RendersTenNavItems()
     {
         var cut = RenderSidebar(role: SidebarRole.Organizer);
 
         var links = cut.FindAll("nav a");
-        Assert.That(links, Has.Count.EqualTo(9));
+        Assert.That(links, Has.Count.EqualTo(10));
     }
 
     [Test]
@@ -108,6 +108,7 @@ public class SidebarTests
         Assert.That(labels, Does.Contain("Pošta"));
         Assert.That(labels, Does.Contain("Zálohy"), "the owner of the instance downloads its backup");
         Assert.That(labels, Does.Contain("REST API"));
+        Assert.That(labels, Does.Contain("Přihlášení rodičů"), "the owner sets up how parents sign in");
         Assert.That(labels, Does.Not.Contain("Nastavení pošty"), "the mail settings are linked from the mailbox and the profile (D-101)");
         Assert.That(labels, Does.Not.Contain("Předplatné"));
         Assert.That(labels, Does.Not.Contain("Fakturace"));
@@ -128,6 +129,7 @@ public class SidebarTests
         Assert.That(hrefs, Does.Contain("/organizer/inbox"));
         Assert.That(hrefs, Does.Contain("/organizer/backups"));
         Assert.That(hrefs, Does.Contain("/organizer/api"));
+        Assert.That(hrefs, Does.Contain("/organizer/sign-in"));
         Assert.That(hrefs, Does.Not.Contain("/organizer/mail-settings"));
     }
 

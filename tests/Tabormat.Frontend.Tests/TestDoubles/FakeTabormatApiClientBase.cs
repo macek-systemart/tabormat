@@ -247,4 +247,7 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task DeleteTransportOptionAsync(Guid campId, Guid optionId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<TransportOverviewResponse> GetTransportOverviewAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> DownloadTransportOverviewAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<SignInSettingsResponse> GetSignInSettingsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<SignInSettingsResponse> UpdateSignInSettingsAsync(UpdateSignInSettingsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<SignInSettingsResponse> TurnOffGoogleSignInAsync(CancellationToken cancellationToken = default) => throw Unexpected();
 }

@@ -364,6 +364,7 @@ Cizí program volá **tytéž endpointy jako frontend** s klíčem pořadatele; 
 | `OrganizerParentErasure`, `OrganizerMailStatus`, `OrganizerConsentTexts` | `api/organizers/{id}` | `parent-erasure` (`POST`, e-mail rodiče); `mail-status` (`GET`, počty bez obsahu); `consent-texts` (`GET` `[Authorize]`, `PUT` tři texty souhlasů pořadatele) | Organizer (vlastník; admin čte, zápis 403) | — |
 | `OAuthRequests`, `McpGrants`, `McpAudit`, `McpProposals` | `api/oauth/requests`, `api/mcp/…` | souhlas, připojené aplikace, akce AI, návrhy (`apply`, `DELETE`) | `[Authorize]` | S |
 | `McpSettings` | `api/mcp/settings` | `GET`, `PUT`, `PUT tools` (nastavení AI asistenta instance, sdílené pořadateli) | Organizer (admin 403) | — |
+| `SignInSettings` | `api/instance/sign-in` | `GET`, `PUT` (Client ID a secret OAuth klienta Google, secret se nevrací), `DELETE` (vypnutí); zápis `[DemoBlocked]` | Organizer (admin 403) | — |
 | `ApiKeys` | `api/api-keys` | `GET` seznam, `POST` založení (heslo; `[DemoBlocked]`), `DELETE {keyId}` odvolání (§3.9) | Organizer (admin 403) | S |
 | `RestApiDocument` | `api/openapi.json` | veřejný popis REST API (mimo OpenAPI aplikace) | anonym | — |
 | `McpLinks` | `api/mcp/links` | `GET {token}` (mimo OpenAPI) | anonym | — |
@@ -398,7 +399,9 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 ### 5.2 Entity a vazby
 | Oblast | Entity | Účel a klíčové vazby |
 |---|---|---|
-| Účty | `User` | unikátní e-mail, BCrypt hash, `SecurityStamp`, `Role`, `EmailVerifiedAt` (null = nepřihlásí se), `DeletedAt` (anonymizovaný) |
+| Účty | `User` | unikátní e-mail, BCrypt hash, `HasPassword` (false = účet založený přes Google s nepoužitelným náhodným hashem; výchozí true), `SecurityStamp`, `Role`, `EmailVerifiedAt` (null = nepřihlásí se), `DeletedAt` (anonymizovaný) |
+| | `ExternalLogin`, `ExternalSignInRequest` | propojení účtu s Googlem (`Provider` + `Subject` = `sub` z ID tokenu, unikátní; nejvýš jedno na účet a poskytovatele; kaskáda s User) a rozpracované přihlášení přes Google (hash `state`, hash vazby na prohlížeč, PKCE verifier a nonce do návratu od Googlu, výsledek, hash jednorázového ticketu; platí 10 minut, ticket 2 minuty) |
+| | `InstanceSignInSettings` | přihlášení rodičů instance: jeden řádek (`Id = 1`), Client ID a šifrotext Client secretu OAuth klienta Google (`ISecretProtector`, klíč `MailSecrets:Key`); obě hodnoty = zapnuto |
 | | `RefreshToken`, `PasswordResetToken`, `EmailVerificationCode`, `PasswordResetRequest`, `Login*Throttle`, `LoginResetGrant` | v DB jen hashe; čítače `LoginLockout` |
 | Pořadatel | `Organizer` | 1:1 User; kontakt, logo, barva organizace `BrandColor` (`#RRGGBB` velkými písmeny, barva značky instance), plátce DPH, šablona řady faktur, úvodní stránka: `SingleEventMode` (výchozí vypnutý) a `NoEventText` (nejvýš 2 000 znaků, null = výchozí věta) |
 | | `OrganizerBillingInfo` | IČO, DIČ, adresa, účet; zdroj jen pro **nové** doklady, vystavený doklad nese vlastní kopii |
@@ -416,7 +419,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `ApplicationLogistics`, `AuthorizedPickupPerson` | 1:1 doprava a předání: volba tam a zpět (`NoAction` na `CampTransportOption`, aby smazání akce neselhalo na dvou cestách kaskády) nebo vlastní doprava, poznámka, dřívější vyzvednutí a souhlas se samostatným odjezdem s verzí a zněním textu pořadatele; nejvýš 6 osob k vyzvednutí (osobní údaje dospělých, čte je jen pořadatel akce a rodič) |
 | Fakturace | `Invoice`, `Payment`, `InvoiceNumberCounter` | faktura (číslo unikátní u pořadatele, VS, `PaidAmount`, kopie dodavatele, `Version`); platby a vrácení; atomické čítače řad |
 | Instance | `EmailTemplate`, `EmailSendLog` | systémové šablony; log hromadných e-mailů |
-| | `InstanceAuditEntry` | audit instance (`IInstanceAuditService`): akce (`InstanceAuditActions`: odkaz na zálohu, stažení, přerušení, špatné heslo, spuštění aktualizace, zapnutí a vypnutí automatického použití návrhů AI a špatné heslo u něj, zapnutí a vypnutí přístupu AI ke všem údajům, založení a odvolání klíče API a špatné heslo u něj), uživatel (`SetNull`; stránka Zálohy ukáže jeho e-mail, smazaný nebo anonymizovaný účet jako „smazaný účet“), krátký popis bez dat, síť klienta; drží se 365 dní |
+| | `InstanceAuditEntry` | audit instance (`IInstanceAuditService`): akce (`InstanceAuditActions`: odkaz na zálohu, stažení, přerušení, špatné heslo, spuštění aktualizace, zapnutí a vypnutí automatického použití návrhů AI a špatné heslo u něj, zapnutí a vypnutí přístupu AI ke všem údajům, založení a odvolání klíče API a špatné heslo u něj, uložení a vypnutí přihlášení přes Google), uživatel (`SetNull`; stránka Zálohy ukáže jeho e-mail, smazaný nebo anonymizovaný účet jako „smazaný účet“), krátký popis bez dat, síť klienta; drží se 365 dní |
 | REST API | `ApiKey` | N:1 User (kaskáda): název, otisk, `Access`, `SensitiveData`, `ExpiresAt`, `LastUsedAt`, `RevokedAt` (§3.9) |
 | AI přístup | `OAuthClient`, `OAuthAuthorizationRequest`, `McpGrant`, `McpToken`, `McpDocumentLink` | §3.7; grant drží `Role` a `SecurityStamp` z doby souhlasu, tokeny a odkazy jen hash |
 | | `McpAuditEntry`, `McpProposal` | audit bez argumentů; neměnné návrhy s `TargetFingerprint` (strop čekajících na uživatele), `AppliedAutomatically` |
@@ -684,6 +687,11 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
   `RAILWAY_ENVIRONMENT_NAME` = Railway, `RENDER=true` = Render, jinak Docker). Deploy hook (`Updates:RenderDeployHookUrl`, validátor připustí jen
   `https://api.render.com/deploy/…`) volá `UpdateService` jedním `POST` bez těla a bez opakování; zábor 10 minut drží `UpdateStatusStore`
   v paměti (jedna instance API) a neúspěch ho uvolní; každé volání hooku jde do `IInstanceAuditService` (`update.deploy-hook`) bez adresy hooku.
+- **Přihlášení přes Google** (`Infrastructure/GoogleSignIn`): Client ID a Client secret zadává pořadatel v aplikaci (`InstanceSignInSettings`, secret
+  šifrovaný `MailSecrets:Key`), takže secret je i v zálohách databáze a obnova bez klíče instance přihlášení přes Google vypne. Konfigurace nese jen
+  adresy Googlu pro lokální stacky: `GoogleSignIn:AuthorizationEndpoint`, `GoogleSignIn:TokenEndpoint` a `GoogleSignIn:Issuer` (falešný Google
+  e2e stacku); `GoogleSignInSettingsValidator` kterýkoli z nich mimo Development, E2E a integrační testy odmítne (API nenastartuje, chyba jmenuje
+  klíč, ne hodnotu). Bez nich platí adresy Googlu v kódu (`GoogleSignInSettings`).
 - **Tajné klíče:** `InstanceSecrets.Apply` (hned po `CreateBuilder`, jen mimo lokální prostředí) doplní prázdný `JwtSettings:SecretKey` a
   `MailSecrets:Key` z `<DataPath>/secrets.json` (při prvním startu je vygeneruje a uloží s právy 0600, zápis přes dočasný soubor);
   prostředí má přednost a validátory se nemění (vygenerovaný klíč není mezi veřejně známými). Vrací, odkud klíče jsou (`file` jen když oba

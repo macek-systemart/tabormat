@@ -483,6 +483,7 @@ public class AppShellTests
     [TestCase("/organizer/inbox", "Pošta")]
     [TestCase("/organizer/backups", "Zálohy")]
     [TestCase("/organizer/api", "REST API")]
+    [TestCase("/organizer/sign-in", "Přihlášení rodičů")]
     [TestCase("/organizer/inbox/3f2504e0-4f89-11d3-9a0c-0305e82c3301", "Detail zprávy")]
     [TestCase("/parent/children", "Moje děti")]
     [TestCase("/parent/applications", "Moje přihlášky")]

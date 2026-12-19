@@ -12,11 +12,13 @@ public sealed class FakeInstanceFeatures : IInstanceFeatures
 
     public DemoInfoResponse? Demo { get; set; }
 
+    public bool GoogleSignIn { get; set; }
+
     /// <summary>How many times a page asked to forget the kept answer.</summary>
     public int Invalidations { get; private set; }
 
     public Task<InstanceFeaturesResponse> GetAsync() =>
-        Task.FromResult(new InstanceFeaturesResponse { McpAvailable = McpAvailable, AiReadsAllData = AiReadsAllData, Demo = Demo });
+        Task.FromResult(new InstanceFeaturesResponse { McpAvailable = McpAvailable, AiReadsAllData = AiReadsAllData, GoogleSignIn = GoogleSignIn, Demo = Demo });
 
     public void Invalidate() => Invalidations++;
 }

@@ -28,6 +28,8 @@ public class PageAuthorizationTests
         [typeof(OrganizerPages.Backups)] = "Organizer",
         // The keys of the REST API belong to the organizer who made them; the admin has none.
         [typeof(OrganizerPages.ApiKeys)] = "Organizer",
+        // How parents sign in: the Google client of the instance, set by its organizer; the admin is refused by the API.
+        [typeof(OrganizerPages.SignInSettings)] = "Organizer",
         [typeof(OrganizerPages.ApplicationDetail)] = "Admin,Organizer",
         [typeof(OrganizerPages.ApplicationList)] = "Admin,Organizer",
         [typeof(OrganizerPages.PendingDocumentList)] = "Admin,Organizer",

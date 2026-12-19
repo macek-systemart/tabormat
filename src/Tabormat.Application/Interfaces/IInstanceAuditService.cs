@@ -54,4 +54,10 @@ public static class InstanceAuditActions
 
     /// <summary>A wrong password was given for a new key of the REST API.</summary>
     public const string ApiKeyWrongPassword = "api-key.wrong-password";
+
+    /// <summary>The sign-in of parents with Google was set up or its client changed (the detail says what changed, never the secret).</summary>
+    public const string GoogleSignInSaved = "sign-in.google.saved";
+
+    /// <summary>The sign-in of parents with Google was turned off: the client ID and the secret are gone.</summary>
+    public const string GoogleSignInOff = "sign-in.google.off";
 }

@@ -25,8 +25,8 @@ public sealed class InstanceFeatures(ITabormatApiClient apiClient, TimeProvider 
             _read = null;
         }
 
-        // Not known, so the pages of the AI assistant do not promise that the sensitive values stay hidden.
-        return new InstanceFeaturesResponse { McpAvailable = true, AiReadsAllData = true, Demo = null };
+        // Not known, so the pages of the AI assistant do not promise that the sensitive values stay hidden, and no page offers a sign-in with Google that may be off.
+        return new InstanceFeaturesResponse { McpAvailable = true, AiReadsAllData = true, GoogleSignIn = false, Demo = null };
     }
 
     public void Invalidate() => _read = null;

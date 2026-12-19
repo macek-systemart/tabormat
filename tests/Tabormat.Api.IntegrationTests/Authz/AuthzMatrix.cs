@@ -117,6 +117,17 @@ internal static partial class AuthzMatrix
         OrgInstance("PUT api/mcp/settings", Json(new UpdateMcpSettingsRequest { Enabled = true, AutoApplyProposals = false })),
         OrgInstance("PUT api/mcp/settings/tools", Json(new UpdateMcpToolsRequest { Tools = [] })),
 
+        // ---- How parents sign in: the Google client of the instance ------------------------------------------------------------------------------
+        // The instance's like the settings of the AI assistant: both organizers own it, the admin is refused by the service. The PUT sends no client ID, so
+        // it ends in the 400 of the service after the organizer check and stores nothing; the DELETE clears what is already empty (the saving itself and
+        // the secret that never comes back: SignInSettingsTests).
+        OrgInstance("GET api/instance/sign-in") with { AdminRefusal = Tabormat.Infrastructure.GoogleSignIn.SignInSettingsService.NoOrganizerText },
+        OrgInstance("PUT api/instance/sign-in", Json(new UpdateSignInSettingsRequest())) with
+        {
+            AdminRefusal = Tabormat.Infrastructure.GoogleSignIn.SignInSettingsService.NoOrganizerText,
+        },
+        OrgInstance("DELETE api/instance/sign-in") with { AdminRefusal = Tabormat.Infrastructure.GoogleSignIn.SignInSettingsService.NoOrganizerText },
+
         // ---- The keys of the REST API -------------------------------------------------------------------------------
         // A key is its organizer's own: the list shows only the own ones and the revocation of somebody else's is a 404 (the attack rows of NestedIdRows). The admin passes the policy and the
         // service refuses him. The row of the new key sends no password, so it makes none (ApiKeyTests do).

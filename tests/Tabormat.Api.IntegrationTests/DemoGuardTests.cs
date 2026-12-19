@@ -124,6 +124,8 @@ public partial class DemoGuardTests
             ("organizer", organizer, HttpMethod.Post, $"{mail}/mailbox/poll-now", DemoTexts.MailSettings),
             ("organizer", organizer, HttpMethod.Put, $"/api/organizers/{_organizer.OrganizerId}/home-page", DemoTexts.HomePage),
             ("organizer", organizer, HttpMethod.Post, "/api/api-keys", DemoTexts.ApiKeys),
+            ("organizer", organizer, HttpMethod.Put, "/api/instance/sign-in", DemoTexts.SignIn),
+            ("organizer", organizer, HttpMethod.Delete, "/api/instance/sign-in", DemoTexts.SignIn),
             ("anonymous", anonymous, HttpMethod.Post, "/api/setup/smtp-test", DemoBlockedAttribute.DefaultMessage),
             ("anonymous", anonymous, HttpMethod.Post, "/api/setup/complete", DemoBlockedAttribute.DefaultMessage),
         };

@@ -101,6 +101,7 @@ export default defineConfig({
               label: 'Správa',
               items: [
                 { label: 'Nastavení pošty', link: '/dokumentace/posta/' },
+                { label: 'Přihlášení rodičů přes Google', link: '/dokumentace/prihlaseni-rodicu/' },
                 { label: 'Zálohy a obnova', link: '/dokumentace/zalohy/' },
                 { label: 'Aktualizace', link: '/dokumentace/aktualizace/' },
                 { label: 'AI asistent', link: '/dokumentace/ai-asistent/' },

@@ -3,19 +3,20 @@ using Microsoft.AspNetCore.Mvc;
 using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Mcp;
 using Tabormat.Application.Demo;
+using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Api.Controllers;
 
 /// <summary>
-/// What this instance offers, without sign-in: the frontend reads it once at the start to show or hide the AI assistant, to say what it reads and, on the public demo, the banner
-/// and the demo accounts of the login page. Nothing about a user or an organization; the password of the demo accounts is public by design.
+/// What this instance offers, without sign-in: the frontend reads it once at the start to show or hide the AI assistant, to say what it reads, whether parents can sign in with
+/// Google and, on the public demo, the banner and the demo accounts of the login page. Nothing about a user or an organization; the password of the demo accounts is public by design.
 /// </summary>
 [ApiController]
 [Route("api/system")]
 [AllowAnonymous]
-public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo) : ControllerBase
+public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo, ISignInSettingsService signIn) : ControllerBase
 {
     [HttpGet("features")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Které funkce má instance zapnuté")]
@@ -27,6 +28,7 @@ public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo) : 
         {
             McpAvailable = snapshot.Available,
             AiReadsAllData = snapshot.AllowSensitiveData,
+            GoogleSignIn = await signIn.IsGoogleOnAsync(cancellationToken),
             Demo = demo.IsEnabled
                 ? new DemoInfoResponse
                 {

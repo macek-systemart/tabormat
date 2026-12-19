@@ -17,6 +17,7 @@ public static class ApiKeyCoverage
     private const string Parent = "An operation of a parent; a key belongs to the organizer.";
     private const string Demo = "A tool of the public demo, where no key can be created.";
     private const string Browser = "A file of the web application for the browser.";
+    private const string ParentSignIn = "The Google client signs the parents in; a key that read or changed it could send their sign-in to another project.";
 
     /// <summary>Action name → why no key reaches it.</summary>
     public static readonly IReadOnlyDictionary<string, string> Closed = new Dictionary<string, string>
@@ -55,6 +56,7 @@ public static class ApiKeyCoverage
         ["GetOAuthRequest"] = Ai,
         ["GetReusableDocumentsOfApplication"] = Parent,
         ["GetSetupStatus"] = Setup,
+        ["GetSignInSettings"] = ParentSignIn,
         ["ListApiKeys"] = Keys,
         ["ListDemoEmails"] = Demo,
         ["ListMcpAuditEntries"] = Ai,
@@ -75,11 +77,13 @@ public static class ApiKeyCoverage
         ["TestOrganizerMailbox"] = MailPassword,
         ["TestOrganizerSmtp"] = MailPassword,
         ["TriggerDeployHook"] = "Starts the update of the whole instance; the owner starts it in the application.",
+        ["TurnOffGoogleSignIn"] = ParentSignIn,
         ["UpdateCustomFieldValues"] = Parent,
         ["UpdateMcpSettings"] = Ai,
         ["UpdateMcpTools"] = Ai,
         ["UpdateOrganizerMailSettings"] = MailPassword,
         ["UpdateOrganizerMailbox"] = MailPassword,
+        ["UpdateSignInSettings"] = ParentSignIn,
         ["UploadCustomFieldFile"] = Parent,
         ["UploadDocument"] = Parent,
         ["UploadParentApplicationFile"] = Parent,

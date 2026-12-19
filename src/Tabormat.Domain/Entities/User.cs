@@ -11,6 +11,13 @@ public class User
     public string PasswordHash { get; set; } = string.Empty;
 
     /// <summary>
+    /// Whether the owner of the account knows its password. False for an account that came from a sign-in with Google: its hash is of random bytes nobody
+    /// knows, so a step that otherwise asks for the password asks for a fresh sign-in instead. Setting a password (with a fresh sign-in) or a reset of the
+    /// password through the mailbox makes it true. Every account made before the sign-in with Google has one.
+    /// </summary>
+    public bool HasPassword { get; set; } = true;
+
+    /// <summary>
     /// Razítko zabezpečení: je v access tokenu (claim sstamp) a nová hodnota po změně nebo resetu hesla zneplatní
     /// všechny dosud vydané access tokeny (kontroluje ho JwtBearer OnTokenValidated).
     /// </summary>

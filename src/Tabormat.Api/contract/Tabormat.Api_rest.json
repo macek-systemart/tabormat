@@ -20766,6 +20766,9 @@
           "aiReadsAllData": {
             "type": "boolean"
           },
+          "googleSignIn": {
+            "type": "boolean"
+          },
           "demo": {
             "oneOf": [
               {

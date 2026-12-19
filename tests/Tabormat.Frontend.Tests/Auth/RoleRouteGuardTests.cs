@@ -52,6 +52,8 @@ public class RoleRouteGuardTests
         ["Organizer.Backups"] = ["Organizer"],
         // The keys of the REST API belong to the organizer who made them.
         ["Organizer.ApiKeys"] = ["Organizer"],
+        // How parents sign in (the Google client of the instance): the API refuses the admin, who has no organization.
+        ["Organizer.SignInSettings"] = ["Organizer"],
     };
 
     private static IEnumerable<TestCaseData> RoutedPages() =>

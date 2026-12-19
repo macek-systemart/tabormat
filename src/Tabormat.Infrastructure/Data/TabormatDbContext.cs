@@ -128,6 +128,13 @@ public class TabormatDbContext : DbContext
 
     public DbSet<McpToolSetting> McpToolSettings => Set<McpToolSetting>();
 
+    // The sign-in of parents with Google: the client of the instance, the Google accounts tied to accounts and the sign-ins under way.
+    public DbSet<InstanceSignInSettings> InstanceSignInSettings => Set<InstanceSignInSettings>();
+
+    public DbSet<ExternalLogin> ExternalLogins => Set<ExternalLogin>();
+
+    public DbSet<ExternalSignInRequest> ExternalSignInRequests => Set<ExternalSignInRequest>();
+
     // Changes after sending, transport and handover (D-143 to D-146, W2).
     public DbSet<ApplicationChangeRequest> ApplicationChangeRequests => Set<ApplicationChangeRequest>();
 

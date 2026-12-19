@@ -82,6 +82,8 @@ export const ROUTES: RouteSpec[] = [
   { template: '/organizer/backups', role: 'organizer', title: 'Zálohy' },
   // Klíče REST API: založení, volání klíčem a odvolání projde flows/api-keys.
   { template: '/organizer/api', role: 'organizer', title: 'REST API' },
+  // Přihlášení rodičů přes Google: Client ID a secret projektu Google organizace; uložení a vypnutí projde flows/google-sign-in-settings.
+  { template: '/organizer/sign-in', role: 'organizer', title: 'Přihlášení rodičů' },
   { template: '/organizer/privacy-policy', role: 'organizer', title: 'Zásady pořadatele' },
 
   // Rodič

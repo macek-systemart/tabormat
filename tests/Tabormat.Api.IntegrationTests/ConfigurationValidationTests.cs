@@ -78,6 +78,22 @@ public class ConfigurationValidationTests
         Assert.That(failure!.ToString(), Does.Contain("Instance:AllowMultipleOrganizers"));
     }
 
+    // The endpoints of a fake Google are for the local stacks: a Production given one does not start, instead of sending its parents and the client secret elsewhere.
+    [Test]
+    public void Startup_InProductionWithAFakeGoogle_FailsNamingTheKey()
+    {
+        using var factory = new TabormatApiFactory(new Dictionary<string, string?>
+        {
+            ["Frontend:BaseUrl"] = "https://app.tabormat.test",
+            ["PublicUrls:Api"] = "https://api.tabormat.test",
+            ["GoogleSignIn:TokenEndpoint"] = "https://fake-google.example/token",
+        }, environment: "Production");
+
+        var failure = Assert.Catch(() => factory.CreateClient());
+
+        Assert.That(failure!.ToString(), Does.Contain("GoogleSignIn:TokenEndpoint").And.Not.Contain("fake-google.example"));
+    }
+
     // An organizer of the public demo is the sample one or a trial one made on its page: it does not start with the registration of more organizers open, in a
     // local environment either (the hosts of these tests open it by default).
     [Test]

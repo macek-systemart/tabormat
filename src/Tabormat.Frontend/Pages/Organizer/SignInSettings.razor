@@ -1,0 +1,258 @@
+@page "/organizer/sign-in"
+@layout AppShell
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Organizer")]
+
+@using Tabormat.Frontend.Components.Ai
+
+@inject ITabormatApiClient ApiClient
+@inject IInstanceFeatures InstanceFeatures
+@inject INotificationService NotificationService
+
+<AppPageTitle Text="Přihlášení rodičů" />
+
+@* How parents sign in besides the e-mail and the password: the owner enters the OAuth client of the organization's own Google project (the client ID and the
+   secret) and copies the redirect address into it. The secret is never shown back, only that one is stored; a new one replaces it. On the public demo the page
+   says that it is not set up there. *@
+<div class="max-w-3xl space-y-6" data-sign-in-settings-page>
+    <div class="space-y-2">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Přihlášení rodičů</h1>
+        <p class="text-sm md:text-base text-text-secondary">
+            Rodiče se kromě e-mailu a hesla mohou přihlásit a zaregistrovat svým účtem Google. Stačí jim jedno kliknutí a heslo si pamatovat nemusí.
+            Účty pořadatelů se přes Google nepřihlašují.
+        </p>
+    </div>
+
+    @if (_isDemo)
+    {
+        <div data-sign-in-demo>
+            <Alert Variant="Alert.AlertVariant.Info" Note="true" Title="@DemoTexts.SignIn"
+                   Message="Ve vlastní instanci tu propojíte aplikaci s projektem Google a rodiče uvidí tlačítko „Přihlásit se přes Google“." />
+        </div>
+    }
+    else if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="1" />
+    }
+    else if (_loadError is not null || _settings is null)
+    {
+        <ErrorState Title="Nepodařilo se načíst nastavení přihlášení" Message="@(_loadError ?? string.Empty)" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <section class="@CardClass" aria-labelledby="sign-in-google" data-sign-in-google>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="sign-in-google" class="text-lg font-bold text-text-primary focus:outline-none" tabindex="-1" @ref="_title">Přihlášení přes Google</h2>
+                <span data-sign-in-google-state="@(_settings.GoogleEnabled ? "on" : "off")">
+                    <Badge Variant="@(_settings.GoogleEnabled ? Badge.BadgeVariant.Success : Badge.BadgeVariant.Neutral)"
+                           Text="@(_settings.GoogleEnabled ? "Zapnuto" : "Vypnuto")" />
+                </span>
+            </div>
+
+            @if (!_settings.SecretsConfigured)
+            {
+                <div data-sign-in-secrets-missing>
+                    <Alert Variant="Alert.AlertVariant.Warning"
+                           Message="Na této instalaci chybí klíč k ukládání tajných údajů (MailSecrets__Key), proto přihlášení přes Google nejde nastavit. Doplní ho správce serveru." />
+                </div>
+            }
+
+            <ol class="list-decimal pl-5 space-y-1 text-sm text-text-secondary">
+                <li>V Google Cloud Console založte projekt a v něm přihlašovací údaje typu „ID klienta OAuth“ pro webovou aplikaci.</li>
+                <li>Do pole „Autorizované identifikátory URI přesměrování“ vložte adresu níže.</li>
+                <li>Client ID a Client secret, které Google ukáže, zkopírujte sem a uložte.</li>
+            </ol>
+
+            <div class="space-y-2" data-sign-in-redirect>
+                <h3 class="text-sm font-semibold text-text-primary">Adresa pro přesměrování</h3>
+                <CopyField Value="@_settings.GoogleRedirectUri" Monospace="true" CopyLabel="Kopírovat adresu" CopiedMessage="Adresa je ve schránce"
+                           AriaLabel="Kopírovat adresu pro přesměrování" />
+            </div>
+
+            <form @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-sign-in-form>
+                <TextInput Label="Client ID"
+                           Placeholder="123456789-abc.apps.googleusercontent.com"
+                           Autocomplete="off"
+                           MaxLength="200"
+                           Value="@_clientId"
+                           ValueChanged="@((string? v) => _clientId = v ?? string.Empty)"
+                           Required="true"
+                           Disabled="@(_saving || !_settings.SecretsConfigured)" />
+
+                <TextInput Label="Client secret"
+                           Type="password"
+                           Autocomplete="new-password"
+                           Placeholder="@(_settings.HasGoogleClientSecret ? "Uložený, zadejte jen nový" : "GOCSPX-…")"
+                           HelperText="@(_settings.HasGoogleClientSecret ? "Uložený secret se nezobrazuje. Nový zadejte, jen když ho chcete vyměnit." : "Aplikace ho uloží zašifrovaný a už ho nikomu neukáže.")"
+                           MaxLength="200"
+                           Value="@_clientSecret"
+                           ValueChanged="@((string? v) => _clientSecret = v ?? string.Empty)"
+                           Required="@(!_settings.HasGoogleClientSecret)"
+                           Disabled="@(_saving || !_settings.SecretsConfigured)" />
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div data-sign-in-error>
+                        <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+                    </div>
+                }
+
+                <div class="flex flex-wrap gap-3">
+                    <button type="submit" class="@PrimaryButtonClass" disabled="@(!CanSave)" @ref="_saveButton" data-sign-in-save>
+                        @(_saving ? "Ukládám…" : "Uložit")
+                    </button>
+                    @if (_settings.GoogleClientId is not null || _settings.HasGoogleClientSecret)
+                    {
+                        <button type="button" class="@DangerButtonClass" disabled="@_saving" @onclick="() => _dialogOpen = true" data-sign-in-turn-off>
+                            Vypnout přihlášení přes Google
+                        </button>
+                    }
+                </div>
+            </form>
+
+            <a href="@ProjectLinks.DocsParentSignIn" target="_blank" rel="noopener" class="@LinkClass" data-sign-in-docs>
+                Návod k nastavení
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+            </a>
+        </section>
+    }
+</div>
+
+<ConfirmDialog IsOpen="@_dialogOpen"
+               IsOpenChanged="@((bool open) => _dialogOpen = open)"
+               Title="Vypnout přihlášení přes Google?"
+               Message="Rodiče se pak přihlásí jen e-mailem a heslem. Kdo heslo nemá, nastaví si ho přes „Zapomněli jste heslo?“. Propojené účty Google zůstanou a po novém nastavení budou zase fungovat."
+               ConfirmText="Vypnout"
+               Danger="true"
+               OnConfirm="TurnOffAsync" />
+
+@code {
+    private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
+
+    private const string PrimaryButtonClass =
+        "inline-flex items-center justify-center gap-2 px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string DangerButtonClass =
+        "inline-flex items-center justify-center gap-2 px-4 h-11 text-sm font-medium text-status-error-text bg-bg-card border border-border rounded-lg hover:bg-status-error-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+
+    private const string LinkClass = "inline-flex items-center gap-1 min-h-11 text-link text-sm font-semibold hover:underline";
+
+    private SignInSettingsResponse? _settings;
+    private bool _isDemo;
+    private bool _isLoading = true;
+    private string? _loadError;
+    private bool _isNetworkError;
+
+    private string _clientId = string.Empty;
+    private string _clientSecret = string.Empty;
+    private bool _saving;
+    private string? _error;
+    private bool _dialogOpen;
+
+    private ElementReference _title;
+    private ElementReference _saveButton;
+    private Func<ElementReference>? _refocus;
+
+    private bool CanSave =>
+        !_saving && _settings is { SecretsConfigured: true } settings && !string.IsNullOrWhiteSpace(_clientId)
+        && (settings.HasGoogleClientSecret || !string.IsNullOrWhiteSpace(_clientSecret));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isDemo = (await InstanceFeatures.GetAsync()).Demo is not null;
+        if (_isDemo)
+        {
+            _isLoading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_refocus is { } target)
+        {
+            _refocus = null;
+            await target().FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            Show(await ApiClient.GetSignInSettingsAsync());
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Zkuste to prosím za chvíli znovu.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Show(SignInSettingsResponse settings)
+    {
+        _settings = settings;
+        _clientId = settings.GoogleClientId ?? string.Empty;
+        _clientSecret = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+            return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            var wasOn = _settings?.GoogleEnabled == true;
+            Show(await ApiClient.UpdateSignInSettingsAsync(new UpdateSignInSettingsRequest
+            {
+                GoogleClientId = _clientId.Trim(),
+                GoogleClientSecret = string.IsNullOrWhiteSpace(_clientSecret) ? null : _clientSecret.Trim(),
+            }));
+            NotificationService.ShowSuccess(wasOn ? "Nastavení přihlášení přes Google je uložené." : "Přihlášení přes Google je zapnuté.");
+            InstanceFeatures.Invalidate();
+            _refocus = () => _title;
+        }
+        catch (Exception ex)
+        {
+            (_error, _) = ApiServerError.Describe(ex, "Nastavení se nepodařilo uložit. Zkuste to prosím znovu.");
+            _refocus = () => _saveButton;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task TurnOffAsync()
+    {
+        _dialogOpen = false;
+        _saving = true;
+        _error = null;
+        try
+        {
+            Show(await ApiClient.TurnOffGoogleSignInAsync());
+            NotificationService.ShowSuccess("Přihlášení přes Google je vypnuté.");
+            InstanceFeatures.Invalidate();
+            _refocus = () => _title;
+        }
+        catch (Exception ex)
+        {
+            (_error, _) = ApiServerError.Describe(ex, "Přihlášení přes Google se nepodařilo vypnout. Zkuste to prosím znovu.");
+            _refocus = () => _saveButton;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -24,6 +24,13 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRequired()
             .HasMaxLength(256);
 
+        // Every account made before the sign-in with Google has a password: the column is added with true for them. The application always writes the
+        // value (a default of the database would swallow a false, the CLR default of bool).
+        builder.Property(u => u.HasPassword)
+            .IsRequired()
+            .HasDefaultValue(true)
+            .ValueGeneratedNever();
+
         builder.Property(u => u.SecurityStamp)
             .IsRequired()
             .HasDefaultValueSql("gen_random_uuid()");

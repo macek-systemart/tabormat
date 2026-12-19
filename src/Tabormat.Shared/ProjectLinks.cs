@@ -28,6 +28,9 @@ public static class ProjectLinks
     /// <summary>The documentation of the updates.</summary>
     public const string DocsUpdates = Website + "/dokumentace/aktualizace/";
 
+    /// <summary>The documentation of the sign-in of parents with Google (the Google project, the client ID and the secret).</summary>
+    public const string DocsParentSignIn = Website + "/dokumentace/prihlaseni-rodicu/";
+
     /// <summary>The documentation of the REST API and its keys.</summary>
     public const string DocsRestApi = Website + "/dokumentace/rest-api/";
 

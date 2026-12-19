@@ -21,6 +21,9 @@ public static class DemoTexts
     /// <summary>The mail settings of a demo stay as they are, and a demo connects to no mail server.</summary>
     public const string MailSettings = "V ukázce se nastavení pošty nemění a Tabormat se k cizím serverům nepřipojuje.";
 
+    /// <summary>A demo signs nobody in with Google: its accounts are the published ones, and a parent's own Google account would make an account outside them.</summary>
+    public const string SignIn = "V ukázce se přihlášení přes Google nenastavuje ani nepoužívá.";
+
     /// <summary>The home page of a demo is the catalog of its sample organization for everybody; the single event mode would take it from every visitor.</summary>
     public const string HomePage = "V ukázce se úvodní stránka nemění, ukázka vždy ukazuje celý katalog.";
 }
