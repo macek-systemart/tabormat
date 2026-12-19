@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Demo;
+using Tabormat.Api.GoogleSignIn;
 using Tabormat.Api.HealthChecks;
 using Tabormat.Api.Hosting;
 using Tabormat.Api.Mcp;
@@ -327,6 +328,7 @@ try
     app.MapControllers();
     app.MapTabormatMcp();
     app.MapOAuthEndpoints();
+    app.MapGoogleSignInEndpoints();
 
     // Map health check endpoints (/health, /alive).
     app.MapDefaultEndpoints();

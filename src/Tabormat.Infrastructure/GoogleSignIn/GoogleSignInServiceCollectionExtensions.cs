@@ -19,6 +19,12 @@ public static class GoogleSignInServiceCollectionExtensions
         services.AddSingleton<GoogleSignInUrls>();
         services.AddScoped<SignInSettingsService>();
         services.AddScoped<ISignInSettingsService>(sp => sp.GetRequiredService<SignInSettingsService>());
+
+        services.AddSingleton(_ => GoogleHttpClient.Create());
+        services.AddScoped<GoogleTokenClient>();
+        services.AddScoped<GoogleSignInService>();
+        services.AddScoped<IGoogleSignInService>(sp => sp.GetRequiredService<GoogleSignInService>());
+        services.AddScoped<IGoogleSignInCallback>(sp => sp.GetRequiredService<GoogleSignInService>());
         return services;
     }
 }

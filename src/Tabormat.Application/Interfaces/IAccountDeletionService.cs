@@ -8,9 +8,11 @@ public interface IAccountDeletionService
 {
     /// <summary>
     /// Rodič smaže vlastní účet; jiný účet (pořadatele, administrátora) samoobslužně smazat nejde (400). Heslo se ověřuje přes <see cref="IPasswordConfirmationService"/> (počítadla jako u přihlášení):
-    /// zamčená síť nebo vyčerpaný strop účtu → 429, nesprávné heslo → 400.
+    /// zamčená síť nebo vyčerpaný strop účtu → 429, nesprávné heslo → 400, chybějící heslo → 400 dřív, než se ověřuje. Účet bez hesla (založený přes Google)
+    /// potvrzuje čerstvým přihlášením (<paramref name="authenticatedAt"/> do 15 minut, jinak 403); heslo se u něj nečte.
     /// </summary>
-    Task<(string? Error, int StatusCode)> DeleteOwnAccountAsync(Guid userId, string password, string clientNetwork, CancellationToken cancellationToken = default);
+    Task<(string? Error, int StatusCode)> DeleteOwnAccountAsync(
+        Guid userId, string? password, DateTime? authenticatedAt, string clientNetwork, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Pořadatel vymaže účet rodiče na jeho žádost (čl. 17 GDPR; rodič napíše e-mail), bez hesla rodiče. Rodič je určený e-mailem svého účtu a musí mít

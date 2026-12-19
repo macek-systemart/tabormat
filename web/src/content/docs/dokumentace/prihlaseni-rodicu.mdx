@@ -6,7 +6,7 @@ description: Jak propojit aplikaci s projektem Google, aby se rodiče mohli při
 import { Aside, Steps } from '@astrojs/starlight/components';
 
 Rodiče se kromě e-mailu a hesla mohou přihlásit a zaregistrovat svým účtem Google. Na přihlašovací a registrační stránce
-a v přihlášce dítěte pak uvidí tlačítko **Přihlásit se přes Google**. Účty pořadatelů se přes Google nepřihlašují, vždy
+a v přihlášce dítěte pak uvidí tlačítko **Pokračovat přes Google**. Účty pořadatelů se přes Google nepřihlašují, vždy
 jen e-mailem a heslem.
 
 Přihlášení zapnete na stránce **Přihlášení rodičů** v menu pořadatele. Potřebujete k němu vlastní projekt v Google Cloud
@@ -24,7 +24,8 @@ Console, který vás nic nestojí.
 1. V aplikaci otevřete **Přihlášení rodičů** a zkopírujte **Adresu pro přesměrování**.
 
 2. V [Google Cloud Console](https://console.cloud.google.com/) založte projekt a vyplňte, jak se aplikace rodičům
-   představí: název, e-mail podpory a okruh uživatelů **Externí**. Aplikace od Googlu žádá jen e-mail a jméno.
+   představí: název, e-mail podpory a okruh uživatelů **Externí**. Aplikace od Googlu žádá jen e-mailovou adresu,
+   ne jméno ani fotku.
 
 3. Přidejte přihlašovací údaje **ID klienta OAuth** typu **Webová aplikace**. Do pole **Autorizované identifikátory URI
    přesměrování** vložte adresu z prvního kroku.
@@ -36,7 +37,16 @@ Console, který vás nic nestojí.
 
 </Steps>
 
-Přihlášení vyzkoušíte z anonymního okna prohlížeče: na přihlašovací stránce klepněte na **Přihlásit se přes Google**.
+Přihlášení vyzkoušíte z anonymního okna prohlížeče: na přihlašovací stránce klepněte na **Pokračovat přes Google**.
+
+## Co se stane s účty rodičů
+
+- Rodič, který účet ještě nemá, ho přihlášením přes Google rovnou založí. Google musí jeho e-mail ověřit.
+- Rodič, který už má účet s heslem, se přes Google přihlásí, jen když jde o adresu Gmailu nebo pracovní účet Google.
+  Jinak se nejdřív přihlásí heslem a Google si propojí v části **Heslo a účet**.
+- Rodič s účtem bez hesla si heslo nastaví v části **Heslo a účet**, nejpozději 15 minut po přihlášení. Smazání účtu
+  a připojení AI asistenta potvrzuje stejně, novým přihlášením místo hesla. Zapomenuté heslo obnoví e-mailem jako
+  ostatní; obnova hesla zároveň odpojí účet Google.
 
 ## Vypnutí
 

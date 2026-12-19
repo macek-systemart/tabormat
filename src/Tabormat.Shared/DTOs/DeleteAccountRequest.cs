@@ -2,11 +2,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Tabormat.Shared.DTOs;
 
-/// <summary>Smazání vlastního účtu rodiče — potvrzuje se heslem.</summary>
+/// <summary>Smazání vlastního účtu rodiče — potvrzuje se heslem; účet bez hesla (založený přes Google) čerstvým přihlášením a heslo neposílá.</summary>
 public class DeleteAccountRequest
 {
-    [Required(ErrorMessage = "Pro smazání účtu zadejte své heslo.")]
-    public string Password { get; set; } = string.Empty;
+    [StringLength(512, ErrorMessage = "Heslo je příliš dlouhé.")]
+    public string? Password { get; set; }
 }
 
 /// <summary>Výmaz účtu rodiče pořadatelem na žádost rodiče — rodič je určený e-mailem svého účtu, který pořadatel zadá a potvrdí v dialogu.</summary>

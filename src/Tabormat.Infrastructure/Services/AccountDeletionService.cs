@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
+using Tabormat.Application.Security;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
 using Tabormat.Infrastructure.Data;
@@ -28,6 +29,12 @@ public class AccountDeletionService : IAccountDeletionService
     public const string ActiveApplicationsOfParentError =
         "Rodič má odeslanou přihlášku na akci, která ještě neskončila. Přihlášku nejprve zamítněte, nebo počkejte, až akce skončí.";
 
+    /// <summary>The deletion of an account without a password, whose session is not a recent one.</summary>
+    public const string SignInAgainToDeleteError = "Pro smazání účtu se přihlaste znovu.";
+
+    /// <summary>The deletion of an account with a password, sent without it.</summary>
+    public const string PasswordRequiredError = "Pro smazání účtu zadejte své heslo.";
+
     public const string ParentNotFoundError = "Rodič s tímto e-mailem u vaší organizace nemá odeslanou přihlášku.";
 
     public const string ParentOfAnotherOrganizerError =
@@ -39,23 +46,26 @@ public class AccountDeletionService : IAccountDeletionService
     private readonly IPasswordConfirmationService _passwordConfirmation;
     private readonly IFileStorageService _fileStorage;
     private readonly ILogger<AccountDeletionService> _logger;
+    private readonly TimeProvider _time;
 
     public AccountDeletionService(
         TabormatDbContext db,
         IPasswordHasher passwordHasher,
         IPasswordConfirmationService passwordConfirmation,
         IFileStorageService fileStorage,
-        ILogger<AccountDeletionService> logger)
+        ILogger<AccountDeletionService> logger,
+        TimeProvider time)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _passwordConfirmation = passwordConfirmation;
         _fileStorage = fileStorage;
         _logger = logger;
+        _time = time;
     }
 
     public async Task<(string? Error, int StatusCode)> DeleteOwnAccountAsync(
-        Guid userId, string password, string clientNetwork, CancellationToken cancellationToken = default)
+        Guid userId, string? password, DateTime? authenticatedAt, string clientNetwork, CancellationToken cancellationToken = default)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user is null || user.DeletedAt is not null)
@@ -64,14 +74,26 @@ public class AccountDeletionService : IAccountDeletionService
         if (user.Role != UserRole.Parent)
             return (OnlyParentAccountError, 400);
 
-        // Reserved in the login counters before the transaction below opens (the reservation has its own) and while the
-        // account still has its e-mail, which keys the counters (Anonymize replaces it).
-        switch (await _passwordConfirmation.ConfirmAsync(user, password, clientNetwork, cancellationToken))
+        if (!user.HasPassword)
         {
-            case PasswordConfirmationResult.Locked:
-                return (PasswordConfirmationService.LockedMessage, 429);
-            case PasswordConfirmationResult.Wrong:
-                return ("Nesprávné heslo.", 400);
+            // An account made by Google has no password to confirm with: a recent sign-in stands for it, a session left open does not.
+            if (!RecentSignIn.Is(authenticatedAt, _time.GetUtcNow().UtcDateTime))
+                return (SignInAgainToDeleteError, 403);
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(password))
+                return (PasswordRequiredError, 400);
+
+            // Reserved in the login counters before the transaction below opens (the reservation has its own) and while the
+            // account still has its e-mail, which keys the counters (Anonymize replaces it).
+            switch (await _passwordConfirmation.ConfirmAsync(user, password, clientNetwork, cancellationToken))
+            {
+                case PasswordConfirmationResult.Locked:
+                    return (PasswordConfirmationService.LockedMessage, 429);
+                case PasswordConfirmationResult.Wrong:
+                    return ("Nesprávné heslo.", 400);
+            }
         }
 
         return await EraseParentAsync(user, ActiveApplicationsError, onlyOfOrganizerId: null, eraseApplicationData: false, cancellationToken);
@@ -256,6 +278,9 @@ public class AccountDeletionService : IAccountDeletionService
         await _db.McpAuditEntries.Where(e => e.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         // The proposals of the AI applications (D-123) are just as much the account's own: nothing of them outlives it.
         await _db.McpProposals.Where(p => p.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        // The linked Google account would sign in to nothing, and its subject is a datum of the person; the sign-ins with Google that are under way end.
+        await _db.ExternalLogins.Where(l => l.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await _db.ExternalSignInRequests.Where(r => r.LinkUserId == userId || r.ResultUserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
     private async Task<List<string>> CollectApplicationFilesAsync(List<Guid> applicationIds, CancellationToken cancellationToken)

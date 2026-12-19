@@ -1384,6 +1384,32 @@ public class AuthServiceTests
         Assert.That(user.EmailVerifiedAt, Is.EqualTo(alreadyVerified ? verifiedBefore : Now));
     }
 
+    // Whoever holds the mailbox holds the account: the reset takes the Google links away in the same save as the new password, and an account Google made
+    // has a password from now on.
+    [Test]
+    public async Task ResetPasswordAsync_RemovesTheGoogleLinks_AndTheAccountHasAPassword()
+    {
+        var user = CreateTestUser();
+        user.HasPassword = false;
+        SetupValidReset(user, CreateActiveToken(user.Id));
+        var removedBeforeTheSave = false;
+        _userRepositoryMock.Setup(x => x.RemoveExternalLoginsAsync(user.Id, It.IsAny<CancellationToken>()))
+            .Callback(() => removedBeforeTheSave = true)
+            .Returns(Task.CompletedTask);
+        var removedWhenSaved = false;
+        _userRepositoryMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => removedWhenSaved = removedBeforeTheSave && user.HasPassword)
+            .Returns(Task.CompletedTask);
+
+        var (_, error, statusCode) = await _authService.ResetPasswordAsync(
+            new ResetPasswordRequest { Token = "raw-token", NewPassword = "NewPassword123" }, TestClientNetwork);
+
+        Assert.That(error, Is.Null);
+        Assert.That(statusCode, Is.EqualTo(200));
+        Assert.That(user.HasPassword, Is.True);
+        Assert.That(removedWhenSaved, Is.True, "the links go in the save of the new password");
+    }
+
     // P4-auth-extra / I4a-auth: reset hesla z e-mailu smaže počítadla neúspěšných přihlášení e-mailu účtu (zámky všech
     // sítí i strop účtu) a síť, ze které reset proběhl, vyjme ze stropu účtu (review I4a-auth#1: pokračující útok by
     // smazaný strop hned znovu naplnil). Klíč je normalizovaný e-mail: smažou se i pokusy zadané jinou velikostí písmen.
@@ -1910,6 +1936,25 @@ public class AuthServiceTests
             new ChangePasswordRequest { CurrentPassword = "OldPassword123", NewPassword = "NewPassword456" }, TestClientNetwork);
 
         _jwtServiceMock.Verify(x => x.GenerateToken(user, It.IsAny<Guid?>(), It.IsAny<string?>(), Now), Times.Once);
+    }
+
+    // An account Google made has no password to give: the change says where to set one, and no attempt is counted.
+    [Test]
+    public async Task ChangePasswordAsync_AccountWithoutAPassword_Is400_AndConfirmsNothing()
+    {
+        var user = CreateTestUser();
+        user.HasPassword = false;
+        SetupPasswordChange(user);
+
+        var (response, error, statusCode) = await _authService.ChangePasswordAsync(
+            user.Id, new ChangePasswordRequest { CurrentPassword = "OldPassword123", NewPassword = "NewPassword456" }, TestClientNetwork);
+
+        Assert.That(response, Is.Null);
+        Assert.That(statusCode, Is.EqualTo(400));
+        Assert.That(error, Is.EqualTo(AuthService.NoPasswordYetMessage));
+        _passwordConfirmationMock.Verify(
+            x => x.ConfirmAsync(It.IsAny<User>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _userRepositoryMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // A wrong current password is rejected before the new one is even validated; nothing is revoked or issued.

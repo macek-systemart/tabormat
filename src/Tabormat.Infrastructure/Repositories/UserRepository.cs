@@ -61,6 +61,9 @@ public class UserRepository : IUserRepository
         return user;
     }
 
+    public async Task RemoveExternalLoginsAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _context.ExternalLogins.RemoveRange(await _context.ExternalLogins.Where(l => l.UserId == userId).ToListAsync(cancellationToken));
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try

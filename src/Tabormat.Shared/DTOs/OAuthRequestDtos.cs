@@ -59,6 +59,12 @@ public class OAuthRequestResponse
     /// asks for the password of the account (D-119). The page shows the password field at once instead of finding out at the click.
     /// </summary>
     public bool PasswordRequired { get; set; }
+
+    /// <summary>
+    /// The account has no password (it was made by the sign-in with Google) and the sign-in is not a recent one: approving needs a new sign-in, so the page
+    /// offers „Přihlásit se znovu“ instead of the password field.
+    /// </summary>
+    public bool SignInAgainRequired { get; set; }
 }
 
 /// <summary>The decision of the user: the access to give (never more than the client asked for) and, when the sign-in is not a recent one, the password.</summary>

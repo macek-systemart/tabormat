@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Tabormat.Api.IntegrationTests.Infrastructure;
 using Tabormat.Infrastructure.OAuth;
 using Tabormat.Shared.DTOs;
@@ -114,6 +115,41 @@ public class McpFreshAuthTests
 
         var approved = await PostApproveAsync(user, requestId, new { access = "read", password = Sessions.Password });
         Assert.That(approved.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the refusal spent nothing: the same request is approved with the password");
+    }
+
+    // An account made by the sign-in with Google has no password to give: past the window only a new sign-in approves, a password sent along is not tried,
+    // and the page learns it from the request (it offers „Přihlásit se znovu“ instead of the password field).
+    [Test]
+    public async Task Approve_AnAccountWithoutAPassword_AfterAnOlderSignIn_Is403WithSignInAgain_EvenWithAPassword()
+    {
+        using var host = new McpTestHost();
+        var user = await host.Factory.RegisterParentAsync();
+        await host.Factory.WithDbAsync(db => db.Users.Where(u => u.Id == user.UserId).ExecuteUpdateAsync(set => set.SetProperty(u => u.HasPassword, false)));
+        host.Time.Advance(TimeSpan.FromMinutes(16));
+        var (requestId, _) = await OpenRequestAsync(host);
+
+        var request = (await user.Client.GetFromJsonAsync<JsonObject>($"/api/oauth/requests/{requestId}"))!;
+        var refused = await PostApproveAsync(user, requestId, new { access = "read", password = Sessions.Password });
+        var body = await BodyOf(refused);
+
+        Assert.That(request["signInAgainRequired"]!.GetValue<bool>(), Is.True);
+        Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(body["error"]!.GetValue<string>(), Is.EqualTo(OAuthConsentService.SignInAgainError));
+    }
+
+    [Test]
+    public async Task Approve_AnAccountWithoutAPassword_RightAfterTheSignIn_Approves()
+    {
+        using var host = new McpTestHost();
+        var user = await host.Factory.RegisterParentAsync();
+        await host.Factory.WithDbAsync(db => db.Users.Where(u => u.Id == user.UserId).ExecuteUpdateAsync(set => set.SetProperty(u => u.HasPassword, false)));
+        var (requestId, _) = await OpenRequestAsync(host);
+
+        var request = (await user.Client.GetFromJsonAsync<JsonObject>($"/api/oauth/requests/{requestId}"))!;
+        var approved = await PostApproveAsync(user, requestId, new { access = "read" });
+
+        Assert.That(request["signInAgainRequired"]!.GetValue<bool>(), Is.False);
+        Assert.That(approved.StatusCode, Is.EqualTo(HttpStatusCode.OK), await approved.Content.ReadAsStringAsync());
     }
 
     [Test]

@@ -17,9 +17,10 @@ public static class RequestPathRedaction
 
     /// <summary>
     /// Where an id can stand in a text: the path of the SPA endpoints and the fragment of the consent page (<c>/pripojeni-ai#request={id}</c>), which the redirect
-    /// to it carries and ASP.NET Core writes to the log at Debug (<c>Executing RedirectResult, redirecting to …</c>).
+    /// to it carries and ASP.NET Core writes to the log at Debug (<c>Executing RedirectResult, redirecting to …</c>), and the ticket of a sign-in with Google in
+    /// the fragment of the page the callback redirects to (<c>/auth/google#ticket={ticket}</c>).
     /// </summary>
-    private static readonly string[] SecretTextAfter = [.. SecretSegmentAfter, "#request="];
+    private static readonly string[] SecretTextAfter = [.. SecretSegmentAfter, "#request=", "#ticket="];
 
     /// <summary>
     /// The text with the id replaced wherever such a request is named in it, whatever stands around it: a whole URL (<c>http://host/api/oauth/requests/…</c>),

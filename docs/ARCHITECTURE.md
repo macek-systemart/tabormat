@@ -100,7 +100,7 @@ uživatele. `UtcDateTimeModelBinderProvider`: DateTime bez offsetu = UTC.
 **Rate limiting** (429; síť = `ClientNetwork.PartitionKey`, IPv4 nebo IPv6 /64; politika uživatele nepřihlášeného neomezuje):
 | Politika | Limit | Kde |
 |---|---|---|
-| `auth` (síť) | 10 / min | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]` |
+| `auth` (síť) | 10 / min | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]`, `google/start`, `google/callback`, `google/complete` |
 | `password-check` (uživatel) | 5 / 15 min, sdílený | `change-password`, `DELETE api/account`, `POST api/api-keys` |
 | `application-file-upload`, `inbox-reply` (uživatel) | 30 / h | „Další soubory“; odeslání odpovědi ze schránky |
 | `inbox-download` (uživatel) | souběžnost 6 | přílohy a zdroj zprávy |
@@ -344,7 +344,8 @@ Cizí program volá **tytéž endpointy jako frontend** s klíčem pořadatele; 
 | Controller | Base route | Hlavní endpointy | Role | V |
 |---|---|---|---|---|
 | `Auth` | `api/auth` | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]`, `refresh`; `me`, `change-password`, `revoke` | anonym; poslední tři `[Authorize]` | — |
-| `Account` | `api/account` | `DELETE` (heslo; jen rodič) | `[Authorize]` | S |
+| `GoogleSignIn` | `api/auth/google` | `start`, `complete` (lístek + vazba záložky); návrat od Googlu `GET api/auth/google/callback` je minimal API mimo OpenAPI (`GoogleSignInEndpoints`) | anonym | S |
+| `Account` | `api/account` | `DELETE` (heslo, u účtu bez hesla čerstvé přihlášení; jen rodič), `GET sign-in-methods`, `POST password` (první heslo účtu bez hesla), `POST`/`DELETE external-logins/google` a `POST external-logins/google/complete` (propojení s Googlem) | `[Authorize]` | S |
 | `Camps` | `api/camps` | `GET /`, `{campId}`, `photo`, `privacy-policy` (anonym); `POST`, `PUT`/`DELETE`, `PATCH registration`, `registration-readiness`, `poster` | Organizer | S |
 | `CampParticipants` | `…/{campId}/participants` | seznam, exporty, `bulk-status`, `bulk-email` (+ `recipients`, `preview`), `missing-documents-reminder` (`GET` náhled, `POST` odeslání) | Organizer | S |
 | `CampCheckIn` | `…/{campId}/check-in` | nástupní kontrola, `pdf?mode=entry\|return` | Organizer (admin čte) | S |
@@ -692,6 +693,15 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
   adresy Googlu pro lokální stacky: `GoogleSignIn:AuthorizationEndpoint`, `GoogleSignIn:TokenEndpoint` a `GoogleSignIn:Issuer` (falešný Google
   e2e stacku); `GoogleSignInSettingsValidator` kterýkoli z nich mimo Development, E2E a integrační testy odmítne (API nenastartuje, chyba jmenuje
   klíč, ne hodnotu). Bez nich platí adresy Googlu v kódu (`GoogleSignInSettings`).
+  Tok (`GoogleSignInService`): `start` uloží `ExternalSignInRequest` (hash `state` a vazby, PKCE verifier, nonce, návratová cesta jen v rámci aplikace)
+  a vrátí adresu Googlu se `scope=openid email`, `prompt=select_account` a S256. Návrat podmíněným `UPDATE` spotřebuje `state` (opakovaný nebo
+  cizí = `expired`), kód vymění `GoogleTokenClient` přes holý `GoogleHttpClient` (bez opakování, kód platí jednou) a ID token zkontroluje bez podpisu
+  (přišel přímo z token endpointu přes TLS, OpenID Connect Core 3.1.3.7): issuer, `aud`/`azp` = Client ID, `exp`, `iat`, nonce. Účet vybere ve
+  stejné transakci podle `sub`, pak e-mailu (viz FEATURES), a vydá lístek; SPA ho na `/auth/google` vymění s vazbou ze `sessionStorage` za
+  relaci (`IAuthService.StartSessionAsync`, token s `auth_time`). Propojení přihlášeného rodiče má v žádosti `LinkUserId`; návrat jen ověří a
+  lístek propojí až `CompleteLinkAsync` téhož uživatele. `User.HasPassword` = false: smazání účtu, první heslo i souhlas s AI chtějí
+  `RecentSignIn` (15 minut, `auth_time`) místo hesla; `ResetPasswordAsync` smaže `ExternalLogin` účtu v uložení nového hesla. Výmaz účtu
+  smaže jeho propojení i žádosti, retence žádosti den po vypršení; fragment `#ticket=` z přesměrování maskuje `RequestPathRedaction`.
 - **Tajné klíče:** `InstanceSecrets.Apply` (hned po `CreateBuilder`, jen mimo lokální prostředí) doplní prázdný `JwtSettings:SecretKey` a
   `MailSecrets:Key` z `<DataPath>/secrets.json` (při prvním startu je vygeneruje a uloží s právy 0600, zápis přes dočasný soubor);
   prostředí má přednost a validátory se nemění (vygenerovaný klíč není mezi veřejně známými). Vrací, odkud klíče jsou (`file` jen když oba

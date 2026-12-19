@@ -250,4 +250,11 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<SignInSettingsResponse> GetSignInSettingsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<SignInSettingsResponse> UpdateSignInSettingsAsync(UpdateSignInSettingsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<SignInSettingsResponse> TurnOffGoogleSignInAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<SignInMethodsResponse> GetSignInMethodsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ChangePasswordResponse> SetPasswordAsync(SetPasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<GoogleSignInStartResponse> StartGoogleLinkAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task UnlinkGoogleAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task CompleteGoogleLinkAsync(GoogleSignInCompleteRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<GoogleSignInStartResponse> StartGoogleSignInAsync(GoogleSignInStartRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<GoogleSignInCompleteResponse> CompleteGoogleSignInAsync(GoogleSignInCompleteRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
 }

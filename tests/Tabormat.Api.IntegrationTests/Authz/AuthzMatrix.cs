@@ -54,6 +54,9 @@ internal static partial class AuthzMatrix
         ("POST api/auth/reset-password", "password reset with the e-mailed token"),
         ("POST api/auth/reset-password/validate", "check of the e-mailed reset link when the page opens, the token in the body (B-155); rate limited, valid/invalid only (B-030)"),
         ("POST api/auth/refresh", "token refresh with a refresh token instead of a bearer token"),
+        ("POST api/auth/google/start", "the start of a sign-in of a parent with Google: the address of Google's page and the binding of the tab; rate limited, 409 while the organizer has not set the client up"),
+        ("GET api/auth/google/callback", "the browser back from Google: the one-time state is the credential, the answer is a redirect to the SPA with a ticket or the code of a refusal in the fragment; rate limited"),
+        ("POST api/auth/google/complete", "the end of a sign-in with Google: the one-time ticket of the callback with the binding of the tab that started it is the credential; rate limited"),
         ("GET api/camps", "public catalogue of open camps"),
         ("GET api/camps/{}", "public camp detail"),
         ("GET api/camps/{}/photo", "public camp photo"),
@@ -635,6 +638,25 @@ internal static partial class AuthzMatrix
             Note = "acts on the caller's own credentials; the empty body is rejected with 400 before any password check",
         },
         Any("POST api/auth/revoke", Everyone, Json(new { })) with { Note = "acts on a token the caller sends; the empty body is rejected with 400" },
+        Any("GET api/account/sign-in-methods", Everyone) with { Note = "how the caller signs in: his own password and Google link" },
+        Any("POST api/account/password", Everyone, Json(new { })) with
+        {
+            Note = "the first password of the caller's own account made by Google; the empty body is rejected with 400 before anything is read",
+        },
+        Any("POST api/account/external-logins/google", [ParentA, ParentB]) with
+        {
+            Note = "the start of the linking of the caller's own account with Google; organizers and the admin are refused 403, the parents get 409 here (no client set up in the shared database)",
+            // Only parents sign in with Google: the admin hears the same sentence as an organizer, not D-050 (he acts on no one else's resource here).
+            AdminRefusal = Tabormat.Infrastructure.GoogleSignIn.GoogleSignInService.OnlyParentText,
+        },
+        Any("POST api/account/external-logins/google/complete", Everyone, Json(new { })) with
+        {
+            Note = "links the caller's own account with the ticket of his own linking; the empty body is rejected with 400 (GoogleSignInTests)",
+        },
+        Any("DELETE api/account/external-logins/google", Everyone) with
+        {
+            Note = "unlinks the caller's own Google account; the shared actors have none and a password, so nothing changes",
+        },
 
         // ---- Public demo: the mail the demo kept instead of sending it --------------------------------------------------------
         Any("GET api/demo/emails", Everyone) with

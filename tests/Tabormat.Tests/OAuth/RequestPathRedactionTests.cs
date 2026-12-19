@@ -76,6 +76,7 @@ public class RequestPathRedactionTests
     [TestCase($"Executing RedirectResult, redirecting to \"http://localhost:15081/pripojeni-ai#request={Id}\".", "Executing RedirectResult, redirecting to \"http://localhost:15081/pripojeni-ai#request={redacted}\".", TestName = "ConsentPageFragment")]
     [TestCase($"http://localhost:15081/pripojeni-ai#request={Id}&other=1", "http://localhost:15081/pripojeni-ai#request={redacted}&other=1", TestName = "ConsentPageFragmentBeforeAnotherPair")]
     [TestCase($"/api/oauth/requests/{Id} then #request={Id}", "/api/oauth/requests/{redacted} then #request={redacted}", TestName = "BothKindsInOneText")]
+    [TestCase($"Executing RedirectResult, redirecting to \"http://localhost:15081/auth/google#ticket={Id}\".", "Executing RedirectResult, redirecting to \"http://localhost:15081/auth/google#ticket={redacted}\".", TestName = "GoogleTicketFragment")]
     public void RedactText_HidesTheIdWhereverThePathStands(string text, string expected) =>
         Assert.That(RequestPathRedaction.RedactText(text), Is.EqualTo(expected));
 

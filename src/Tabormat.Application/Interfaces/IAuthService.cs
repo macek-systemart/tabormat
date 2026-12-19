@@ -91,4 +91,14 @@ public interface IAuthService
         ChangePasswordRequest request,
         string clientNetwork,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// První heslo účtu založeného přes Google (<c>HasPassword</c> false): chce čerstvé přihlášení (<see cref="Security.RecentSignIn"/>, jinak 403), účet
+    /// s heslem dostane 409. Jako změna hesla odvolá všechny refresh tokeny a volajícímu vydá nový pár.
+    /// </summary>
+    Task<(ChangePasswordResponse? Response, string? Error, int StatusCode)> SetPasswordAsync(
+        Guid userId,
+        SetPasswordRequest request,
+        DateTime? authenticatedAt,
+        CancellationToken cancellationToken = default);
 }

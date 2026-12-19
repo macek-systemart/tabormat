@@ -9,4 +9,7 @@ public interface IUserRepository
     Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<User> AddAsync(User user, CancellationToken cancellationToken = default);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Marks every external login (Google) of the user for deletion; saved with the next <see cref="SaveChangesAsync"/>.</summary>
+    Task RemoveExternalLoginsAsync(Guid userId, CancellationToken cancellationToken = default);
 }

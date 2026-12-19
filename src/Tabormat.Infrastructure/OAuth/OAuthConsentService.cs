@@ -34,6 +34,9 @@ public sealed class OAuthConsentService(
 
     public const string ReauthRequiredError = "Pro potvrzení připojení zadejte heslo k účtu.";
 
+    /// <summary>The approval of an account without a password (made by Google) whose sign-in is not a recent one.</summary>
+    public const string SignInAgainError = "Pro potvrzení připojení se přihlaste znovu.";
+
     public const string WrongPasswordError = "Heslo nesouhlasí. Zkuste to znovu.";
 
     /// <summary>
@@ -46,10 +49,10 @@ public sealed class OAuthConsentService(
     /// How long after the password was entered an approval needs no password (D-119). The consent gives an application lasting access to the account, so
     /// a session that has been left open (or stolen) is not enough: the owner of the password is.
     /// </summary>
-    public static readonly TimeSpan FreshAuthWindow = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan FreshAuthWindow = RecentSignIn.Window;
 
     /// <summary>The sign-in is a recent one: the password was entered, not longer ago than <see cref="FreshAuthWindow"/>. No time at all is never recent.</summary>
-    public static bool IsRecentSignIn(DateTime? authenticatedAt, DateTime now) => authenticatedAt is { } at && now - at <= FreshAuthWindow;
+    public static bool IsRecentSignIn(DateTime? authenticatedAt, DateTime now) => RecentSignIn.Is(authenticatedAt, now);
 
     public static string TooManyGrantsError(int limit) =>
         $"Máte připojeno nejvyšší povolené množství aplikací ({limit}). Některou z nich odpojte a připojení potvrďte znovu.";
@@ -63,7 +66,7 @@ public sealed class OAuthConsentService(
         Guid userId, string requestId, DateTime? authenticatedAt, CancellationToken cancellationToken)
     {
         var request = await FindOpenRequestAsync(requestId, cancellationToken);
-        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId && u.DeletedAt == null).Select(u => new { u.Role, u.Email }).FirstOrDefaultAsync(cancellationToken);
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId && u.DeletedAt == null).Select(u => new { u.Role, u.Email, u.HasPassword }).FirstOrDefaultAsync(cancellationToken);
         if (request is null)
         {
             return (null, RequestGoneError, 404);
@@ -102,6 +105,7 @@ public sealed class OAuthConsentService(
             UserEmail = user.Email,
             ExpiresAt = DateTime.SpecifyKind(request.ExpiresAt, DateTimeKind.Utc),
             PasswordRequired = !IsRecentSignIn(authenticatedAt, UtcNow),
+            SignInAgainRequired = !user.HasPassword && !IsRecentSignIn(authenticatedAt, UtcNow),
         }, null, 200);
     }
 
@@ -141,6 +145,12 @@ public sealed class OAuthConsentService(
         var now = UtcNow;
         if (!IsRecentSignIn(authenticatedAt, now))
         {
+            // An account made by Google has no password to give: only a new sign-in approves, and a password sent along is not tried against its hash.
+            if (!user.HasPassword)
+            {
+                return (null, SignInAgainError, 403);
+            }
+
             if (string.IsNullOrEmpty(password))
             {
                 return (null, ReauthRequiredError, 403);

@@ -104,6 +104,15 @@ public class AuthService : IAuthService
     public const string TooManyAttemptsMessage = "Kód jste zadali příliš mnohokrát špatně. Pošlete si nový kód.";
 
     /// <summary>Login of an unverified account with the right password (403).</summary>
+    /// <summary>A change of the password of an account made by Google, which has none to give.</summary>
+    public const string NoPasswordYetMessage = "Účet zatím nemá heslo. Nastavte si ho v části Přihlašovací metody.";
+
+    /// <summary>The first password of an account that has one already.</summary>
+    public const string HasPasswordMessage = "Účet už heslo má. Změníte ho ve formuláři Změna hesla.";
+
+    /// <summary>The first password with a session that is not a recent one.</summary>
+    public const string SignInAgainToSetPasswordMessage = "Pro nastavení hesla se přihlaste znovu.";
+
     public const string EmailNotVerifiedMessage =
         "Váš e-mail zatím není ověřený. Zadejte kód, který jsme vám poslali, nebo si pošlete nový.";
 
@@ -496,8 +505,12 @@ public class AuthService : IAuthService
         var (matchingToken, user) = resettable.Value;
 
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.HasPassword = true;
         user.SecurityStamp = Guid.NewGuid();
         user.UpdatedAt = UtcNow();
+        // Whoever holds the mailbox holds the account: a Google account linked to it (by somebody who had it before, or with an address Google only
+        // vouched for) does not outlive the new password. The owner links his own Google again.
+        await _userRepository.RemoveExternalLoginsAsync(user.Id, cancellationToken);
         // The link came to the account's mailbox, so its owner has just proven the e-mail (D-059). This also hands an
         // address registered by someone else back to its owner with the owner's own password.
         user.EmailVerifiedAt ??= UtcNow();
@@ -657,6 +670,12 @@ public class AuthService : IAuthService
             return (null, "Uživatel nenalezen.", 404);
         }
 
+        // An account made by Google has no password to give: it sets its first one (SetPasswordAsync); nothing is counted against the lockout.
+        if (!user.HasPassword)
+        {
+            return (null, NoPasswordYetMessage, 400);
+        }
+
         // Stejná počítadla jako přihlášení (LoginLockout): kdo získá access token, nemůže heslo zkoušet bez limitu.
         switch (await _passwordConfirmation.ConfirmAsync(user, request.CurrentPassword, clientNetwork, cancellationToken))
         {
@@ -686,6 +705,48 @@ public class AuthService : IAuthService
         return (response, null, 200);
     }
 
+    public async Task<(ChangePasswordResponse? Response, string? Error, int StatusCode)> SetPasswordAsync(
+        Guid userId,
+        SetPasswordRequest request,
+        DateTime? authenticatedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        if (user is null || user.DeletedAt is not null)
+        {
+            return (null, "Uživatel nenalezen.", 404);
+        }
+
+        if (user.HasPassword)
+        {
+            return (null, HasPasswordMessage, 409);
+        }
+
+        // No password to confirm the step with: a session left open (or stolen) must not choose the password of the account.
+        if (!RecentSignIn.Is(authenticatedAt, UtcNow()))
+        {
+            return (null, SignInAgainToSetPasswordMessage, 403);
+        }
+
+        if (!_passwordHasher.ValidatePasswordRequirements(request.NewPassword))
+        {
+            return (null, "Heslo nesplňuje požadavky. Musí mít alespoň 8 znaků.", 400);
+        }
+
+        user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.HasPassword = true;
+        user.SecurityStamp = Guid.NewGuid();
+        user.UpdatedAt = UtcNow();
+
+        // Like a change of the password: every other session ends, the caller's continues with a new pair.
+        await RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
+        var response = await CreateSessionAsync<ChangePasswordResponse>(user, cancellationToken);
+        response.WorkingApiKeys = await _apiKeys.CountWorkingAsync(user.Id, cancellationToken);
+        await _userRepository.SaveChangesAsync(cancellationToken);
+
+        return (response, null, 200);
+    }
+
     public Task<LoginResponse> StartSessionAsync(User user, CancellationToken cancellationToken = default) =>
         CreateSessionAsync(user, cancellationToken);
 
@@ -707,7 +768,7 @@ public class AuthService : IAuthService
         var fullName = organizer?.OrganizationName;
 
         // Generate JWT token (includes organizerId and fullName claims if present). A session that starts here follows from a password the user has just
-        // entered (a login, the verification of an e-mail, a change of the password), so its token says when (auth_time); the renewal of a session by its
+        // entered (a login, the verification of an e-mail, a change of the password) or from a sign-in with Google, so its token says when (auth_time); the renewal of a session by its
         // refresh token does not, and its token says nothing: after a refresh the authentication is an old one, which the consent to an AI application
         // (D-119) answers by asking for the password again.
         var now = UtcNow();
