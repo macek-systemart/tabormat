@@ -204,6 +204,12 @@
                                     <Badge Text="Registrace otevřena" Variant="Badge.BadgeVariant.Success" DotIndicator="true" />
                                 }
                             }
+                            else if (RegistrationOpensAt is { } opensAt)
+                            {
+                                @* The card of the single event mode says the registration opens later; the detail it leads to says the same. *@
+                                <Badge Text="Registrace se teprve otevře" Variant="Badge.BadgeVariant.Neutral" />
+                                <p class="text-sm text-text-secondary" data-camp-unavailable data-registration-opens>Přihlášky se otevřou @PragueTime.FormatDateTime(opensAt).</p>
+                            }
                             else
                             {
                                 <Badge Text="Registrace uzavřena" Variant="Badge.BadgeVariant.Neutral" />
@@ -406,6 +412,10 @@
         && PragueTime.ToPrague(to).Date >= PragueTime.ToPrague(DateTime.UtcNow).Date
             ? PragueTime.FormatDate(to)
             : null;
+
+    // A registration that is closed now but scheduled to open: the time of the opening, as the card shows it.
+    private DateTime? RegistrationOpensAt =>
+        _camp is { IsRegistrationOpen: false, RegistrationOpenFrom: { } from } && from > DateTime.UtcNow ? from : null;
 
     // Only a real web address becomes a link (never javascript: or a relative path).
     private string? WebsiteUrl => WebUrl.Safe(_camp?.WebsiteUrl);

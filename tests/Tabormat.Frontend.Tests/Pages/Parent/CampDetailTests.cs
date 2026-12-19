@@ -360,6 +360,32 @@ public class CampDetailTests
         Assert.That(cut.Markup, Does.Contain("Registrace otevřena"));
     }
 
+    // The card of the single event mode says "Registrace se otevře …"; the detail it leads to must not say "uzavřená".
+    [Test]
+    public void Anonymous_ScheduledOpening_SaysWhenTheRegistrationOpens()
+    {
+        var opens = DateTime.UtcNow.AddDays(10);
+        _apiClient.CampDetailResult = CreateCamp(c => { c.IsRegistrationOpen = false; c.RegistrationOpenFrom = opens; });
+
+        var cut = Render();
+
+        Assert.That(cut.Find("[data-registration-opens]").TextContent, Does.Contain(PragueTime.FormatDateTime(opens)));
+        Assert.That(cut.Find("[data-cta-section]").TextContent, Does.Not.Contain("uzavřen"));
+        Assert.That(cut.FindAll("a[data-apply-link]"), Is.Empty);
+    }
+
+    // A past opening of a registration that is closed again is just closed.
+    [Test]
+    public void Anonymous_PastOpeningOfAClosedRegistration_SaysClosed()
+    {
+        _apiClient.CampDetailResult = CreateCamp(c => { c.IsRegistrationOpen = false; c.RegistrationOpenFrom = DateTime.UtcNow.AddDays(-10); });
+
+        var cut = Render();
+
+        Assert.That(cut.FindAll("[data-registration-opens]"), Is.Empty);
+        Assert.That(cut.Find("[data-camp-unavailable]").TextContent, Does.Contain("Přihlášky jsou uzavřené"));
+    }
+
     // UX review 2026-11: a closed camp said it twice (badge + a grey disabled button); one calm statement, nothing
     // that looks pressable.
     [Test]
