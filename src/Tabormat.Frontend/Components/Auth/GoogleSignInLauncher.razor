@@ -1,4 +1,5 @@
 @namespace Tabormat.Frontend.Components.Auth
+@implements IDisposable
 
 @using Tabormat.Frontend.ApiClient
 @using Tabormat.Frontend.Auth
@@ -9,6 +10,7 @@
 @inject ITabormatApiClient ApiClient
 @inject IGoogleSignInStash Stash
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 @* The button of GoogleSignInButton, rendered only where the sign-in with Google is on. A click asks the server for the address of Google's page, keeps the
    binding of this tab and leaves for Google; the way back is the page /auth/google. *@
@@ -42,6 +44,7 @@
 
     private bool _busy;
     private string? _error;
+    private DotNetObjectReference<GoogleSignInLauncher>? _self;
 
     private async Task StartAsync()
     {
@@ -76,7 +79,28 @@
             return;
         }
 
-        // The button stays off: the browser is leaving for Google.
+        // The button stays off: the browser is leaving for Google. Back from there can bring this page back from the browser's cache as it was left,
+        // so the script turns the button on again then (OnRestored).
+        _self ??= DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("Tabormat.onceRestored", _self);
+        }
+        catch (JSException)
+        {
+            // Only Back from Google loses the button then; the sign-in itself goes on.
+        }
+
         Navigation.NavigateTo(start.AuthorizationUrl, forceLoad: true);
     }
+
+    /// <summary>The page came back from the back-forward cache (Back from Google): the button works again.</summary>
+    [JSInvokable]
+    public void OnRestored()
+    {
+        _busy = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => _self?.Dispose();
 }

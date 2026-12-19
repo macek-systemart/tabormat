@@ -79,6 +79,13 @@ window.Tabormat = {
         this._offlineHandler = null;
         this._dotNetRef = null;
     },
+    onceRestored: function (dotNetRef) {
+        // The page leaves for another site in this tab (Google). Back can bring it from the back-forward cache as it was left, its button off
+        // („Přesměrování na Google…“): the page is told (OnRestored) and turns it on again. The listener ends with the next pageshow.
+        window.addEventListener('pageshow', function (e) {
+            if (e.persisted) dotNetRef.invokeMethodAsync('OnRestored').catch(function () { });
+        }, { once: true });
+    },
     resetScroll: function (element) {
         // "instant": the AppShell scroller has scroll-behavior: smooth, a new page should not glide up.
         if (element) element.scrollTo({ top: 0, left: 0, behavior: 'instant' });

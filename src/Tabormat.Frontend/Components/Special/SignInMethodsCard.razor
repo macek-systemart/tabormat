@@ -1,4 +1,5 @@
 @namespace Tabormat.Frontend.Components.Special
+@implements IDisposable
 
 @using Tabormat.Frontend.Auth
 
@@ -7,6 +8,7 @@
 @inject INotificationService NotificationService
 @inject NavigationManager Navigation
 @inject TabormatAuthStateProvider AuthStateProvider
+@inject IJSRuntime JS
 
 @* "Přihlašovací metody" on the page Heslo a účet of a parent: the password (an account made by Google sets its first one here) and the Google account (linked,
    linked here, or unlinked). The steps that give the account a new way in want a recent sign-in, 15 minutes like the consent to an AI application: an older
@@ -32,7 +34,7 @@
         <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.Accounts" data-demo-notice />
     }
 
-    <div class="space-y-3" data-sign-in-method="password">
+    <div class="space-y-3 focus:outline-none" tabindex="-1" data-sign-in-method="password" @ref="_passwordMethod">
         <div class="flex items-start gap-3">
             <span class="material-symbols-outlined text-[22px] text-text-secondary" aria-hidden="true">password</span>
             <div class="min-w-0">
@@ -52,47 +54,49 @@
             }
             else if (!_settingPassword)
             {
-                <button type="button" class="@SecondaryButtonClass" disabled="@IsDemo" data-set-password-open @onclick="() => _settingPassword = true">
+                <button type="button" class="@SecondaryButtonClass" disabled="@IsDemo" data-set-password-open @ref="_setPasswordButton" @onclick="OpenPassword">
                     Nastavit heslo
                 </button>
             }
             else
             {
-                <EditForm novalidate Model="_password" OnValidSubmit="SetPasswordAsync" FormName="setPasswordForm" data-set-password-form>
-                    <div class="space-y-4">
-                        <TextInput Label="Nové heslo"
-                                   Autocomplete="new-password"
-                                   Type="password"
-                                   Placeholder="Minimálně 8 znaků"
-                                   Value="@_password.NewPassword"
-                                   ValueChanged="@((string? v) => _password.NewPassword = v ?? string.Empty)"
-                                   Required="true"
-                                   ErrorMessage="@_newPasswordError"
-                                   Disabled="@_busy" />
-                        <TextInput Label="Potvrzení hesla"
-                                   Autocomplete="new-password"
-                                   Type="password"
-                                   Placeholder="Zopakujte heslo"
-                                   Value="@_password.ConfirmPassword"
-                                   ValueChanged="@((string? v) => _password.ConfirmPassword = v ?? string.Empty)"
-                                   Required="true"
-                                   ErrorMessage="@_confirmError"
-                                   Disabled="@_busy" />
-                    </div>
-                    <div class="mt-4 flex flex-wrap gap-3">
-                        <button type="submit" class="@PrimaryButtonClass" disabled="@_busy" data-set-password-save>
-                            @(_busy ? "Ukládání…" : "Uložit heslo")
-                        </button>
-                        <button type="button" class="@SecondaryButtonClass" disabled="@_busy" @onclick="CancelPassword">Zrušit</button>
-                    </div>
-                </EditForm>
+                <div class="focus:outline-none" tabindex="-1" @ref="_passwordForm">
+                    <EditForm novalidate Model="_password" OnValidSubmit="SetPasswordAsync" FormName="setPasswordForm" data-set-password-form>
+                        <div class="space-y-4">
+                            <TextInput Label="Nové heslo"
+                                       Autocomplete="new-password"
+                                       Type="password"
+                                       Placeholder="Minimálně 8 znaků"
+                                       Value="@_password.NewPassword"
+                                       ValueChanged="@((string? v) => _password.NewPassword = v ?? string.Empty)"
+                                       Required="true"
+                                       ErrorMessage="@_newPasswordError"
+                                       Disabled="@_busy" />
+                            <TextInput Label="Potvrzení hesla"
+                                       Autocomplete="new-password"
+                                       Type="password"
+                                       Placeholder="Zopakujte heslo"
+                                       Value="@_password.ConfirmPassword"
+                                       ValueChanged="@((string? v) => _password.ConfirmPassword = v ?? string.Empty)"
+                                       Required="true"
+                                       ErrorMessage="@_confirmError"
+                                       Disabled="@_busy" />
+                        </div>
+                        <div class="mt-4 flex flex-wrap gap-3">
+                            <button type="submit" class="@PrimaryButtonClass" disabled="@_busy" data-set-password-save>
+                                @(_busy ? "Ukládání…" : "Uložit heslo")
+                            </button>
+                            <button type="button" class="@SecondaryButtonClass" disabled="@_busy" @onclick="ClosePassword">Zrušit</button>
+                        </div>
+                    </EditForm>
+                </div>
             }
         }
     </div>
 
     @if (Methods.GoogleLinked || Methods.GoogleAvailable)
     {
-        <div class="space-y-3 border-t border-border pt-5" data-sign-in-method="google">
+        <div class="space-y-3 border-t border-border pt-5 focus:outline-none" tabindex="-1" data-sign-in-method="google" @ref="_googleMethod">
             <div class="flex items-start gap-3">
                 <GoogleMark Class="size-[22px] shrink-0" />
                 <div class="min-w-0">
@@ -169,6 +173,48 @@
     private bool _unlinkOpen;
     private string? _error;
 
+    // Opening, closing and saving the first password and unlinking Google remove the control that had the focus: the focus goes to what took its place,
+    // so the next Tab goes on from there and not from the top of the page.
+    private enum FocusTarget { None, PasswordForm, SetPasswordButton, PasswordMethod, GoogleMethod }
+
+    private FocusTarget _focusPending;
+    private DotNetObjectReference<SignInMethodsCard>? _self;
+    private ElementReference _passwordMethod;
+    private ElementReference _setPasswordButton;
+    private ElementReference _passwordForm;
+    private ElementReference _googleMethod;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = _focusPending;
+        _focusPending = FocusTarget.None;
+        var canSetPassword = !Methods.HasPassword && Methods.RecentSignIn;
+        ElementReference? element = target switch
+        {
+            FocusTarget.PasswordForm when canSetPassword && _settingPassword => _passwordForm,
+            FocusTarget.SetPasswordButton when canSetPassword && !_settingPassword => _setPasswordButton,
+            FocusTarget.PasswordMethod => _passwordMethod,
+            FocusTarget.GoogleMethod when Methods.GoogleLinked || Methods.GoogleAvailable => _googleMethod,
+            _ => null,
+        };
+        if (element is { } focus)
+        {
+            await focus.FocusAsync();
+        }
+    }
+
+    private void OpenPassword()
+    {
+        _settingPassword = true;
+        _focusPending = FocusTarget.PasswordForm;
+    }
+
+    private void ClosePassword()
+    {
+        CancelPassword();
+        _focusPending = FocusTarget.SetPasswordButton;
+    }
+
     private void CancelPassword()
     {
         _settingPassword = false;
@@ -193,6 +239,7 @@
             // The other sessions ended, this one goes on with the new pair (like a change of the password).
             await AuthStateProvider.UpdateTokensAsync(session.Token, session.RefreshToken);
             CancelPassword();
+            _focusPending = FocusTarget.PasswordMethod;
             NotificationService.ShowSuccess("Heslo je nastavené. Přihlásíte se jím i přes Google.");
             await OnChanged.InvokeAsync();
         }
@@ -233,8 +280,29 @@
             return;
         }
 
+        // Back from Google can bring this page back from the browser's cache with the button off: the script turns it on again (OnRestored).
+        _self ??= DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("Tabormat.onceRestored", _self);
+        }
+        catch (JSException)
+        {
+            // Only Back from Google loses the button then; the linking itself goes on.
+        }
+
         Navigation.NavigateTo(start.AuthorizationUrl, forceLoad: true);
     }
+
+    /// <summary>The page came back from the back-forward cache (Back from Google): „Propojit s Googlem“ works again.</summary>
+    [JSInvokable]
+    public void OnRestored()
+    {
+        _busy = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => _self?.Dispose();
 
     private async Task UnlinkAsync()
     {
@@ -243,6 +311,7 @@
         try
         {
             await ApiClient.UnlinkGoogleAsync();
+            _focusPending = FocusTarget.GoogleMethod;
             NotificationService.ShowSuccess("Google je odpojený.");
             await OnChanged.InvokeAsync();
         }

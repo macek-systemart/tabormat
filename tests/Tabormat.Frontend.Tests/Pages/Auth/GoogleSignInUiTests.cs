@@ -4,9 +4,11 @@ using Fluxor;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.JSInterop;
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Auth;
 using Tabormat.Frontend.Components.Auth;
+using Tabormat.Frontend.Components.Special;
 using Tabormat.Frontend.Pages.Ai;
 using Tabormat.Frontend.Pages.Auth;
 using Tabormat.Frontend.Services;
@@ -58,6 +60,8 @@ public class GoogleSignInUiTests
         _ctx.Services.AddScoped<TabormatAuthStateProvider>();
         _ctx.Services.AddSingleton<IState<Tabormat.Frontend.Store.UI.UIState>>(new FakeState<Tabormat.Frontend.Store.UI.UIState>(new()));
         _ctx.Services.AddSingleton<IThemeService>(new FakeThemeService());
+        // Before leaving for Google a button asks to hear about the page coming back from the back-forward cache (Back from Google).
+        _ctx.JSInterop.SetupVoid("Tabormat.onceRestored", _ => true).SetVoidResult();
     }
 
     [TearDown]
@@ -130,6 +134,21 @@ public class GoogleSignInUiTests
         cut.Find("[data-google-sign-in-button]").Click();
 
         Assert.That(_api.Started.Single().ReturnUrl, Is.Null);
+    }
+
+    // Back from Google can bring the page back from the browser's cache as it was left: the button, off on the way, works again.
+    [Test]
+    public void Button_BackFromGoogleOutOfTheBrowserCache_IsOnAgain()
+    {
+        var cut = _ctx.Render<GoogleSignInButton>();
+
+        cut.Find("[data-google-sign-in-button]").Click();
+        Assert.That(cut.Find("[data-google-sign-in-button]").HasAttribute("disabled"), Is.True, "off on the way to Google");
+        var page = (DotNetObjectReference<GoogleSignInLauncher>)_ctx.JSInterop.VerifyInvoke("Tabormat.onceRestored").Arguments[0]!;
+        cut.InvokeAsync(page.Value.OnRestored);
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-google-sign-in-button]").HasAttribute("disabled"), Is.False));
+        Assert.That(cut.Find("[data-google-sign-in-button]").TextContent.Trim(), Is.EqualTo(GoogleSignInButton.Text));
     }
 
     [Test]
@@ -338,6 +357,77 @@ public class GoogleSignInUiTests
         Assert.That(_api.Unlinks, Is.EqualTo(1));
         Assert.That(_api.MethodReads, Is.EqualTo(2));
     }
+
+    // Opening, cancelling and saving the first password and unlinking Google each remove the control that had the focus: the focus moves into the card,
+    // so the next Tab goes on from there and not from the top of the page.
+    [Test]
+    public void Account_WithoutAPassword_OpeningAndCancellingTheFirstPassword_MovesTheFocusWithIt()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = false, GoogleLinked = true, GoogleAvailable = true, RecentSignIn = true });
+
+        cut.Find("[data-set-password-open]").Click();
+        var form = ReferenceOf(cut.Find("[data-set-password-form]").ParentElement!);
+        Assert.That(form, Is.Not.Null.And.Not.Empty);
+        cut.WaitForAssertion(() => Assert.That(LastFocused(), Is.EqualTo(form)));
+
+        cut.FindAll("[data-set-password-form] button").Single(b => b.TextContent.Trim() == "Zrušit").Click();
+        var open = ReferenceOf(cut.Find("[data-set-password-open]"));
+        Assert.That(open, Is.Not.Null.And.Not.Empty);
+        cut.WaitForAssertion(() => Assert.That(LastFocused(), Is.EqualTo(open)));
+    }
+
+    [Test]
+    public void Account_WithoutAPassword_AfterTheFirstPasswordIsSet_TheFocusStaysOnThePassword()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = false, GoogleLinked = true, GoogleAvailable = true, RecentSignIn = true });
+        var password = ReferenceOf(cut.Find("[data-sign-in-method='password']"));
+        Assert.That(password, Is.Not.Null.And.Not.Empty);
+
+        cut.Find("[data-set-password-open]").Click();
+        var fields = cut.FindAll("[data-set-password-form] input[type='password']");
+        fields[0].Input("Nove-Heslo-123");
+        fields[1].Input("Nove-Heslo-123");
+        _api.Methods = new SignInMethodsResponse { HasPassword = true, GoogleLinked = true, GoogleAvailable = true, RecentSignIn = true };
+        cut.Find("[data-set-password-form]").Submit();
+
+        cut.WaitForAssertion(() => Assert.That(LastFocused(), Is.EqualTo(password)));
+    }
+
+    [Test]
+    public void Account_WithAPassword_AfterUnlinkingGoogle_TheFocusStaysOnGoogle()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = true, GoogleLinked = true, GoogleAvailable = true, RecentSignIn = true });
+        var google = ReferenceOf(cut.Find("[data-sign-in-method='google']"));
+        Assert.That(google, Is.Not.Null.And.Not.Empty);
+
+        _api.Methods = new SignInMethodsResponse { HasPassword = true, GoogleLinked = false, GoogleAvailable = true, RecentSignIn = true };
+        cut.Find("[data-google-unlink]").Click();
+        cut.Find("[data-confirm]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(LastFocused(), Is.EqualTo(google)));
+    }
+
+    [Test]
+    public void Account_BackFromLinkingOutOfTheBrowserCache_LinksAgain()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = true, GoogleLinked = false, GoogleAvailable = true, RecentSignIn = true });
+
+        cut.Find("[data-google-link]").Click();
+        Assert.That(cut.Find("[data-google-link]").HasAttribute("disabled"), Is.True, "off on the way to Google");
+        var page = (DotNetObjectReference<SignInMethodsCard>)_ctx.JSInterop.VerifyInvoke("Tabormat.onceRestored").Arguments[0]!;
+        cut.InvokeAsync(page.Value.OnRestored);
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-google-link]").HasAttribute("disabled"), Is.False));
+        Assert.That(cut.Find("[data-google-link]").TextContent.Trim(), Is.EqualTo("Propojit s Googlem"));
+    }
+
+    // bUnit prints the id of an ElementReference only in the render that created the element.
+    private static string? ReferenceOf(AngleSharp.Dom.IElement element) => element.GetAttribute("blazor:elementReference");
+
+    private string? LastFocused() => _ctx.JSInterop.Invocations
+        .Where(i => i.Identifier == "Blazor._internal.domWrapper.focus")
+        .Select(i => ((ElementReference)i.Arguments[0]!).Id)
+        .LastOrDefault();
 
     [Test]
     public void Account_ALinkingRefused_SaysWhy()
