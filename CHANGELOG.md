@@ -6,6 +6,14 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Změněno
+
+- Aplikace v obrazovkách, hláškách a e-mailech pořadateli nemluví o sobě názvem produktu, ale „aplikace“; název
+  a verze zůstávají v patičce a na stránce O aplikaci. Systémové e-maily (ověření adresy, obnova hesla, upozornění
+  pořadateli) mají předmět bez předpony s názvem produktu a podpis pořadatele; aktualizace je v databázi přepíše
+  dopřednou migrací. Šablony e-mailů, které si pořadatel upravil u akce, se nemění.
+- Poznámka k ChatGPT v návodu k připojení AI asistenta už nevyjmenovává tarify, jen odkazuje na nápovědu ChatGPT.
+
 ## [1.1.1] - 2026-12-17
 
 ### Opraveno
