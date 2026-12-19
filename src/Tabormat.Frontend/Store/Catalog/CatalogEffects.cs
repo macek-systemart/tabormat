@@ -19,7 +19,7 @@ public class CatalogEffects
         try
         {
             var catalog = await _apiClient.GetCatalogAsync();
-            dispatcher.Dispatch(new CatalogLoadedAction(catalog.CatalogEventTypes));
+            dispatcher.Dispatch(new CatalogLoadedAction(catalog.CatalogEventTypes, catalog.SingleEvent));
         }
         catch (Exception)
         {

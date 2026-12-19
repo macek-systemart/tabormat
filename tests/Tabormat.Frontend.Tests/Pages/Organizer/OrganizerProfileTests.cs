@@ -22,6 +22,7 @@ public class OrganizerProfileTests
     private FakeFileUploadService _fileUploadService = null!;
     private RecordingDispatcher _dispatcher = null!;
     private FakeBrandStyles _brand = null!;
+    private FakeInstanceFeatures _features = null!;
     private static readonly Guid TestOrganizerId = Guid.NewGuid();
 
     [SetUp]
@@ -39,6 +40,8 @@ public class OrganizerProfileTests
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
         _ctx.Services.AddSingleton<IFileUploadService>(_fileUploadService);
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
+        _features = new FakeInstanceFeatures();
+        _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
 
         var authState = new FakeState<AuthState>(new());
         authState.SetState(new AuthState { OrganizerId = TestOrganizerId });
@@ -108,15 +111,17 @@ public class OrganizerProfileTests
     }
 
     [Test]
-    public void RendersTwoTabs()
+    public void RendersThreeTabs()
     {
         SetupDefaultProfile();
         var cut = Render();
         var profileTab = cut.Find("[data-tab='profile']");
         var billingTab = cut.Find("[data-tab='billing']");
+        var homePageTab = cut.Find("[data-tab='home-page']");
         // Not "Profil organizace" again: that is the h1 right above the tabs.
         Assert.That(profileTab.TextContent, Does.Contain("Základní údaje"));
         Assert.That(billingTab.TextContent, Does.Contain("Fakturační údaje"));
+        Assert.That(homePageTab.TextContent, Does.Contain("Úvodní stránka"));
     }
 
     // The forms are max-w-2xl inside full-width cards; the column is narrowed so the cards hug them.
@@ -1302,6 +1307,123 @@ public class OrganizerProfileTests
     }
 
     // ============================================================
+    // THE TAB "ÚVODNÍ STRÁNKA" (the single event mode)
+    // ============================================================
+
+    private async Task OpenHomePageTabAsync(IRenderedComponent<OrganizerProfile> cut) =>
+        await cut.InvokeAsync(() => cut.Find("[data-tab='home-page']").Click());
+
+    [Test]
+    public async Task HomePageTab_IsNotAskedForUntilItIsOpened()
+    {
+        SetupDefaultProfile();
+        var cut = Render();
+
+        var before = _apiClient.HomePageGETCalls;
+        await OpenHomePageTabAsync(cut);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.Zero, "the profile and the billing are all a visit of the page needs");
+            Assert.That(_apiClient.HomePageGETCalls, Is.EqualTo(1));
+            Assert.That(_apiClient.LastHomePageGETOrganizerId, Is.EqualTo(TestOrganizerId));
+            Assert.That(cut.Find("[data-tab='home-page']").GetAttribute("aria-selected"), Is.EqualTo("true"));
+            Assert.That(cut.FindAll("[data-home-page-tab]"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("[data-profile-tab]"), Is.Empty, "the other tabs give way");
+        });
+    }
+
+    [Test]
+    public async Task HomePageTab_ShowsTheSettingsOfTheServer_InTheColumnOfTheTabs()
+    {
+        SetupDefaultProfile();
+        _apiClient.HomePageResult = new HomePageSettingsResponse { SingleEventMode = true, NoEventText = "Sledujte web." };
+        var cut = Render();
+
+        await OpenHomePageTabAsync(cut);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-profile-column] [data-home-page-tab] input[role='switch']").GetAttribute("aria-checked"), Is.EqualTo("true"));
+            Assert.That(cut.Find("[data-home-page-tab] textarea").TextContent, Is.EqualTo("Sledujte web."));
+        });
+    }
+
+    [TestCase("https://www.tabor.cz", false)]
+    [TestCase(null, true)]
+    public async Task HomePageTab_SaysTheLinkWaitsForTheWeb_OnlyWhenTheProfileHasNone(string? website, bool hint)
+    {
+        SetupDefaultProfile(new OrganizerProfileResponse { OrganizerId = TestOrganizerId, OrganizationName = "Tábor", ContactEmail = "info@tabor.cz", Website = website });
+        var cut = Render();
+
+        await OpenHomePageTabAsync(cut);
+
+        Assert.That(cut.FindAll("[data-home-page-website-hint]"), Has.Count.EqualTo(hint ? 1 : 0));
+    }
+
+    [Test]
+    public async Task HomePageTab_KeepsWhatWasTyped_WhileTheOrganizerVisitsAnotherTab()
+    {
+        SetupDefaultProfile();
+        var cut = Render();
+        await OpenHomePageTabAsync(cut);
+        cut.Find("[data-home-page-tab] input[role='switch']").Change(true);
+        cut.Find("[data-home-page-tab] textarea").Input("Rozepsaný text");
+
+        await cut.InvokeAsync(() => cut.Find("[data-tab='profile']").Click());
+        var whileAway = cut.Find("[data-home-page-tab]").ParentElement!.HasAttribute("hidden");
+        await OpenHomePageTabAsync(cut);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileAway, Is.True, "the tab is out of sight, not gone");
+            Assert.That(cut.Find("[data-home-page-tab]").ParentElement!.HasAttribute("hidden"), Is.False);
+            Assert.That(cut.Find("[data-home-page-tab] input[role='switch']").GetAttribute("aria-checked"), Is.EqualTo("true"));
+            Assert.That(cut.Find("[data-home-page-tab] textarea").TextContent, Is.EqualTo("Rozepsaný text"));
+            Assert.That(_apiClient.HomePageGETCalls, Is.EqualTo(1), "it is not loaded again over the draft");
+        });
+    }
+
+    [Test]
+    public async Task HomePageTab_FillingInTheWebInTheProfile_RemovesTheHint()
+    {
+        SetupDefaultProfile(new OrganizerProfileResponse { OrganizerId = TestOrganizerId, OrganizationName = "Tábor", ContactEmail = "info@tabor.cz", Website = null });
+        _apiClient.OrganizersPUTResult = new UpdateOrganizerResponse { OrganizerId = TestOrganizerId, OrganizationName = "Tábor", ContactEmail = "info@tabor.cz" };
+        var cut = Render();
+        await OpenHomePageTabAsync(cut);
+        var hintBefore = cut.FindAll("[data-home-page-website-hint]").Count;
+
+        await cut.InvokeAsync(() => cut.Find("[data-tab='profile']").Click());
+        _apiClient.OrganizersGETResult = new OrganizerProfileResponse { OrganizerId = TestOrganizerId, OrganizationName = "Tábor", ContactEmail = "info@tabor.cz", Website = "https://www.tabor.cz" };
+        cut.Find("[data-save-profile]").Click();
+        await OpenHomePageTabAsync(cut);
+
+        Assert.That(hintBefore, Is.EqualTo(1));
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-home-page-website-hint]"), Is.Empty));
+    }
+
+    [Test]
+    public async Task HomePageTab_Save_SendsTheSettings_ThroughItsOwnEndpoint_AndLeavesTheProfileAlone()
+    {
+        SetupDefaultProfile();
+        var cut = Render();
+        await OpenHomePageTabAsync(cut);
+
+        cut.Find("[data-home-page-tab] input[role='switch']").Change(true);
+        cut.Find("[data-home-page-tab] textarea").Input("Sledujte web.");
+        cut.Find("[data-save-home-page]").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.LastHomePagePUTOrganizerId, Is.EqualTo(TestOrganizerId));
+            Assert.That(_apiClient.LastHomePagePUTRequest!.SingleEventMode, Is.True);
+            Assert.That(_apiClient.LastHomePagePUTRequest.NoEventText, Is.EqualTo("Sledujte web."));
+            Assert.That(_apiClient.LastOrganizersPUTRequest, Is.Null, "the profile is saved by its own button and its own request");
+            Assert.That(_notificationService.LastSuccessMessage, Is.EqualTo("Nastavení úvodní stránky bylo uloženo."));
+        });
+    }
+
+    // ============================================================
     // FAKE IMPLEMENTATIONS
     // ============================================================
 
@@ -1333,6 +1455,27 @@ public class OrganizerProfileTests
         public TaskCompletionSource? BillingGate { get; set; }
         public Guid? LastBillingOrganizerId { get; private set; }
         public UpdateBillingInfoRequest? LastBillingRequest { get; private set; }
+
+        // The home page tab
+        public HomePageSettingsResponse HomePageResult { get; set; } = new();
+        public int HomePageGETCalls { get; private set; }
+        public Guid? LastHomePageGETOrganizerId { get; private set; }
+        public Guid? LastHomePagePUTOrganizerId { get; private set; }
+        public HomePageSettingsRequest? LastHomePagePUTRequest { get; private set; }
+
+        public override Task<HomePageSettingsResponse> GetOrganizerHomePageAsync(Guid organizerId, CancellationToken ct = default)
+        {
+            HomePageGETCalls++;
+            LastHomePageGETOrganizerId = organizerId;
+            return Task.FromResult(HomePageResult);
+        }
+
+        public override Task<HomePageSettingsResponse> UpdateOrganizerHomePageAsync(Guid organizerId, HomePageSettingsRequest body, CancellationToken ct = default)
+        {
+            LastHomePagePUTOrganizerId = organizerId;
+            LastHomePagePUTRequest = body;
+            return Task.FromResult(new HomePageSettingsResponse { SingleEventMode = body.SingleEventMode, NoEventText = body.NoEventText });
+        }
 
         public override async Task<OrganizerProfileResponse> GetOrganizerProfileAsync(Guid organizerId, CancellationToken ct = default)
         {

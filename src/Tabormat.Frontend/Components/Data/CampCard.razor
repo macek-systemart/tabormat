@@ -72,6 +72,13 @@
                     }
                 </div>
             }
+            else if (Camp.RegistrationOpensAt is { } opensAt)
+            {
+                @* The single event mode shows an event whose registration is scheduled to open: neither green nor red, it is not closed for good. *@
+                <p class="text-sm font-medium text-status-warning-text" data-registration-status data-registration-opens>
+                    Registrace se otevře @PragueTime.FormatDateTime(opensAt)
+                </p>
+            }
             else
             {
                 <p class="text-sm font-medium @(Camp.IsRegistrationOpen ? "text-status-success-text" : "text-status-error-text")" data-registration-status>
@@ -83,11 +90,22 @@
         <div class="flex items-center gap-2">
             @if (!Camp.IsRegistrationOpen || WaitlistRules.RefusesApplicationsWhenFull(IsFull, Camp.AllowWaitlist))
             {
-                <span class="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-status-neutral-bg text-status-neutral-text text-sm font-semibold whitespace-nowrap"
-                      data-camp-unavailable>
-                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">block</span>
-                    @(Camp.IsRegistrationOpen ? "Obsazeno" : "Registrace uzavřena")
-                </span>
+                @if (Camp.RegistrationOpensAt is { } opensAt)
+                {
+                    <span class="flex-1 inline-flex items-center justify-center gap-2 min-h-11 px-4 py-1.5 rounded-lg bg-status-neutral-bg text-status-neutral-text text-sm font-semibold text-center leading-tight"
+                          data-camp-unavailable data-registration-opens>
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">schedule</span>
+                        Registrace se otevře @PragueTime.FormatDateTime(opensAt)
+                    </span>
+                }
+                else
+                {
+                    <span class="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-status-neutral-bg text-status-neutral-text text-sm font-semibold whitespace-nowrap"
+                          data-camp-unavailable>
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">block</span>
+                        @(Camp.IsRegistrationOpen ? "Obsazeno" : "Registrace uzavřena")
+                    </span>
+                }
             }
             else if (IsFull)
             {

@@ -16,7 +16,7 @@ namespace Tabormat.Api.Controllers;
 [ApiController]
 [Route("api/system")]
 [AllowAnonymous]
-public class SystemController(ICampService campService, IAppVersion appVersion, IOptions<BrandingSettings> branding, IBrandingService brand, ICurrentUserService currentUser) : ControllerBase
+public class SystemController(ICampService campService, ISingleEventHomeService singleEventHome, IAppVersion appVersion, IOptions<BrandingSettings> branding, IBrandingService brand, ICurrentUserService currentUser) : ControllerBase
 {
     [HttpGet("version")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Verze Tabormatu")]
@@ -44,9 +44,15 @@ public class SystemController(ICampService campService, IAppVersion appVersion, 
             ShowSupportLink: branding.Value.ShowSupportLink));
     }
 
+    /// <summary>
+    /// Typy akcí, které veřejný katalog nabízí (D-092), a v režimu jedné akce i to, co domovská stránka a katalog rodiče ukážou místo katalogu
+    /// (<see cref="CatalogInfoResponse.SingleEvent"/>; bez režimu null). Jen zobrazení: <c>GET api/camps</c> dál dává otevřené akce.
+    /// </summary>
     [HttpGet("catalog")]
-    [ApiKeyAllowed(ApiKeyAccess.Read, "Typy akcí ve veřejném katalogu")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Typy akcí ve veřejném katalogu a v režimu jedné akce to, co ukazuje úvodní stránka")]
     [ProducesResponseType(typeof(CatalogInfoResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCatalog(CancellationToken cancellationToken) =>
-        Ok(new CatalogInfoResponse(await campService.GetCatalogEventTypesAsync(cancellationToken)));
+        Ok(new CatalogInfoResponse(
+            await campService.GetCatalogEventTypesAsync(cancellationToken),
+            await singleEventHome.GetAsync(cancellationToken)));
 }

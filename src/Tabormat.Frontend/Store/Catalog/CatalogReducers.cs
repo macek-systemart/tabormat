@@ -6,7 +6,7 @@ public static class CatalogReducers
 {
     [ReducerMethod]
     public static CatalogState ReduceCatalogLoadedAction(CatalogState state, CatalogLoadedAction action) =>
-        state with { CatalogEventTypes = action.CatalogEventTypes, IsResolved = true };
+        state with { CatalogEventTypes = action.CatalogEventTypes, SingleEvent = action.SingleEvent, IsResolved = true };
 
     [ReducerMethod(typeof(CatalogFailedAction))]
     public static CatalogState ReduceCatalogFailedAction(CatalogState state) =>

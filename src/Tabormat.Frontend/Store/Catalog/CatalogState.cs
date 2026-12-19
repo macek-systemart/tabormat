@@ -1,5 +1,6 @@
 using Fluxor;
 using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Store.Catalog;
@@ -16,6 +17,12 @@ public record CatalogState
 
     /// <summary>Types of the events the public catalog offers; null while unknown (no answer, a failed request).</summary>
     public IReadOnlyList<EventType>? CatalogEventTypes { get; init; }
+
+    /// <summary>
+    /// The instance is in the single event mode: what the home page and the catalog of a parent show instead of the catalog (the one event, or the text of the
+    /// organizer). Null without the mode, while unknown and when the request failed: the catalog is as it was.
+    /// </summary>
+    public SingleEventHomeResponse? SingleEvent { get; init; }
 
     /// <summary>
     /// The type that names the public catalog and the menu of a parent (D-092): one type among the offered events → that

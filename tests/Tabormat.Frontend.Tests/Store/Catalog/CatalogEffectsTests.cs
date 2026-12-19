@@ -51,6 +51,28 @@ public class CatalogEffectsTests
         Assert.That(loaded.CatalogEventTypes, Is.EqualTo(new[] { EventType.Training }));
     }
 
+    // The single event mode: the home page shows what the answer carries instead of the catalog.
+    [Test]
+    public async Task StoreInitialized_PassesTheSingleEventOfTheInstance()
+    {
+        var home = new SingleEventHomeResponse { Text = "Teď nic nevypisujeme.", OrganizationName = "Orlíci z.s." };
+        _apiClient.Result = new CatalogInfoResponse([EventType.Camp], home);
+
+        await _sut.HandleStoreInitializedAction(_dispatcher);
+
+        Assert.That(_dispatcher.OfType<CatalogLoadedAction>().Single().SingleEvent, Is.SameAs(home));
+    }
+
+    [Test]
+    public async Task StoreInitialized_WithoutTheMode_PassesNoSingleEvent()
+    {
+        _apiClient.Result = new CatalogInfoResponse([EventType.Camp]);
+
+        await _sut.HandleStoreInitializedAction(_dispatcher);
+
+        Assert.That(_dispatcher.OfType<CatalogLoadedAction>().Single().SingleEvent, Is.Null);
+    }
+
     // The label is cosmetic: an unreachable API or a 5xx leaves the app without it, silently; the catalog is then named "akce".
     [TestCase(typeof(HttpRequestException))]
     [TestCase(typeof(ApiException))]

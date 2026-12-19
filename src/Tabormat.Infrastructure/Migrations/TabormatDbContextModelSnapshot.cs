@@ -3000,6 +3000,10 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("NoEventText")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<string>("OrganizationName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -3008,6 +3012,11 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<string>("ShortName")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
+
+                    b.Property<bool>("SingleEventMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

@@ -44,6 +44,13 @@ public class OrganizerConfiguration : IEntityTypeConfiguration<Organizer>
             .HasMaxLength(Tabormat.Shared.InvoiceNumberTemplate.MaxLength)
             .HasDefaultValue(Tabormat.Shared.InvoiceNumberTemplate.Default);
 
+        builder.Property(o => o.SingleEventMode)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(o => o.NoEventText)
+            .HasMaxLength(Tabormat.Shared.SingleEventHome.NoEventTextMaxLength);
+
         builder.Property(o => o.CreatedAt)
             .IsRequired();
 

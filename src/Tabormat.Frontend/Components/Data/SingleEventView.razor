@@ -1,0 +1,50 @@
+@namespace Tabormat.Frontend.Components.Data
+@using Tabormat.Shared.DTOs
+
+@* The home page of the single event mode (the public "/" and the catalog of a parent show this instead of the catalog): the card of the one event with its
+   registration state, or, while there is none, the text of the organizer; the web of the organization is a quiet link under either. The card is the one of the
+   catalog, alone in a column of the width of one cell of its grid. The page has no visible heading (the card says what it is), only the one for assistive
+   technology: the name of the organization. *@
+<section class="space-y-4" aria-labelledby="@_headingId" data-single-event>
+    <h1 id="@_headingId" class="sr-only">@(string.IsNullOrWhiteSpace(Home.OrganizationName) ? "Úvodní stránka" : Home.OrganizationName)</h1>
+
+    @if (Home.Camp is { } camp)
+    {
+        <div class="mx-auto w-full max-w-md space-y-2" data-single-event-card>
+            <CampCard Camp="camp" />
+            @if (Home.WebsiteUrl is { } website)
+            {
+                <p class="text-center">
+                    <a href="@website" target="_blank" rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 min-h-11 text-sm text-link hover:underline" data-single-event-website>
+                        Web organizace<span class="sr-only"> (otevře se v nové záložce)</span>
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                    </a>
+                </p>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="mx-auto w-full max-w-2xl bg-bg-card rounded-xl border border-border shadow-sm p-6 sm:p-8 space-y-6" data-single-event-text-card>
+            <p class="text-lg text-text-primary whitespace-pre-line break-words" data-single-event-text>@Home.Text</p>
+            @if (Home.WebsiteUrl is { } website)
+            {
+                <a href="@website" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-primary-10 text-primary-strong text-sm font-bold whitespace-nowrap hover:bg-primary-20 transition-colors"
+                   data-single-event-website>
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">language</span>
+                    Web organizace<span class="sr-only"> (otevře se v nové záložce)</span>
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                </a>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private readonly string _headingId = $"single-event-title-{Guid.NewGuid():N}";
+
+    [Parameter, EditorRequired]
+    public SingleEventHomeResponse Home { get; set; } = default!;
+}

@@ -145,6 +145,8 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<EmailSignatureResponse> UpdateOrganizerEmailSignatureAsync(Guid organizerId, EmailSignatureRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<EmailSignatureHtmlResponse> GetOrganizerDefaultEmailSignatureAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<EmailSignatureHtmlResponse> PreviewOrganizerEmailSignatureAsync(Guid organizerId, EmailSignatureRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<HomePageSettingsResponse> GetOrganizerHomePageAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<HomePageSettingsResponse> UpdateOrganizerHomePageAsync(Guid organizerId, HomePageSettingsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<SmtpTestResponse> TestOrganizerSmtpAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<MailboxResponse> GetOrganizerMailboxAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<MailboxResponse> UpdateOrganizerMailboxAsync(Guid organizerId, UpdateMailboxRequest body, CancellationToken cancellationToken = default) => throw Unexpected();

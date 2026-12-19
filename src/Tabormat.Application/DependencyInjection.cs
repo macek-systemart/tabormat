@@ -123,6 +123,8 @@ public static class DependencyInjection
         services.AddScoped<IOrganizerBillingService, OrganizerBillingService>();
         services.AddScoped<ILogoService, LogoService>();
         services.AddScoped<IBrandingService, BrandingService>();
+        services.AddScoped<ISingleEventHomeService, SingleEventHomeService>();
+        services.AddScoped<IOrganizerHomePageService, OrganizerHomePageService>();
         services.AddScoped<ICampService, CampService>();
         services.AddScoped<ICampPhotoService, CampPhotoService>();
         services.AddScoped<ICampRequiredDocumentService, CampRequiredDocumentService>();

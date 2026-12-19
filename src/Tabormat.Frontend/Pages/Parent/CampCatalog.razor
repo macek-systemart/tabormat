@@ -27,11 +27,20 @@
     var _pluralAcc = EventTypeLabelService.GetPluralName(_et, CzechCase.Accusative);
     var _pluralGen = EventTypeLabelService.GetPluralName(_et, CzechCase.Genitive);
     var _noneNom = EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative);
+    // The single event mode (the instance has one event, no catalog): the page is the event, or the home page of the organization (the title adds its name).
+    var _single = CatalogState.Value.SingleEvent;
 }
 
-<AppPageTitle Text="@_catalogTitle" />
+<AppPageTitle Text="@(_single is null ? _catalogTitle : _single.Camp?.Name ?? "Úvodní stránka")" />
 
 <div class="space-y-6">
+    @if (_single is not null)
+    {
+        <SingleEventView Home="_single" />
+    }
+    else
+    {
+
     @* Page heading (the catalog is the section's root: no breadcrumb repeating it) *@
     @if (CatalogState.Value.IsResolved)
     {
@@ -47,7 +56,14 @@
     }
 
     @* Error alert *@
-    @if (!string.IsNullOrEmpty(_errorMessage))
+    @if (!CatalogState.Value.IsResolved)
+    {
+        @* Whether this is the catalog or the single event is not known yet (D-092): no filters that would give way to a card. *@
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="3" />
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_errorMessage))
     {
         <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadDataAsync" />
     }
@@ -168,6 +184,8 @@
     }
 
     } @* end else (no error) *@
+
+    } @* end else (not the single event mode) *@
 </div>
 
 @code {

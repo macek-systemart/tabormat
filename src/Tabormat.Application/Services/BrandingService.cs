@@ -8,9 +8,11 @@ namespace Tabormat.Application.Services;
 public class BrandingService(IOrganizerRepository organizers, IUserRepository users, IDemoMode demo) : IBrandingService
 {
     // A demo holds the trial organizations of its visitors beside the sample one, which is the oldest and stays its brand.
-    public async Task<BrandInfo> GetAsync(CancellationToken cancellationToken = default) => BrandOf(demo.IsEnabled
+    public async Task<Organizer?> GetBrandOrganizerAsync(CancellationToken cancellationToken = default) => demo.IsEnabled
         ? await organizers.GetInstanceOrganizerAsync(cancellationToken)
-        : await organizers.GetOnlyAsync(cancellationToken));
+        : await organizers.GetOnlyAsync(cancellationToken);
+
+    public async Task<BrandInfo> GetAsync(CancellationToken cancellationToken = default) => BrandOf(await GetBrandOrganizerAsync(cancellationToken));
 
     public async Task<BrandInfo> GetForAccountAsync(string? email, CancellationToken cancellationToken = default)
     {

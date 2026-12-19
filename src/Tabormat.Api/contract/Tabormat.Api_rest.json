@@ -13839,6 +13839,210 @@
         "x-tabormat-access": "read"
       }
     },
+    "/api/Organizers/{organizerId}/home-page": {
+      "get": {
+        "tags": [
+          "Organizers"
+        ],
+        "summary": "Nastavení úvodní stránky: režim jedné akce a text bez akce",
+        "operationId": "GetOrganizerHomePage",
+        "parameters": [
+          {
+            "name": "organizerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePageSettingsResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePageSettingsResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePageSettingsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-tabormat-access": "read"
+      },
+      "put": {
+        "tags": [
+          "Organizers"
+        ],
+        "summary": "Upravit nastavení úvodní stránky",
+        "operationId": "UpdateOrganizerHomePage",
+        "parameters": [
+          {
+            "name": "organizerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePageSettingsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePageSettingsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePageSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePageSettingsResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePageSettingsResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePageSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-tabormat-access": "write"
+      }
+    },
     "/api/Organizers/{organizerId}/mail-settings/signature": {
       "get": {
         "tags": [
@@ -16026,7 +16230,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Typy akcí ve veřejném katalogu",
+        "summary": "Typy akcí ve veřejném katalogu a v režimu jedné akce to, co ukazuje úvodní stránka",
         "operationId": "GetCatalog",
         "responses": {
           "200": {
@@ -18472,6 +18676,16 @@
             "items": {
               "$ref": "#/components/schemas/EventType"
             }
+          },
+          "singleEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SingleEventHomeResponse"
+              }
+            ]
           }
         }
       },
@@ -19993,6 +20207,34 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "HomePageSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "singleEventMode": {
+            "type": "boolean"
+          },
+          "noEventText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "HomePageSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "singleEventMode": {
+            "type": "boolean"
+          },
+          "noEventText": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22759,6 +23001,13 @@
           "isRegistrationOpen": {
             "type": "boolean"
           },
+          "registrationOpensAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "allowWaitlist": {
             "type": "boolean"
           },
@@ -23694,6 +23943,33 @@
         "properties": {
           "state": {
             "$ref": "#/components/schemas/DocumentOriginalState"
+          }
+        }
+      },
+      "SingleEventHomeResponse": {
+        "type": "object",
+        "properties": {
+          "camp": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicCampListItemResponse"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "websiteUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

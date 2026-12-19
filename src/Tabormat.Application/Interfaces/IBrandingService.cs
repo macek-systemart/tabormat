@@ -1,3 +1,5 @@
+using Tabormat.Domain.Entities;
+
 namespace Tabormat.Application.Interfaces;
 
 /// <summary>
@@ -8,6 +10,12 @@ namespace Tabormat.Application.Interfaces;
 /// </summary>
 public interface IBrandingService
 {
+    /// <summary>
+    /// The organization that is the brand of the instance (the public demo: its sample organization), or null when there is none or, outside the demo, several.
+    /// What belongs to "the organization of the instance" besides the brand (the single event mode of the home page) reads it here, so it is one rule.
+    /// </summary>
+    Task<Organizer?> GetBrandOrganizerAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The brand of the instance for everybody: the stylesheet, the manifest, the e-mails without an event and a visitor who is not signed in.</summary>
     Task<BrandInfo> GetAsync(CancellationToken cancellationToken = default);
 

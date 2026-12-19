@@ -64,33 +64,10 @@ public class CampService : ICampService
         // Counts for all listed camps in two queries (the anonymous catalog used to run 1–2 queries per camp)
         var stats = await _campRepository.GetApplicationStatsAsync(camps.Select(c => c.Id).ToList(), cancellationToken);
 
-        var items = new List<PublicCampListItemResponse>();
-        foreach (var camp in camps)
-        {
-            var campStats = stats.GetValueOrDefault(camp.Id) ?? CampApplicationStats.Empty;
-            var applicationCount = campStats.OccupiedPlaces;
-            var genderBreakdown = camp.ShowCapacity && CountsGenders(camp) ? campStats.GenderBreakdown : null;
-            items.Add(new PublicCampListItemResponse
-            {
-                Id = camp.Id,
-                Name = camp.Name,
-                StartDate = camp.StartDate,
-                EndDate = camp.EndDate,
-                Capacity = camp.ShowCapacity ? camp.Capacity : null,
-                CurrentApplicationCount = camp.ShowCapacity ? applicationCount : null,
-                IsRegistrationOpen = camp.IsRegistrationOpen,
-                AllowWaitlist = camp.AllowWaitlist,
-                IsFull = WaitlistRules.IsFull(camp.Capacity, applicationCount, camp.AllowWaitlist, campStats.WaitingWithoutOffer),
-                Price = camp.Price,
-                Currency = camp.Currency,
-                Location = camp.Location,
-                MinAge = camp.MinAge,
-                MaxAge = camp.MaxAge,
-                OrganizerName = camp.Organizer.OrganizationName,
-                PhotoUrl = camp.PhotoPath != null ? $"/api/camps/{camp.Id}/photo" : null,
-                GenderBreakdown = genderBreakdown
-            });
-        }
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var items = camps
+            .Select(camp => ToPublicListItem(camp, stats.GetValueOrDefault(camp.Id) ?? CampApplicationStats.Empty, now))
+            .ToList();
 
         var response = new PaginatedResponse<PublicCampListItemResponse>
         {
@@ -627,6 +604,36 @@ public class CampService : ICampService
         var fileName = $"plakat-{camp.Name}.pdf";
 
         return (pdfBytes, fileName, null, 200);
+    }
+
+    /// <summary>
+    /// An event as an item of the public list: the card of the catalog and the card of the single event mode are the same projection, so the price, the capacity,
+    /// the photo and "full" behave the same in both. <paramref name="camp"/> comes with its organizer.
+    /// </summary>
+    internal static PublicCampListItemResponse ToPublicListItem(Camp camp, CampApplicationStats stats, DateTime nowUtc)
+    {
+        var applicationCount = stats.OccupiedPlaces;
+        return new PublicCampListItemResponse
+        {
+            Id = camp.Id,
+            Name = camp.Name,
+            StartDate = camp.StartDate,
+            EndDate = camp.EndDate,
+            Capacity = camp.ShowCapacity ? camp.Capacity : null,
+            CurrentApplicationCount = camp.ShowCapacity ? applicationCount : null,
+            IsRegistrationOpen = camp.IsRegistrationOpen,
+            RegistrationOpensAt = !camp.IsRegistrationOpen && camp.RegistrationOpenFrom > nowUtc ? camp.RegistrationOpenFrom : null,
+            AllowWaitlist = camp.AllowWaitlist,
+            IsFull = WaitlistRules.IsFull(camp.Capacity, applicationCount, camp.AllowWaitlist, stats.WaitingWithoutOffer),
+            Price = camp.Price,
+            Currency = camp.Currency,
+            Location = camp.Location,
+            MinAge = camp.MinAge,
+            MaxAge = camp.MaxAge,
+            OrganizerName = camp.Organizer.OrganizationName,
+            PhotoUrl = camp.PhotoPath != null ? $"/api/camps/{camp.Id}/photo" : null,
+            GenderBreakdown = camp.ShowCapacity && CountsGenders(camp) ? stats.GenderBreakdown : null
+        };
     }
 
     // An event that does not ask for the gender has nothing to count: the few applications from the time it did would pass for the whole.

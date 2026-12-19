@@ -1,0 +1,174 @@
+@inject ITabormatApiClient ApiClient
+@inject INotificationService NotificationService
+@inject IInstanceFeatures InstanceFeatures
+
+@* The settings of the public home page (the tab "Úvodní stránka" of the profile; the API is api/organizers/{id}/home-page, its own, because the profile is
+   saved whole): the single event mode and the text for the time there is no event. It loads its own data and keeps the draft until "Uložit", also while the
+   tab is not in view (the page keeps the card once it is shown): the web of the profile, which the link under the text needs, is filled in another tab. The
+   public demo shows the settings and does not change them (the API refuses the change there). *@
+<div class="bg-bg-card rounded-xl border border-border shadow-sm p-6" data-home-page-tab>
+    @if (_isLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="3" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <div class="space-y-6 max-w-2xl">
+            <div class="space-y-1">
+                <h2 class="text-lg font-bold text-text-primary">Úvodní stránka</h2>
+                <p class="text-sm text-text-secondary">
+                    Co rodiče uvidí, když otevřou web aplikace. Ve výchozím stavu katalog akcí s hledáním a filtry.
+                </p>
+            </div>
+
+            @if (_isDemo)
+            {
+                <Alert Variant="Alert.AlertVariant.Info" Note="true" Message="@DemoTexts.HomePage" data-demo-notice />
+            }
+
+            <div class="space-y-2">
+                <Toggle Label="Režim jedné akce" Value="_mode" ValueChanged="OnModeChanged" Disabled="@(_isSaving || _isDemo)" />
+                <p class="text-sm text-text-secondary" data-single-event-explanation>
+                    Rodiče místo katalogu uvidí jen kartu jedné akce, na úvodní stránce i v nabídce po přihlášení. Akci vybereme za vás: ze všech vašich akcí,
+                    které rodiče už mohou vidět (mají otevřenou nebo naplánovanou registraci, nebo na ně už přišla přihláška) a ještě neskončily, se ukáže ta,
+                    která začíná nejdřív. Akce s uzavřenou registrací se ukazuje dál, dokud neskončí. Seznam akcí pro REST API a AI asistenta se nemění.
+                </p>
+            </div>
+
+            <div class="space-y-2">
+                <Textarea Label="Text, když není vypsaná žádná akce"
+                          Placeholder="@SingleEventHome.DefaultNoEventText"
+                          Value="@_text"
+                          ValueChanged="OnTextChanged"
+                          MaxLength="SingleEventHome.NoEventTextMaxLength"
+                          Rows="4" />
+                <p class="text-sm text-text-secondary">
+                    Ukáže se na úvodní stránce, dokud nemáte žádnou akci, kterou by rodiče mohli vidět. Prázdné pole znamená text ze šedého zástupného textu.
+                    Je to prostý text, odstavce se zachovají.
+                </p>
+                @if (WebUrl.Safe(Website) is null)
+                {
+                    <p class="text-sm text-text-secondary" data-home-page-website-hint>Odkaz na web se ukáže, až vyplníte Web v Základních údajích.</p>
+                }
+                else
+                {
+                    <p class="text-sm text-text-secondary" data-home-page-website-info>Pod textem i pod kartou akce bude odkaz „Web organizace“ na váš Web ze Základních údajů.</p>
+                }
+            </div>
+
+            @if (_error is not null)
+            {
+                <p class="text-sm text-status-error-text font-medium" role="alert" data-home-page-error>@_error</p>
+            }
+
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+                <button type="button"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@(_isSaving || _isDemo)"
+                        data-save-home-page
+                        @onclick="SaveAsync">
+                    @if (_isSaving)
+                    {
+                        <span class="inline-flex items-center gap-2">
+                            <span class="animate-spin material-symbols-outlined text-[16px]" aria-hidden="true">progress_activity</span>
+                            Ukládání...
+                        </span>
+                    }
+                    else
+                    {
+                        <span>Uložit úvodní stránku</span>
+                    }
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _isDemo;
+    private bool _isNetworkError;
+    private string? _loadError;
+    private string? _error;
+    private bool _mode;
+    private string? _text;
+
+    [Parameter, EditorRequired]
+    public Guid OrganizerId { get; set; }
+
+    /// <summary>The web of the organization as the profile has it saved: the link under the text and the card needs it, so the card says when it is missing.</summary>
+    [Parameter]
+    public string? Website { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isDemo = (await InstanceFeatures.GetAsync()).Demo is not null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _isNetworkError = false;
+        try
+        {
+            Apply(await ApiClient.GetOrganizerHomePageAsync(OrganizerId));
+        }
+        catch (Exception ex)
+        {
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nastavení úvodní stránky se nepodařilo načíst.");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Apply(HomePageSettingsResponse settings)
+    {
+        _mode = settings.SingleEventMode;
+        _text = settings.NoEventText;
+    }
+
+    private void OnModeChanged(bool value)
+    {
+        _mode = value;
+        _error = null;
+    }
+
+    private void OnTextChanged(string? value)
+    {
+        _text = value;
+        _error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving || _isDemo)
+        {
+            return;
+        }
+
+        _error = null;
+        _isSaving = true;
+        try
+        {
+            Apply(await ApiClient.UpdateOrganizerHomePageAsync(OrganizerId, new HomePageSettingsRequest { SingleEventMode = _mode, NoEventText = _text }));
+            NotificationService.ShowSuccess("Nastavení úvodní stránky bylo uloženo.");
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Nastavení úvodní stránky se nepodařilo uložit.").Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

@@ -32,6 +32,18 @@ public class Organizer
     /// </summary>
     public string InvoiceNumberTemplate { get; set; } = Tabormat.Shared.InvoiceNumberTemplate.Default;
 
+    /// <summary>
+    /// The public home page and the catalog of a parent show the one event of the organization instead of the catalog (the single event mode): its card, or
+    /// <see cref="NoEventText"/> while there is none. A presentation only; it counts for the one organization of the instance (the one that gives it its brand).
+    /// </summary>
+    public bool SingleEventMode { get; set; }
+
+    /// <summary>
+    /// The plain text the home page shows in the single event mode while there is no event (<c>SingleEventHome.NoEventTextMaxLength</c> characters at most);
+    /// null = the default text.
+    /// </summary>
+    public string? NoEventText { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

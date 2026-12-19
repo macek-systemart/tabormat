@@ -10,6 +10,12 @@ public class PublicCampListItemResponse
     public int? CurrentApplicationCount { get; set; }
     public bool IsRegistrationOpen { get; set; }
 
+    /// <summary>
+    /// When the registration opens by its schedule: set only while it is closed and the opening is still to come (UTC), otherwise null. Only the card of the
+    /// single event mode can have it, the public list holds open events only.
+    /// </summary>
+    public DateTime? RegistrationOpensAt { get; set; }
+
     /// <summary>A full event takes applications as waiting ones (D-128): the card says „přihlásit jako náhradník“ instead of „Obsazeno“.</summary>
     public bool AllowWaitlist { get; set; }
 

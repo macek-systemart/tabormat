@@ -6,6 +6,7 @@ using Tabormat.Frontend.Components.Layout;
 using Tabormat.Frontend.Pages.Parent;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.Auth;
+using Tabormat.Frontend.Store.Catalog;
 using Tabormat.Frontend.Tests.TestDoubles;
 using Tabormat.Shared.DTOs;
 using Microsoft.AspNetCore.Components;
@@ -283,6 +284,35 @@ public class CampDetailTests
             Assert.That(cut.Find("a[data-catalog-link]").TextContent, Does.Contain("Katalog akcí"));
             Assert.That(cut.Markup, Does.Contain("Pořadatel zatím nepřidal popis soustředění."));
             Assert.That(cut.Find("details[data-camp-terms] summary h2").TextContent, Is.EqualTo("Podmínky soustředění"));
+        });
+    }
+
+    // The single event mode: the page the trail leads back to is the home page of the organization, not a catalog (there is none to see).
+    [TestCase(null, "/")]
+    [TestCase("Admin", "/parent/camps")]
+    public void InTheSingleEventMode_TheFirstCrumbIsTheHomePage_NotTheCatalog(string? role, string expectedHref)
+    {
+        _ctx.Services.AddSingleton<IState<CatalogState>>(new FakeState<CatalogState>(new CatalogState
+        {
+            IsResolved = true,
+            CatalogEventTypes = [EventType.Camp],
+            SingleEvent = new SingleEventHomeResponse { Text = "Text.", OrganizationName = "Orlíci z.s." }
+        }));
+        if (role is not null)
+        {
+            _authStateProvider.SetRole(role);
+        }
+
+        _apiClient.CampDetailResult = CreateCamp();
+
+        var cut = Render();
+
+        var link = cut.Find("a[data-catalog-link]");
+        Assert.Multiple(() =>
+        {
+            Assert.That(link.TextContent, Does.Contain("Úvodní stránka"));
+            Assert.That(link.TextContent, Does.Not.Contain("Katalog"));
+            Assert.That(link.GetAttribute("href"), Is.EqualTo(expectedHref));
         });
     }
 

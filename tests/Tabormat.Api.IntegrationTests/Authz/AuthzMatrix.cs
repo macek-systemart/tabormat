@@ -509,6 +509,11 @@ internal static partial class AuthzMatrix
         {
             Note = "saves a signature of the owner only (D-107); nothing the other rows depend on reads it",
         },
+        OrgRead("GET api/organizers/{organizer}/home-page") with { Note = "the single event mode and the text of the public home page for the time there is no event; the admin reads" },
+        Org("PUT api/organizers/{organizer}/home-page", Json(new HomePageSettingsRequest { SingleEventMode = false, NoEventText = null })) with
+        {
+            Note = "saves the defaults every organizer already has (the mode off, no text of his own): nothing the other rows depend on changes; a presentation only, the public list is untouched",
+        },
         OrgRead("GET api/organizers/{organizer}/mail-settings/signature/default") with { Note = "the default signature built from the profile (D-107); the admin reads" },
         OrgRead("POST api/organizers/{organizer}/mail-settings/signature/preview", Json(new EmailSignatureRequest { Html = "<p>Authz matrix</p>", IncludeEventBlock = true })) with
         {

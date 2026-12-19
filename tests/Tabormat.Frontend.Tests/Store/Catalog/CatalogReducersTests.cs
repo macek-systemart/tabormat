@@ -1,5 +1,6 @@
 using Tabormat.Frontend.Store.Catalog;
 using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Store.Catalog;
@@ -63,6 +64,30 @@ public class CatalogReducersTests
         });
     }
 
+    // The single event mode: the answer carries the event (or the text) the home page shows instead of the catalog.
+    [Test]
+    public void CatalogLoaded_KeepsTheSingleEventOfTheInstance()
+    {
+        var home = new SingleEventHomeResponse { Text = "Teď nic nevypisujeme.", OrganizationName = "Orlíci z.s." };
+
+        var result = CatalogReducers.ReduceCatalogLoadedAction(new CatalogState(), new CatalogLoadedAction([EventType.Camp], home));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsResolved, Is.True);
+            Assert.That(result.SingleEvent, Is.SameAs(home));
+            Assert.That(result.CatalogEventType, Is.EqualTo(EventType.Camp), "the word of the catalog stays what it was");
+        });
+    }
+
+    [Test]
+    public void CatalogLoaded_WithoutTheMode_HasNoSingleEvent()
+    {
+        var result = CatalogReducers.ReduceCatalogLoadedAction(new CatalogState(), new CatalogLoadedAction([EventType.Camp]));
+
+        Assert.That(result.SingleEvent, Is.Null);
+    }
+
     [Test]
     public void CatalogFailed_ResolvesWithoutTypes()
     {
@@ -71,6 +96,7 @@ public class CatalogReducersTests
         Assert.Multiple(() =>
         {
             Assert.That(result.IsResolved, Is.True);
+            Assert.That(result.SingleEvent, Is.Null, "a failed answer shows the catalog");
             Assert.That(result.CatalogEventType, Is.EqualTo(EventTypeLabelService.Neutral));
         });
     }

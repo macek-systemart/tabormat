@@ -303,6 +303,19 @@ public class CampRepository : ICampRepository
         return (items, totalCount);
     }
 
+    public async Task<Camp?> GetSingleEventAsync(Guid organizerId, DateTime today, CancellationToken cancellationToken = default)
+    {
+        return await _context.Camps
+            .AsNoTracking()
+            .Include(c => c.Organizer)
+            .Where(c => c.OrganizerId == organizerId && c.DeletedAt == null && c.EndDate >= today
+                && (c.IsRegistrationOpen || c.RegistrationOpenFrom != null || _context.Applications.Any(a => a.CampId == c.Id && a.SubmittedAt != null)))
+            .OrderBy(c => c.StartDate)
+            .ThenBy(c => c.CreatedAt)
+            .ThenBy(c => c.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<int> CountAllAsync(CancellationToken cancellationToken = default)
     {
         return await _context.Camps.CountAsync(c => c.DeletedAt == null, cancellationToken);

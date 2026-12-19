@@ -20,4 +20,7 @@ public static class DemoTexts
 
     /// <summary>The mail settings of a demo stay as they are, and a demo connects to no mail server.</summary>
     public const string MailSettings = "V ukázce se nastavení pošty nemění a Tabormat se k cizím serverům nepřipojuje.";
+
+    /// <summary>The home page of a demo is the catalog of its sample organization for everybody; the single event mode would take it from every visitor.</summary>
+    public const string HomePage = "V ukázce se úvodní stránka nemění, ukázka vždy ukazuje celý katalog.";
 }

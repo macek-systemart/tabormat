@@ -10,6 +10,7 @@
 @using Tabormat.Frontend.Components.Forms
 @using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Special
+@using Tabormat.Frontend.Components.Organizer
 @using Tabormat.Frontend.Components.Organizer.InvoiceNumbering
 @using Tabormat.Frontend.Store.Auth
 @using Tabormat.Shared
@@ -65,7 +66,7 @@
            one narrower column. *@
         <div class="max-w-3xl space-y-6" data-profile-column>
         @* Tabs *@
-        <Tabs Items="@_tabs" ActiveTab="@_activeTab" OnTabChanged="@(tab => _activeTab = tab)" />
+        <Tabs Items="@_tabs" ActiveTab="@_activeTab" OnTabChanged="OnTabChanged" />
 
         @* Tab: Profil organizace *@
         @if (_activeTab == "profile")
@@ -280,6 +281,14 @@
                 <InvoiceNumberingCard OrganizerId="OrganizerId" />
             }
         }
+
+        @* Tab: Úvodní stránka. Created when the tab is first shown and kept, so what is typed in it survives a visit to the other tabs (the web is filled in there). *@
+        @if (_homePageShown)
+        {
+            <div hidden="@(_activeTab != "home-page")">
+                <HomePageCard OrganizerId="OrganizerId" Website="@_savedWebsite" />
+            </div>
+        }
         </div>
     }
 
@@ -295,6 +304,8 @@
     private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
 
     private string _activeTab = "profile";
+    private bool _homePageShown;
+    private string? _savedWebsite;
     private bool _isLoading = true;
     private string? _errorMessage;
     private bool _isNetworkError;
@@ -375,6 +386,7 @@
             };
 
             _logoUrl = profile.LogoUrl;
+            _savedWebsite = profile.Website;
 
             if (profile.BillingInfo != null)
             {
@@ -616,10 +628,17 @@
         _selectedLogoFiles = files.ToList();
     }
 
+    private void OnTabChanged(string tab)
+    {
+        _activeTab = tab;
+        _homePageShown |= tab == "home-page";
+    }
+
     private static readonly IReadOnlyList<Tabs.TabItem> _tabs =
     [
         new("Základní údaje", "profile", "business", new Dictionary<string, object> { ["data-tab"] = "profile" }),
         new("Fakturační údaje", "billing", "receipt_long", new Dictionary<string, object> { ["data-tab"] = "billing" }),
+        new("Úvodní stránka", "home-page", "home", new Dictionary<string, object> { ["data-tab"] = "home-page" }),
     ];
 
     private string? GetFieldError(string fieldName) =>

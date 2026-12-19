@@ -23,6 +23,7 @@ public class OrganizersController : ControllerBase
     private readonly IInvoiceNumberingService _invoiceNumberingService;
     private readonly IOrganizerMailSettingsService _mailSettingsService;
     private readonly IOrganizerSignatureService _signatureService;
+    private readonly IOrganizerHomePageService _homePageService;
     private readonly IOrganizerMailboxService _mailboxService;
     private readonly ICurrentUserService _currentUserService;
 
@@ -35,6 +36,7 @@ public class OrganizersController : ControllerBase
         IInvoiceNumberingService invoiceNumberingService,
         IOrganizerMailSettingsService mailSettingsService,
         IOrganizerSignatureService signatureService,
+        IOrganizerHomePageService homePageService,
         IOrganizerMailboxService mailboxService,
         ICurrentUserService currentUserService)
     {
@@ -46,6 +48,7 @@ public class OrganizersController : ControllerBase
         _invoiceNumberingService = invoiceNumberingService;
         _mailSettingsService = mailSettingsService;
         _signatureService = signatureService;
+        _homePageService = homePageService;
         _mailboxService = mailboxService;
         _currentUserService = currentUserService;
     }
@@ -287,6 +290,60 @@ public class OrganizersController : ControllerBase
 
         var (response, error, statusCode) = await _mailSettingsService.TestSmtpAsync(
             organizerId, userId.Value, _currentUserService.IsAdmin, cancellationToken);
+
+        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+    }
+
+    /// <summary>
+    /// The settings of the public home page: the single event mode and the text for the time there is no event (null while none is saved, the default one stands).
+    /// Own endpoints, because the profile is saved whole. The admin reads.
+    /// </summary>
+    [HttpGet("{organizerId}/home-page")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Nastavení úvodní stránky: režim jedné akce a text bez akce")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(HomePageSettingsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetOrganizerHomePage(Guid organizerId, CancellationToken cancellationToken)
+    {
+        var userId = _currentUserService.UserId;
+        if (userId is null)
+        {
+            return Forbid();
+        }
+
+        var (response, error, statusCode) = await _homePageService.GetAsync(
+            organizerId, userId.Value, _currentUserService.IsAdmin, cancellationToken);
+
+        return response is null ? this.ServiceError(error, statusCode) : Ok(response);
+    }
+
+    /// <summary>
+    /// Saves the settings of the public home page whole. The text is trimmed, an empty one is saved as none; 400 when it is longer than 2 000 characters.
+    /// A presentation only: the public list, the REST API and the AI tools keep giving the open events. The public demo refuses it (its home page is the catalog of
+    /// the sample organization for everybody).
+    /// </summary>
+    [HttpPut("{organizerId}/home-page")]
+    [DemoBlocked(DemoTexts.HomePage)]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit nastavení úvodní stránky")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(HomePageSettingsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateOrganizerHomePage(
+        Guid organizerId,
+        [FromBody] HomePageSettingsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = _currentUserService.UserId;
+        if (userId is null)
+        {
+            return Forbid();
+        }
+
+        var (response, error, statusCode) = await _homePageService.UpdateAsync(
+            organizerId, userId.Value, _currentUserService.IsAdmin, request, cancellationToken);
 
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }

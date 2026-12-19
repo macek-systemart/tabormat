@@ -30,7 +30,9 @@
     {
         @* The public layout has no header trail: the page's own one, on a phone just "← Katalog táborů" (B-121). *@
         <PageTrail Items="@([
-            new PageTrailItem($"Katalog {EventTypeLabelService.GetPluralName(CatalogState.Value.CatalogEventType, CzechCase.Genitive)}", catalogUrl, CatalogLinkHook),
+            new PageTrailItem(CatalogState.Value.SingleEvent is not null
+                ? "Úvodní stránka"
+                : $"Katalog {EventTypeLabelService.GetPluralName(CatalogState.Value.CatalogEventType, CzechCase.Genitive)}", catalogUrl, CatalogLinkHook),
             new PageTrailItem(_camp?.Name ?? $"Detail {EventTypeLabelService.GetName(_campEventType, CzechCase.Genitive)}")
         ])" />
     }
@@ -271,7 +273,7 @@
                             </a>
                         </li>
                     }
-                    @if (SafeWebUrl(_camp.OrganizerWebsite) is { } organizerWeb)
+                    @if (WebUrl.Safe(_camp.OrganizerWebsite) is { } organizerWeb)
                     {
                         <li>
                             <a href="@organizerWeb" target="_blank" rel="noopener noreferrer"
@@ -405,17 +407,11 @@
             ? PragueTime.FormatDate(to)
             : null;
 
-    private string? WebsiteUrl => SafeWebUrl(_camp?.WebsiteUrl);
-
     // Only a real web address becomes a link (never javascript: or a relative path).
-    private static string? SafeWebUrl(string? value) =>
-        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-            ? uri.ToString()
-            : null;
+    private string? WebsiteUrl => WebUrl.Safe(_camp?.WebsiteUrl);
 
     private static bool HasOrganizerContact(CampDetailResponse camp) =>
-        MailtoHref(camp.OrganizerContactEmail) is not null || SafeWebUrl(camp.OrganizerWebsite) is not null;
+        MailtoHref(camp.OrganizerContactEmail) is not null || WebUrl.Safe(camp.OrganizerWebsite) is not null;
 
     // An address with one @ and no blanks becomes a mailto: link; anything else is not offered as a link.
     private static string? MailtoHref(string? email)
