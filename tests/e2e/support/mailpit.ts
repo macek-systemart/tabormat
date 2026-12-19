@@ -27,8 +27,8 @@ export interface MailDetail extends MailSummary {
 
 /** Část předmětu e-mailu s ověřovacím kódem (šablona `email-verification`, D-059); kód sám v předmětu není. */
 export const VERIFICATION_SUBJECT = 'ověřte svůj e-mail';
-/** Část předmětu zkušebního e-mailu prvního nastavení („Ověřovací kód Tabormatu: 123456“); posílá ho API přímo přes nový SMTP server. */
-export const SETUP_CODE_SUBJECT = 'Ověřovací kód Tabormatu';
+/** Část předmětu zkušebního e-mailu prvního nastavení („Ověřovací kód pro první nastavení: 123456“); posílá ho API přímo přes nový SMTP server. */
+export const SETUP_CODE_SUBJECT = 'Ověřovací kód pro první nastavení';
 /** Část předmětu upozornění „Účet s tímto e-mailem už máte“ (šablona `registration-existing-account`, D-059). */
 export const EXISTING_ACCOUNT_SUBJECT = 'účet s tímto e-mailem už máte';
 

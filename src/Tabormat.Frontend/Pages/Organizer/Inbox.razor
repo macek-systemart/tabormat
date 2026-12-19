@@ -149,7 +149,7 @@
                     </div>
                     <h2 class="text-lg font-bold text-text-primary">Zatím tu nic není</h2>
                     <p class="text-sm text-text-muted max-w-md mt-1">
-                        Sem přicházejí odpovědi rodičů na e-maily z Tabormatu a další zprávy, které Tabormat stáhne z vaší schránky.
+                        Sem přicházejí odpovědi rodičů na e-maily z aplikace a další zprávy, které aplikace stáhne z vaší schránky.
                         Stahování schránky zapnete v Nastavení pošty.
                     </p>
                     <a href="/organizer/mail-settings" class="mt-6 inline-flex items-center px-5 h-11 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 transition-all" data-inbox-empty-settings>
@@ -254,7 +254,7 @@
     <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Spam)"
                    IsOpenChanged="OnConfirmOpenChanged"
                    Title="Označit jako spam"
-                   Message="@($"{DeletedText} Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
+                   Message="@($"{DeletedText} Aplikace si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
                    ConfirmText="Smazat jako spam"
                    Danger="true"
                    OnConfirm="() => BulkAsync(InboxBulkAction.Spam)" />

@@ -160,7 +160,7 @@ public class AiConnectedAppsTests
         Assert.Multiple(() =>
         {
             Assert.That(row.QuerySelector("[data-grant-unverified]"), Is.Not.Null);
-            Assert.That(row.QuerySelector("[data-grant-origin]")!.TextContent, Does.Contain("claude.ai.evil.example").And.Contain("neověřil"));
+            Assert.That(row.QuerySelector("[data-grant-origin]")!.TextContent, Does.Contain("claude.ai.evil.example").And.Contain("nebyla ověřena"));
             Assert.That(row.QuerySelector("[data-grant-return]")!.TextContent, Does.Contain("evil.example"));
         });
     }

@@ -110,7 +110,7 @@ public class AiConsentTests
         Assert.Multiple(() =>
         {
             Assert.That(AiConsent.OriginText(true, "claude.ai"), Is.EqualTo("Ověřená aplikace z adresy claude.ai."));
-            Assert.That(AiConsent.OriginText(false, "assistant.example"), Does.Contain("assistant.example").And.Contain("neověřil"));
+            Assert.That(AiConsent.OriginText(false, "assistant.example"), Does.Contain("assistant.example").And.Contain("nebyla ověřena"));
             Assert.That(AiConsent.OriginText(false, null), Does.Contain("zaregistrovala sama"));
             Assert.That(AiConsent.OriginText(true, null), Does.Not.Contain("Ověřená"), "nothing is verified without a host to verify");
         });

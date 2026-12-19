@@ -34,7 +34,7 @@ else if (_mailbox is not null)
         <div class="space-y-1">
             <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Pošta z vaší schránky</h2>
             <p class="text-sm text-text-secondary">
-                Pošta do Tabormatu přichází stažením z vaší schránky: Tabormat se pravidelně (asi po @PollMinutes minutách) přihlásí do schránky a stáhne novou poštu.
+                Pošta do aplikace přichází stažením z vaší schránky: aplikace se pravidelně (asi po @PollMinutes minutách) přihlásí do schránky a stáhne novou poštu.
                 Poštu jen čte: nic nemaže ani neoznačuje jako přečtenou a stáhne jen to, co přijde po zapnutí.
             </p>
         </div>
@@ -52,7 +52,7 @@ else if (_mailbox is not null)
             <p class="flex items-start gap-2 rounded-lg bg-status-info-bg text-status-info-text px-3 py-2 text-sm" data-mailbox-unavailable>
                 <span class="material-symbols-outlined text-[18px] mt-0.5" aria-hidden="true">info</span>
                 <span>
-                    Stahování pošty ze schránky teď na této instalaci Tabormatu nejde používat, protože chybí klíč k uloženým heslům. Dokud ho správce instalace nenastaví, pošta do Tabormatu nepřichází.
+                    Stahování pošty ze schránky teď na této instalaci nejde používat, protože chybí klíč k uloženým heslům. Dokud ho správce instalace nenastaví, pošta do aplikace nepřichází.
                     @if (_mailbox.Exists)
                     {
                         <text>Uložená schránka s heslem tu zůstává, dokud ji neodstraníte.</text>
@@ -126,7 +126,7 @@ else if (_mailbox is not null)
                             <h3 id="@_bannerId" class="text-sm font-bold">@failure.Title</h3>
                             <p class="text-sm" data-mailbox-banner-text>
                                 Poslední stažení se nezdařilo@(LastFailureTail(failure, includeTitle: false)). @failure.Advice
-                                Tabormat to zkouší dál; po @MaxFailures neúspěších po sobě stahování vypne.
+                                Aplikace to zkouší dál; po @MaxFailures neúspěších po sobě stahování vypne.
                             </p>
                         </div>
                     </div>
@@ -189,7 +189,7 @@ else if (_mailbox is not null)
                             Value="@_security.ToString()"
                             ValueChanged="@((string? v) => SelectSecurity(Enum.Parse<OwnSmtpSecurity>(v ?? nameof(OwnSmtpSecurity.SslOnConnect))))"
                             Options="@SecurityOptions" />
-                    <p class="text-xs text-text-muted font-medium">@SecurityHelp Nešifrované spojení Tabormat nepoužívá.</p>
+                    <p class="text-xs text-text-muted font-medium">@SecurityHelp Aplikace nešifrované spojení nepoužívá.</p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -247,10 +247,10 @@ else if (_mailbox is not null)
                             }
                             else
                             {
-                                <li>Nastavte si ve schránce samostatnou složku pro poštu k táborům (pravidlo podle adresy nebo předmětu). Jinak se do Tabormatu dostane všechna pošta z hlavní složky.</li>
+                                <li>Nastavte si ve schránce samostatnou složku pro poštu k táborům (pravidlo podle adresy nebo předmětu). Jinak se do aplikace dostane všechna pošta z hlavní složky.</li>
                             }
-                            <li>Stahuje-li poštu z téže schránky i jiný poštovní program a maže ji přitom ze serveru (u POP3 častá volba), Tabormat ji nemusí stihnout stáhnout. Nechte poštu na serveru.</li>
-                            <li>Microsoft 365 a Google Workspace přihlášení heslem obvykle nepovolují a Tabormat se k nim nepřihlásí. Použijte jinou schránku, která IMAP nebo POP3 s heslem umí. Gmail vyžaduje heslo pro aplikace a zapnutý přístup přes IMAP.</li>
+                            <li>Stahuje-li poštu z téže schránky i jiný poštovní program a maže ji přitom ze serveru (u POP3 častá volba), aplikace ji nemusí stihnout stáhnout. Nechte poštu na serveru.</li>
+                            <li>Microsoft 365 a Google Workspace přihlášení heslem obvykle nepovolují a aplikace se k nim nepřihlásí. Použijte jinou schránku, která IMAP nebo POP3 s heslem umí. Gmail vyžaduje heslo pro aplikace a zapnutý přístup přes IMAP.</li>
                         </ul>
                     </div>
                 }
@@ -275,7 +275,7 @@ else if (_mailbox is not null)
                 <p class="flex items-start gap-2 rounded-lg bg-status-warning-bg text-status-warning-text px-3 py-2 text-sm" role="status" data-mailbox-startover-warning>
                     <span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0" aria-hidden="true">warning</span>
                     <span>
-                        Změnili jste typ schránky, uživatele, složku nebo u POP3 server. Tabormat to bere jako jinou schránku a stáhne jen poštu, která přijde po
+                        Změnili jste typ schránky, uživatele, složku nebo u POP3 server. Aplikace to bere jako jinou schránku a stáhne jen poštu, která přijde po
                         zapnutí. Pošta z doby výpadku se nestáhne.
                     </span>
                 </p>
@@ -357,7 +357,7 @@ else if (_mailbox is not null)
     <ConfirmDialog IsOpen="@_showDelete"
                    IsOpenChanged="@((bool open) => _showDelete = open)"
                    Title="Odstranit schránku?"
-                   Message="Smaže se uložené heslo a stahování se zastaví. Pošta, která už je v Tabormatu, zůstane."
+                   Message="Smaže se uložené heslo a stahování se zastaví. Pošta, která už je v aplikaci, zůstane."
                    ConfirmText="Odstranit"
                    Danger="true"
                    OnConfirm="DeleteAsync" />
@@ -773,7 +773,7 @@ else if (_mailbox is not null)
             await RefreshAsync();
             if (_testResult.Success && _mailbox is { Active: true })
             {
-                NotificationService.ShowSuccess("Schránka je ověřená. Tabormat z ní stahuje novou poštu.");
+                NotificationService.ShowSuccess("Schránka je ověřená. Aplikace z ní stahuje novou poštu.");
             }
         }
         catch (ApiException ex) when (ex.StatusCode == 429)
@@ -869,7 +869,7 @@ else if (_mailbox is not null)
             _mailbox = await ApiClient.GetOrganizerMailboxAsync(OrganizerId);
             ResetForm();
             _setupOpen = false;
-            NotificationService.ShowSuccess("Schránka byla odstraněna. Stažená pošta zůstává v Tabormatu.");
+            NotificationService.ShowSuccess("Schránka byla odstraněna. Stažená pošta zůstává v aplikaci.");
         }
         catch (Exception ex)
         {

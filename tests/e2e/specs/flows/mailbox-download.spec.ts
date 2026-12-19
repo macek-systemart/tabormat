@@ -101,7 +101,7 @@ test.describe('pošta z vlastní schránky pořadatele', () => {
     await test.step('„Uložit a vyzkoušet“ uloží schránku, přihlásí se a zapne stahování; heslo se nevrací', async () => {
       await fillMailbox(page, mailbox);
       await saveButton(page).click();
-      await expect(toast(page, 'Schránka je ověřená. Tabormat z ní stahuje novou poštu.', 'success')).toBeVisible();
+      await expect(toast(page, 'Schránka je ověřená. Aplikace z ní stahuje novou poštu.', 'success')).toBeVisible();
       await expect(card(page).locator('[data-mailbox-test-result="success"]')).toContainText('je v ní 1 zpráva');
       await expect(state(page)).toHaveAttribute('data-mailbox-state', 'active');
       await expect(card(page).locator('[data-mailbox-banner]')).toHaveCount(0);
@@ -136,7 +136,7 @@ test.describe('pošta z vlastní schránky pořadatele', () => {
       const dialog = page.getByRole('dialog', { name: 'Odstranit schránku?' });
       await expect(dialog).toBeVisible();
       await dialog.getByRole('button', { name: 'Odstranit' }).click();
-      await expect(toast(page, 'Schránka byla odstraněna. Stažená pošta zůstává v Tabormatu.', 'success')).toBeVisible();
+      await expect(toast(page, 'Schránka byla odstraněna. Stažená pošta zůstává v aplikaci.', 'success')).toBeVisible();
       await expect(card(page)).toHaveAttribute('data-mailbox-card', 'none');
       await expect(card(page).getByRole('button', { name: 'Nastavit stahování ze schránky' }), 'bez schránky je zase jen věta a tlačítko').toBeVisible();
       await expect(card(page).locator('[data-mailbox-form]')).toHaveCount(0);
@@ -166,7 +166,7 @@ test.describe('pošta z vlastní schránky pořadatele', () => {
     await test.step('uložení a zkouška schránky přes POP3', async () => {
       await fillMailbox(page, mailbox, { protocol: 'Pop3' });
       await saveButton(page).click();
-      await expect(toast(page, 'Schránka je ověřená. Tabormat z ní stahuje novou poštu.', 'success')).toBeVisible();
+      await expect(toast(page, 'Schránka je ověřená. Aplikace z ní stahuje novou poštu.', 'success')).toBeVisible();
       await expect(card(page).locator('[data-mailbox-test-result="success"]')).toContainText('je v ní 1 zpráva');
       await expect(state(page)).toHaveAttribute('data-mailbox-state', 'active');
     });
@@ -213,7 +213,7 @@ test.describe('pošta z vlastní schránky pořadatele', () => {
       await card(page).getByLabel(/^Port/).fill(String(MAILBOX_SERVER.imapPort));
       await card(page).getByLabel(/^Heslo/).fill(mailbox.password);
       await saveButton(page).click();
-      await expect(toast(page, 'Schránka je ověřená. Tabormat z ní stahuje novou poštu.', 'success')).toBeVisible();
+      await expect(toast(page, 'Schránka je ověřená. Aplikace z ní stahuje novou poštu.', 'success')).toBeVisible();
       await expect(card(page).locator('[data-mailbox-test-result="failure"]')).toHaveCount(0);
       await expect(state(page)).toHaveAttribute('data-mailbox-state', 'active');
       const arrived = await putMail(mailbox, { recipients: [mailbox.address] });
@@ -258,7 +258,7 @@ test.describe('pošta z vlastní schránky pořadatele', () => {
       const arrived = await putMail(mailbox, { recipients: [mailbox.address] });
       expect(await downloaded(org.organizerId, 'Imap', arrived.from), 'vypnutá schránka nestahuje').toBe(0);
       await card(page).getByRole('button', { name: 'Zapnout stahování znovu' }).click();
-      await expect(toast(page, 'Schránka je ověřená. Tabormat z ní stahuje novou poštu.', 'success')).toBeVisible();
+      await expect(toast(page, 'Schránka je ověřená. Aplikace z ní stahuje novou poštu.', 'success')).toBeVisible();
       await expect(card(page).locator('[data-mailbox-banner]')).toHaveCount(0);
       await expect(state(page)).toHaveAttribute('data-mailbox-state', 'active');
       await waitForRows(() => downloaded(org.organizerId, 'Imap', arrived.from), 1, 'zpráva z doby vypnutí se stáhne');

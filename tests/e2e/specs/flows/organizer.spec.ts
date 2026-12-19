@@ -116,7 +116,7 @@ test.describe('zásady ochrany osobních údajů pořadatele', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Ochrana osobních údajů' })).toBeVisible();
 
     // Tabormat žádné znění zásad nedodává (rozhodnutí z 2026-12-14): prázdný editor to řekne a žádnou šablonu nenabídne.
-    await expect(page.locator('[data-policy-empty-hint]')).toContainText('Tabormat žádné znění zásad nedodává');
+    await expect(page.locator('[data-policy-empty-hint]')).toContainText('Aplikace žádné znění zásad nedodává');
     await expect(page.getByRole('button', { name: /šablon/ })).toHaveCount(0);
 
     const editor = page.getByPlaceholder('Zadejte zásady ochrany osobních údajů...');

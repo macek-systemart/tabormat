@@ -56,7 +56,7 @@ public sealed class BackupRestorer(
             var kind = await SniffAsync(inputPath, cancellationToken);
             if (kind == InputKind.Unknown)
             {
-                throw new RestoreRefusedException("Soubor není záloha Tabormatu (ZIP stažený v aplikaci) ani dump databáze (pg_dump -Fc).");
+                throw new RestoreRefusedException("Soubor není záloha aplikace (ZIP stažený v aplikaci) ani dump databáze (pg_dump -Fc).");
             }
 
             await using var archive = kind == InputKind.Zip ? await BackupArchiveReader.OpenAsync(inputPath, cancellationToken) : null;
@@ -69,7 +69,7 @@ public sealed class BackupRestorer(
             {
                 lastMigration = archive.Manifest.LastMigration;
                 output.WriteLine(
-                    $"Záloha z {archive.Manifest.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC, Tabormat {archive.Manifest.AppVersion}, " +
+                    $"Záloha z {archive.Manifest.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC, verze aplikace {archive.Manifest.AppVersion}, " +
                     $"{PluralForms.Format(archive.Uploads.Count, "soubor", "soubory", "souborů")}.");
             }
             else
@@ -82,7 +82,7 @@ public sealed class BackupRestorer(
             {
                 var version = archive is null ? string.Empty : $" ({archive.Manifest.AppVersion})";
                 throw new RestoreRefusedException(
-                    $"Záloha je z novější verze Tabormatu{version}: obsahuje migraci {lastMigration}, kterou tato verze nezná. " +
+                    $"Záloha je z novější verze aplikace{version}: obsahuje migraci {lastMigration}, kterou tato verze nezná. " +
                     "Nainstalujte aspoň verzi, ze které záloha je, a obnovu spusťte v ní.");
             }
 

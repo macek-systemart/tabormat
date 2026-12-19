@@ -49,7 +49,7 @@ public class MailboxDisabledNotificationServiceTests
                 return _templateExists
                     ? ((RenderedEmailResponse?)new RenderedEmailResponse
                     {
-                        Subject = "Tabormat – vypnuli jsme stahování pošty z vaší schránky",
+                        Subject = "Vypnuli jsme stahování pošty z vaší schránky",
                         Body = $"<p>{variables["failureTitle"]}. {variables["failureAdvice"]} {variables["settingsUrl"]}</p>"
                     }, (string?)null, 200)
                     : ((RenderedEmailResponse?)null, "Šablona nenalezena.", 404);

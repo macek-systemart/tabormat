@@ -351,7 +351,7 @@ public class MailThreadMessageTests
         {
             Assert.That(files, Is.EqualTo(new[] { "potvrzeni.pdf (2,0 KB)", "foto.jpg (3,0 MB)", "pokyny.pdf" }));
             Assert.That(cut.FindAll("[data-thread-message-sent-files] button, [data-thread-message-sent-files] a"), Is.Empty);
-            Assert.That(Text(cut, "[data-thread-message-sent-files]"), Does.Contain("Tabormat neukládá"));
+            Assert.That(Text(cut, "[data-thread-message-sent-files]"), Does.Contain("aplikace neukládá"));
         });
     }
 

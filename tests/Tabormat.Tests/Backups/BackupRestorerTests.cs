@@ -91,7 +91,7 @@ public class BackupRestorerTests
             Assert.That(TargetFiles(), Is.EqualTo(new[] { Path.Combine("uploads", "organizers", "1", "logo.png"), "secrets.json" }.Order()),
                 "no temporary file is left");
             Assert.That(_output.ToString(), Does.Contain("Restartujte aplikaci"));
-            Assert.That(_output.ToString(), Does.Contain("Tabormat 1.2.3, 1 soubor."), "the count agrees with its noun");
+            Assert.That(_output.ToString(), Does.Contain("verze aplikace 1.2.3, 1 soubor."), "the count agrees with its noun");
             // An account erased after the backup was made is back with its e-mail, password and drafts: the owner must erase it again (GDPR art. 17).
             Assert.That(_output.ToString(), Does.Contain("Účty a údaje smazané po 2026-12-12 10:15 UTC (výmaz rodiče, smazání účtu) se obnovou vrátily"));
         });
@@ -319,7 +319,7 @@ public class BackupRestorerTests
         var path = Path.Combine(_target.Root, "fotka.jpg");
         await File.WriteAllTextAsync(path, "ÿØ not a backup");
 
-        AssertRefused(await RestoreAsync(path), "není záloha Tabormatu");
+        AssertRefused(await RestoreAsync(path), "není záloha aplikace");
         AssertRefused(await RestoreAsync(Path.Combine(_target.Root, "neni.zip")), "neexistuje");
     }
 

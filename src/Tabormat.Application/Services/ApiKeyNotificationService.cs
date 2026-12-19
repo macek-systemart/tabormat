@@ -17,7 +17,7 @@ public class ApiKeyNotificationService(IEmailTemplateRenderer renderer, IEmailQu
     /// <summary>The value of the header <c>X-Tabormat-Notification</c>: the mailbox guard drops what carries it (D-096).</summary>
     public const string NotificationKind = "api-key";
 
-    private const string FallbackSubject = "Tabormat – vznikl nový klíč API";
+    private const string FallbackSubject = "Vznikl nový klíč API";
 
     private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
 
@@ -54,7 +54,7 @@ public class ApiKeyNotificationService(IEmailTemplateRenderer renderer, IEmailQu
             Body = status == 200 && rendered is not null
                 ? rendered.Body
                 : EmailHtml.TextToHtml(
-                    $"Ve vašem Tabormatu vznikl klíč API „{key.Name}“ ({createdAt}). Smí: {access}. Platí {validUntil}. "
+                    $"Ve vaší aplikaci vznikl klíč API „{key.Name}“ ({createdAt}). Smí: {access}. Platí {validUntil}. "
                     + $"Pokud jste ho nezaložili vy, hned ho odvolejte a změňte si heslo: {manageUrl}"),
             Priority = 1,
             Headers = new Dictionary<string, string>

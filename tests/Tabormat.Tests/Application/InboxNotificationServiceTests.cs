@@ -59,7 +59,7 @@ public class InboxNotificationServiceTests
                 return _templateExists
                     ? ((RenderedEmailResponse?)new RenderedEmailResponse
                     {
-                        Subject = "Tabormat – ve schránce je nová pošta",
+                        Subject = "Ve schránce je nová pošta",
                         Body = $"<p>Nepřečtených zpráv: {variables["unreadCount"]}. {variables["inboxUrl"]} {variables["settingsUrl"]}</p>"
                     }, (string?)null, 200)
                     : ((RenderedEmailResponse?)null, "Šablona nenalezena.", 404);

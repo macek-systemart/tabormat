@@ -77,7 +77,7 @@ public class ApiKeyNotificationServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_sent.Single().Subject, Is.EqualTo("Tabormat – vznikl nový klíč API"));
+            Assert.That(_sent.Single().Subject, Is.EqualTo("Vznikl nový klíč API"));
             Assert.That(_sent.Single().Body, Does.Contain("jen čtení, bez citlivých údajů").And.Contain("dokud ho neodvoláte").And.Contain(KeysUrl).And.Contain("změňte si heslo"));
         });
     }

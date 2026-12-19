@@ -223,8 +223,8 @@
     /// </summary>
     private static string WarningText(InboxReplyDraftWarning warning) => warning switch
     {
-        InboxReplyDraftWarning.ForeignLink => "Odkaz nebo e-mailová adresa, které nejsou vaše ani Tabormatu. Ověřte, kam vedou.",
-        InboxReplyDraftWarning.SignedLink => "Odkaz na dokument v Tabormatu, který otevře kdokoli, kdo ho dostane. Odkaz z textu smažte.",
+        InboxReplyDraftWarning.ForeignLink => "Odkaz nebo e-mailová adresa, které nejsou vaše ani této instalace. Ověřte, kam vedou.",
+        InboxReplyDraftWarning.SignedLink => "Odkaz na dokument v této instalaci, který otevře kdokoli, kdo ho dostane. Odkaz z textu smažte.",
         InboxReplyDraftWarning.ForeignAccount => "Číslo účtu, které nemáte ve fakturačních údajích. Ověřte, že platba půjde vám.",
         InboxReplyDraftWarning.BirthNumber => "Číslo, které vypadá jako rodné číslo. Rodné číslo e-mailem neposílejte, smažte ho.",
         InboxReplyDraftWarning.HiddenCharacter => "Neviditelné znaky, které mohou změnit, jak text uvidí příjemce. Odpověď raději napište vlastními slovy.",

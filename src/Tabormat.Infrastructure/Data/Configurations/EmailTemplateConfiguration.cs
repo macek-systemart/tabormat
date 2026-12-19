@@ -105,7 +105,7 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
             "</td></tr>" +
             // Footer
             "<tr><td style=\"background-color:#f8f9fa;padding:24px 32px;border-top:1px solid #e5e7eb;\">" +
-            "<p style=\"margin:0;color:#6b7280;font-size:13px;line-height:1.5;text-align:center;\">Tento e-mail byl odeslán automaticky systémem Tabormat.</p>" +
+            "<p style=\"margin:0;color:#6b7280;font-size:13px;line-height:1.5;text-align:center;\">Tento e-mail byl odeslán automaticky.</p>" +
             "</td></tr>" +
             "</table>" +
             "</td></tr></table>" +
@@ -522,14 +522,14 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 Id = new Guid("a0000000-0000-0000-0000-000000000013"),
                 Code = "inbox_new_mail_organizer",
                 Name = "Nová pošta ve schránce pořadatele",
-                Subject = "Tabormat – ve schránce je nová pošta",
+                Subject = "Ve schránce je nová pošta",
                 Body = WrapInSystemHtmlLayout(
                     "<p style=\"margin:0 0 16px 0;\">Dobrý den,</p>" +
-                    "<p style=\"margin:0 0 16px 0;\">do schránky pořadatele <strong>{{organizerName}}</strong> v Tabormatu přišla nová pošta. Nepřečtených zpráv: <strong>{{unreadCount}}</strong>.</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">do schránky pořadatele <strong>{{organizerName}}</strong> v aplikaci přišla nová pošta. Nepřečtených zpráv: <strong>{{unreadCount}}</strong>.</p>" +
                     SystemLinkButton("inboxUrl", "Otevřít schránku") +
                     "<p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Obsah zpráv e-mailem neposíláme. Upozornění chodí nejvýš jednou za 30 minut a vypnete ho v <a href=\"{{settingsUrl}}\" style=\"color:#1e3a5f;\">nastavení pošty</a>.</p>" +
                     "<p style=\"margin:0;\">S pozdravem</p>"),
-                TextBody = "Dobrý den,\n\ndo schránky pořadatele {{organizerName}} v Tabormatu přišla nová pošta. Nepřečtených zpráv: {{unreadCount}}.\n\nOtevřít schránku:\n{{inboxUrl}}\n\nObsah zpráv e-mailem neposíláme. Upozornění chodí nejvýš jednou za 30 minut a vypnete ho v nastavení pošty:\n{{settingsUrl}}\n\nS pozdravem\nTabormat",
+                TextBody = "Dobrý den,\n\ndo schránky pořadatele {{organizerName}} v aplikaci přišla nová pošta. Nepřečtených zpráv: {{unreadCount}}.\n\nOtevřít schránku:\n{{inboxUrl}}\n\nObsah zpráv e-mailem neposíláme. Upozornění chodí nejvýš jednou za 30 minut a vypnete ho v nastavení pošty:\n{{settingsUrl}}\n\nS pozdravem\n{{organizerName}}",
                 AvailableVariables = new[] { "organizerName", "unreadCount", "inboxUrl", "settingsUrl" },
                 IsSystem = true,
                 CreatedAt = now,
@@ -543,16 +543,16 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 Id = new Guid("a0000000-0000-0000-0000-000000000014"),
                 Code = "mailbox_download_disabled_organizer",
                 Name = "Vypnuté stahování pošty ze schránky pořadatele",
-                Subject = "Tabormat – vypnuli jsme stahování pošty z vaší schránky",
+                Subject = "Vypnuli jsme stahování pošty z vaší schránky",
                 Body = WrapInSystemHtmlLayout(
                     "<p style=\"margin:0 0 16px 0;\">Dobrý den,</p>" +
-                    "<p style=\"margin:0 0 16px 0;\">Tabormat vypnul stahování pošty z vaší vlastní schránky u pořadatele <strong>{{organizerName}}</strong>, protože stahování opakovaně po sobě selhalo. Poslední chyba: <strong>{{failureTitle}}</strong>.</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">Aplikace vypnula stahování pošty z vaší vlastní schránky u pořadatele <strong>{{organizerName}}</strong>, protože stahování opakovaně po sobě selhalo. Poslední chyba: <strong>{{failureTitle}}</strong>.</p>" +
                     "<p style=\"margin:0 0 16px 0;\">{{failureAdvice}}</p>" +
-                    "<p style=\"margin:0 0 16px 0;\">Dokud stahování nezapnete znovu, nová pošta z této schránky se v Tabormatu neobjeví.</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">Dokud stahování nezapnete znovu, nová pošta z této schránky se v aplikaci neobjeví.</p>" +
                     SystemLinkButton("settingsUrl", "Otevřít nastavení pošty") +
                     "<p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Po opravě zapněte stahování tlačítkem „Zapnout stahování znovu“. Přihlašovací údaje ani obsah schránky e-mailem neposíláme a tento e-mail chodí jen jednou, když stahování vypneme.</p>" +
                     "<p style=\"margin:0;\">S pozdravem</p>"),
-                TextBody = "Dobrý den,\n\nTabormat vypnul stahování pošty z vaší vlastní schránky u pořadatele {{organizerName}}, protože stahování opakovaně po sobě selhalo. Poslední chyba: {{failureTitle}}.\n\n{{failureAdvice}}\n\nDokud stahování nezapnete znovu, nová pošta z této schránky se v Tabormatu neobjeví.\n\nOtevřít nastavení pošty:\n{{settingsUrl}}\n\nPo opravě zapněte stahování tlačítkem „Zapnout stahování znovu“. Přihlašovací údaje ani obsah schránky e-mailem neposíláme a tento e-mail chodí jen jednou, když stahování vypneme.\n\nS pozdravem\nTabormat",
+                TextBody = "Dobrý den,\n\nAplikace vypnula stahování pošty z vaší vlastní schránky u pořadatele {{organizerName}}, protože stahování opakovaně po sobě selhalo. Poslední chyba: {{failureTitle}}.\n\n{{failureAdvice}}\n\nDokud stahování nezapnete znovu, nová pošta z této schránky se v aplikaci neobjeví.\n\nOtevřít nastavení pošty:\n{{settingsUrl}}\n\nPo opravě zapněte stahování tlačítkem „Zapnout stahování znovu“. Přihlašovací údaje ani obsah schránky e-mailem neposíláme a tento e-mail chodí jen jednou, když stahování vypneme.\n\nS pozdravem\n{{organizerName}}",
                 AvailableVariables = new[] { "organizerName", "failureTitle", "failureAdvice", "settingsUrl" },
                 IsSystem = true,
                 CreatedAt = now,
@@ -637,15 +637,15 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 Id = new Guid("a0000000-0000-0000-0000-000000000016"),
                 Code = "mcp_proposal_created",
                 Name = "Návrh od AI asistenta čeká na rozhodnutí",
-                Subject = "Tabormat – AI asistent navrhla změnu",
+                Subject = "AI asistent navrhl změnu",
                 Body = WrapInSystemHtmlLayout(
                     "<p style=\"margin:0 0 16px 0;\">Dobrý den,</p>" +
-                    "<p style=\"margin:0 0 16px 0;\">AI aplikace <strong>{{clientName}}</strong> navrhla změnu v Tabormatu. Návrhů, které čekají na vaše rozhodnutí: <strong>{{pendingCount}}</strong>.</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">AI aplikace <strong>{{clientName}}</strong> navrhla změnu. Návrhů, které čekají na vaše rozhodnutí: <strong>{{pendingCount}}</strong>.</p>" +
                     "<p style=\"margin:0 0 16px 0;\">Nic se nezměnilo a nezmění, dokud návrh sami nepoužijete. Najdete ho v aplikaci s rozdílem oproti současnému stavu; můžete ho použít, nebo zahodit.</p>" +
                     SystemLinkButton("proposalsUrl", "Zobrazit návrhy") +
                     "<p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Text návrhu e-mailem neposíláme. Upozornění chodí nejvýš jednou za čtvrt hodiny.</p>" +
                     "<p style=\"margin:0;\">S pozdravem</p>"),
-                TextBody = "Dobrý den,\n\nAI aplikace {{clientName}} navrhla změnu v Tabormatu. Návrhů, které čekají na vaše rozhodnutí: {{pendingCount}}.\n\nNic se nezměnilo a nezmění, dokud návrh sami nepoužijete. Najdete ho v aplikaci s rozdílem oproti současnému stavu; můžete ho použít, nebo zahodit.\n\nZobrazit návrhy:\n{{proposalsUrl}}\n\nText návrhu e-mailem neposíláme. Upozornění chodí nejvýš jednou za čtvrt hodiny.\n\nS pozdravem\nTabormat",
+                TextBody = "Dobrý den,\n\nAI aplikace {{clientName}} navrhla změnu. Návrhů, které čekají na vaše rozhodnutí: {{pendingCount}}.\n\nNic se nezměnilo a nezmění, dokud návrh sami nepoužijete. Najdete ho v aplikaci s rozdílem oproti současnému stavu; můžete ho použít, nebo zahodit.\n\nZobrazit návrhy:\n{{proposalsUrl}}\n\nText návrhu e-mailem neposíláme. Upozornění chodí nejvýš jednou za čtvrt hodiny.\n\nS pozdravem\n{{organizerName}}",
                 AvailableVariables = new[] { "clientName", "pendingCount", "proposalsUrl", "organizerName" },
                 IsSystem = true,
                 CreatedAt = now,
@@ -659,15 +659,15 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 Id = new Guid("a0000000-0000-0000-0000-000000000017"),
                 Code = "ai_auto_apply_enabled",
                 Name = "Zapnuté automatické použití návrhů AI",
-                Subject = "Tabormat – návrhy AI se teď použijí automaticky",
+                Subject = "Návrhy AI se teď použijí automaticky",
                 Body = WrapInSystemHtmlLayout(
                     "<p style=\"margin:0 0 16px 0;\">Dobrý den,</p>" +
-                    "<p style=\"margin:0 0 16px 0;\">ve vašem Tabormatu se zapnulo <strong>automatické použití návrhů AI</strong> ({{enabledAt}}).</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">ve vaší aplikaci se zapnulo <strong>automatické použití návrhů AI</strong> ({{enabledAt}}).</p>" +
                     "<p style=\"margin:0 0 16px 0;\">Návrh AI asistenta, který mění jen texty a ve kterém kontrola nenašla nic podezřelého, se od teď použije bez vašeho kliknutí a k rodičům a na veřejnou stránku akce se dostane bez kontroly člověka. Ceny, čísla, data, platby a návrhy s varováním dál čekají na vás.</p>" +
                     SystemLinkButton("settingsUrl", "Otevřít nastavení AI asistenta") +
                     "<p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Pokud jste to nezapnuli vy, vypněte to hned v nastavení AI asistenta a změňte si heslo. Tento e-mail chodí při každém zapnutí.</p>" +
                     "<p style=\"margin:0;\">S pozdravem</p>"),
-                TextBody = "Dobrý den,\n\nve vašem Tabormatu se zapnulo automatické použití návrhů AI ({{enabledAt}}).\n\nNávrh AI asistenta, který mění jen texty a ve kterém kontrola nenašla nic podezřelého, se od teď použije bez vašeho kliknutí a k rodičům a na veřejnou stránku akce se dostane bez kontroly člověka. Ceny, čísla, data, platby a návrhy s varováním dál čekají na vás.\n\nOtevřít nastavení AI asistenta:\n{{settingsUrl}}\n\nPokud jste to nezapnuli vy, vypněte to hned v nastavení AI asistenta a změňte si heslo. Tento e-mail chodí při každém zapnutí.\n\nS pozdravem\nTabormat",
+                TextBody = "Dobrý den,\n\nve vaší aplikaci se zapnulo automatické použití návrhů AI ({{enabledAt}}).\n\nNávrh AI asistenta, který mění jen texty a ve kterém kontrola nenašla nic podezřelého, se od teď použije bez vašeho kliknutí a k rodičům a na veřejnou stránku akce se dostane bez kontroly člověka. Ceny, čísla, data, platby a návrhy s varováním dál čekají na vás.\n\nOtevřít nastavení AI asistenta:\n{{settingsUrl}}\n\nPokud jste to nezapnuli vy, vypněte to hned v nastavení AI asistenta a změňte si heslo. Tento e-mail chodí při každém zapnutí.\n\nS pozdravem\n{{organizerName}}",
                 AvailableVariables = new[] { "enabledAt", "settingsUrl", "organizerName" },
                 IsSystem = true,
                 CreatedAt = now,
@@ -680,17 +680,17 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 Id = new Guid("a0000000-0000-0000-0000-000000000018"),
                 Code = "api_key_created",
                 Name = "Nový klíč API",
-                Subject = "Tabormat – vznikl nový klíč API",
+                Subject = "Vznikl nový klíč API",
                 Body = WrapInSystemHtmlLayout(
                     "<p style=\"margin:0 0 16px 0;\">Dobrý den,</p>" +
-                    "<p style=\"margin:0 0 16px 0;\">ve vašem Tabormatu vznikl klíč API <strong>{{keyName}}</strong> ({{createdAt}}).</p>" +
+                    "<p style=\"margin:0 0 16px 0;\">ve vaší aplikaci vznikl klíč API <strong>{{keyName}}</strong> ({{createdAt}}).</p>" +
                     "<p style=\"margin:0 0 8px 0;\">Co smí: <strong>{{access}}</strong></p>" +
                     "<p style=\"margin:0 0 16px 0;\">Platí: <strong>{{validUntil}}</strong></p>" +
                     "<p style=\"margin:0 0 16px 0;\">Program s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.</p>" +
                     SystemLinkButton("manageUrl", "Zobrazit klíče API") +
                     "<p style=\"margin:0 0 8px 0;color:#6b7280;font-size:13px;\">Pokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.</p>" +
                     "<p style=\"margin:0;\">S pozdravem</p>"),
-                TextBody = "Dobrý den,\n\nve vašem Tabormatu vznikl klíč API {{keyName}} ({{createdAt}}).\n\nCo smí: {{access}}\nPlatí: {{validUntil}}\n\nProgram s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.\n\nZobrazit klíče API:\n{{manageUrl}}\n\nPokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.\n\nS pozdravem\nTabormat",
+                TextBody = "Dobrý den,\n\nve vaší aplikaci vznikl klíč API {{keyName}} ({{createdAt}}).\n\nCo smí: {{access}}\nPlatí: {{validUntil}}\n\nProgram s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.\n\nZobrazit klíče API:\n{{manageUrl}}\n\nPokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.\n\nS pozdravem\n{{organizerName}}",
                 AvailableVariables = new[] { "keyName", "access", "createdAt", "validUntil", "manageUrl", "organizerName" },
                 IsSystem = true,
                 CreatedAt = now,

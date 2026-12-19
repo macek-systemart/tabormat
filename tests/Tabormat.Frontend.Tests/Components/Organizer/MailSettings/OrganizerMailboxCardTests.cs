@@ -357,7 +357,7 @@ public class OrganizerMailboxCardTests
             Assert.That(_api.Calls, Is.EqualTo(new[] { "get", "update", "test", "get" }), "the test works on what was saved, then the state is read");
             Assert.That(cut.Find("[data-mailbox-state]").GetAttribute("data-mailbox-state"), Is.EqualTo("active"));
             Assert.That(cut.Find("[data-mailbox-test-result='success']").TextContent, Does.Contain("12 zpráv").And.Contain("jen nová pošta od teď"));
-            Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Schránka je ověřená. Tabormat z ní stahuje novou poštu."));
+            Assert.That(_notifications.LastSuccessMessage, Is.EqualTo("Schránka je ověřená. Aplikace z ní stahuje novou poštu."));
         });
     }
 
@@ -910,7 +910,7 @@ public class OrganizerMailboxCardTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(dialog, Does.Contain("Odstranit schránku?").And.Contain("Smaže se uložené heslo").And.Contain("Pošta, která už je v Tabormatu, zůstane."));
+            Assert.That(dialog, Does.Contain("Odstranit schránku?").And.Contain("Smaže se uložené heslo").And.Contain("Pošta, která už je v aplikaci, zůstane."));
             Assert.That(_api.Deletes, Is.Zero);
             Assert.That(cut.Find("[data-mailbox-card]").GetAttribute("data-mailbox-card"), Is.EqualTo("active"));
         });

@@ -100,7 +100,7 @@
         <ConfirmDialog IsOpen="@(_confirm == ConfirmKind.Spam)"
                        IsOpenChanged="OnConfirmOpenChanged"
                        Title="Označit jako spam"
-                       Message="@($"{DeletedText} Tabormat si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
+                       Message="@($"{DeletedText} Aplikace si spam nepamatuje, další zpráva od stejného odesílatele do pošty znovu přijde.")"
                        ConfirmText="Smazat jako spam"
                        Danger="true"
                        OnConfirm="@(() => RemoveAsync(InboxBulkAction.Spam))" />

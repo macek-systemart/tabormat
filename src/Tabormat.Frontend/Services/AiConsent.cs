@@ -37,7 +37,7 @@ public static class AiConsent
 
     /// <summary>What is said instead when the organizer gave the AI applications access to every value (<c>AiReadsAllData</c> of the instance).</summary>
     public const string AllDataText =
-        "Pořadatel povolil AI přístup ke všem údajům. Připojená aplikace si přečte všechno, co v Tabormatu vidíte vy, tedy i:";
+        "Pořadatel povolil AI přístup ke všem údajům. Připojená aplikace si přečte všechno, co vidíte vy, tedy i:";
 
     /// <summary>The sensitive values an application reads with the access to every value.</summary>
     public static IReadOnlyList<string> SeenWithAllData { get; } =
@@ -98,8 +98,8 @@ public static class AiConsent
     public static string OriginText(bool verifiedVendor, string? clientIdHost) => (verifiedVendor, clientIdHost) switch
     {
         (true, { } host) => $"Ověřená aplikace z adresy {host}.",
-        (_, { } host) => $"Údaje o aplikaci jsou z adresy {host}, Tabormat ji neověřil.",
-        _ => "Aplikace se zaregistrovala sama, Tabormat o ní nemá ověřené údaje.",
+        (_, { } host) => $"Údaje o aplikaci jsou z adresy {host}, aplikace nebyla ověřena.",
+        _ => "Aplikace se zaregistrovala sama, ověřené údaje o ní nejsou k dispozici.",
     };
 
     /// <summary>

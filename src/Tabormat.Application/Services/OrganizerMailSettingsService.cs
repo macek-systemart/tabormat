@@ -18,7 +18,7 @@ public class OrganizerMailSettingsService : IOrganizerMailSettingsService
 {
     public const string OrganizerNotFound = "Pořadatel nenalezen.";
     public const string UnavailableError =
-        "Vlastní SMTP server teď na této instalaci Tabormatu nejde používat (chybí klíč k ukládání hesel).";
+        "Vlastní SMTP server teď na této instalaci nejde používat (chybí klíč k ukládání hesel).";
     public const string HostRequiredError = "Vyplňte adresu serveru a port.";
     public const string FromRequiredError = "Vyplňte e-mailovou adresu odesílatele na vašem serveru.";
     public const string FromInvalidError = "E-mailová adresa odesílatele nemá platný tvar.";
@@ -428,7 +428,7 @@ public static class MailHostRejectionTexts
             _ => "Tento port nelze použít. Povolené porty pro odesílání jsou 25, 465, 587 a 2525."
         },
         MailHostRejection.NotResolvable => "Jméno serveru se nepodařilo najít. Zkontrolujte, že je napsané správně.",
-        MailHostRejection.AddressNotAllowed => "Server míří na neveřejnou adresu, kterou Tabormat z bezpečnostních důvodů nepoužívá.",
+        MailHostRejection.AddressNotAllowed => "Server míří na neveřejnou adresu, kterou aplikace z bezpečnostních důvodů nepoužívá.",
         MailHostRejection.Demo => "V ukázce se Tabormat k cizím serverům nepřipojuje.",
         _ => "Tento server nelze použít."
     };

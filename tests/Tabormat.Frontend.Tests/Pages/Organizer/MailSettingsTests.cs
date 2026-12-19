@@ -128,7 +128,7 @@ public class MailSettingsTests
             Assert.That(cut.Find("[data-own-smtp-form]"), Is.Not.Null, "the form of the own server is always there");
             Assert.That(Field(cut, "Server (SMTP)").GetAttribute("value"), Is.Null.Or.Empty);
             Assert.That(cut.Find("[data-own-smtp-state]").TextContent, Does.Contain("Vlastní server není nastavený."));
-            Assert.That(cut.Find("[data-mail-sending-without-own]").TextContent, Does.Contain("odcházejí přes SMTP server této instalace Tabormatu"));
+            Assert.That(cut.Find("[data-mail-sending-without-own]").TextContent, Does.Contain("odcházejí přes SMTP server této instalace"));
             Assert.That(cut.Find("[data-reply-mode-option='ContactEmail']").HasAttribute("checked"), Is.True);
             Assert.That(cut.Find("[data-mail-sending-save]").TextContent.Trim(), Is.EqualTo("Uložit"));
             Assert.That(cut.FindAll("[data-own-smtp-banner]"), Is.Empty);
@@ -583,7 +583,7 @@ public class MailSettingsTests
             Assert.That(cut.Find("[data-own-smtp-unavailable]").TextContent, Does.Contain("nejde používat").And.Contain("klíč"));
             Assert.That(cut.FindAll("[data-own-smtp-form]"), Is.Empty, "the own server is not offered");
             Assert.That(cut.FindAll("[data-mail-sending-save]"), Is.Empty, "there is nothing to save in the card");
-            Assert.That(cut.Find("[data-mail-sending-without-own]").TextContent.Trim(), Is.EqualTo("E-maily rodičům odcházejí přes SMTP server této instalace Tabormatu."),
+            Assert.That(cut.Find("[data-mail-sending-without-own]").TextContent.Trim(), Is.EqualTo("E-maily rodičům odcházejí přes SMTP server této instalace."),
                 "the own server cannot be set here, so the card does not advise it (UX review P5)");
         });
     }
@@ -600,7 +600,7 @@ public class MailSettingsTests
         var without = cut.Find("[data-mail-sending-without-own]").TextContent.Trim();
         Assert.Multiple(() =>
         {
-            Assert.That(without, Is.EqualTo("E-maily rodičům počkají: tato instalace Tabormatu žádný vlastní SMTP server nemá. Odejdou, až poštu nastaví ten, kdo instalaci spravuje."));
+            Assert.That(without, Is.EqualTo("E-maily rodičům počkají: tato instalace žádný vlastní SMTP server nemá. Odejdou, až poštu nastaví ten, kdo instalaci spravuje."));
             Assert.That(cut.Find("[data-own-smtp-banner-text]").TextContent, Does.Not.Contain("Nastavte vlastní SMTP server"));
         });
     }
@@ -728,7 +728,7 @@ public class MailSettingsTests
         Assert.Multiple(() =>
         {
             Assert.That(link.GetAttribute("href"), Is.EqualTo("/organizer/inbox"));
-            Assert.That(link.ParentElement!.TextContent, Does.Contain("které Tabormat stáhne z vaší schránky").And.Contain("najdete v poště"));
+            Assert.That(link.ParentElement!.TextContent, Does.Contain("které aplikace stáhne z vaší schránky").And.Contain("najdete v poště"));
         });
     }
 
@@ -855,7 +855,7 @@ public class MailSettingsTests
         var without = cut.Find("[data-mail-sending-without-own]").TextContent;
         Assert.Multiple(() =>
         {
-            Assert.That(without, Does.Contain("odcházejí přes SMTP server této instalace Tabormatu").And.Contain("z vaší adresy"));
+            Assert.That(without, Does.Contain("odcházejí přes SMTP server této instalace").And.Contain("z vaší adresy"));
             Assert.That(without, Does.Not.Contain("počkají"));
         });
     }

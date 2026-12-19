@@ -114,8 +114,9 @@ public class EntityDefaultsAndSeedTests
     }
 
     // The account e-mails anybody gets (a parent too) come from the organization of the instance: its name is the subject, the title and the end of the text, never the
-    // software, and the text says "your account", not "your account in Tabormat". The notices only the organizer gets (its mailbox, the proposals of the AI) say what
-    // the software did and keep "Tabormat – …". The title of no layout is the software.
+    // software, and the text says "your account", not "your account in Tabormat". The notices only the organizer gets (its mailbox, the proposals of the AI, a key of
+    // the API) speak of "the application" and sign with the organization like the others; no subject and no text names the software. The title of no layout is the
+    // software.
     [Test]
     public void SeedData_AccountEmailsOfAnybody_NameTheOrganization_AndNoTitleIsTheSoftware()
     {
@@ -137,6 +138,49 @@ public class EntityDefaultsAndSeedTests
             foreach (var row in seed)
             {
                 Assert.That(title.Matches((string)row["Body"]!).Select(m => m.Groups[1].Value), Is.SubsetOf(new[] { "{{campName}}", "{{organizerName}}" }), (string)row["Code"]!);
+            }
+        });
+    }
+
+    // The notices only the organizer gets: the application speaks of itself as "the application", the subject has no brand in front of it and the text part is signed
+    // by the organization (the renderer fills in the organization of the instance where the caller passes none), never by the software.
+    [Test]
+    public void SeedData_NoticesOnlyTheOrganizerGets_DoNotNameTheSoftware()
+    {
+        var seed = SeedData<EmailTemplate>().ToDictionary(row => (string)row["Code"]!);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var code in new[] { "inbox_new_mail_organizer", "mailbox_download_disabled_organizer", "mcp_proposal_created", "ai_auto_apply_enabled", "api_key_created" })
+            {
+                var row = seed[code];
+                Assert.That((string)row["Subject"]!, Does.Not.Contain("Tabormat"), code);
+                Assert.That((string)row["Body"]! + row["TextBody"], Does.Not.Contain("Tabormat"), code);
+                Assert.That((string)row["TextBody"]!, Does.EndWith("S pozdravem\n{{organizerName}}"), code);
+            }
+        });
+    }
+
+    // The layout of the system e-mails (the account e-mails a parent gets included) ends with a footer that does not name the software, and no seeded template names it in
+    // its subject or its text either: the brand of the instance is the organization (its name fills {{organizerName}}), "Tabormat" only where the instance has none.
+    [Test]
+    public void SeedData_NoTemplate_NamesTheSoftware_AndTheSystemLayoutHasANeutralFooter()
+    {
+        var seed = SeedData<EmailTemplate>();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var row in seed)
+            {
+                var code = (string)row["Code"]!;
+                Assert.That((string)row["Subject"]! + row["Body"] + row["TextBody"], Does.Not.Contain("Tabormat"), code);
+            }
+
+            foreach (var code in new[] { "password-reset", "email-verification", "registration-existing-account", "inbox_new_mail_organizer", "mailbox_download_disabled_organizer",
+                "mcp_connection_created", "mcp_proposal_created", "ai_auto_apply_enabled", "api_key_created" })
+            {
+                var body = (string)seed.Single(row => (string)row["Code"]! == code)["Body"]!;
+                Assert.That(body, Does.Contain(">Tento e-mail byl odeslán automaticky.</p>"), code);
             }
         });
     }

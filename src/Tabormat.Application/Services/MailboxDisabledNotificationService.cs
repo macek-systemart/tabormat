@@ -14,7 +14,7 @@ public class MailboxDisabledNotificationService : IMailboxDisabledNotificationSe
     /// <summary>The value of the header <c>X-Tabormat-Notification</c>: the mailbox guard drops what carries it (D-096).</summary>
     public const string NotificationKind = "mailbox-disabled";
 
-    private const string FallbackSubject = "Tabormat – vypnuli jsme stahování pošty z vaší schránky";
+    private const string FallbackSubject = "Vypnuli jsme stahování pošty z vaší schránky";
 
     private readonly IOrganizerRepository _organizers;
     private readonly IEmailTemplateRenderer _renderer;
@@ -64,7 +64,7 @@ public class MailboxDisabledNotificationService : IMailboxDisabledNotificationSe
             Body = status == 200 && rendered is not null
                 ? rendered.Body
                 : EmailHtml.TextToHtml(
-                    $"Tabormat vypnul stahování pošty z vaší schránky, protože opakovaně selhalo. Poslední chyba: {failure.Title}. {failure.Advice} "
+                    $"Aplikace vypnula stahování pošty z vaší schránky, protože opakovaně selhalo. Poslední chyba: {failure.Title}. {failure.Advice} "
                     + $"Stahování zapnete znovu v nastavení pošty: {settingsUrl}"),
             Headers = new Dictionary<string, string>
             {

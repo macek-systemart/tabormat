@@ -115,8 +115,8 @@ public class InboxAiReplyDraftTests
         Assert.That(cut.FindAll("[data-inbox-ai-draft-warnings]"), Is.Empty);
     }
 
-    [TestCase(InboxReplyDraftWarning.ForeignLink, "Odkaz nebo e-mailová adresa, které nejsou vaše ani Tabormatu. Ověřte, kam vedou.")]
-    [TestCase(InboxReplyDraftWarning.SignedLink, "Odkaz na dokument v Tabormatu, který otevře kdokoli, kdo ho dostane. Odkaz z textu smažte.")]
+    [TestCase(InboxReplyDraftWarning.ForeignLink, "Odkaz nebo e-mailová adresa, které nejsou vaše ani této instalace. Ověřte, kam vedou.")]
+    [TestCase(InboxReplyDraftWarning.SignedLink, "Odkaz na dokument v této instalaci, který otevře kdokoli, kdo ho dostane. Odkaz z textu smažte.")]
     [TestCase(InboxReplyDraftWarning.ForeignAccount, "Číslo účtu, které nemáte ve fakturačních údajích. Ověřte, že platba půjde vám.")]
     [TestCase(InboxReplyDraftWarning.BirthNumber, "Číslo, které vypadá jako rodné číslo. Rodné číslo e-mailem neposílejte")]
     [TestCase(InboxReplyDraftWarning.HiddenCharacter, "Neviditelné znaky, které mohou změnit, jak text uvidí příjemce")]

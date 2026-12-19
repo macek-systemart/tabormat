@@ -1037,7 +1037,7 @@ public class InboxTests
         Assert.Multiple(() =>
         {
             Assert.That(empty.GetAttribute("data-inbox-empty"), Is.EqualTo("mailbox"));
-            Assert.That(empty.TextContent, Does.Contain("Zatím tu nic není").And.Contain("které Tabormat stáhne z vaší schránky"));
+            Assert.That(empty.TextContent, Does.Contain("Zatím tu nic není").And.Contain("které aplikace stáhne z vaší schránky"));
             Assert.That(empty.TextContent, Does.Contain("Stahování schránky zapnete v Nastavení pošty."));
             Assert.That(empty.TextContent, Does.Not.Contain("@"), "no address is shown, the e-mails come from the mailbox of the organizer");
             Assert.That(cut.Find("[data-inbox-empty-settings]").GetAttribute("href"), Is.EqualTo("/organizer/mail-settings"));

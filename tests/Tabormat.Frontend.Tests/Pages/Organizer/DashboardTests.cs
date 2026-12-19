@@ -63,7 +63,7 @@ public class DashboardTests
 
         var cut = Render();
 
-        Assert.That(cut.WaitForElement("[data-update-banner-text]").TextContent, Is.EqualTo("Je k dispozici nová verze Tabormatu 1.3.0 (máte 1.2.0)."));
+        Assert.That(cut.WaitForElement("[data-update-banner-text]").TextContent, Is.EqualTo("Je k dispozici nová verze aplikace 1.3.0 (máte 1.2.0)."));
     }
 
     [Test]

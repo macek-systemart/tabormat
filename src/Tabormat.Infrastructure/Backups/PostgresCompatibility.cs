@@ -14,7 +14,7 @@ public static class PostgresCompatibility
         {
             throw new PostgresVersionException(
                 $"Server PostgreSQL {server.Major} je novější než pg_dump {client} v aplikaci a pg_dump novější server nezazálohuje. " +
-                $"Tabormat podporuje PostgreSQL {client}; zálohujte databázi nástroji verze {server.Major} mimo aplikaci, nebo použijte PostgreSQL {client}.");
+                $"Aplikace podporuje PostgreSQL {client}; zálohujte databázi nástroji verze {server.Major} mimo aplikaci, nebo použijte PostgreSQL {client}.");
         }
     }
 }

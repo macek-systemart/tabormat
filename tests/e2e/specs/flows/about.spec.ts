@@ -112,7 +112,7 @@ test('nová verze: upozornění na přehledu vede na návod a zavřené zůstane
   await page.goto('/organizer/dashboard');
   await waitForAppReady(page);
   const banner = page.locator('[data-update-banner]');
-  await expect(banner.getByRole('heading', { level: 2 })).toHaveText('Je k dispozici nová verze Tabormatu 1.3.0 (máte 0.0.0-dev).');
+  await expect(banner.getByRole('heading', { level: 2 })).toHaveText('Je k dispozici nová verze aplikace 1.3.0 (máte 0.0.0-dev).');
 
   await banner.getByRole('link', { name: 'Jak aktualizovat' }).click();
   await expect(page).toHaveURL(/\/o-aplikaci#aktualizace$/);
@@ -136,7 +136,7 @@ test('nová verze: upozornění na přehledu vede na návod a zavřené zůstane
   await answerUpdate(page, newerVersion('1.4.0'));
   await page.reload();
   await waitForAppReady(page);
-  await expect(banner.getByRole('heading', { level: 2 })).toHaveText('Je k dispozici nová verze Tabormatu 1.4.0 (máte 0.0.0-dev).');
+  await expect(banner.getByRole('heading', { level: 2 })).toHaveText('Je k dispozici nová verze aplikace 1.4.0 (máte 0.0.0-dev).');
 
   problems.assertClean();
 });

@@ -104,7 +104,7 @@ public static class MailboxFailureText
         [MailboxFailureCategories.MailboxTooLarge] = new("Schránka má příliš mnoho zpráv",
             "Pro stahování přes POP3 je ve schránce moc zpráv. Použijte IMAP s vlastní složkou pro poštu k táborům, nebo samostatnou schránku jen pro ni."),
         [MailboxFailureCategories.AnswerTooLarge] = new("Server poslal příliš dlouhou odpověď",
-            "Odpověď serveru byla delší, než Tabormat při stahování přijme. Stává se to u složky nebo schránky s obrovským množstvím zpráv: použijte samostatnou složku nebo schránku jen pro poštu k táborům."),
+            "Odpověď serveru byla delší, než aplikace při stahování přijme. Stává se to u složky nebo schránky s obrovským množstvím zpráv: použijte samostatnou složku nebo schránku jen pro poštu k táborům."),
         [MailboxFailureCategories.UidValidityUnstable] = new("Server pořád mění číslování složky",
             "Server při každém spojení hlásí jiné číslování zpráv, a proto nejde poznat, které jsou nové. Zvolte jinou složku, nebo jinou schránku."),
         [MailboxFailureCategories.PasswordUnavailable] = new("Uložené heslo nejde přečíst",

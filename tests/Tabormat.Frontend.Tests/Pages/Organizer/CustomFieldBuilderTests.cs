@@ -1473,7 +1473,7 @@ public class CustomFieldBuilderTests
         {
             Assert.That(cut.Find("[data-sensitive-toggle]").ParentElement!.TextContent, Does.Contain("Citlivý údaj – skrýt odpověď před AI asistenty"));
             Assert.That(IsTicked(cut), Is.False, "a new field is not sensitive until the organizer says so");
-            Assert.That(cut.Find("[data-sensitive-help]").TextContent, Does.Contain("AI asistent je aplikace jako Claude nebo ChatGPT, kterou si k Tabormatu připojíte vy nebo rodič"));
+            Assert.That(cut.Find("[data-sensitive-help]").TextContent, Does.Contain("AI asistent je aplikace jako Claude nebo ChatGPT, kterou si připojíte vy nebo rodič"));
             Assert.That(cut.Find("[data-sensitive-toggle]").GetAttribute("aria-describedby"), Is.EqualTo("field-sensitive-help"));
             Assert.That(cut.Find("#field-sensitive-help"), Is.Not.Null, "the help the toggle points to exists");
         });

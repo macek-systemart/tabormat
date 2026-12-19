@@ -63,7 +63,7 @@ public class RefundPaymentDialogTests
             Assert.That(cut.Find("[data-refund-summary]").TextContent.Trim(),
                 Is.EqualTo("Faktura INV-2026-00042: zaznamená se vrácení celé uhrazené částky 4 500,00 Kč."));
             Assert.That(cut.Find("[data-refund-notice]").TextContent.Trim(),
-                Is.EqualTo("Tabormat peníze nepřevádí – vraťte je rodiči sami a teprve potom vrácení zaznamenejte. "
+                Is.EqualTo("Aplikace peníze nepřevádí – vraťte je rodiči sami a teprve potom vrácení zaznamenejte. "
                     + "Rodič hned dostane e-mail, že platba byla vrácena, a faktura se vrátí do stavu Odesláno."));
             Assert.That(cut.Find("[data-refund-confirm]").TextContent.Trim(), Is.EqualTo("Zaznamenat vrácení platby"));
             Assert.That(cut.Find("textarea").GetAttribute("maxlength"), Is.EqualTo("500"));

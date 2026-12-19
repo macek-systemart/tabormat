@@ -71,7 +71,7 @@ test.describe('vlastní SMTP server pořadatele', () => {
     await openMailSettings(page);
 
     await test.step('výchozí stav: bez vlastního serveru odesílá SMTP instance, formulář serveru je prázdný', async () => {
-      await expect(page.locator('[data-mail-sending-without-own]')).toContainText('odcházejí přes SMTP server této instalace Tabormatu');
+      await expect(page.locator('[data-mail-sending-without-own]')).toContainText('odcházejí přes SMTP server této instalace');
       await expect(page.locator('[data-own-smtp-form]').getByLabel(/^Server \(SMTP\)/)).toHaveValue('');
       await expect(page.locator('[data-own-smtp-state]')).toHaveText('Vlastní server není nastavený.');
       await expect(page.locator('[data-mail-sending-card]').getByRole('button', { name: 'Uložit', exact: true }), 'bez serveru se jen ukládá').toBeVisible();
@@ -94,7 +94,7 @@ test.describe('vlastní SMTP server pořadatele', () => {
       await expectPageIsClean(page, 'nastavení pošty s ověřeným serverem');
 
       // Zkušební e-mail šel na kontaktní e-mail pořadatele z adresy, kterou pořadatel zadal.
-      const testMail = await waitForMail(request, org.email, 'Zkušební e-mail z Tabormatu');
+      const testMail = await waitForMail(request, org.email, 'Zkušební e-mail z aplikace');
       expect(testMail.From.Address, 'zkušební e-mail odešel z adresy pořadatele').toBe(server.fromEmail);
     });
 

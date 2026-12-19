@@ -321,7 +321,7 @@ public class PrivacyPolicyEditorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-policy-empty-hint]").TextContent, Does.Contain("Tabormat žádné znění zásad nedodává"));
+            Assert.That(cut.Find("[data-policy-empty-hint]").TextContent, Does.Contain("Aplikace žádné znění zásad nedodává"));
             Assert.That(cut.FindAll("button").Select(b => b.TextContent), Has.None.Contains("šablon"));
             Assert.That(cut.FindAll("[data-load-template]"), Is.Empty);
             Assert.That(_api.Requests, Is.EqualTo(new[] { $"GetOrganizerPrivacyPolicyAsync {organizerId}" }), "no template is fetched");

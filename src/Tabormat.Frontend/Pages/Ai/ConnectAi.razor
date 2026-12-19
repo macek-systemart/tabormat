@@ -109,7 +109,7 @@
                     <dd class="sm:col-span-2 text-text-primary" data-client-origin>
                         @if (request.ClientIdHost is { } host)
                         {
-                            <span>Údaje o aplikaci stáhl Tabormat z adresy <strong class="font-semibold break-all" data-client-id-host>@host</strong>.</span>
+                            <span>Údaje o aplikaci byly staženy z adresy <strong class="font-semibold break-all" data-client-id-host>@host</strong>.</span>
                             @if (AiConsent.HasInternationalLabel(host))
                             {
                                 <span class="block mt-1 text-status-warning-text" data-international-host>
@@ -119,7 +119,7 @@
                         }
                         else
                         {
-                            <span>Aplikace se zaregistrovala sama. Tabormat o ní nemá žádné ověřené údaje, jméno si zvolila sama.</span>
+                            <span>Aplikace se zaregistrovala sama. Žádné ověřené údaje o ní nejsou k dispozici, jméno si zvolila sama.</span>
                         }
                     </dd>
                 </div>
@@ -537,6 +537,6 @@
 
     private static string VendorWarningMessage(OAuthRequestResponse request) =>
         AiConsent.IsLoopbackHost(request.RedirectHost)
-            ? $"Jméno „{AiConsent.ShortName(request.ClientName)}“ si může dát kdokoli a Tabormat tuto aplikaci neověřil. Po rozhodnutí se vrátíte do počítače, ve kterém tuto stránku čtete; tak se připojují například nástroje v příkazové řádce. Schvalte jen tehdy, když jste takovou aplikaci právě sami spustili."
-            : $"Jméno „{AiConsent.ShortName(request.ClientName)}“ si může dát kdokoli a Tabormat tuto aplikaci neověřil. Po rozhodnutí se vrátíte na adresu {request.RedirectHost}. Pokud ji nepoznáváte, připojení zamítněte.";
+            ? $"Jméno „{AiConsent.ShortName(request.ClientName)}“ si může dát kdokoli a tato aplikace nebyla ověřena. Po rozhodnutí se vrátíte do počítače, ve kterém tuto stránku čtete; tak se připojují například nástroje v příkazové řádce. Schvalte jen tehdy, když jste takovou aplikaci právě sami spustili."
+            : $"Jméno „{AiConsent.ShortName(request.ClientName)}“ si může dát kdokoli a tato aplikace nebyla ověřena. Po rozhodnutí se vrátíte na adresu {request.RedirectHost}. Pokud ji nepoznáváte, připojení zamítněte.";
 }

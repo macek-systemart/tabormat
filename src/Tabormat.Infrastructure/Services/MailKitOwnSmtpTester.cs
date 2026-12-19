@@ -92,20 +92,20 @@ public sealed class MailKitOwnSmtpTester(IExternalMailHostPolicy hostPolicy, ILo
         message.Headers.Add("Auto-Submitted", "auto-generated");
         if (request.VerificationCode is { } code)
         {
-            message.Subject = $"Ověřovací kód Tabormatu: {code}";
+            message.Subject = $"Ověřovací kód pro první nastavení: {code}";
             message.Body = new TextPart("plain")
             {
-                Text = $"Kód pro dokončení prvního nastavení Tabormatu: {code}\r\n\r\n" +
-                       "Tento e-mail odeslal Tabormat přes váš SMTP server. Dorazil-li vám, server funguje a adresa je vaše; zadejte kód v nastavení.\r\n" +
+                Text = $"Kód pro dokončení prvního nastavení aplikace: {code}\r\n\r\n" +
+                       "Tento e-mail odeslala aplikace přes váš SMTP server. Dorazil-li vám, server funguje a adresa je vaše; zadejte kód v nastavení.\r\n" +
                        "Pokud nastavení nezakládáte, e-mail ignorujte.\r\n"
             };
             return message;
         }
 
-        message.Subject = "Zkušební e-mail z Tabormatu";
+        message.Subject = "Zkušební e-mail z aplikace";
         message.Body = new TextPart("plain")
         {
-            Text = "Tento e-mail odeslal Tabormat přes váš SMTP server, aby ověřil jeho nastavení.\r\n\r\n" +
+            Text = "Tento e-mail odeslala aplikace přes váš SMTP server, aby ověřila jeho nastavení.\r\n\r\n" +
                    "Dorazil-li vám, je všechno v pořádku a rodičům teď můžete posílat e-maily z vaší adresy. Nemusíte nic dělat.\r\n"
         };
         return message;

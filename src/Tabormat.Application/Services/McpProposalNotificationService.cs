@@ -18,7 +18,7 @@ public class McpProposalNotificationService(
     /// <summary>One e-mail covers the proposals made within this time.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
 
-    private const string FallbackSubject = "Tabormat – AI asistent navrhla změnu";
+    private const string FallbackSubject = "AI asistent navrhl změnu";
 
     public async Task<bool> NotifyAsync(McpProposal proposal, CancellationToken cancellationToken = default)
     {
@@ -56,7 +56,7 @@ public class McpProposalNotificationService(
             Body = status == 200 && rendered is not null
                 ? rendered.Body
                 : EmailHtml.TextToHtml(
-                    $"AI aplikace {proposal.ClientName} navrhla změnu v Tabormatu. Návrhů, které čekají na vaše rozhodnutí: {pending}. "
+                    $"AI aplikace {proposal.ClientName} navrhla změnu. Návrhů, které čekají na vaše rozhodnutí: {pending}. "
                     + $"Nic se nezměnilo, dokud návrh sami nepoužijete: {url}"),
             Priority = 1,
             Headers = new Dictionary<string, string>

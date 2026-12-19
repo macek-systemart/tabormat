@@ -17,7 +17,7 @@ public class OrganizerMailboxService : IOrganizerMailboxService
 {
     public const string OrganizerNotFound = "Pořadatel nenalezen.";
     public const string UnavailableError =
-        "Stahování pošty ze schránky teď na této instalaci Tabormatu nejde používat (chybí klíč k ukládání hesel).";
+        "Stahování pošty ze schránky teď na této instalaci nejde používat (chybí klíč k ukládání hesel).";
     public const string HostInvalidError = "Adresa serveru nemá platný tvar.";
     public const string UsernameInvalidError = "Uživatelské jméno nesmí obsahovat řídicí znaky.";
     public const string FolderInvalidError = "Název složky nesmí obsahovat řídicí znaky.";

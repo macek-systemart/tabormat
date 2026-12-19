@@ -58,7 +58,7 @@ async function expectPageIsClean(page: Page, where: string) {
 async function openSetup(page: Page) {
   await page.goto('/setup');
   await waitForAppReady(page);
-  await expect(page.getByRole('heading', { level: 1, name: 'První nastavení Tabormatu' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'První nastavení aplikace' })).toBeVisible();
 }
 
 async function fillOrganization(page: Page, who: Owner) {
@@ -113,7 +113,7 @@ test.describe('první nastavení instance', () => {
       await page.getByRole('link', { name: 'Spustit první nastavení' }).click();
       await expect(page).toHaveURL(/\/setup$/);
       await waitForAppReady(page);
-      await expect(page.getByRole('heading', { level: 1, name: 'První nastavení Tabormatu' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'První nastavení aplikace' })).toBeVisible();
       await expect(page.locator('[data-setup-closed]')).toHaveCount(0);
     });
 

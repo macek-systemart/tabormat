@@ -74,7 +74,7 @@
                 {
                     <p class="flex items-start gap-2 rounded-lg bg-status-info-bg text-status-info-text px-3 py-2 text-sm" data-own-smtp-unavailable>
                         <span class="material-symbols-outlined text-[18px] mt-0.5" aria-hidden="true">info</span>
-                        <span>Vlastní SMTP server teď na této instalaci Tabormatu nejde používat (chybí klíč k ukládání hesel).</span>
+                        <span>Vlastní SMTP server teď na této instalaci nejde používat (chybí klíč k ukládání hesel).</span>
                     </p>
                 }
 
@@ -116,7 +116,7 @@
                                     Value="@_security.ToString()"
                                     ValueChanged="@((string? v) => _security = Enum.Parse<OwnSmtpSecurity>(v ?? nameof(OwnSmtpSecurity.StartTls)))"
                                     Options="@SecurityOptions" />
-                            <p class="text-xs text-text-muted font-medium">Obvykle SSL/TLS pro port 465 a STARTTLS pro port 587. Nešifrované spojení Tabormat nepoužívá.</p>
+                            <p class="text-xs text-text-muted font-medium">Obvykle SSL/TLS pro port 465 a STARTTLS pro port 587. Aplikace nešifrované spojení nepoužívá.</p>
                         </fieldset>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -231,7 +231,7 @@
             <section class="@CardClass" aria-labelledby="mail-replies-title" data-mail-replies-card>
                 <div class="space-y-1">
                     <h2 id="mail-replies-title" class="text-lg font-bold text-text-primary">Odpovědi rodičů</h2>
-                    <p class="text-sm text-text-secondary">Kam půjdou odpovědi, když rodič na váš e-mail odpoví. Odpovědi, které Tabormat stáhne z vaší schránky, najdete v <a href="/organizer/inbox" class="text-link underline" data-mail-replies-inbox-link>poště</a>.</p>
+                    <p class="text-sm text-text-secondary">Kam půjdou odpovědi, když rodič na váš e-mail odpoví. Odpovědi, které aplikace stáhne z vaší schránky, najdete v <a href="/organizer/inbox" class="text-link underline" data-mail-replies-inbox-link>poště</a>.</p>
                 </div>
 
                 <fieldset class="space-y-1" disabled="@(_isSavingReplies || _isDemo)" data-reply-mode>
@@ -375,10 +375,10 @@
     // How the e-mails go out without an own server; an own server is offered only where it can be set (the key of the instance).
     private string SendingWithoutOwnText => (_settings!.MailNotConfigured, _settings.OwnSmtpAvailable) switch
     {
-        (true, true) => "Bez vlastního SMTP serveru e-maily rodičům počkají, dokud ho nenastavíte: tato instalace Tabormatu žádný vlastní SMTP server nemá.",
-        (true, false) => "E-maily rodičům počkají: tato instalace Tabormatu žádný vlastní SMTP server nemá. Odejdou, až poštu nastaví ten, kdo instalaci spravuje.",
-        (false, true) => "Bez vlastního SMTP serveru e-maily rodičům odcházejí přes SMTP server této instalace Tabormatu. Vlastní server použijte, aby e-maily odcházely z vaší adresy.",
-        (false, false) => "E-maily rodičům odcházejí přes SMTP server této instalace Tabormatu."
+        (true, true) => "Bez vlastního SMTP serveru e-maily rodičům počkají, dokud ho nenastavíte: tato instalace žádný vlastní SMTP server nemá.",
+        (true, false) => "E-maily rodičům počkají: tato instalace žádný vlastní SMTP server nemá. Odejdou, až poštu nastaví ten, kdo instalaci spravuje.",
+        (false, true) => "Bez vlastního SMTP serveru e-maily rodičům odcházejí přes SMTP server této instalace. Vlastní server použijte, aby e-maily odcházely z vaší adresy.",
+        (false, false) => "E-maily rodičům odcházejí přes SMTP server této instalace."
     };
 
     private string PasswordHelper => _settings?.HasPassword == true
@@ -560,7 +560,7 @@
             if (_settings.MailNotConfigured)
             {
                 // Saved, but nothing goes out on an instance without an SMTP server of its own when the organizer has none either (the banner says the same).
-                NotificationService.ShowWarning("Uloženo. Tato instalace Tabormatu ale nemá SMTP server, e-maily rodičům počkají, dokud nenastavíte vlastní.");
+                NotificationService.ShowWarning("Uloženo. Tato instalace ale nemá SMTP server, e-maily rodičům počkají, dokud nenastavíte vlastní.");
             }
             else
             {

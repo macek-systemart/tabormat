@@ -167,7 +167,7 @@ public class SetupTests
             Assert.That(_availability.RefreshCalls, Is.EqualTo(1));
             Assert.That(_api.SendRequests, Is.Empty);
             Assert.That(_api.CompleteRequests, Is.Empty);
-            Assert.That(cut.FindAll("h1").Select(h => h.TextContent.Trim()), Is.EqualTo(new[] { "První nastavení Tabormatu" }));
+            Assert.That(cut.FindAll("h1").Select(h => h.TextContent.Trim()), Is.EqualTo(new[] { "První nastavení aplikace" }));
             Assert.That(StepOf(cut), Is.EqualTo("Krok 1 z 6: Setup token"));
             Assert.That(CurrentStep(cut), Is.EqualTo("Token"));
             Assert.That(cut.Find("#setup-step-heading").TextContent.Trim(), Is.EqualTo("Setup token"));
@@ -201,7 +201,7 @@ public class SetupTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-setup-closed] h1").TextContent.Trim(), Is.EqualTo("Tabormat je už nastavený"));
+            Assert.That(cut.Find("[data-setup-closed] h1").TextContent.Trim(), Is.EqualTo("Aplikace je už nastavená"));
             Assert.That(cut.Find("a[data-setup-login]").GetAttribute("href"), Is.EqualTo("/auth/login"));
             Assert.That(cut.FindAll("[data-setup-wizard], form, input"), Is.Empty, "no form of the wizard on a closed instance");
         });

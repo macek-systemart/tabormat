@@ -14,7 +14,7 @@
 {
     <form @onsubmit="SendAsync" @onsubmit:preventDefault novalidate class="space-y-5" data-setup-form="smtp">
         <p class="text-sm text-text-secondary">
-            Tabormat posílá e-maily rodičům i vám přes váš vlastní SMTP server (poštovní služba, hosting nebo vlastní server). Údaje najdete u
+            Aplikace posílá e-maily rodičům i vám přes váš vlastní SMTP server (poštovní služba, hosting nebo vlastní server). Údaje najdete u
             poskytovatele pošty. Jako ověření vám přes něj pošleme kód na adresu @Model.Request.OwnerEmail.
         </p>
 
@@ -55,7 +55,7 @@
                     Value="@Model.Request.SmtpSecurity.ToString()"
                     ValueChanged="@OnSecurityChanged"
                     Options="@SecurityOptions" />
-            <p class="text-xs text-text-muted font-medium">Obvykle SSL/TLS pro port 465 a STARTTLS pro port 587. Nešifrované spojení Tabormat nepoužívá.</p>
+            <p class="text-xs text-text-muted font-medium">Obvykle SSL/TLS pro port 465 a STARTTLS pro port 587. Aplikace nešifrované spojení nepoužívá.</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">

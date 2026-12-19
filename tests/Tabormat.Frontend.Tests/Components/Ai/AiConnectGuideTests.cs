@@ -127,7 +127,7 @@ public class AiConnectGuideTests
         cut.Find("[data-connect-app='claude-code']").Click();
 
         Assert.That(cut.Find("[data-claude-code-warning-hint]").TextContent,
-            Does.Contain("Novější Claude Code se představí dokumentem na adrese claude.ai").And.Contain("ověřenou aplikaci")
+            Does.Contain("Novější Claude Code se představí dokumentem na adrese claude.ai").And.Contain("ověřená aplikace")
                 .And.Contain("může ukázat varování").And.Contain("Zamítnout").And.Contain("Když jste příkaz právě sami spustili, zvolte Přesto schválit."));
     }
 

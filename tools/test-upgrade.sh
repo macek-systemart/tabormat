@@ -277,7 +277,7 @@ await call('POST', '/api/setup/smtp-test', {
     smtpUsername: `e2e-upgrade-${RUN}`, smtpPassword: `e2e-upgrade-smtp-${RUN}`, fromEmail: `e2e-upgrade-${RUN}@example.com`, fromName: organizationName,
   },
 });
-const setupMail = await mail(ownerEmail, 'Ověřovací kód Tabormatu');
+const setupMail = await mail(ownerEmail, 'Ověřovací kód');
 const setupCode = /(\d{6})\s*$/.exec(setupMail.Subject)?.[1];
 if (!setupCode) throw new Error('no code in the subject of the setup e-mail');
 await call('POST', '/api/setup/complete', { body: { setupToken: TOKEN, ownerEmail, code: setupCode } });

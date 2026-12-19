@@ -19,7 +19,7 @@ public class InboxNotificationService : IInboxNotificationService
     /// <summary>One notification per organizer in this time; the mail that comes meanwhile is counted in the next one.</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(30);
 
-    private const string FallbackSubject = "Tabormat – ve schránce je nová pošta";
+    private const string FallbackSubject = "Ve schránce je nová pošta";
 
     private readonly IOrganizerRepository _organizers;
     private readonly IOrganizerMailSettingsRepository _settings;
@@ -101,7 +101,7 @@ public class InboxNotificationService : IInboxNotificationService
                 Subject = status == 200 && rendered is not null ? rendered.Subject : FallbackSubject,
                 Body = status == 200 && rendered is not null
                     ? rendered.Body
-                    : EmailHtml.TextToHtml($"Do vaší schránky v Tabormatu přišla nová pošta. Nepřečtených zpráv: {unreadText}. Schránka: {inboxUrl}"),
+                    : EmailHtml.TextToHtml($"Do vaší schránky v aplikaci přišla nová pošta. Nepřečtených zpráv: {unreadText}. Schránka: {inboxUrl}"),
                 Headers = new Dictionary<string, string>
                 {
                     ["Auto-Submitted"] = "auto-generated",

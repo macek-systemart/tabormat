@@ -234,7 +234,7 @@ for (const place of [
   { path: '/auth/forgot-password?returnUrl=%2Fparent%2Fapplications', heading: 'Zapomenuté heslo', returnUrl: '/parent/applications' },
   { path: '/auth/reset-password#token=odkaz-z-ukazky', heading: 'Nastavení nového hesla', returnUrl: null },
   { path: '/auth/verify-email', heading: 'Ověření e-mailu', returnUrl: null },
-  { path: '/setup', heading: 'Tabormat je už nastavený', returnUrl: null },
+  { path: '/setup', heading: 'Aplikace je už nastavená', returnUrl: null },
 ]) {
   test(`ukázkové účty jsou i na ${place.path.split(/[?#]/)[0]} a vedou na vyplněné přihlášení`, async ({ page, problems }) => {
     await page.goto(place.path);

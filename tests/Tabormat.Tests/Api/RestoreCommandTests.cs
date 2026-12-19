@@ -84,7 +84,7 @@ public class RestoreCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exit, Is.EqualTo(RestoreExitCodes.Refused));
-            Assert.That(_error.ToString(), Does.Contain("není záloha Tabormatu").And.Contain("Nic se nezměnilo"));
+            Assert.That(_error.ToString(), Does.Contain("není záloha aplikace").And.Contain("Nic se nezměnilo"));
         });
     }
 
@@ -98,7 +98,7 @@ public class RestoreCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exit, Is.EqualTo(RestoreExitCodes.Refused));
-            Assert.That(_error.ToString(), Does.Contain("není záloha Tabormatu"));
+            Assert.That(_error.ToString(), Does.Contain("není záloha aplikace"));
             Assert.That(Directory.EnumerateFiles(Path.Combine(_dataPath, BackupPaths.FolderName)), Is.Empty, "the spooled input is deleted");
         });
     }

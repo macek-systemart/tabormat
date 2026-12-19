@@ -243,8 +243,8 @@ public class BackupArchiveTests
         var broken = TestZip.Write(_sandbox.Root, ("manifest.json", "{"), ("database.dump", "PGDMP"));
 
         Assert.That((await Refused(newer)).Message, Does.Contain("verze 2"));
-        Assert.That((await Refused(foreign)).Message, Does.Contain("není záloha Tabormatu"));
-        Assert.That((await Refused(broken)).Message, Does.Contain("není záloha Tabormatu"));
+        Assert.That((await Refused(foreign)).Message, Does.Contain("není záloha aplikace"));
+        Assert.That((await Refused(broken)).Message, Does.Contain("není záloha aplikace"));
     }
 
     [Test]

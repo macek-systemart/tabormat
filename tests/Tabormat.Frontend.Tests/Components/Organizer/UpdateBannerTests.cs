@@ -47,7 +47,7 @@ public class UpdateBannerTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cut.Find("[data-update-banner-text]").TextContent, Is.EqualTo("Je k dispozici nová verze Tabormatu 1.3.0 (máte 1.2.0)."));
+            Assert.That(cut.Find("[data-update-banner-text]").TextContent, Is.EqualTo("Je k dispozici nová verze aplikace 1.3.0 (máte 1.2.0)."));
             Assert.That(cut.Find("[data-update-banner-link]").GetAttribute("href"), Is.EqualTo("/o-aplikaci#aktualizace"));
             Assert.That(cut.Find("[data-update-banner-link]").TextContent, Is.EqualTo("Jak aktualizovat"));
             Assert.That(cut.Find("[data-update-banner-dismiss]").GetAttribute("aria-label"), Is.EqualTo("Skrýt upozornění na verzi 1.3.0"));

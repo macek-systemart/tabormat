@@ -18,7 +18,7 @@ public class AiAutoApplyNotificationService(IEmailTemplateRenderer renderer, IEm
     /// <summary>The path of the page of the tools of the AI assistant, under the page of the assistant.</summary>
     public const string SettingsPath = "/nastroje";
 
-    private const string FallbackSubject = "Tabormat – návrhy AI se teď použijí automaticky";
+    private const string FallbackSubject = "Návrhy AI se teď použijí automaticky";
 
     public async Task<bool> NotifyEnabledAsync(string email, DateTime enabledAtUtc, CancellationToken cancellationToken = default)
     {
@@ -48,7 +48,7 @@ public class AiAutoApplyNotificationService(IEmailTemplateRenderer renderer, IEm
             Body = status == 200 && rendered is not null
                 ? rendered.Body
                 : EmailHtml.TextToHtml(
-                    $"Ve vašem Tabormatu se zapnulo automatické použití návrhů AI ({enabledAt}). Návrh AI asistenta, který mění jen texty a nemá varování, "
+                    $"Ve vaší aplikaci se zapnulo automatické použití návrhů AI ({enabledAt}). Návrh AI asistenta, který mění jen texty a nemá varování, "
                     + "se od teď použije bez vašeho kliknutí a k rodičům se dostane bez kontroly člověka. "
                     + $"Pokud jste to nezapnuli vy, vypněte to hned a změňte si heslo: {settingsUrl}"),
             Priority = 1,

@@ -133,7 +133,7 @@ public class OwnSmtpFailureBannerTests
         {
             Assert.That(text, Does.Contain("Neztratí se, počkají"));
             Assert.That(text, Does.Not.Contain("Nastavte vlastní SMTP server"));
-            Assert.That(text, Does.EndWith("Vlastní SMTP server tu teď nastavit nejde, poštu musí nastavit ten, kdo instalaci Tabormatu spravuje."));
+            Assert.That(text, Does.EndWith("Vlastní SMTP server tu teď nastavit nejde, poštu musí nastavit ten, kdo instalaci spravuje."));
         });
     }
 

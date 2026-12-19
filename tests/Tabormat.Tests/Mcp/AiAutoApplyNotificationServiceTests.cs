@@ -74,7 +74,7 @@ public class AiAutoApplyNotificationServiceTests
         var mail = _sent.Single();
         Assert.Multiple(() =>
         {
-            Assert.That(mail.Subject, Is.EqualTo("Tabormat – návrhy AI se teď použijí automaticky"));
+            Assert.That(mail.Subject, Is.EqualTo("Návrhy AI se teď použijí automaticky"));
             Assert.That(mail.Body, Does.Contain("12. 12. 2026 10:05").And.Contain(AssistantUrl + "/nastroje").And.Contain("změňte si heslo"));
         });
     }

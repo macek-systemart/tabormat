@@ -116,7 +116,7 @@
             @if (!Message.IsTextStored)
             {
                 <p class="text-sm text-text-muted" data-thread-message-not-stored>
-                    Text tohoto e-mailu není uložený. Tabormat ukládá texty odeslaných e-mailů až od verze 1.1.0 a text odpovědi smaže spolu se zprávou, na kterou odpovídala.
+                    Text tohoto e-mailu není uložený. Aplikace ukládá texty odeslaných e-mailů až od verze 1.1.0 a text odpovědi smaže spolu se zprávou, na kterou odpovídala.
                 </p>
             }
             else if (!IsReceived && Message.TextBody is null)
@@ -146,7 +146,7 @@
                                 </li>
                             }
                         </ul>
-                        <p class="text-xs text-text-muted">Soubory odeslaných e-mailů Tabormat neukládá.</p>
+                        <p class="text-xs text-text-muted">Soubory odeslaných e-mailů aplikace neukládá.</p>
                     </div>
                 }
                 else if (Detail is not null)

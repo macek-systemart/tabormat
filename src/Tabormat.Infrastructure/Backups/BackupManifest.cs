@@ -63,13 +63,13 @@ public sealed record BackupManifest
 
         if (manifest is null || manifest.Format != FormatName)
         {
-            throw new BackupFormatException("Soubor není záloha Tabormatu (manifest.json nemá formát tabormat-backup).");
+            throw new BackupFormatException("Soubor není záloha aplikace (manifest.json nemá formát tabormat-backup).");
         }
 
         if (manifest.FormatVersion != CurrentFormatVersion)
         {
             throw new BackupFormatException(
-                $"Záloha má formát verze {manifest.FormatVersion}, tato verze Tabormatu zná jen verzi {CurrentFormatVersion}. " +
+                $"Záloha má formát verze {manifest.FormatVersion}, tato verze aplikace zná jen verzi {CurrentFormatVersion}. " +
                 $"Obnovte ji verzí aplikace, ze které je ({manifest.AppVersion}), nebo novější.");
         }
 
