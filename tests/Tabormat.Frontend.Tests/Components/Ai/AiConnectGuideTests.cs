@@ -92,9 +92,7 @@ public class AiConnectGuideTests
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("[data-connect-panel]").GetAttribute("data-connect-panel"), Is.EqualTo("chatgpt"));
-            Assert.That(caveat, Does.Contain("Business").And.Contain("Enterprise/Edu").And.Contain("režimu vývojáře"));
-            Assert.That(caveat, Does.Contain("České republice").And.Contain("neověřili"));
-            Assert.That(caveat, Does.Contain("adresáře konektorů"));
+            Assert.That(caveat, Does.Contain("ChatGPT připojí vlastní konektor jen v některých tarifech a v režimu vývojáře. Aktuální podmínky najdete v nápovědě ChatGPT."));
             Assert.That(cut.FindAll("[data-add-to-claude]"), Is.Empty);
         });
     }

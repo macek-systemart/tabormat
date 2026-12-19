@@ -53,8 +53,8 @@ for (const { role, home, prompts } of ROLES) {
 
     // ChatGPT: výhrada je vidět; Claude Code: příkaz s adresou a kopírováním.
     await page.locator('[data-connect-app="chatgpt"]').click();
-    await expect(page.locator('[data-chatgpt-caveat]')).toContainText('Business');
-    await expect(page.locator('[data-chatgpt-caveat]')).toContainText('České republice');
+    await expect(page.locator('[data-chatgpt-caveat]')).toContainText('ChatGPT připojí vlastní konektor jen v některých tarifech a v režimu vývojáře.');
+    await expect(page.locator('[data-chatgpt-caveat]')).toContainText('Aktuální podmínky najdete v nápovědě ChatGPT.');
     await page.locator('[data-connect-app="claude-code"]').click();
     const command = `claude mcp add --transport http tabormat ${resource}`;
     await expect(page.locator('[data-claude-code-command] [data-copy-text]')).toHaveText(command);
