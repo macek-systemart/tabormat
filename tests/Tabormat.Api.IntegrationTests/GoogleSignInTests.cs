@@ -321,6 +321,7 @@ public class GoogleSignInTests
         await RegisterAsync(email, password: "Utocnikovo-Heslo-1!");
         var code = await _factory.VerificationCodeAsync(email);
         var before = await _factory.WithDbAsync(db => db.Users.AsNoTracking().SingleAsync(u => u.Email == email));
+        _time.Advance(TimeSpan.FromMinutes(1));
 
         var session = await SignInAsync(Subject(), email);
 
@@ -334,6 +335,7 @@ public class GoogleSignInTests
             Assert.That(after.EmailVerifiedAt, Is.Not.Null);
             Assert.That(after.SecurityStamp, Is.Not.EqualTo(before.SecurityStamp));
             Assert.That(after.PasswordHash, Is.Not.EqualTo(before.PasswordHash));
+            Assert.That(after.CreatedAt, Is.EqualTo(_time.GetUtcNow().UtcDateTime).Within(TimeSpan.FromSeconds(1)), "made anew, like a newer registration");
             Assert.That(await LoginStatusAsync(email, "Utocnikovo-Heslo-1!"), Is.EqualTo(HttpStatusCode.Unauthorized), "the registration's password does not sign in");
             Assert.That(verify.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), "the registration's code verifies nothing");
             Assert.That(await _factory.WithDbAsync(db => db.EmailVerificationCodes.CountAsync(c => c.UserId == before.Id && c.RevokedAt == null && c.UsedAt == null)),
@@ -353,6 +355,36 @@ public class GoogleSignInTests
         Assert.That(session.Role, Is.EqualTo(UserRole.Parent));
         Assert.That(await _factory.WithDbAsync(db => db.Organizers.CountAsync(o => o.UserId == session.UserId)), Is.Zero);
         Assert.That(await LoginStatusAsync(email, "Utocnikovo-Heslo-1!"), Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    // An unverified account owns nothing a session makes (it never signed in), and the takeover hands over only what a newer registration would. Should it
+    // hold anything all the same (a seed, a path to come), Google does not take it over, not even for an address Google vouches for: its owner verifies the
+    // address with the code and links Google himself.
+    [Test]
+    public async Task Takeover_AnUnverifiedAccountThatOwnsAnApplication_IsLinkRequired_AndTheApplicationStaysOutOfReach()
+    {
+        var email = Gmail();
+        var parent = await VerifiedParentAsync(email);
+        var organizer = await _factory.RegisterReadyOrganizerAsync();
+        var draftId = await parent.CreateDraftAsync(await organizer.CreateOpenCampAsync());
+        await _factory.WithDbAsync(db => db.Users.Where(u => u.Id == parent.UserId)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.EmailVerifiedAt, (DateTime?)null)));
+        var before = await UserAsync(parent.UserId);
+        _google.Answer(Subject(), email);
+
+        var (error, _) = await RefusedAsync();
+
+        var after = await UserAsync(parent.UserId);
+        Assert.Multiple(async () =>
+        {
+            Assert.That(error, Is.EqualTo(GoogleSignInErrors.LinkRequired));
+            Assert.That(await LinksAsync(parent.UserId), Is.Empty);
+            Assert.That(after.SecurityStamp, Is.EqualTo(before.SecurityStamp), "nothing of the account changed");
+            Assert.That(after.PasswordHash, Is.EqualTo(before.PasswordHash));
+            Assert.That(after.EmailVerifiedAt, Is.Null);
+            Assert.That(await _factory.WithDbAsync(db => db.Applications.Where(a => a.Id == draftId).Select(a => a.ParentId).SingleAsync()),
+                Is.EqualTo(parent.UserId));
+        });
     }
 
     // --- the callback and the ticket ---------------------------------------------------------------------------------------------------
@@ -725,6 +757,123 @@ public class GoogleSignInTests
         Assert.That(await LinksAsync(session.UserId), Is.Empty);
         Assert.That((await UserAsync(session.UserId)).HasPassword, Is.True);
         Assert.That(await LoginStatusAsync(email, Password), Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    // --- the account taken back in the middle of a sign-in --------------------------------------------------------------------------------
+    // Whoever holds a ticket (a Google account linked to the parent's account) or a linking started with the parent's session must lose it when the parent
+    // takes the account back: every step compares the security stamp the request was made for with the account's stamp now.
+
+    [Test]
+    public async Task ResetPassword_BetweenTheCallbackAndTheTicket_TheTicketOpensNothing()
+    {
+        var email = Gmail();
+        var subject = Subject();
+        await SignInAsync(subject, email);
+        var (started, ticket) = await TicketAsync(subject, email);
+        var client = _factory.CreateClient();
+        var token = await PasswordResetTests.RequestResetTokenAsync(_factory, client, email, expectedEmailCount: 1);
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest { Token = token, NewPassword = Password });
+        Assert.That(reset.StatusCode, Is.EqualTo(HttpStatusCode.OK), await reset.Content.ReadAsStringAsync());
+
+        var completed = await GoogleFlow.CompleteAsync(_factory.CreateClient(), ticket, started.Binding);
+
+        Assert.That(completed.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), await completed.Content.ReadAsStringAsync());
+    }
+
+    // The change keeps the link: only the stamp tells the ticket is of the account as it was.
+    [Test]
+    public async Task ChangePassword_BetweenTheCallbackAndTheTicket_TheTicketOpensNothing()
+    {
+        var email = Gmail();
+        var parent = await VerifiedParentAsync(email);
+        var subject = Subject();
+        await SignInAsync(subject, email);
+        var (started, ticket) = await TicketAsync(subject, email);
+        var change = await parent.Client.PostAsJsonAsync("/api/auth/change-password",
+            new ChangePasswordRequest { CurrentPassword = Password, NewPassword = "Jine-Heslo-Rodice-456!" });
+        Assert.That(change.StatusCode, Is.EqualTo(HttpStatusCode.OK), await change.Content.ReadAsStringAsync());
+        Assert.That(await LinksAsync(parent.UserId), Is.EqualTo(new[] { subject }));
+
+        var completed = await GoogleFlow.CompleteAsync(_factory.CreateClient(), ticket, started.Binding);
+
+        Assert.That(completed.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), await completed.Content.ReadAsStringAsync());
+    }
+
+    // The unlink keeps the stamp: the ticket is redeemed only while the account is still linked to the Google account that got it.
+    [Test]
+    public async Task Unlink_BetweenTheCallbackAndTheTicket_TheTicketOpensNothing()
+    {
+        var email = Gmail();
+        var parent = await VerifiedParentAsync(email);
+        var subject = Subject();
+        await SignInAsync(subject, email);
+        var (started, ticket) = await TicketAsync(subject, email);
+        var unlink = await parent.Client.DeleteAsync("/api/account/external-logins/google");
+        Assert.That(unlink.StatusCode, Is.EqualTo(HttpStatusCode.NoContent), await unlink.Content.ReadAsStringAsync());
+
+        var completed = await GoogleFlow.CompleteAsync(_factory.CreateClient(), ticket, started.Binding);
+
+        Assert.That(completed.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), await completed.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Link_ThePasswordResetBeforeGoogleReturns_LinksNothing()
+    {
+        var parent = await _factory.RegisterParentAsync();
+        var started = await GoogleFlow.StartLinkAsync(parent);
+        var client = _factory.CreateClient();
+        var token = await PasswordResetTests.RequestResetTokenAsync(_factory, client, parent.Email, expectedEmailCount: 1);
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest { Token = token, NewPassword = Password });
+        Assert.That(reset.StatusCode, Is.EqualTo(HttpStatusCode.OK), await reset.Content.ReadAsStringAsync());
+        _google.Answer(Subject(), $"it-whatever-{Guid.NewGuid():N}@example.com");
+
+        var target = await GoogleFlow.CallbackAsync(_factory, _google, started);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(GoogleFlow.Fragment(target, "ticket"), Is.Null);
+            Assert.That(GoogleFlow.Fragment(target, "google-error"), Is.EqualTo(GoogleSignInErrors.Expired));
+            Assert.That(await LinksAsync(parent.UserId), Is.Empty);
+        });
+    }
+
+    // The reset comes after Google returned: the session that started the linking is gone, and the ticket links nothing even for a new session of the owner.
+    [Test]
+    public async Task Link_ThePasswordResetBeforeTheTicket_LinksNothing()
+    {
+        var parent = await _factory.RegisterParentAsync();
+        var started = await GoogleFlow.StartLinkAsync(parent);
+        _google.Answer(Subject(), $"it-whatever-{Guid.NewGuid():N}@example.com");
+        var ticket = GoogleFlow.Fragment(await GoogleFlow.CallbackAsync(_factory, _google, started), "ticket");
+        Assert.That(ticket, Is.Not.Null);
+        var client = _factory.CreateClient();
+        var token = await PasswordResetTests.RequestResetTokenAsync(_factory, client, parent.Email, expectedEmailCount: 1);
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest { Token = token, NewPassword = "Nove-Heslo-Po-Resetu-1!" });
+        Assert.That(reset.StatusCode, Is.EqualTo(HttpStatusCode.OK), await reset.Content.ReadAsStringAsync());
+        var owner = await _factory.LoginAsync(parent.Email, "Nove-Heslo-Po-Resetu-1!");
+
+        var byTheOldSession = await parent.Client.PostAsJsonAsync("/api/account/external-logins/google/complete",
+            new GoogleSignInCompleteRequest { Ticket = ticket!, Binding = started.Binding });
+        var byTheNewSession = await owner.Client.PostAsJsonAsync("/api/account/external-logins/google/complete",
+            new GoogleSignInCompleteRequest { Ticket = ticket!, Binding = started.Binding });
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(byTheOldSession.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), "the reset ended the session");
+            Assert.That(byTheNewSession.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), await byTheNewSession.Content.ReadAsStringAsync());
+            Assert.That(await LinksAsync(parent.UserId), Is.Empty);
+        });
+    }
+
+    /// <summary>A sign-in of the Google account up to the ticket, not redeemed yet.</summary>
+    private async Task<(GoogleFlow.Started Started, string Ticket)> TicketAsync(string subject, string email)
+    {
+        _google.Answer(subject, email);
+        var started = await GoogleFlow.StartAsync(_factory.CreateClient());
+        var target = await GoogleFlow.CallbackAsync(_factory, _google, started);
+        var ticket = GoogleFlow.Fragment(target, "ticket");
+        Assert.That(ticket, Is.Not.Null, target.ToString());
+        return (started, ticket!);
     }
 
     // --- retention ------------------------------------------------------------------------------------------------------------------------

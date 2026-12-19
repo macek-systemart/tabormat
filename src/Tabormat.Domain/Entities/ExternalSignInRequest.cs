@@ -52,8 +52,18 @@ public class ExternalSignInRequest
     /// <summary>The account the sign-in signs in to, decided by the callback.</summary>
     public Guid? ResultUserId { get; set; }
 
-    /// <summary>The Google account (its subject) the callback of a linking proved; the redemption of the ticket links it.</summary>
+    /// <summary>
+    /// The Google account (its subject) the callback proved: a linking links it when the ticket is redeemed, a sign-in is redeemed only while the account is
+    /// still linked to it (an unlink in the two minutes ends the sign-in).
+    /// </summary>
     public string? ResultSubject { get; set; }
+
+    /// <summary>
+    /// The security stamp of the account the request acts for: of the linking parent at the start, of the account a sign-in opens at the callback. Every
+    /// later step compares it with the stamp of the account now, so a password reset or change (a new stamp) in between leaves the request worthless:
+    /// the session of whoever started a linking, or a ticket issued just before, opens nothing after the owner took the account back.
+    /// </summary>
+    public Guid? UserSecurityStamp { get; set; }
 
     /// <summary>Why the callback refused (the code the SPA shows a message for); null when it did not.</summary>
     public string? ResultError { get; set; }

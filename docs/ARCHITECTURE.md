@@ -401,7 +401,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | Oblast | Entity | Účel a klíčové vazby |
 |---|---|---|
 | Účty | `User` | unikátní e-mail, BCrypt hash, `HasPassword` (false = účet založený přes Google s nepoužitelným náhodným hashem; výchozí true), `SecurityStamp`, `Role`, `EmailVerifiedAt` (null = nepřihlásí se), `DeletedAt` (anonymizovaný) |
-| | `ExternalLogin`, `ExternalSignInRequest` | propojení účtu s Googlem (`Provider` + `Subject` = `sub` z ID tokenu, unikátní; nejvýš jedno na účet a poskytovatele; kaskáda s User) a rozpracované přihlášení přes Google (hash `state`, hash vazby na prohlížeč, PKCE verifier a nonce do návratu od Googlu, výsledek, hash jednorázového ticketu; platí 10 minut, ticket 2 minuty) |
+| | `ExternalLogin`, `ExternalSignInRequest` | propojení účtu s Googlem (`Provider` + `Subject` = `sub` z ID tokenu, unikátní; nejvýš jedno na účet a poskytovatele; kaskáda s User) a rozpracované přihlášení přes Google (hash `state`, hash vazby na prohlížeč, PKCE verifier a nonce do návratu od Googlu, výsledek s `sub` a security stampem účtu, hash jednorázového ticketu; platí 10 minut, ticket 2 minuty) |
 | | `InstanceSignInSettings` | přihlášení rodičů instance: jeden řádek (`Id = 1`), Client ID a šifrotext Client secretu OAuth klienta Google (`ISecretProtector`, klíč `MailSecrets:Key`); obě hodnoty = zapnuto |
 | | `RefreshToken`, `PasswordResetToken`, `EmailVerificationCode`, `PasswordResetRequest`, `Login*Throttle`, `LoginResetGrant` | v DB jen hashe; čítače `LoginLockout` |
 | Pořadatel | `Organizer` | 1:1 User; kontakt, logo, barva organizace `BrandColor` (`#RRGGBB` velkými písmeny, barva značky instance), plátce DPH, šablona řady faktur, úvodní stránka: `SingleEventMode` (výchozí vypnutý) a `NoEventText` (nejvýš 2 000 znaků, null = výchozí věta) |
@@ -699,7 +699,9 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
   (přišel přímo z token endpointu přes TLS, OpenID Connect Core 3.1.3.7): issuer, `aud`/`azp` = Client ID, `exp`, `iat`, nonce. Účet vybere ve
   stejné transakci podle `sub`, pak e-mailu (viz FEATURES), a vydá lístek; SPA ho na `/auth/google` vymění s vazbou ze `sessionStorage` za
   relaci (`IAuthService.StartSessionAsync`, token s `auth_time`). Propojení přihlášeného rodiče má v žádosti `LinkUserId`; návrat jen ověří a
-  lístek propojí až `CompleteLinkAsync` téhož uživatele. `User.HasPassword` = false: smazání účtu, první heslo i souhlas s AI chtějí
+  lístek propojí až `CompleteLinkAsync` téhož uživatele. Žádost nese `UserSecurityStamp` účtu (propojení od startu, přihlášení od návratu) a návrat
+  propojení i obě výměny lístku ho porovnají s účtem teď; přihlášení navíc chce, aby účet byl stále propojený s `sub` z návratu. Reset, změna
+  i nastavení hesla (nový stamp), smazání (`DeletedAt`) i výmaz (kaskáda) tak rozpracované žádosti zneplatní bez vlastního úklidu. `User.HasPassword` = false: smazání účtu, první heslo i souhlas s AI chtějí
   `RecentSignIn` (15 minut, `auth_time`) místo hesla; `ResetPasswordAsync` smaže `ExternalLogin` účtu v uložení nového hesla. Výmaz účtu
   smaže jeho propojení i žádosti, retence žádosti den po vypršení; fragment `#ticket=` z přesměrování maskuje `RequestPathRedaction`.
 - **Tajné klíče:** `InstanceSecrets.Apply` (hned po `CreateBuilder`, jen mimo lokální prostředí) doplní prázdný `JwtSettings:SecretKey` a

@@ -56,6 +56,7 @@ namespace Tabormat.Infrastructure.Migrations
                     CallbackAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     ResultUserId = table.Column<Guid>(type: "uuid", nullable: true),
                     ResultSubject = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: true),
+                    UserSecurityStamp = table.Column<Guid>(type: "uuid", nullable: true),
                     ResultError = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     TicketHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     TicketExpiresAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),

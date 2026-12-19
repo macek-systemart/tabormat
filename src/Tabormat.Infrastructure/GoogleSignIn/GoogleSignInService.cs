@@ -58,7 +58,7 @@ public sealed class GoogleSignInService(
     public async Task<(GoogleSignInStartResponse? Response, string? Error, int StatusCode)> StartAsync(string? returnUrl, CancellationToken cancellationToken = default)
     {
         var client = await signInSettings.GetGoogleClientAsync(cancellationToken);
-        return client is null ? (null, DisabledText, 409) : await BeginAsync(client, LocalPath(returnUrl), linkUserId: null, cancellationToken);
+        return client is null ? (null, DisabledText, 409) : await BeginAsync(client, LocalPath(returnUrl), linkUser: null, cancellationToken);
     }
 
     public async Task<(GoogleSignInStartResponse? Response, string? Error, int StatusCode)> StartLinkAsync(
@@ -93,11 +93,11 @@ public sealed class GoogleSignInService(
             return (null, ReauthText, 403);
         }
 
-        return await BeginAsync(client, returnUrl: null, userId, cancellationToken);
+        return await BeginAsync(client, returnUrl: null, user, cancellationToken);
     }
 
     private async Task<(GoogleSignInStartResponse? Response, string? Error, int StatusCode)> BeginAsync(
-        GoogleClient client, string? returnUrl, Guid? linkUserId, CancellationToken cancellationToken)
+        GoogleClient client, string? returnUrl, User? linkUser, CancellationToken cancellationToken)
     {
         var state = OAuthTokens.NewRequestId();
         var binding = OAuthTokens.NewRequestId();
@@ -112,7 +112,9 @@ public sealed class GoogleSignInService(
             CodeVerifier = verifier,
             Nonce = nonce,
             ReturnUrl = returnUrl,
-            LinkUserId = linkUserId,
+            LinkUserId = linkUser?.Id,
+            // A linking belongs to the account as it is now: a reset or a change of the password before it ends makes it worthless.
+            UserSecurityStamp = linkUser?.SecurityStamp,
             CreatedAt = now,
             ExpiresAt = now + ExternalSignInRequest.Lifetime,
         });
@@ -195,7 +197,7 @@ public sealed class GoogleSignInService(
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var (failure, userId) = request.LinkUserId is { } linkUserId
-                ? await CheckLinkAsync(linkUserId, identity, cancellationToken)
+                ? await CheckLinkAsync(linkUserId, request.UserSecurityStamp, identity, cancellationToken)
                 : await ResolveAccountAsync(identity, now, cancellationToken);
             if (failure is not null)
             {
@@ -205,11 +207,16 @@ public sealed class GoogleSignInService(
 
             var ticket = OAuthTokens.NewRequestId();
             await db.SaveChangesAsync(cancellationToken);
+            // The stamp of the account the ticket opens, as the callback left it (a takeover has just given it a new one); the redemption compares it.
+            var stamp = request.LinkUserId is null
+                ? await db.Users.Where(u => u.Id == userId).Select(u => (Guid?)u.SecurityStamp).SingleAsync(cancellationToken)
+                : request.UserSecurityStamp;
             await db.ExternalSignInRequests.Where(r => r.Id == request.Id).ExecuteUpdateAsync(set => set
                 .SetProperty(r => r.CodeVerifier, (string?)null)
                 .SetProperty(r => r.Nonce, (string?)null)
                 .SetProperty(r => r.ResultUserId, userId)
-                .SetProperty(r => r.ResultSubject, request.LinkUserId is null ? null : identity.Subject)
+                .SetProperty(r => r.ResultSubject, identity.Subject)
+                .SetProperty(r => r.UserSecurityStamp, stamp)
                 .SetProperty(r => r.TicketHash, OAuthTokens.Hash(ticket))
                 .SetProperty(r => r.TicketExpiresAt, now + ExternalSignInRequest.TicketLifetime), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -281,10 +288,18 @@ public sealed class GoogleSignInService(
 
         if (user.EmailVerifiedAt is null && user.Role is UserRole.Parent or UserRole.Organizer)
         {
-            // Nobody proved this mailbox until Google did: whoever registered it first loses the registration like to a newer one (its password, its codes,
-            // anything that might have signed in, the profile of an organization it asked for), and the account is the Google account's, a parent's.
+            // Nobody proved this mailbox until Google did: whoever registered it first loses the registration exactly as to a newer registration
+            // (AuthService.ReplaceRegistrationAsync: its password, its codes, the profile of an organization it asked for, the date it was made), and the
+            // account is the Google account's, a parent's. An unverified account never signed in, so that is all it has; should one hold anything a
+            // session makes all the same (seeded or imported data), it is not handed over: its owner verifies the address and links Google himself.
+            if (await OwnsDataAsync(user.Id, cancellationToken))
+            {
+                return (GoogleSignInErrors.LinkRequired, null);
+            }
+
             WithoutPassword(user, now);
             user.Role = UserRole.Parent;
+            user.CreatedAt = now;
             user.EmailVerifiedAt = now;
             await verification.RevokeCodesAsync(user, cancellationToken);
             await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAt == null).ExecuteUpdateAsync(set => set.SetProperty(t => t.RevokedAt, now), cancellationToken);
@@ -322,12 +337,18 @@ public sealed class GoogleSignInService(
     /// (<see cref="CompleteLinkAsync"/>). The callback alone links nothing, so an address of a linking that ends in the browser of somebody else signed in to
     /// his own Google ties nothing to the account that started it.
     /// </summary>
-    private async Task<(string? Failure, Guid? UserId)> CheckLinkAsync(Guid userId, GoogleIdentity identity, CancellationToken cancellationToken)
+    private async Task<(string? Failure, Guid? UserId)> CheckLinkAsync(Guid userId, Guid? stamp, GoogleIdentity identity, CancellationToken cancellationToken)
     {
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null, cancellationToken);
         if (user is null || user.Role != UserRole.Parent)
         {
             return (GoogleSignInErrors.OrganizerAccount, null);
+        }
+
+        // The password was reset or changed since the start: the linking was of the account as it was then.
+        if (user.SecurityStamp != stamp)
+        {
+            return (GoogleSignInErrors.Expired, null);
         }
 
         var owner = await db.ExternalLogins.Where(l => l.Provider == ExternalLogin.Google && l.Subject == identity.Subject)
@@ -353,9 +374,11 @@ public sealed class GoogleSignInService(
             return (null, TicketGoneText, 400);
         }
 
-        // The account as it is now: in the two minutes since the callback it may have been deleted or become something else.
+        // The account as it is now: in the two minutes since the callback it may have been deleted or become something else, its password reset or changed
+        // (a new stamp), or the Google account unlinked (a reset unlinks them all).
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == redeemed.ResultUserId && u.DeletedAt == null, cancellationToken);
-        if (user is null || user.Role != UserRole.Parent || user.EmailVerifiedAt is null)
+        if (user is null || user.Role != UserRole.Parent || user.EmailVerifiedAt is null || user.SecurityStamp != redeemed.UserSecurityStamp
+            || !await db.ExternalLogins.AnyAsync(l => l.UserId == user.Id && l.Provider == ExternalLogin.Google && l.Subject == redeemed.ResultSubject, cancellationToken))
         {
             return (null, TicketGoneText, 400);
         }
@@ -388,6 +411,12 @@ public sealed class GoogleSignInService(
         if (user is null || user.Role != UserRole.Parent)
         {
             return (OnlyParentText, 403);
+        }
+
+        // A reset or a change of the password since the linking started.
+        if (user.SecurityStamp != redeemed.UserSecurityStamp)
+        {
+            return (TicketGoneText, 400);
         }
 
         var existing = await db.ExternalLogins.Where(l => l.Provider == ExternalLogin.Google && (l.Subject == subject || l.UserId == userId))
@@ -498,6 +527,13 @@ public sealed class GoogleSignInService(
         user.SecurityStamp = Guid.NewGuid();
         user.UpdatedAt = now;
     }
+
+    /// <summary>Whether the account holds anything only a signed-in session makes: applications, events of its organization, keys of the REST API, AI connections.</summary>
+    private async Task<bool> OwnsDataAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.Applications.AnyAsync(a => a.ParentId == userId, cancellationToken)
+        || await db.Camps.AnyAsync(c => db.Organizers.Any(o => o.Id == c.OrganizerId && o.UserId == userId), cancellationToken)
+        || await db.ApiKeys.AnyAsync(k => k.UserId == userId, cancellationToken)
+        || await db.McpGrants.AnyAsync(g => g.UserId == userId, cancellationToken);
 
     private void Link(Guid userId, string subject, DateTime now) =>
         db.ExternalLogins.Add(new ExternalLogin
