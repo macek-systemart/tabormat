@@ -40,7 +40,10 @@
             </div>
 
             <div class="space-y-2">
-                <Textarea Label="Text, když není vypsaná žádná akce"
+                @* The key changes with every answer of the server: a textarea the person typed in keeps what was typed (its value is no longer its content), so
+                   without it the field would not show the text as it was saved (trimmed, or empty for the default one). *@
+                <Textarea @key="_textVersion"
+                          Label="Text, když není vypsaná žádná akce"
                           Placeholder="@SingleEventHome.DefaultNoEventText"
                           Value="@_text"
                           ValueChanged="OnTextChanged"
@@ -130,10 +133,13 @@
         }
     }
 
+    private int _textVersion;
+
     private void Apply(HomePageSettingsResponse settings)
     {
         _mode = settings.SingleEventMode;
         _text = settings.NoEventText;
+        _textVersion++;
     }
 
     private void OnModeChanged(bool value)

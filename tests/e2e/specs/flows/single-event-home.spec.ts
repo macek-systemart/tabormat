@@ -189,8 +189,9 @@ test('záložka Úvodní stránka v profilu: nastavení se uloží, načte a uk�
   });
 
   await test.step('uložení: zapnutý režim a vlastní text, který naostro vrátí API', async () => {
-    // Přepínač je skrytý `sr-only` input, proto se klikne na jeho štítek (jako u přepínače Registrace).
-    await tab.locator('label').filter({ has: mode }).click();
+    // Přepínač je skrytý `sr-only` input, proto se klikne na jeho štítek (jako u přepínače Registrace). `has` se vyhodnocuje uvnitř štítku,
+    // proto lokátor přepínače nesmí začínat od karty.
+    await tab.locator('label').filter({ has: page.getByRole('switch', { name: 'Režim jedné akce' }) }).click();
     await expect(mode).toBeChecked();
     await text.fill('  Přihlášky otevřeme v lednu.\n\nSledujte web.  ');
     await tab.locator('[data-save-home-page]').click();

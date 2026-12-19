@@ -82,6 +82,9 @@ public class SingleEventHomeTests
         return page!.Items;
     }
 
+    /// <summary>The detail of an event as an anonymous visitor, which the card of the home page links to, gets.</summary>
+    private async Task<HttpStatusCode> DetailStatusAsync(Guid campId) => (await _factory.CreateClient().GetAsync($"/api/camps/{campId}")).StatusCode;
+
     private async Task MoveCampAsync(Guid campId, int startDaysFromNow, int endDaysFromNow) =>
         await _factory.WithDbAsync(db => db.Camps.Where(c => c.Id == campId).ExecuteUpdateAsync(s => s
             .SetProperty(c => c.StartDate, _start.UtcDateTime.Date.AddDays(startDaysFromNow))
@@ -124,11 +127,12 @@ public class SingleEventHomeTests
 
         var camp = (await SingleEventAsync())?.Camp;
 
-        Assert.Multiple(() =>
+        Assert.Multiple(async () =>
         {
             Assert.That(camp?.Id, Is.EqualTo(campId));
             Assert.That(camp!.IsRegistrationOpen, Is.False);
             Assert.That(camp.RegistrationOpensAt, Is.EqualTo(opens));
+            Assert.That(await DetailStatusAsync(campId), Is.EqualTo(HttpStatusCode.OK), "the card leads to the detail, which a visitor may open");
         });
     }
 
@@ -143,11 +147,12 @@ public class SingleEventHomeTests
 
         var camp = (await SingleEventAsync())?.Camp;
 
-        Assert.Multiple(() =>
+        Assert.Multiple(async () =>
         {
             Assert.That(camp?.Id, Is.EqualTo(campId));
             Assert.That(camp!.IsRegistrationOpen, Is.False);
             Assert.That(camp.RegistrationOpensAt, Is.Null);
+            Assert.That(await DetailStatusAsync(campId), Is.EqualTo(HttpStatusCode.OK), "the card leads to the detail, which a visitor may open");
         });
     }
 
