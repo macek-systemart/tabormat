@@ -6,6 +6,13 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-20
+
+### Změněno
+
+- V režimu jedné akce úvodní stránka drží nejbližší akci až do jejího konce, i s uzavřenou registrací a ještě před první
+  přihláškou. Verze 1.2.0 ji ukázala, jen když měla registraci otevřenou nebo naplánovanou, nebo už na ni přišla přihláška.
+
 ## [1.2.0] - 2026-12-20
 
 ### Upozornění
