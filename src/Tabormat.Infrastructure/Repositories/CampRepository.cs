@@ -308,8 +308,7 @@ public class CampRepository : ICampRepository
         return await _context.Camps
             .AsNoTracking()
             .Include(c => c.Organizer)
-            .Where(c => c.OrganizerId == organizerId && c.DeletedAt == null && c.EndDate >= today
-                && (c.IsRegistrationOpen || c.RegistrationOpenFrom != null || _context.Applications.Any(a => a.CampId == c.Id && a.SubmittedAt != null)))
+            .Where(c => c.OrganizerId == organizerId && c.DeletedAt == null && c.EndDate >= today)
             .OrderBy(c => c.StartDate)
             .ThenBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)

@@ -86,9 +86,9 @@ public class HomePageCardTests
         Assert.Multiple(() =>
         {
             Assert.That(text, Does.Contain("jen kartu jedné akce"));
-            Assert.That(text, Does.Contain("otevřenou nebo naplánovanou registraci"));
-            Assert.That(text, Does.Contain("přihláška"));
-            Assert.That(text, Does.Contain("začíná nejdřív"));
+            Assert.That(text, Does.Contain("ještě neskončila a začíná nejdřív"));
+            Assert.That(text, Does.Contain("i když má registraci uzavřenou"));
+            Assert.That(text, Does.Not.Contain("přihláška"), "the registration and the applications do not decide which event is shown");
             Assert.That(text, Does.Contain("REST API"));
         });
     }

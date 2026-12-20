@@ -14,8 +14,8 @@ using CampApplication = Tabormat.Domain.Entities.Application;
 
 namespace Tabormat.Tests.Application;
 
-// The single event mode of the home page: which event the instance shows instead of the catalog. The rule (the "published" events of the organization that are
-// not over, the one that starts first), the organization it counts for (the one of the brand), and the texts and the web the page shows. Real repositories over
+// The single event mode of the home page: which event the instance shows instead of the catalog. The rule (of the events of the organization that are not over,
+// whatever their registration, the one that starts first), the organization it counts for (the one of the brand), and the texts and the web the page shows. Real repositories over
 // the in-memory database, a driven clock; every case seeds its own data, so no case sees the camps of another.
 [TestFixture]
 public class SingleEventHomeServiceTests
@@ -206,7 +206,7 @@ public class SingleEventHomeServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(card?.Name, Is.EqualTo("Letní tábor"), "an opening is scheduled, so the event is published");
+            Assert.That(card?.Name, Is.EqualTo("Letní tábor"));
             Assert.That(card!.IsRegistrationOpen, Is.False);
             Assert.That(card.RegistrationOpensAt, Is.Null);
         });
@@ -237,16 +237,33 @@ public class SingleEventHomeServiceTests
         });
     }
 
-    [TestCase(0, 0, TestName = "ADraftEvent_NoScheduleNoApplication_IsNotShown")]
-    [TestCase(0, 2, TestName = "ADraftEvent_OnlyUnsentDrafts_IsNotShown")]
-    public async Task ADraftEvent_IsNotShown(int sent, int drafts)
+    // Whatever the state of the registration and whether the event has applications: an event that is not over is the card, a closed one too.
+    [TestCase(0, 0, TestName = "AClosedEvent_NoScheduleNoApplication_IsTheClosedCard")]
+    [TestCase(0, 2, TestName = "AClosedEvent_OnlyUnsentDrafts_IsTheClosedCard")]
+    public async Task AClosedEvent_WithoutASentApplication_IsTheClosedCard(int sent, int drafts)
     {
         await SeedCampAsync("Rozpracovaný tábor", Day(7, 20), open: false, submittedApplications: sent, drafts: drafts);
 
-        var home = await GetAsync();
+        var card = (await GetAsync())?.Camp;
 
-        Assert.That(home, Is.Not.Null, "the mode is on");
-        Assert.That(home!.Camp, Is.Null);
+        Assert.That(card, Is.Not.Null, "the nearest event that is not over is shown, whatever its registration");
+        Assert.Multiple(() =>
+        {
+            Assert.That(card!.Name, Is.EqualTo("Rozpracovaný tábor"));
+            Assert.That(card.IsRegistrationOpen, Is.False);
+            Assert.That(card.RegistrationOpensAt, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task AClosedEvent_ThatStartsFirst_BeatsAnOpenOneThatStartsLater()
+    {
+        await SeedCampAsync("Otevřený později", Day(9, 1), open: true);
+        await SeedCampAsync("Uzavřený dřív", Day(7, 20), open: false);
+
+        var card = (await GetAsync())?.Camp;
+
+        Assert.That(card?.Name, Is.EqualTo("Uzavřený dřív"), "the registration does not rank the events, only the start does");
     }
 
     [Test]

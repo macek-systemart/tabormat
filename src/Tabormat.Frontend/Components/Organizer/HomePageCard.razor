@@ -33,9 +33,9 @@
             <div class="space-y-2">
                 <Toggle Label="Režim jedné akce" Value="_mode" ValueChanged="OnModeChanged" Disabled="@(_isSaving || _isDemo)" />
                 <p class="text-sm text-text-secondary" data-single-event-explanation>
-                    Rodiče místo katalogu uvidí jen kartu jedné akce, na úvodní stránce i v nabídce po přihlášení. Akci vybereme za vás: ze všech vašich akcí,
-                    které rodiče už mohou vidět (mají otevřenou nebo naplánovanou registraci, nebo na ně už přišla přihláška) a ještě neskončily, se ukáže ta,
-                    která začíná nejdřív. Akce s uzavřenou registrací se ukazuje dál, dokud neskončí. Seznam akcí pro REST API a AI asistenta se nemění.
+                    Rodiče místo katalogu uvidí jen kartu jedné akce, na úvodní stránce i v nabídce po přihlášení. Akci vybereme za vás: ukáže se vaše akce,
+                    která ještě neskončila a začíná nejdřív, i když má registraci uzavřenou; po jejím posledním dni další. Seznam akcí pro REST API
+                    a AI asistenta se nemění.
                 </p>
             </div>
 
@@ -50,7 +50,7 @@
                           MaxLength="SingleEventHome.NoEventTextMaxLength"
                           Rows="4" />
                 <p class="text-sm text-text-secondary">
-                    Ukáže se na úvodní stránce, dokud nemáte žádnou akci, kterou by rodiče mohli vidět. Když pole necháte prázdné, rodiče uvidí: „@SingleEventHome.DefaultNoEventText“
+                    Ukáže se na úvodní stránce, dokud nemáte žádnou akci, která ještě neskončila. Když pole necháte prázdné, rodiče uvidí: „@SingleEventHome.DefaultNoEventText“
                     Je to prostý text, odstavce se zachovají.
                 </p>
                 @if (WebUrl.Safe(Website) is null)

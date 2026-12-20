@@ -11,7 +11,7 @@ namespace Tabormat.Api.IntegrationTests;
 // The single event mode of the home page on the real pipeline and PostgreSQL: GET api/system/catalog carries the one event (or the text for the time there is
 // none) when the organizer switched the mode on, in an instance of exactly one organization. It is a presentation mode only: the public list of the catalog
 // (GET api/camps) is what it was. The mode needs a database of its own with one organization (the shared database holds the organizations of every other test);
-// the cases are the rule that picks the event (published, not over, the one that starts first) end to end, the unit tests have the table of it.
+// the cases are the rule that picks the event (not over, whatever its registration, the one that starts first) end to end, the unit tests have the table of it.
 public class SingleEventHomeTests
 {
     private IsolatedDatabase _database = null!;
@@ -157,20 +157,42 @@ public class SingleEventHomeTests
     }
 
     [Test]
-    public async Task ADraftEvent_IsNotTheCard_NorAClosedOneWithOnlyAnUnsentApplication()
+    public async Task AnEventThatNeverOpened_IsTheCard_AsClosed_BeforeTheFirstApplication()
     {
-        await _organizer.CreateCampAsync();
-        var closed = await _organizer.CreateOpenCampAsync();
+        var campId = await _organizer.CreateCampAsync();
+        await SwitchAsync(true);
+
+        var camp = (await SingleEventAsync())?.Camp;
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(camp?.Id, Is.EqualTo(campId), "the nearest event that is not over, whatever its registration and without an application");
+            Assert.That(camp!.IsRegistrationOpen, Is.False);
+            Assert.That(camp.RegistrationOpensAt, Is.Null);
+            Assert.That(await DetailStatusAsync(campId), Is.EqualTo(HttpStatusCode.OK), "the card leads to the detail, which a visitor may open");
+        });
+    }
+
+    [Test]
+    public async Task AClosedEvent_WithOnlyAnUnsentApplication_IsTheCard_AndTheRegistrationDoesNotRankIt()
+    {
+        var closed = await _organizer.CreateOpenCampAsync(r => r.Name = "Uzavřený");
         var parent = await _factory.RegisterParentAsync();
         await parent.CreateFilledDraftAsync(closed);
         await _organizer.SetRegistrationAsync(closed, false);
+        var open = await _organizer.CreateOpenCampAsync(r => r.Name = "Otevřený");
+        await MoveCampAsync(closed, 30, 37);
+        await MoveCampAsync(open, 60, 67);
         await SwitchAsync(true);
 
-        var home = await SingleEventAsync();
+        var camp = (await SingleEventAsync())?.Camp;
 
-        Assert.That(home, Is.Not.Null, "the mode is on");
-        Assert.That(home!.Camp, Is.Null);
-        Assert.That(home.Text, Is.EqualTo(SingleEventHome.DefaultNoEventText));
+        Assert.Multiple(async () =>
+        {
+            Assert.That(camp?.Id, Is.EqualTo(closed), "the closed event starts first, so it is the card, not the open one");
+            Assert.That(camp!.IsRegistrationOpen, Is.False);
+            Assert.That(await DetailStatusAsync(closed), Is.EqualTo(HttpStatusCode.OK), "the card leads to the detail, which a visitor may open");
+        });
     }
 
     [Test]

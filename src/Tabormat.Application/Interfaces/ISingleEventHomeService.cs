@@ -11,8 +11,8 @@ public interface ISingleEventHomeService
     /// <summary>
     /// The home page in the single event mode, or null when the mode does not apply: it is off, or the instance has no one organization (none yet, or several as
     /// in development and the e2e tests; the organization is the one of <see cref="IBrandingService.GetBrandOrganizerAsync"/>).
-    /// The one event is the one that starts first among the "published" events of the organization (registration open, an opening scheduled, or a sent application)
-    /// that are not over (the last day, a Prague calendar day, is today or later); null in <see cref="SingleEventHomeResponse.Camp"/> when there is none.
+    /// The one event is the one that starts first among the events of the organization that are not over (the last day, a Prague calendar day, is today or later),
+    /// whatever the state of their registration and whether they have applications; null in <see cref="SingleEventHomeResponse.Camp"/> when there is none.
     /// </summary>
     Task<SingleEventHomeResponse?> GetAsync(CancellationToken cancellationToken = default);
 }

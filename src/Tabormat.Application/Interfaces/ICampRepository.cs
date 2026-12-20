@@ -47,9 +47,9 @@ public interface ICampRepository
         string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
         int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken = default);
     /// <summary>
-    /// The one event of the single event mode: among the non-deleted events of the organizer that are "published" (registration open, or an opening scheduled,
-    /// or at least one sent application, so a closed event stays) and do not end before <paramref name="today"/> (the current Prague calendar day at 00:00 labelled UTC, the shape the dates of
-    /// an event are stored in), the one that starts first (then the one created first). Null when there is none.
+    /// The one event of the single event mode: among the non-deleted events of the organizer that do not end before <paramref name="today"/> (the current Prague
+    /// calendar day at 00:00 labelled UTC, the shape the dates of an event are stored in), whatever the state of their registration and whether they have
+    /// applications, the one that starts first (then the one created first). Null when there is none.
     /// </summary>
     Task<Camp?> GetSingleEventAsync(Guid organizerId, DateTime today, CancellationToken cancellationToken = default);
     Task<int> CountAllAsync(CancellationToken cancellationToken = default);
