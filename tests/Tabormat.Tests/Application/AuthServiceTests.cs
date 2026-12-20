@@ -1384,21 +1384,25 @@ public class AuthServiceTests
         Assert.That(user.EmailVerifiedAt, Is.EqualTo(alreadyVerified ? verifiedBefore : Now));
     }
 
-    // Whoever holds the mailbox holds the account: the reset takes the Google links away in the same save as the new password, and an account Google made
-    // has a password from now on.
+    // Whoever holds the mailbox holds the account: the reset takes the Google links and the passkeys away in the same save as the new password, and an
+    // account Google made has a password from now on.
     [Test]
-    public async Task ResetPasswordAsync_RemovesTheGoogleLinks_AndTheAccountHasAPassword()
+    public async Task ResetPasswordAsync_RemovesTheGoogleLinksAndThePasskeys_AndTheAccountHasAPassword()
     {
         var user = CreateTestUser();
         user.HasPassword = false;
         SetupValidReset(user, CreateActiveToken(user.Id));
-        var removedBeforeTheSave = false;
+        var linksRemoved = false;
+        var passkeysRemoved = false;
         _userRepositoryMock.Setup(x => x.RemoveExternalLoginsAsync(user.Id, It.IsAny<CancellationToken>()))
-            .Callback(() => removedBeforeTheSave = true)
+            .Callback(() => linksRemoved = true)
+            .Returns(Task.CompletedTask);
+        _userRepositoryMock.Setup(x => x.RemovePasskeysAsync(user.Id, It.IsAny<CancellationToken>()))
+            .Callback(() => passkeysRemoved = true)
             .Returns(Task.CompletedTask);
         var removedWhenSaved = false;
         _userRepositoryMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .Callback(() => removedWhenSaved = removedBeforeTheSave && user.HasPassword)
+            .Callback(() => removedWhenSaved = linksRemoved && passkeysRemoved && user.HasPassword)
             .Returns(Task.CompletedTask);
 
         var (_, error, statusCode) = await _authService.ResetPasswordAsync(
@@ -1407,7 +1411,7 @@ public class AuthServiceTests
         Assert.That(error, Is.Null);
         Assert.That(statusCode, Is.EqualTo(200));
         Assert.That(user.HasPassword, Is.True);
-        Assert.That(removedWhenSaved, Is.True, "the links go in the save of the new password");
+        Assert.That(removedWhenSaved, Is.True, "the links and the passkeys go in the save of the new password");
     }
 
     // P4-auth-extra / I4a-auth: reset hesla z e-mailu smaže počítadla neúspěšných přihlášení e-mailu účtu (zámky všech

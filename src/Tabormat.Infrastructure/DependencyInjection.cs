@@ -113,6 +113,9 @@ public static class DependencyInjection
         // The sign-in of parents with Google: the client the owner enters, the exchange of the code, the Google accounts tied to accounts.
         services.AddGoogleSignIn(configuration);
 
+        // Passkeys of parents (WebAuthn): the relying party is the frontend (Frontend:BaseUrl), nothing else to set up.
+        services.AddScoped<IPasskeyService, Passkeys.PasskeyService>();
+
         // Verification of the sender of incoming mail: SPF, DKIM, DMARC (D-094); only a warning for the organizer.
         services.AddSenderVerification(configuration);
 

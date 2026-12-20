@@ -73,9 +73,12 @@ publikovaná aplikace může pár z nich vynechat (sestavení ze sdíleného fra
 | [DocumentFormat.OpenXml](https://www.nuget.org/packages/DocumentFormat.OpenXml/3.1.1) | 3.1.1 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [DocumentFormat.OpenXml.Framework](https://www.nuget.org/packages/DocumentFormat.OpenXml.Framework/3.1.1) | 3.1.1 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [ExcelNumberFormat](https://www.nuget.org/packages/ExcelNumberFormat/1.1.0) | 1.1.0 | server | [MIT](https://spdx.org/licenses/MIT.html) | autoři: ExcelNumberFormat developers |
+| [Fido2](https://www.nuget.org/packages/Fido2/4.3.3) | 4.3.3 | server | [MIT](https://spdx.org/licenses/MIT.html) | autoři: Fido2 |
+| [Fido2.Models](https://www.nuget.org/packages/Fido2.Models/4.3.3) | 4.3.3 | server | [MIT](https://spdx.org/licenses/MIT.html) | autoři: Fido2.Models |
 | [Fluxor](https://www.nuget.org/packages/Fluxor/6.11.0) | 6.11.0 | prohlížeč | [MIT](https://spdx.org/licenses/MIT.html) | Peter Morris |
 | [Fluxor.Blazor.Web](https://www.nuget.org/packages/Fluxor.Blazor.Web/6.11.0) | 6.11.0 | prohlížeč | [MIT](https://spdx.org/licenses/MIT.html) | Peter Morris |
 | [Fluxor.Blazor.Web.ReduxDevTools](https://www.nuget.org/packages/Fluxor.Blazor.Web.ReduxDevTools/6.11.0) | 6.11.0 | prohlížeč | [MIT](https://spdx.org/licenses/MIT.html) | Peter Morris |
+| [libsodium](https://www.nuget.org/packages/libsodium/1.0.20.1) | 1.0.20.1 | server | [ISC](https://spdx.org/licenses/ISC.html) | © 2024 Frank Denis |
 | [MailKit](https://www.nuget.org/packages/MailKit/5.0.0) | 5.0.0 | server | [MIT](https://spdx.org/licenses/MIT.html) | .NET Foundation and Contributors |
 | [Microsoft.AspNetCore.Authentication.JwtBearer](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer/10.0.16) | 10.0.16 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.AspNetCore.Authorization](https://www.nuget.org/packages/Microsoft.AspNetCore.Authorization/10.0.16) | 10.0.16 | prohlížeč | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
@@ -87,6 +90,7 @@ publikovaná aplikace může pár z nich vynechat (sestavení ze sdíleného fra
 | [Microsoft.AspNetCore.Metadata](https://www.nuget.org/packages/Microsoft.AspNetCore.Metadata/10.0.16) | 10.0.16 | prohlížeč | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.AspNetCore.OpenApi](https://www.nuget.org/packages/Microsoft.AspNetCore.OpenApi/10.0.16) | 10.0.16 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Bcl.Cryptography](https://www.nuget.org/packages/Microsoft.Bcl.Cryptography/10.0.16) | 10.0.16 | server, prohlížeč | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Bcl.Memory](https://www.nuget.org/packages/Microsoft.Bcl.Memory/9.0.14) | 9.0.14 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.EntityFrameworkCore](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore/10.0.16) | 10.0.16 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.EntityFrameworkCore.Abstractions](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore.Abstractions/10.0.16) | 10.0.16 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.EntityFrameworkCore.Relational](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore.Relational/10.0.16) | 10.0.16 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
@@ -139,6 +143,7 @@ publikovaná aplikace může pár z nich vynechat (sestavení ze sdíleného fra
 | [ModelContextProtocol.Core](https://www.nuget.org/packages/ModelContextProtocol.Core/2.4.1) | 2.4.1 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | © Model Context Protocol a Series of LF Projects, LLC. |
 | [Npgsql](https://www.nuget.org/packages/Npgsql/10.0.4) | 10.0.4 | server | [PostgreSQL](https://spdx.org/licenses/PostgreSQL.html) | Copyright 2025 © The Npgsql Development Team |
 | [Npgsql.EntityFrameworkCore.PostgreSQL](https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL/10.0.4) | 10.0.4 | server | [PostgreSQL](https://spdx.org/licenses/PostgreSQL.html) | Copyright 2025 © The Npgsql Development Team |
+| [NSec.Cryptography](https://www.nuget.org/packages/NSec.Cryptography/25.4.0) | 25.4.0 | server | [MIT](https://spdx.org/licenses/MIT.html) | © 2025 Klaus Hartke |
 | [OpenTelemetry](https://www.nuget.org/packages/OpenTelemetry/1.21.0) | 1.21.0 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Api](https://www.nuget.org/packages/OpenTelemetry.Api/1.21.0) | 1.21.0 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Api.ProviderBuilderExtensions](https://www.nuget.org/packages/OpenTelemetry.Api.ProviderBuilderExtensions/1.21.0) | 1.21.0 | server | [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) | Copyright The OpenTelemetry Authors |
@@ -177,7 +182,7 @@ publikovaná aplikace může pár z nich vynechat (sestavení ze sdíleného fra
 | [System.Security.Cryptography.Pkcs](https://www.nuget.org/packages/System.Security.Cryptography.Pkcs/10.0.16) | 10.0.16 | server | [MIT](https://spdx.org/licenses/MIT.html) | © Microsoft Corporation. All rights reserved. |
 
 Tyto balíčky obsahují navíc soubor s licencemi kódu, který převzaly (THIRD-PARTY-NOTICES, NOTICE); jeho text je v balíčku
-na nuget.org: Microsoft.AspNetCore.Authentication.JwtBearer, Microsoft.AspNetCore.Authorization, Microsoft.AspNetCore.Components, Microsoft.AspNetCore.Components.Authorization, Microsoft.AspNetCore.Components.Forms, Microsoft.AspNetCore.Components.Web, Microsoft.AspNetCore.Components.WebAssembly, Microsoft.AspNetCore.Metadata, Microsoft.AspNetCore.OpenApi, Microsoft.Bcl.Cryptography, Microsoft.Extensions.Configuration, Microsoft.Extensions.Configuration.Abstractions, Microsoft.Extensions.Configuration.Binder, Microsoft.Extensions.Configuration.FileExtensions, Microsoft.Extensions.Configuration.Json, Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.DependencyInjection.Abstractions, Microsoft.Extensions.DependencyModel, Microsoft.Extensions.Diagnostics, Microsoft.Extensions.Diagnostics.Abstractions, Microsoft.Extensions.FileProviders.Abstractions, Microsoft.Extensions.FileProviders.Physical, Microsoft.Extensions.FileSystemGlobbing, Microsoft.Extensions.Http, Microsoft.Extensions.Logging, Microsoft.Extensions.Logging.Abstractions, Microsoft.Extensions.Options, Microsoft.Extensions.Options.ConfigurationExtensions, Microsoft.Extensions.Primitives, Microsoft.Extensions.Validation, Microsoft.JSInterop, Microsoft.JSInterop.WebAssembly, Microsoft.Win32.SystemEvents, OpenTelemetry, OpenTelemetry.Api, OpenTelemetry.Api.ProviderBuilderExtensions, OpenTelemetry.Exporter.OpenTelemetryProtocol, OpenTelemetry.Extensions.Hosting, SkiaSharp.NativeAssets.Linux.NoDependencies, System.Diagnostics.DiagnosticSource, System.Drawing.Common, System.IO.Packaging, System.Security.Cryptography.Pkcs.
+na nuget.org: Microsoft.AspNetCore.Authentication.JwtBearer, Microsoft.AspNetCore.Authorization, Microsoft.AspNetCore.Components, Microsoft.AspNetCore.Components.Authorization, Microsoft.AspNetCore.Components.Forms, Microsoft.AspNetCore.Components.Web, Microsoft.AspNetCore.Components.WebAssembly, Microsoft.AspNetCore.Metadata, Microsoft.AspNetCore.OpenApi, Microsoft.Bcl.Cryptography, Microsoft.Bcl.Memory, Microsoft.Extensions.Configuration, Microsoft.Extensions.Configuration.Abstractions, Microsoft.Extensions.Configuration.Binder, Microsoft.Extensions.Configuration.FileExtensions, Microsoft.Extensions.Configuration.Json, Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.DependencyInjection.Abstractions, Microsoft.Extensions.DependencyModel, Microsoft.Extensions.Diagnostics, Microsoft.Extensions.Diagnostics.Abstractions, Microsoft.Extensions.FileProviders.Abstractions, Microsoft.Extensions.FileProviders.Physical, Microsoft.Extensions.FileSystemGlobbing, Microsoft.Extensions.Http, Microsoft.Extensions.Logging, Microsoft.Extensions.Logging.Abstractions, Microsoft.Extensions.Options, Microsoft.Extensions.Options.ConfigurationExtensions, Microsoft.Extensions.Primitives, Microsoft.Extensions.Validation, Microsoft.JSInterop, Microsoft.JSInterop.WebAssembly, Microsoft.Win32.SystemEvents, NSec.Cryptography, OpenTelemetry, OpenTelemetry.Api, OpenTelemetry.Api.ProviderBuilderExtensions, OpenTelemetry.Exporter.OpenTelemetryProtocol, OpenTelemetry.Extensions.Hosting, SkiaSharp.NativeAssets.Linux.NoDependencies, System.Diagnostics.DiagnosticSource, System.Drawing.Common, System.IO.Packaging, System.Security.Cryptography.Pkcs.
 
 ## Texty licencí z balíčků
 
@@ -204,7 +209,30 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 ```
 
-### Microsoft.Win32.SystemEvents, System.Drawing.Common, System.IO.Packaging
+### libsodium
+
+```text
+/*
+ * ISC License
+ *
+ * Copyright (c) 2013-2024
+ * Frank Denis <j at pureftpd dot org>
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+```
+
+### Microsoft.Bcl.Memory, Microsoft.Win32.SystemEvents, System.Drawing.Common, System.IO.Packaging
 
 ```text
 The MIT License (MIT)
@@ -212,6 +240,32 @@ The MIT License (MIT)
 Copyright (c) .NET Foundation and Contributors
 
 All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### NSec.Cryptography
+
+```text
+MIT License
+
+Copyright (c) 2025 Klaus Hartke
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

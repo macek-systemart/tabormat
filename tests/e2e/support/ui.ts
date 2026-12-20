@@ -11,7 +11,7 @@ export async function loginViaForm(page: Page, email: string, password: string, 
   await waitForAppReady(page);
   await page.getByLabel(/^E-mail/).fill(email);
   await page.getByLabel(/^Heslo/).fill(password);
-  await page.getByRole('button', { name: 'Přihlásit se' }).click();
+  await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
   await expect(page).toHaveURL(typeof expectedPath === 'string' ? new RegExp(`${expectedPath}$`) : expectedPath);
   await waitForAppReady(page);
 }

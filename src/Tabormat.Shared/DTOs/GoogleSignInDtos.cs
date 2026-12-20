@@ -38,7 +38,7 @@ public class GoogleSignInCompleteResponse : LoginResponse
     public string? ReturnUrl { get; set; }
 }
 
-/// <summary>How the signed-in user signs in: with a password, with Google, and whether the session is recent enough for the steps that need it.</summary>
+/// <summary>How the signed-in user signs in: with a password, with Google, with passkeys, and whether the session is recent enough for the steps that need it.</summary>
 public class SignInMethodsResponse
 {
     /// <summary>The account has a password of its own (false for an account made by the sign-in with Google until a password is set).</summary>
@@ -52,6 +52,12 @@ public class SignInMethodsResponse
 
     /// <summary>The session follows from a sign-in in the last 15 minutes: an account without a password deletes itself, sets a password or approves an AI application only then.</summary>
     public bool RecentSignIn { get; set; }
+
+    /// <summary>The account may add passkeys: a parent, not on the public demo.</summary>
+    public bool PasskeysAvailable { get; set; }
+
+    /// <summary>The passkeys of the account, the oldest first.</summary>
+    public List<PasskeyResponse> Passkeys { get; set; } = [];
 }
 
 /// <summary>The first password of an account made by the sign-in with Google.</summary>

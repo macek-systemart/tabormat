@@ -509,8 +509,9 @@ public class AuthService : IAuthService
         user.SecurityStamp = Guid.NewGuid();
         user.UpdatedAt = UtcNow();
         // Whoever holds the mailbox holds the account: a Google account linked to it (by somebody who had it before, or with an address Google only
-        // vouched for) does not outlive the new password. The owner links his own Google again.
+        // vouched for) and the passkeys added to it do not outlive the new password. The owner links his own Google and adds his passkeys again.
         await _userRepository.RemoveExternalLoginsAsync(user.Id, cancellationToken);
+        await _userRepository.RemovePasskeysAsync(user.Id, cancellationToken);
         // The link came to the account's mailbox, so its owner has just proven the e-mail (D-059). This also hands an
         // address registered by someone else back to its owner with the owner's own password.
         user.EmailVerifiedAt ??= UtcNow();

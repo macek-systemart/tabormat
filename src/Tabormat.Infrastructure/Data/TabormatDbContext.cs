@@ -135,6 +135,11 @@ public class TabormatDbContext : DbContext
 
     public DbSet<ExternalSignInRequest> ExternalSignInRequests => Set<ExternalSignInRequest>();
 
+    // The passkeys of parents and the ceremonies under way (WebAuthn).
+    public DbSet<PasskeyCredential> PasskeyCredentials => Set<PasskeyCredential>();
+
+    public DbSet<PasskeyChallenge> PasskeyChallenges => Set<PasskeyChallenge>();
+
     // Changes after sending, transport and handover (D-143 to D-146, W2).
     public DbSet<ApplicationChangeRequest> ApplicationChangeRequests => Set<ApplicationChangeRequest>();
 

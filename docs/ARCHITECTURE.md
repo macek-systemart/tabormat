@@ -62,7 +62,7 @@ Testy: `tests/Tabormat.Tests` (unit, vč. `Mcp/`), `tests/Tabormat.Frontend.Test
   ověření hesla (`IPasswordConfirmationService`: změna hesla, smazání účtu, souhlas AI aplikace; zamčeno → 429).
 - **Relace:** JWT HS256 na 60 min + refresh token (v DB jen SHA-256, 7 dní, absolutní konec relace `MaxSessionDays` 30). Rotace je
   podmíněný `UPDATE`; předložení odvolaného tokenu odvolá celou relaci. Claims `sub`, `email`, role, `jti`, `sstamp`, volitelně
-  `organizerId`, `fullName` a `auth_time` (kdy bylo zadáno heslo; obnova tokenu ho nenese). `OnTokenValidated` (DB dotaz) odmítne
+  `organizerId`, `fullName` a `auth_time` (kdy se uživatel přihlásil: heslem, přes Google nebo přístupovým klíčem; obnova tokenu ho nenese). `OnTokenValidated` (DB dotaz) odmítne
   smazaný účet a jiné `sstamp`, takže změna a reset hesla zneplatní vydané tokeny hned; `ClockSkew = 0`.
 - **Registrace:** odmítne jen to, co je vidět z požadavku (400), jinak vždy 202 se stejným textem a jedním BCryptem (neprozradí účet).
   Ověřovací kód (`EmailVerificationService`): 6 číslic, v DB hash vázaný na účet a registraci, 30 min, 5 pokusů, 5 kódů za hodinu,
@@ -100,7 +100,8 @@ uživatele. `UtcDateTimeModelBinderProvider`: DateTime bez offsetu = UTC.
 **Rate limiting** (429; síť = `ClientNetwork.PartitionKey`, IPv4 nebo IPv6 /64; politika uživatele nepřihlášeného neomezuje):
 | Politika | Limit | Kde |
 |---|---|---|
-| `auth` (síť) | 10 / min | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]`, `google/start`, `google/callback`, `google/complete` |
+| `auth` (síť) | 10 / min | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]`, `google/start`, `google/callback`, `google/complete`, `passkey/options`, `passkey/complete` |
+| `passkey-register` (uživatel) | 10 / 15 min | `POST api/account/passkeys/options` (každý start drží obřad na serveru) |
 | `password-check` (uživatel) | 5 / 15 min, sdílený | `change-password`, `DELETE api/account`, `POST api/api-keys` |
 | `application-file-upload`, `inbox-reply` (uživatel) | 30 / h | „Další soubory“; odeslání odpovědi ze schránky |
 | `inbox-download` (uživatel) | souběžnost 6 | přílohy a zdroj zprávy |
@@ -344,8 +345,9 @@ Cizí program volá **tytéž endpointy jako frontend** s klíčem pořadatele; 
 | Controller | Base route | Hlavní endpointy | Role | V |
 |---|---|---|---|---|
 | `Auth` | `api/auth` | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]`, `refresh`; `me`, `change-password`, `revoke` | anonym; poslední tři `[Authorize]` | — |
+| `PasskeySignIn` | `api/auth/passkey` | `options` (volby `navigator.credentials.get` bez účtu), `complete` (odpověď klíče → relace); `[DemoBlocked]` | anonym | S |
 | `GoogleSignIn` | `api/auth/google` | `start`, `complete` (lístek + vazba záložky); návrat od Googlu `GET api/auth/google/callback` je minimal API mimo OpenAPI (`GoogleSignInEndpoints`) | anonym | S |
-| `Account` | `api/account` | `DELETE` (heslo, u účtu bez hesla čerstvé přihlášení; jen rodič), `GET sign-in-methods`, `POST password` (první heslo účtu bez hesla), `POST`/`DELETE external-logins/google` a `POST external-logins/google/complete` (propojení s Googlem) | `[Authorize]` | S |
+| `Account` | `api/account` | `DELETE` (heslo, u účtu bez hesla čerstvé přihlášení; jen rodič), `GET sign-in-methods`, `POST password` (první heslo účtu bez hesla), `POST`/`DELETE external-logins/google` a `POST external-logins/google/complete` (propojení s Googlem), `POST passkeys/options`, `POST passkeys` a `DELETE passkeys/{id}` (přístupové klíče rodiče, seznam v `sign-in-methods`) | `[Authorize]` | S |
 | `Camps` | `api/camps` | `GET /`, `{campId}`, `photo`, `privacy-policy` (anonym); `POST`, `PUT`/`DELETE`, `PATCH registration`, `registration-readiness`, `poster` | Organizer | S |
 | `CampParticipants` | `…/{campId}/participants` | seznam, exporty, `bulk-status`, `bulk-email` (+ `recipients`, `preview`), `missing-documents-reminder` (`GET` náhled, `POST` odeslání) | Organizer | S |
 | `CampCheckIn` | `…/{campId}/check-in` | nástupní kontrola, `pdf?mode=entry\|return` | Organizer (admin čte) | S |
@@ -402,6 +404,7 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 |---|---|---|
 | Účty | `User` | unikátní e-mail, BCrypt hash, `HasPassword` (false = účet založený přes Google s nepoužitelným náhodným hashem; výchozí true), `SecurityStamp`, `Role`, `EmailVerifiedAt` (null = nepřihlásí se), `DeletedAt` (anonymizovaný) |
 | | `ExternalLogin`, `ExternalSignInRequest` | propojení účtu s Googlem (`Provider` + `Subject` = `sub` z ID tokenu, unikátní; nejvýš jedno na účet a poskytovatele; kaskáda s User) a rozpracované přihlášení přes Google (hash `state`, hash vazby na prohlížeč, PKCE verifier a nonce do návratu od Googlu, výsledek s `sub` a security stampem účtu, hash jednorázového ticketu; platí 10 minut, ticket 2 minuty) |
+| | `PasskeyCredential`, `PasskeyChallenge` | přístupový klíč rodiče (`CredentialId` bytea unikátní napříč instancí, veřejný klíč COSE, čítač podpisů, název, transporty, příznaky zálohy, AAGUID, přidání a poslední použití; kaskáda s User) a rozpracovaný obřad WebAuthn (hash id žádosti, druh registrace/přihlášení, u registrace účet a jeho security stamp, volby v JSON, platí 5 minut, spotřebuje se jednou) |
 | | `InstanceSignInSettings` | přihlášení rodičů instance: jeden řádek (`Id = 1`), Client ID a šifrotext Client secretu OAuth klienta Google (`ISecretProtector`, klíč `MailSecrets:Key`); obě hodnoty = zapnuto |
 | | `RefreshToken`, `PasswordResetToken`, `EmailVerificationCode`, `PasswordResetRequest`, `Login*Throttle`, `LoginResetGrant` | v DB jen hashe; čítače `LoginLockout` |
 | Pořadatel | `Organizer` | 1:1 User; kontakt, logo, barva organizace `BrandColor` (`#RRGGBB` velkými písmeny, barva značky instance), plátce DPH, šablona řady faktur, úvodní stránka: `SingleEventMode` (výchozí vypnutý) a `NoEventText` (nejvýš 2 000 znaků, null = výchozí věta) |
@@ -704,6 +707,21 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
   i nastavení hesla (nový stamp), smazání (`DeletedAt`) i výmaz (kaskáda) tak rozpracované žádosti zneplatní bez vlastního úklidu. `User.HasPassword` = false: smazání účtu, první heslo i souhlas s AI chtějí
   `RecentSignIn` (15 minut, `auth_time`) místo hesla; `ResetPasswordAsync` smaže `ExternalLogin` účtu v uložení nového hesla. Výmaz účtu
   smaže jeho propojení i žádosti, retence žádosti den po vypršení; fragment `#ticket=` z přesměrování maskuje `RequestPathRedaction`.
+- **Přístupové klíče** (`Infrastructure/Passkeys`, knihovna Fido2NetLib, balíček `Fido2`): relying party je frontend, RP ID = host
+  `Frontend:BaseUrl`, jediný origin = jeho origin, jméno = krátký název značky instance, jinak název, jinak „Přihlášky“ (nikdy „Tabormat“),
+  obřad 5 minut. Nic se nenastavuje; demo klíče nenabízí. Volby chtějí jen ES256 (-7) a RS256 (-257), `residentKey: required` (přihlášení bez
+  e-mailu), `userVerification: preferred` a atestaci `none`; user handle je 16 bajtů id účtu. Každý start uloží `PasskeyChallenge` (hash id
+  žádosti, volby `ToJson`), dokončení ho spotřebuje podmíněným `UPDATE` (druh, účet u registrace, nepoužitý, neprošlý). Odpověď prohlížeče
+  nejdřív přečte `PasskeyKeyCheck` (`System.Formats.Cbor`, striktní režim jako knihovna): registrace jen s atestací `none` nebo `packed` bez
+  certifikátu a s klíčem EC2 P-256/ES256 nebo RSA/RS256, přihlášení bez attested credential data. Knihovna totiž klíč staví už při čtení
+  odpovědi a klíč Ed25519 (OKP) nebo certifikát by načetl NSec a nativní libsodium, které aplikace nepotřebuje; integrační test hlídá, že
+  libsodium v procesu není. Registrace chce rodiče s `RecentSignIn` (15 minut), porovná security stamp ze startu (reset i změna hesla ji
+  ukončí) a `credentialId` musí být unikátní v celé instanci (409). Přihlášení chce user handle (bez něj nebo cizí = odmítnutí), účet rodiče
+  neodstraněný a s ověřeným e-mailem, podpis ověří knihovna a čítač podpisů se zapíše podmíněným `UPDATE` (jen když roste; klíč bez čítače,
+  0, dostane jen čas použití). Relace přes `IAuthService.StartSessionAsync` (token s `auth_time`). Každé odmítnutí přihlášení má jednu
+  větu; log nese důvod a id účtu, ne klíč. `ResetPasswordAsync` smaže klíče účtu v uložení nového hesla, výmaz účtu klíče i obřady, retence
+  prošlé obřady. Prohlížeč: modul `wwwroot/js/passkey.js` (import až při potřebě, `parseCreationOptionsFromJSON`/`toJSON` s ruční záložní
+  cestou base64url), komponenta `PasskeySignInButton` a sekce v `SignInMethodsCard`.
 - **Tajné klíče:** `InstanceSecrets.Apply` (hned po `CreateBuilder`, jen mimo lokální prostředí) doplní prázdný `JwtSettings:SecretKey` a
   `MailSecrets:Key` z `<DataPath>/secrets.json` (při prvním startu je vygeneruje a uloží s právy 0600, zápis přes dočasný soubor);
   prostředí má přednost a validátory se nemění (vygenerovaný klíč není mezi veřejně známými). Vrací, odkud klíče jsou (`file` jen když oba
@@ -822,6 +840,7 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
 | `Backups__DumpBeforeMigrations`, `__RetainBeforeMigrations`, `__PgDumpPath`, `__PgRestorePath`, `__DownloadEnabled` | zálohy v aplikaci (níže **Zálohy a obnova**): `__DumpBeforeMigrations` = dump databáze před čekajícími migracemi (bez hodnoty zapnutý mimo `Development`, `E2E` a `IntegrationTests`; `false` ho vědomě vypne; demo ho nedělá nikdy), `__RetainBeforeMigrations` kolik takových dumpů zůstane (1–50, výchozí 5), `__PgDumpPath`/`__PgRestorePath` nástroje (výchozí `pg_dump`, `pg_restore` z `PATH`); `__DownloadEnabled` (výchozí `true`) dovolí vlastníkovi stáhnout zálohu na stránce Zálohy, `false` stažení vypne (stránka ukáže proč, odkazy vydané předtím už nic neotevřou) |
 | `RateLimiting__AuthPermitLimit` | auth endpointy za minutu na IP (10) |
 | `RateLimiting__PasswordCheckPermitLimit` | změna hesla a výmaz účtu za 15 min na uživatele (5) |
+| `RateLimiting__PasskeyRegisterPermitLimit` | začátky přidání přístupového klíče za 15 min na uživatele (10) |
 | `RateLimiting__SmtpTestPermitLimit` | testy vlastního SMTP pořadatele za 10 min na uživatele (5) |
 | `RateLimiting__MailboxTestPermitLimit` | testy a „Stáhnout hned“ vlastní schránky za 10 min na uživatele (10) |
 | `RateLimiting__ApplicationFileUploadPermitLimit` | soubory přidané k přihlášce za hodinu na uživatele (30) |

@@ -33,6 +33,8 @@
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.0" />
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
     <PackageVersion Include="DnsClient" Version="1.8.0" />
+    <!-- Přístupové klíče rodičů (WebAuthn, passkeys): ověření registrace a přihlášení. Klíče jen ES256 a RS256, NSec (EdDSA) se nenačte. -->
+    <PackageVersion Include="Fido2" Version="4.3.3" />
     <PackageVersion Include="MailKit" Version="5.0.0" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
     <PackageVersion Include="MimeKit.Cryptography" Version="5.0.0" />

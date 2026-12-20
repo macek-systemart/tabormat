@@ -142,6 +142,10 @@ public class DataRetentionService : IDataRetentionService
         var googleSignIns = await _db.ExternalSignInRequests
             .Where(r => r.ExpiresAt < googleSignInsBefore)
             .ExecuteDeleteAsync(cancellationToken);
+        // A passkey ceremony is worth nothing once it expired (five minutes).
+        var passkeyChallenges = await _db.PasskeyChallenges
+            .Where(c => c.ExpiresAt < now)
+            .ExecuteDeleteAsync(cancellationToken);
 
         var (mcpRequests, mcpTokens, mcpGrants, mcpClients) = await PurgeMcpAsync(now, cancellationToken);
         var mcpAuditEntries = await PurgeMcpAuditAsync(now, cancellationToken);
@@ -156,10 +160,10 @@ public class DataRetentionService : IDataRetentionService
             .ExecuteDeleteAsync(cancellationToken);
         var oldDumps = _dumps.DeleteOlderThan(now - BackupDumpRetention.MaxAge);
 
-        _logger.LogInformation("Data retention: removed {ResetTokens} password reset token(s), {RefreshTokens} refresh token(s), {DeadEmails} dead outbox e-mail(s) and {AttachmentSets} attachment set(s) older than {Cutoff:o}, {LoginThrottles} expired login throttle(s), {ResetRequests} processed or expired password reset request(s), {VerificationCodes} expired e-mail verification code(s), {InboundMessages} finished inbound message(s) that never became an e-mail, {RawFiles} raw message file(s) of the mailbox, and of the MCP sign-in {McpRequests} consent request(s), {McpTokens} token(s) and document link(s), {McpGrants} grant(s), {McpClients} unused client(s) and {McpAuditEntries} audit entry(ies) of the tools that write and {McpProposals} proposal(s) of AI assistants, {ApiKeys} ended key(s) of the REST API, {InstanceAuditEntries} entry(ies) of the audit of the instance, {GoogleSignIns} sign-in(s) with Google and {OldDumps} dump(s) of the database before migrations or a restore.",
-            resetTokens, refreshTokens, deadEmails, attachmentSets, cutoff, loginThrottles, resetRequests, verificationCodes, inboundMessages, rawFiles, mcpRequests, mcpTokens, mcpGrants, mcpClients, mcpAuditEntries, mcpProposals, apiKeys, instanceAuditEntries, googleSignIns, oldDumps);
+        _logger.LogInformation("Data retention: removed {ResetTokens} password reset token(s), {RefreshTokens} refresh token(s), {DeadEmails} dead outbox e-mail(s) and {AttachmentSets} attachment set(s) older than {Cutoff:o}, {LoginThrottles} expired login throttle(s), {ResetRequests} processed or expired password reset request(s), {VerificationCodes} expired e-mail verification code(s), {InboundMessages} finished inbound message(s) that never became an e-mail, {RawFiles} raw message file(s) of the mailbox, and of the MCP sign-in {McpRequests} consent request(s), {McpTokens} token(s) and document link(s), {McpGrants} grant(s), {McpClients} unused client(s) and {McpAuditEntries} audit entry(ies) of the tools that write and {McpProposals} proposal(s) of AI assistants, {ApiKeys} ended key(s) of the REST API, {InstanceAuditEntries} entry(ies) of the audit of the instance, {GoogleSignIns} sign-in(s) with Google, {PasskeyChallenges} expired passkey ceremony(ies) and {OldDumps} dump(s) of the database before migrations or a restore.",
+            resetTokens, refreshTokens, deadEmails, attachmentSets, cutoff, loginThrottles, resetRequests, verificationCodes, inboundMessages, rawFiles, mcpRequests, mcpTokens, mcpGrants, mcpClients, mcpAuditEntries, mcpProposals, apiKeys, instanceAuditEntries, googleSignIns, passkeyChallenges, oldDumps);
         return resetTokens + refreshTokens + deadEmails + attachmentSets + loginThrottles + resetRequests + verificationCodes + inboundMessages + rawFiles
-            + mcpRequests + mcpTokens + mcpGrants + mcpClients + mcpAuditEntries + mcpProposals + apiKeys + instanceAuditEntries + googleSignIns + oldDumps;
+            + mcpRequests + mcpTokens + mcpGrants + mcpClients + mcpAuditEntries + mcpProposals + apiKeys + instanceAuditEntries + googleSignIns + passkeyChallenges + oldDumps;
     }
 
     // The proposals of AI assistants (D-123): kept McpProposal.RetentionDays days from their making, waiting, used or thrown away alike; at once for a deleted account.

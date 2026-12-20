@@ -109,7 +109,7 @@ test.describe('připojení AI aplikace', () => {
     await expect(page).toHaveURL(/\/auth\/login\?returnUrl=%2Fpripojeni-ai$/);
     await page.getByLabel(/^E-mail/).fill(parent.email);
     await page.getByLabel(/^Heslo/).fill(parent.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page).toHaveURL(/\/pripojeni-ai$/);
     await waitForAppReady(page);
     await expect(consentPage(page)).toHaveAttribute('data-consent-state', 'ready');
@@ -206,7 +206,7 @@ test.describe('připojení AI aplikace', () => {
 
     await page.getByLabel(/^E-mail/).fill(parent.email);
     await page.getByLabel(/^Heslo/).fill(parent.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page).toHaveURL(/\/pripojeni-ai$/);
     await waitForAppReady(page);
     await expect(consentPage(page), 'žádost přežila přihlášení').toHaveAttribute('data-consent-state', 'ready');

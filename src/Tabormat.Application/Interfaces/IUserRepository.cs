@@ -12,4 +12,7 @@ public interface IUserRepository
 
     /// <summary>Marks every external login (Google) of the user for deletion; saved with the next <see cref="SaveChangesAsync"/>.</summary>
     Task RemoveExternalLoginsAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Marks every passkey of the user for deletion; saved with the next <see cref="SaveChangesAsync"/>.</summary>
+    Task RemovePasskeysAsync(Guid userId, CancellationToken cancellationToken = default);
 }

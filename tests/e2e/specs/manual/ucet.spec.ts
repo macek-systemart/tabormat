@@ -47,7 +47,7 @@ test('účet: přihlášení a obnova hesla', async ({ page, request }) => {
   await page.getByLabel(/^E-mail/).fill(SAMPLE.parent);
   await page.getByLabel(/^Heslo/).fill(E2E.password);
   await blur(page);
-  await shot(page, 'ucet-prihlaseni', { of: page.locator(card), mark: page.getByRole('button', { name: 'Přihlásit se' }) });
+  await shot(page, 'ucet-prihlaseni', { of: page.locator(card), mark: page.getByRole('button', { name: 'Přihlásit se', exact: true }) });
 
   await page.getByRole('link', { name: 'Zapomněli jste heslo?' }).click();
   const send = page.getByRole('button', { name: 'Odeslat odkaz' });

@@ -1,7 +1,7 @@
 namespace Tabormat.Shared.DTOs;
 
 /// <summary>
-/// What this instance offers, read before sign-in (<c>GET api/system/features</c>): whether an AI application can be connected (MCP), whether it then reads every value, whether parents can sign in with Google and, on the public
+/// What this instance offers, read before sign-in (<c>GET api/system/features</c>): whether an AI application can be connected (MCP), whether it then reads every value, whether parents can sign in with Google or a passkey and, on the public
 /// demo, the accounts to sign in with. Nothing in it is about a user or an organization.
 /// </summary>
 public class InstanceFeaturesResponse
@@ -16,6 +16,9 @@ public class InstanceFeaturesResponse
 
     /// <summary>Whether parents can sign in and sign up with Google: the owner set it up, the instance can read its secret and it is not the public demo.</summary>
     public bool GoogleSignIn { get; set; }
+
+    /// <summary>Whether parents can sign in with a passkey (and add one to the account): on every instance but the public demo, nothing to set up.</summary>
+    public bool Passkeys { get; set; }
 
     /// <summary>The public demo, or null on every other instance.</summary>
     public DemoInfoResponse? Demo { get; set; }

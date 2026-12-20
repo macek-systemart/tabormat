@@ -57,6 +57,8 @@ internal static partial class AuthzMatrix
         ("POST api/auth/google/start", "the start of a sign-in of a parent with Google: the address of Google's page and the binding of the tab; rate limited, 409 while the organizer has not set the client up"),
         ("GET api/auth/google/callback", "the browser back from Google: the one-time state is the credential, the answer is a redirect to the SPA with a ticket or the code of a refusal in the fragment; rate limited"),
         ("POST api/auth/google/complete", "the end of a sign-in with Google: the one-time ticket of the callback with the binding of the tab that started it is the credential; rate limited"),
+        ("POST api/auth/passkey/options", "the start of a sign-in with a passkey: the options of the ceremony (a random challenge, no account named), stored for 5 minutes; rate limited, refused on the demo"),
+        ("POST api/auth/passkey/complete", "the end of a sign-in with a passkey: the signature of the passkey over the one-time challenge is the credential; rate limited, one answer for every refusal"),
         ("GET api/camps", "public catalogue of open camps"),
         ("GET api/camps/{}", "public camp detail"),
         ("GET api/camps/{}/photo", "public camp photo"),
@@ -638,7 +640,7 @@ internal static partial class AuthzMatrix
             Note = "acts on the caller's own credentials; the empty body is rejected with 400 before any password check",
         },
         Any("POST api/auth/revoke", Everyone, Json(new { })) with { Note = "acts on a token the caller sends; the empty body is rejected with 400" },
-        Any("GET api/account/sign-in-methods", Everyone) with { Note = "how the caller signs in: his own password and Google link" },
+        Any("GET api/account/sign-in-methods", Everyone) with { Note = "how the caller signs in: his own password, Google link and passkeys" },
         Any("POST api/account/password", Everyone, Json(new { })) with
         {
             Note = "the first password of the caller's own account made by Google; the empty body is rejected with 400 before anything is read",
@@ -656,6 +658,20 @@ internal static partial class AuthzMatrix
         Any("DELETE api/account/external-logins/google", Everyone) with
         {
             Note = "unlinks the caller's own Google account; the shared actors have none and a password, so nothing changes",
+        },
+        Any("POST api/account/passkeys/options", [ParentA, ParentB]) with
+        {
+            Note = "the start of adding a passkey to the caller's own account (the parents signed in minutes ago, PasskeyTests covers an older sign-in); organizers and the admin are refused 403",
+            AdminRefusal = Tabormat.Infrastructure.Passkeys.PasskeyService.OnlyParentText,
+        },
+        Any("POST api/account/passkeys", Everyone, Json(new { })) with
+        {
+            Note = "adds a passkey to the caller's own account with the answer to his own ceremony; the empty body is rejected with 400 (PasskeyTests)",
+        },
+        Any("DELETE api/account/passkeys/{passkey!}", Everyone) with
+        {
+            NotFoundIsBusinessAnswer = true,
+            Note = "the throwaway passkey is parent A's; everybody else gets 404, pinned by the attack rows of NestedIdRows",
         },
 
         // ---- Public demo: the mail the demo kept instead of sending it --------------------------------------------------------
@@ -790,6 +806,12 @@ internal static partial class AuthzMatrix
         Attack(ParentA, "DELETE mcp/grants/{mcpGrant!}", Expectation.Refusal(404)),
         Attack(Admin, "DELETE mcp/grants/{mcpGrant!}", Expectation.Refusal(404)),
         Control(OrganizerA, "DELETE mcp/grants/{mcpGrant!}", Expectation.Exactly(204)),
+
+        // The passkeys of parents: the passkey is parent A's, nobody else deletes it or learns it exists. The control is A's own deletion.
+        Attack(ParentB, "DELETE account/passkeys/{passkey!}", Expectation.Refusal(404)),
+        Attack(OrganizerA, "DELETE account/passkeys/{passkey!}", Expectation.Refusal(404)),
+        Attack(Admin, "DELETE account/passkeys/{passkey!}", Expectation.Refusal(404)),
+        Control(ParentA, "DELETE account/passkeys/{passkey!}", Expectation.Exactly(204)),
 
         // The keys of the REST API: the key is organizer A's, another organizer does not revoke it and does not learn it exists.
         Attack(OrganizerB, "DELETE api-keys/{apiKey!}", Expectation.Refusal(404)),

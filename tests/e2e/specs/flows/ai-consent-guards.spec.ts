@@ -198,7 +198,7 @@ test.describe('consent-boot.js: id žádosti v adrese a v úložišti', () => {
 
     await page.getByLabel(/^E-mail/).fill(parent.email);
     await page.getByLabel(/^Heslo/).fill(parent.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page).toHaveURL(/\/pripojeni-ai$/);
     await waitForAppReady(page);
     await expect(consentPage(page), 'paměť skriptu přežila přihlášení v téže stránce').toHaveAttribute('data-consent-state', 'ready');

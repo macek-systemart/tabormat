@@ -8,6 +8,7 @@
     <PackageReference Include="ARSoft.Tools.Net" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="DnsClient" />
+    <PackageReference Include="Fido2" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="MimeKit.Cryptography" />
     <PackageReference Include="PdfPig" />

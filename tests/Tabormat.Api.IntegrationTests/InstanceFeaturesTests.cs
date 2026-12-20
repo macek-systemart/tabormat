@@ -65,6 +65,7 @@ public class InstanceFeaturesTests
         Assert.Multiple(() =>
         {
             Assert.That(features.McpAvailable, Is.True);
+            Assert.That(features.Passkeys, Is.True, "passkeys need nothing set up");
             Assert.That(features.AiReadsAllData, Is.False, "off until the organizer turns it on");
             Assert.That(features.Demo, Is.Null);
             Assert.That(snapshot.Configured, Is.True);
@@ -89,7 +90,7 @@ public class InstanceFeaturesTests
 
     // Mcp:Enabled is left at its default (on): a demo keeps MCP off whatever the operator says.
     [Test]
-    public async Task TheDemo_PublishesItsAccounts_AndHasMcpOff()
+    public async Task TheDemo_PublishesItsAccounts_AndHasMcpAndPasskeysOff()
     {
         var features = await FeaturesAsync(_demo);
         var snapshot = await SnapshotAsync(_demo);
@@ -98,6 +99,7 @@ public class InstanceFeaturesTests
         {
             Assert.That(features.McpAvailable, Is.False);
             Assert.That(snapshot.NotConfiguredReason, Is.EqualTo(McpNotConfiguredReasons.Demo));
+            Assert.That(features.Passkeys, Is.False, "the demo signs nobody in with a passkey");
             Assert.That(features.Demo, Is.Not.Null);
             Assert.That(
                 features.Demo!.Accounts.Select(a => (a.Label, a.Role, a.Email, a.Password)),

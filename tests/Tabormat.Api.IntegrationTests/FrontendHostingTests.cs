@@ -125,7 +125,7 @@ public partial class FrontendHostingTests
         var client = HttpsClient(factory);
         var index = await client.GetStringAsync("/");
         var named = Regex.Matches(index, """(?:src|href)="/?(?<path>(?!_framework/|api/)[^"#:]+\.[^"#:]+)" """.Trim()).Select(m => m.Groups["path"].Value);
-        string[] paths = [.. named, "js/rich-text.js"];
+        string[] paths = [.. named, "js/rich-text.js", "js/passkey.js"];
         Assert.That(paths, Has.Some.StartsWith("js/tabormat.js").And.Some.StartsWith("css/app.css").And.Some.StartsWith("fonts/").And.Some.StartsWith("favicon"));
 
         foreach (var path in paths)

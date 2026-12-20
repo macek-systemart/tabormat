@@ -91,7 +91,7 @@ test.describe('detail tábora pro rodiče', () => {
     await waitForAppReady(page);
     await page.getByLabel(/^E-mail/).fill(parent.email);
     await page.getByLabel(/^Heslo/).fill(E2E.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
 
     await expect(page).toHaveURL(new RegExp(`/parent/camps/${camp.campId}$`));
     await waitForAppReady(page);

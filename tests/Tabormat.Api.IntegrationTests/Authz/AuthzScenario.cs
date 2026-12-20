@@ -192,6 +192,24 @@ public sealed class AuthzScenario
         return part;
     }
 
+    /// <summary>A passkey of parent A, put straight into the database: who may delete it does not depend on the key (PasskeyTests registers real ones).</summary>
+    private Task<Guid> SeedPasskeyOfParentAAsync() =>
+        Factory.WithDbAsync(async db =>
+        {
+            var passkey = new Tabormat.Domain.Entities.PasskeyCredential
+            {
+                Id = Guid.NewGuid(),
+                UserId = ParentA.UserId,
+                CredentialId = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32),
+                PublicKey = [0xA0],
+                Name = "Matice",
+                CreatedAt = DateTime.UtcNow,
+            };
+            db.PasskeyCredentials.Add(passkey);
+            await db.SaveChangesAsync();
+            return passkey.Id;
+        });
+
     /// <summary>Creates the throwaway behind a <c>{name!}</c> token. <paramref name="context"/> shares the dependencies of one request.</summary>
     public async Task<string> CreateFreshAsync(string token, AuthzContext context)
     {
@@ -263,6 +281,8 @@ public sealed class AuthzScenario
                 return (await SeedMcpProposalOfOrganizerAAsync(campId)).ToString();
             case "snippet!":
                 return (await CreateSnippetOfOrganizerAAsync()).ToString();
+            case "passkey!":
+                return (await SeedPasskeyOfParentAAsync()).ToString();
             case "demoEmail!":
                 // The hosts of the matrix are no demo and keep no mail: any id is one nobody may read (DemoMailTests reads them on a demo).
                 return Guid.NewGuid().ToString();

@@ -1,5 +1,5 @@
 @namespace Tabormat.Frontend.Components.Special
-@implements IDisposable
+@implements IAsyncDisposable
 
 @using Tabormat.Frontend.Auth
 
@@ -10,9 +10,9 @@
 @inject TabormatAuthStateProvider AuthStateProvider
 @inject IJSRuntime JS
 
-@* "Přihlašovací metody" on the page Heslo a účet of a parent: the password (an account made by Google sets its first one here) and the Google account (linked,
-   linked here, or unlinked). The steps that give the account a new way in want a recent sign-in, 15 minutes like the consent to an AI application: an older
-   session offers „Přihlásit se znovu“ instead. *@
+@* "Přihlašovací metody" on the page Heslo a účet of a parent: the password (an account made by Google sets its first one here), the Google account (linked,
+   linked here, or unlinked) and the passkeys (added here, deleted here). The steps that give the account a new way in want a recent sign-in, 15 minutes like
+   the consent to an AI application: an older session offers „Přihlásit se znovu“ instead. *@
 <section class="bg-bg-card rounded-xl border border-border p-6 md:p-8 space-y-5" aria-labelledby="sign-in-methods-title" data-sign-in-methods>
     <div class="space-y-1">
         <h2 id="sign-in-methods-title" class="text-xl font-bold text-text-primary">Přihlašovací metody</h2>
@@ -133,7 +133,96 @@
             }
         </div>
     }
+
+    @if (Methods.PasskeysAvailable || Methods.Passkeys.Count > 0)
+    {
+        <div class="space-y-3 border-t border-border pt-5 focus:outline-none" tabindex="-1" data-sign-in-method="passkeys" @ref="_passkeysMethod">
+            <div class="flex items-start gap-3">
+                <span class="material-symbols-outlined text-[22px] text-text-secondary" aria-hidden="true">passkey</span>
+                <div class="min-w-0">
+                    <p class="font-semibold text-text-primary">Přístupové klíče</p>
+                    <p class="text-sm text-text-secondary" data-passkeys-intro>@PasskeysIntro</p>
+                </div>
+            </div>
+
+            @if (Methods.Passkeys.Count > 0)
+            {
+                <ul class="divide-y divide-border rounded-lg border border-border" data-passkey-list>
+                    @foreach (var passkey in Methods.Passkeys)
+                    {
+                        <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-passkey="@passkey.Id">
+                            <div class="min-w-0">
+                                <p class="font-medium text-text-primary break-words" data-passkey-name>@passkey.Name</p>
+                                <p class="text-sm text-text-secondary" data-passkey-dates>@UsageText(passkey)</p>
+                            </div>
+                            <button type="button"
+                                    class="@SecondaryButtonClass"
+                                    disabled="@(_busy || IsDemo)"
+                                    aria-label="@($"Smazat přístupový klíč {passkey.Name}")"
+                                    data-passkey-delete
+                                    @onclick="() => AskToDelete(passkey)">
+                                Smazat
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="text-sm text-text-muted" data-passkeys-empty>Zatím žádný.</p>
+            }
+
+            @* Nothing to offer until the browser said whether it can make passkeys. *@
+            @if (Methods.PasskeysAvailable && !IsDemo && _passkeysSupported is { } supported)
+            {
+                @if (!supported)
+                {
+                    <p class="text-sm text-text-muted" data-passkeys-unsupported>Tento prohlížeč přístupové klíče neumí. Přidáte je v jiném prohlížeči nebo zařízení.</p>
+                }
+                else if (!Methods.RecentSignIn)
+                {
+                    <p class="text-sm text-text-secondary" data-passkey-reauth>Přístupový klíč přidáte do 15 minut po přihlášení. Přihlaste se prosím znovu.</p>
+                    <SignInAgainButton />
+                }
+                else if (!_addingPasskey)
+                {
+                    <button type="button" class="@SecondaryButtonClass" disabled="@_busy" data-passkey-add-open @ref="_addPasskeyButton" @onclick="OpenPasskey">
+                        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+                        Přidat přístupový klíč
+                    </button>
+                }
+                else
+                {
+                    <div class="focus:outline-none" tabindex="-1" @ref="_passkeyForm">
+                        <EditForm novalidate Model="_passkey" OnValidSubmit="AddPasskeyAsync" FormName="addPasskeyForm" data-passkey-form>
+                            <TextInput Label="Název (nepovinný)"
+                                       Placeholder="Například Telefon nebo Notebook"
+                                       HelperText="Podle názvu klíč poznáte v seznamu."
+                                       MaxLength="100"
+                                       Value="@_passkey.Name"
+                                       ValueChanged="@((string? v) => _passkey.Name = v ?? string.Empty)"
+                                       Disabled="@_busy" />
+                            <div class="mt-4 flex flex-wrap gap-3">
+                                <button type="submit" class="@PrimaryButtonClass" disabled="@_busy" data-passkey-add>
+                                    @(_busy ? "Čekám na přístupový klíč…" : "Přidat")
+                                </button>
+                                <button type="button" class="@SecondaryButtonClass" disabled="@_busy" @onclick="ClosePasskey">Zrušit</button>
+                            </div>
+                        </EditForm>
+                    </div>
+                }
+            }
+        </div>
+    }
 </section>
+
+<ConfirmDialog IsOpen="@_deleteOpen"
+               IsOpenChanged="@((bool open) => _deleteOpen = open)"
+               Title="Smazat přístupový klíč?"
+               Message="@($"Klíčem „{_passkeyToDelete?.Name}“ se pak do účtu nepřihlásíte. Ze zařízení ho odstraníte v jeho nastavení.")"
+               ConfirmText="Smazat"
+               Danger="true"
+               OnConfirm="DeletePasskeyAsync" />
 
 <ConfirmDialog IsOpen="@_unlinkOpen"
                IsOpenChanged="@((bool open) => _unlinkOpen = open)"
@@ -175,7 +264,7 @@
 
     // Opening, closing and saving the first password and unlinking Google remove the control that had the focus: the focus goes to what took its place,
     // so the next Tab goes on from there and not from the top of the page.
-    private enum FocusTarget { None, PasswordForm, SetPasswordButton, PasswordMethod, GoogleMethod }
+    private enum FocusTarget { None, PasswordForm, SetPasswordButton, PasswordMethod, GoogleMethod, PasskeyForm, AddPasskeyButton, PasskeysMethod }
 
     private FocusTarget _focusPending;
     private DotNetObjectReference<SignInMethodsCard>? _self;
@@ -183,18 +272,46 @@
     private ElementReference _setPasswordButton;
     private ElementReference _passwordForm;
     private ElementReference _googleMethod;
+    private ElementReference _passkeysMethod;
+    private ElementReference _addPasskeyButton;
+    private ElementReference _passkeyForm;
+
+    /// <summary>One sentence of what a passkey is, for a parent who never met one.</summary>
+    public const string PasskeysIntro =
+        "Přístupový klíč nahradí heslo: do aplikace se přihlásíte otiskem prstu, obličejem nebo zámkem obrazovky svého telefonu či počítače.";
+
+    private readonly PasskeyNameModel _passkey = new();
+    private PasskeyBrowser? _browser;
+    // Null until the browser answered whether it can make passkeys.
+    private bool? _passkeysSupported;
+    private bool _addingPasskey;
+    private PasskeyResponse? _passkeyToDelete;
+    private bool _deleteOpen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Methods.PasskeysAvailable && !IsDemo)
+        {
+            _browser = new PasskeyBrowser(JS);
+            _passkeysSupported = await _browser.IsSupportedAsync();
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         var target = _focusPending;
         _focusPending = FocusTarget.None;
         var canSetPassword = !Methods.HasPassword && Methods.RecentSignIn;
+        var canAddPasskey = Methods.PasskeysAvailable && !IsDemo && _passkeysSupported == true && Methods.RecentSignIn;
         ElementReference? element = target switch
         {
             FocusTarget.PasswordForm when canSetPassword && _settingPassword => _passwordForm,
             FocusTarget.SetPasswordButton when canSetPassword && !_settingPassword => _setPasswordButton,
             FocusTarget.PasswordMethod => _passwordMethod,
             FocusTarget.GoogleMethod when Methods.GoogleLinked || Methods.GoogleAvailable => _googleMethod,
+            FocusTarget.PasskeyForm when canAddPasskey && _addingPasskey => _passkeyForm,
+            FocusTarget.AddPasskeyButton when canAddPasskey && !_addingPasskey => _addPasskeyButton,
+            FocusTarget.PasskeysMethod when Methods.PasskeysAvailable || Methods.Passkeys.Count > 0 => _passkeysMethod,
             _ => null,
         };
         if (element is { } focus)
@@ -302,7 +419,121 @@
         InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose() => _self?.Dispose();
+    public async ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        if (_browser is not null)
+        {
+            await _browser.DisposeAsync();
+        }
+    }
+
+    private static string UsageText(PasskeyResponse passkey) =>
+        $"Přidaný {PragueTime.FormatDate(passkey.CreatedAt)}, "
+        + (passkey.LastUsedAt is { } used ? $"naposledy použitý {PragueTime.FormatDateTime(used)}" : "zatím nepoužitý");
+
+    private void OpenPasskey()
+    {
+        _addingPasskey = true;
+        _focusPending = FocusTarget.PasskeyForm;
+    }
+
+    private void ClosePasskey()
+    {
+        _addingPasskey = false;
+        _passkey.Name = string.Empty;
+        _focusPending = FocusTarget.AddPasskeyButton;
+    }
+
+    private async Task AddPasskeyAsync()
+    {
+        if (IsDemo || _browser is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var options = await ApiClient.StartPasskeyRegistrationAsync();
+            var answer = await _browser.CreateAsync(options.OptionsJson);
+            if (answer.IsCancelled)
+            {
+                // Closed the dialog of the browser: the form stays for another try.
+                return;
+            }
+
+            if (!answer.IsOk)
+            {
+                _error = AddFailedText;
+                return;
+            }
+
+            await ApiClient.RegisterPasskeyAsync(new PasskeyRegisterRequest
+            {
+                RequestId = options.RequestId,
+                Name = string.IsNullOrWhiteSpace(_passkey.Name) ? null : _passkey.Name.Trim(),
+                AttestationJson = answer.Json!,
+            });
+            _addingPasskey = false;
+            _passkey.Name = string.Empty;
+            _focusPending = FocusTarget.PasskeysMethod;
+            NotificationService.ShowSuccess("Přístupový klíč je přidaný. Příště se jím můžete přihlásit.");
+            await OnChanged.InvokeAsync();
+        }
+        catch (JSException)
+        {
+            _error = AddFailedText;
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, AddFailedText).Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private const string AddFailedText = "Přístupový klíč se nepodařilo přidat. Zkuste to prosím znovu.";
+
+    private void AskToDelete(PasskeyResponse passkey)
+    {
+        _passkeyToDelete = passkey;
+        _deleteOpen = true;
+    }
+
+    private async Task DeletePasskeyAsync()
+    {
+        if (_passkeyToDelete is not { } passkey)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await ApiClient.DeletePasskeyAsync(passkey.Id);
+            _focusPending = FocusTarget.PasskeysMethod;
+            NotificationService.ShowSuccess("Přístupový klíč je smazaný.");
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Přístupový klíč se nepodařilo smazat. Zkuste to prosím znovu.").Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class PasskeyNameModel
+    {
+        public string Name { get; set; } = string.Empty;
+    }
 
     private async Task UnlinkAsync()
     {

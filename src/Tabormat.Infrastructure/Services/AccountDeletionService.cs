@@ -281,6 +281,9 @@ public class AccountDeletionService : IAccountDeletionService
         // The linked Google account would sign in to nothing, and its subject is a datum of the person; the sign-ins with Google that are under way end.
         await _db.ExternalLogins.Where(l => l.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await _db.ExternalSignInRequests.Where(r => r.LinkUserId == userId || r.ResultUserId == userId).ExecuteDeleteAsync(cancellationToken);
+        // The passkeys would sign in to nothing; the registrations under way end with them.
+        await _db.PasskeyCredentials.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await _db.PasskeyChallenges.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
     private async Task<List<string>> CollectApplicationFilesAsync(List<Guid> applicationIds, CancellationToken cancellationToken)

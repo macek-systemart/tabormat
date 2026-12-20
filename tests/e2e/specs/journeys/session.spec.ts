@@ -137,7 +137,7 @@ test('změna hesla v jednom prohlížeči odhlásí ostatní relace; změnu prov
     expect(old.status(), 'staré heslo po změně neplatí').toBe(401);
     await other.getByLabel(/^E-mail/).fill(parent.email);
     await other.getByLabel(/^Heslo/).fill(newPassword);
-    await other.getByRole('button', { name: 'Přihlásit se' }).click();
+    await other.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(other).toHaveURL(/\/parent\/applications$/);
     await waitForAppReady(other);
   });

@@ -11,7 +11,7 @@ namespace Tabormat.Api.Controllers;
 
 /// <summary>
 /// What this instance offers, without sign-in: the frontend reads it once at the start to show or hide the AI assistant, to say what it reads, whether parents can sign in with
-/// Google and, on the public demo, the banner and the demo accounts of the login page. Nothing about a user or an organization; the password of the demo accounts is public by design.
+/// Google or a passkey and, on the public demo, the banner and the demo accounts of the login page. Nothing about a user or an organization; the password of the demo accounts is public by design.
 /// </summary>
 [ApiController]
 [Route("api/system")]
@@ -29,6 +29,8 @@ public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo, IS
             McpAvailable = snapshot.Available,
             AiReadsAllData = snapshot.AllowSensitiveData,
             GoogleSignIn = await signIn.IsGoogleOnAsync(cancellationToken),
+            // Passkeys need nothing set up; the demo signs nobody in with one (its accounts are the published ones).
+            Passkeys = !demo.IsEnabled,
             Demo = demo.IsEnabled
                 ? new DemoInfoResponse
                 {

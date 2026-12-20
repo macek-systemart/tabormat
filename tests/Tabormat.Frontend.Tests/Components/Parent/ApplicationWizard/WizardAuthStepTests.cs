@@ -56,6 +56,22 @@ public class WizardAuthStepTests : ApplicationWizardTestBase
         Assert.That(cut.Markup, Does.Not.Contain("data-register-submit"));
     }
 
+    // A passkey signs in an account that exists: the login tab offers it, the registration tab does not.
+    [Test]
+    public void AnonymousUser_AuthStep_OffersThePasskeyOnTheLoginTabOnly()
+    {
+        _authState.SetState(new AuthState());
+        _features.Passkeys = true;
+        var module = _ctx.JSInterop.SetupModule(Tabormat.Frontend.Components.Auth.PasskeyBrowser.ModulePath);
+        module.Setup<bool>("isSupported").SetResult(true);
+
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-passkey-sign-in-button]"), Has.Count.EqualTo(1));
+
+        cut.Find("[data-auth-tab-register]").Click();
+        Assert.That(cut.FindAll("[data-passkey-sign-in-button]"), Is.Empty);
+    }
+
     [Test]
     public void AnonymousUser_AuthStep_CanSwitchToRegisterTab()
     {

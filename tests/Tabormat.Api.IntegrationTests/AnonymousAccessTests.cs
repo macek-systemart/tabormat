@@ -35,6 +35,7 @@ public class AnonymousAccessTests
     [TestCase("/api/auth/reset-password")]
     [TestCase("/api/auth/refresh")]
     [TestCase("/api/auth/google/complete")]
+    [TestCase("/api/auth/passkey/complete")]
     [TestCase("/api/setup/smtp-test")]
     [TestCase("/api/setup/complete")]
     public async Task AnonymousPost_OfIntentionallyPublicEndpoint_ReachesTheAction(string path)

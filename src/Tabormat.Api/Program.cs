@@ -146,6 +146,7 @@ try
         builder.Configuration.GetValue("RateLimiting:InboxReplyPermitLimit", 30), sp.GetRequiredService<TimeProvider>()));
     var inboxDownloadConcurrency = builder.Configuration.GetValue("RateLimiting:InboxDownloadConcurrency", 6);
     var applicationFileUploadPermitLimit = builder.Configuration.GetValue("RateLimiting:ApplicationFileUploadPermitLimit", 30);
+    var passkeyRegisterPermitLimit = builder.Configuration.GetValue("RateLimiting:PasskeyRegisterPermitLimit", 10);
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -202,6 +203,9 @@ try
             InboxRateLimits.Download, inboxDownloadConcurrency, InboxRateLimits.DownloadError));
         options.AddPolicy(ApplicationFileRateLimits.Upload, UserRateLimiterPolicy.FixedWindow(
             ApplicationFileRateLimits.Upload, applicationFileUploadPermitLimit, TimeSpan.FromHours(1), ApplicationFileRateLimits.UploadError));
+        // The start of the registration of a passkey keeps a ceremony on the server: 10 per 15 minutes of one parent, apart from the budget of the passwords.
+        options.AddPolicy(PasskeyRateLimits.Register, UserRateLimiterPolicy.FixedWindow(
+            PasskeyRateLimits.Register, passkeyRegisterPermitLimit, TimeSpan.FromMinutes(15), PasskeyRateLimits.RegisterError));
         // The anonymous OAuth endpoints of the MCP sign-in (D-108): by the network of the client, limits from Mcp:*PermitLimit.
         OAuthRateLimits.AddPolicies(options);
         // The trial organizations of the public demo, by the network of the visitor; outside a demo nothing is counted.

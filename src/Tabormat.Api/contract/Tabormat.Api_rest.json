@@ -20769,6 +20769,9 @@
           "googleSignIn": {
             "type": "boolean"
           },
+          "passkeys": {
+            "type": "boolean"
+          },
           "demo": {
             "oneOf": [
               {

@@ -94,19 +94,19 @@ test.describe('přihlášení a odhlášení', () => {
     await waitForAppReady(page);
 
     // Prázdný formulář: klientská validace, žádný požadavek na API.
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page.getByText('E-mail je povinný')).toBeVisible();
     await expect(page.getByText('Heslo je povinné')).toBeVisible();
 
     problems.allowStatus('/api/auth/login', 401); // záměrně špatné heslo
     await page.getByLabel(/^E-mail/).fill(parent.email);
     await page.getByLabel(/^Heslo/).fill('Spatne-Heslo-123!');
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Neplatný e-mail nebo heslo' })).toBeVisible();
     await expect(page).toHaveURL(/\/auth\/login$/);
 
     await page.getByLabel(/^Heslo/).fill(E2E.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page).toHaveURL(/\/parent\/camps$/);
     await waitForAppReady(page);
 
@@ -132,7 +132,7 @@ test.describe('přihlášení a odhlášení', () => {
     await expect(page.locator('[data-session-expired]')).toHaveCount(0);
     await page.getByLabel(/^E-mail/).fill(parent.email);
     await page.getByLabel(/^Heslo/).fill(E2E.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
     await expect(page).toHaveURL(/\/parent\/applications$/);
     await waitForAppReady(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Moje přihlášky' })).toBeVisible();

@@ -79,7 +79,7 @@ test.describe('ověření e-mailu kódem', () => {
     await waitForAppReady(page);
     await page.getByLabel(/^E-mail/).fill(email);
     await page.getByLabel(/^Heslo/).fill(E2E.password);
-    await page.getByRole('button', { name: 'Přihlásit se' }).click();
+    await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
 
     const screen = page.locator('[data-login-verification]');
     await expect(page.getByRole('heading', { level: 1, name: 'Ověřte svůj e-mail' })).toBeVisible();

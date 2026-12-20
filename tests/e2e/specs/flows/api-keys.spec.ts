@@ -147,7 +147,7 @@ test.describe('REST API s klíčem', () => {
       await notice.getByRole('link', { name: 'Zkontrolovat klíče API' }).click();
       await page.getByLabel(/^E-mail/).fill(org.email);
       await page.getByLabel(/^Heslo/).fill(afterReset);
-      await page.getByRole('button', { name: 'Přihlásit se' }).click();
+      await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
       await expect(page).toHaveURL(/\/organizer\/api$/);
       await expect(page.locator('[data-api-key]').filter({ hasText: name })).toBeVisible();
     });

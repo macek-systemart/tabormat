@@ -25,6 +25,14 @@ public static class ApplicationFileRateLimits
     public const string UploadError = "Přidáváte soubory příliš rychle. Zkuste to znovu za chvíli.";
 }
 
+/// <summary>The passkeys a parent starts to add: every start keeps the options of a ceremony on the server.</summary>
+public static class PasskeyRateLimits
+{
+    public const string Register = "passkey-register";
+
+    public const string RegisterError = "Přidáváte přístupové klíče příliš rychle. Zkuste to znovu za chvíli.";
+}
+
 /// <summary>
 /// A rate limit of a signed-in user (the budget belongs to the account, which cannot be changed, not to an address, which can), whose refusal is
 /// <c>429</c> with <c>{ "error": "…" }</c> in Czech like the refusals of the services, and <c>Retry-After</c> where the limiter knows it. The limiter
