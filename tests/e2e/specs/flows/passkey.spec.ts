@@ -1,30 +1,14 @@
-import type { CDPSession, Page } from '@playwright/test';
 import * as api from '../../support/api';
 import { querySql } from '../../support/db';
 import { E2E } from '../../support/env';
 import { expect, test } from '../../support/fixtures';
+import { virtualAuthenticator } from '../../support/passkey';
 import { waitForAppReady } from '../../support/ready';
 import { loginViaForm, logoutViaMenu } from '../../support/ui';
 
 // Přístupové klíče rodiče ve skutečném prohlížeči: Chromium s virtuálním autentizátorem (CDP WebAuthn, CTAP2, vestavěný jako otisk prstu
 // v notebooku, s ověřením uživatele), takže prohlížeč projde celé navigator.credentials.create a get bez dialogu. Co server odmítne
 // (jiný origin, podpis jiným klíčem, čítač, jiný typ klíče, cizí účet), kryjí integrační testy se softwarovým autentizátorem (PasskeyTests).
-
-async function virtualAuthenticator(page: Page): Promise<{ cdp: CDPSession; authenticatorId: string }> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('WebAuthn.enable');
-  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
-  return { cdp, authenticatorId };
-}
 
 async function passkeysOf(email: string) {
   return querySql<{ name: string; used: boolean }>(

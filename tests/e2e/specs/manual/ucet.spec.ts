@@ -47,7 +47,11 @@ test('účet: přihlášení a obnova hesla', async ({ page, request }) => {
   await page.getByLabel(/^E-mail/).fill(SAMPLE.parent);
   await page.getByLabel(/^Heslo/).fill(E2E.password);
   await blur(page);
-  await shot(page, 'ucet-prihlaseni', { of: page.locator(card), mark: page.getByRole('button', { name: 'Přihlásit se', exact: true }) });
+  // Pod formulářem jsou dva další způsoby přihlášení; Google je tu zapnutý klientem falešného Googlu (global-setup).
+  await shot(page, 'ucet-prihlaseni', {
+    of: page.locator(card),
+    mark: [page.getByRole('button', { name: 'Pokračovat přes Google' }), page.getByRole('button', { name: 'Přihlásit se přístupovým klíčem' })],
+  });
 
   await page.getByRole('link', { name: 'Zapomněli jste heslo?' }).click();
   const send = page.getByRole('button', { name: 'Odeslat odkaz' });
