@@ -102,7 +102,8 @@ nebo projekt v konzoli.
 Client secret je v databázi **zašifrovaný** klíčem instance (`MailSecrets__Key`, tentýž jako u hesel pošty), v aplikaci se
 nezobrazuje a nejde ho přečíst ani přes REST API nebo AI asistenta. Je ale **součástí databáze, a tedy i jejích záloh**. Zálohu
 proto chraňte jako ostatní údaje, viz [Zálohy](/dokumentace/zalohy/). Obnovíte-li zálohu bez klíče instance, aplikace
-secret nepřečte a přihlášení přes Google vypne místo toho, aby selhávalo; nastavíte ho znovu.
+secret nepřečte a přihlášení přes Google vypne místo toho, aby selhávalo. Stránka **Přihlášení rodičů** pak upozorní, že
+je potřeba secret zadat znovu: vložte ho do pole **Client secret** a uložte.
 
 Chybí-li klíč k tajným údajům úplně, stránka to řekne a přihlášení nastavit nejde. Klíč si instance při prvním spuštění
 sama vytvoří, doplnit ho musí správce serveru jen u instalace, kde byl odstraněn.
