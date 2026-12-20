@@ -708,8 +708,9 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
   `RecentSignIn` (15 minut, `auth_time`) místo hesla; `ResetPasswordAsync` smaže `ExternalLogin` účtu v uložení nového hesla. Výmaz účtu
   smaže jeho propojení i žádosti, retence žádosti den po vypršení; fragment `#ticket=` z přesměrování maskuje `RequestPathRedaction`.
 - **Přístupové klíče** (`Infrastructure/Passkeys`, knihovna Fido2NetLib, balíček `Fido2`): relying party je frontend, RP ID = host
-  `Frontend:BaseUrl`, jediný origin = jeho origin, jméno = krátký název značky instance, jinak název, jinak „Přihlášky“ (nikdy „Tabormat“),
-  obřad 5 minut. Nic se nenastavuje; demo klíče nenabízí. Volby chtějí jen ES256 (-7) a RS256 (-257), `residentKey: required` (přihlášení bez
+  `Frontend:BaseUrl`, jediný origin = jeho origin (oba v ASCII, mezinárodní doménu v Punycode jako prohlížeč), jméno = krátký název značky
+  instance, jinak název, jinak „Přihlášky“ (nikdy „Tabormat“), obřad 5 minut. Nic se nenastavuje; demo klíče nenabízí. Volby chtějí jen
+  ES256 (-7) a RS256 (-257), `residentKey: required` (přihlášení bez
   e-mailu), `userVerification: preferred` a atestaci `none`; user handle je 16 bajtů id účtu. Každý start uloží `PasskeyChallenge` (hash id
   žádosti, volby `ToJson`), dokončení ho spotřebuje podmíněným `UPDATE` (druh, účet u registrace, nepoužitý, neprošlý). Odpověď prohlížeče
   nejdřív přečte `PasskeyKeyCheck` (`System.Formats.Cbor`, striktní režim jako knihovna): registrace jen s atestací `none` nebo `packed` bez

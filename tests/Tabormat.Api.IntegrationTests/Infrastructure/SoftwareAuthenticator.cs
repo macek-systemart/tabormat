@@ -8,7 +8,8 @@ using System.Text.Json.Nodes;
 namespace Tabormat.Api.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// A WebAuthn authenticator in software for the tests of passkeys: one discoverable credential with an ECDSA P-256 key (ES256). It answers the options the API
+/// A WebAuthn authenticator in software for the tests of passkeys: one discoverable credential with an ECDSA P-256 key (ES256), or an RSA key (RS256, as
+/// Windows Hello) when <see cref="RsaKey"/> is set. It answers the options the API
 /// gives the browser the way a browser and an authenticator do: <c>clientDataJSON</c> with the challenge, the origin and the type, the authenticator data with
 /// the hash of the RP ID, the flags and the counter (and, at the registration, the attested credential data with the COSE key), the attestation object in CBOR
 /// with the format <c>none</c>, and assertions signed over the authenticator data and the hash of the client data (DER, as authenticators sign). The JSON is
@@ -26,6 +27,9 @@ public sealed class SoftwareAuthenticator : IDisposable
     private const byte AttestedCredentialData = 0x40;
 
     public ECDsa Key { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    /// <summary>An RSA key instead of <see cref="Key"/>: the credential is RS256.</summary>
+    public RSA? RsaKey { get; init; }
 
     public byte[] CredentialId { get; init; } = RandomNumberGenerator.GetBytes(32);
 
@@ -45,7 +49,7 @@ public sealed class SoftwareAuthenticator : IDisposable
         var options = JsonNode.Parse(optionsJson)!;
         UserHandle = Base64Url.DecodeFromChars(options["user"]!["id"]!.GetValue<string>());
         var clientData = ClientData(type, options["challenge"]!.GetValue<string>(), origin);
-        var key = coseKey ?? CoseEs256(Key);
+        var key = coseKey ?? (RsaKey is not null ? CoseRs256(RsaKey) : CoseEs256(Key));
 
         var authData = new List<byte>();
         authData.AddRange(SHA256.HashData(Encoding.UTF8.GetBytes(rpId)));
@@ -127,7 +131,9 @@ public sealed class SoftwareAuthenticator : IDisposable
         }
 
         byte[] signed = [.. authData, .. SHA256.HashData(clientData)];
-        var signature = (signer ?? Key).SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        var signature = signer is null && RsaKey is not null
+            ? RsaKey.SignData(signed, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            : (signer ?? Key).SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         var response = new JsonObject
         {
             ["clientDataJSON"] = Base64Url.EncodeToString(clientData),
@@ -170,6 +176,24 @@ public sealed class SoftwareAuthenticator : IDisposable
         return cose.Encode();
     }
 
+    /// <summary>The COSE key (RSA, RS256) of <paramref name="key"/>: the modulus under -1, the exponent under -2.</summary>
+    public static byte[] CoseRs256(RSA key)
+    {
+        var parameters = key.ExportParameters(false);
+        var cose = new CborWriter(CborConformanceMode.Lax);
+        cose.WriteStartMap(4);
+        cose.WriteInt32(1);
+        cose.WriteInt32(3);
+        cose.WriteInt32(3);
+        cose.WriteInt32(-257);
+        cose.WriteInt32(-1);
+        cose.WriteByteString(parameters.Modulus!);
+        cose.WriteInt32(-2);
+        cose.WriteByteString(parameters.Exponent!);
+        cose.WriteEndMap();
+        return cose.Encode();
+    }
+
     /// <summary>An Ed25519 key (COSE OKP, EdDSA): the kind the instance refuses before the library reads it. Random bytes, nothing is ever signed with it.</summary>
     public static byte[] CoseEd25519()
     {
@@ -197,5 +221,9 @@ public sealed class SoftwareAuthenticator : IDisposable
         return bytes;
     }
 
-    public void Dispose() => Key.Dispose();
+    public void Dispose()
+    {
+        Key.Dispose();
+        RsaKey?.Dispose();
+    }
 }

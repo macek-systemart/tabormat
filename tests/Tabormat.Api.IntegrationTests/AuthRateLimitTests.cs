@@ -94,6 +94,24 @@ public class AuthRateLimitTests
         Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
     }
 
+    // The anonymous ceremony of a passkey sign-in shares the "auth" limit per client network: its start stores a challenge, its end checks a signature.
+    [TestCase("/api/auth/passkey/options", "203.0.113.60")]
+    [TestCase("/api/auth/passkey/complete", "203.0.113.61")]
+    public async Task PasskeySignIn_IsRateLimitedPerClientIp(string path, string ip)
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TabormatApiFactory.ClientIpHeader, ip);
+        var body = new PasskeySignInRequest { RequestId = "neplatna-zadost", AssertionJson = "{}" };
+
+        for (var i = 0; i < 3; i++)
+        {
+            var allowed = await client.PostAsJsonAsync(path, body);
+            Assert.That(allowed.StatusCode, Is.Not.EqualTo(HttpStatusCode.TooManyRequests));
+        }
+        var blocked = await client.PostAsJsonAsync(path, body);
+        Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+    }
+
     [Test]
     public async Task Health_IsAvailable()
     {

@@ -62,10 +62,10 @@ public class PasskeyTests
         client.PostAsJsonAsync("/api/account/passkeys", new PasskeyRegisterRequest { RequestId = started.RequestId, AttestationJson = attestationJson, Name = name });
 
     /// <summary>A parent with a passkey on the authenticator (registered through the API).</summary>
-    private async Task<(ApiSession Parent, SoftwareAuthenticator Authenticator, PasskeyResponse Passkey)> ParentWithPasskeyAsync(bool counts = false)
+    private async Task<(ApiSession Parent, SoftwareAuthenticator Authenticator, PasskeyResponse Passkey)> ParentWithPasskeyAsync(bool counts = false, bool rsa = false)
     {
         var parent = await _factory.RegisterParentAsync();
-        var authenticator = new SoftwareAuthenticator { Counts = counts };
+        var authenticator = new SoftwareAuthenticator { Counts = counts, RsaKey = rsa ? RSA.Create(2048) : null };
         var started = await StartRegistrationAsync(parent.Client);
         var registered = await FinishRegistrationAsync(parent.Client, started, authenticator.Register(started.OptionsJson));
         Assert.That(registered.StatusCode, Is.EqualTo(HttpStatusCode.OK), await registered.Content.ReadAsStringAsync());
@@ -171,16 +171,30 @@ public class PasskeyTests
         var session = (await signIn.Content.ReadFromJsonAsync<LoginResponse>())!;
         var signedIn = await MethodsAsync(Bearer(_factory, session.Token));
         var stored = await _factory.WithDbAsync(db => db.PasskeyCredentials.SingleAsync(c => c.Id == passkey.Id));
+        var refreshed = await _factory.CreateClient().PostAsJsonAsync("/api/auth/refresh", new RefreshTokenRequest { RefreshToken = session.RefreshToken });
         Assert.Multiple(() =>
         {
             Assert.That(session.UserId, Is.EqualTo(parent.UserId));
-            Assert.That(session.RefreshToken, Is.Not.Empty);
+            Assert.That(refreshed.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the session of the passkey was saved");
             Assert.That(signedIn.RecentSignIn, Is.True, "a sign-in with a passkey is a sign-in (auth_time)");
             Assert.That(signedIn.Passkeys.Single().LastUsedAt, Is.EqualTo(_time.GetUtcNow().UtcDateTime).Within(TimeSpan.FromSeconds(1)));
             Assert.That(stored.CredentialId, Is.EqualTo(authenticator.CredentialId));
             Assert.That(stored.Transports, Is.EqualTo(new[] { "internal", "hybrid" }));
             Assert.That(stored.IsBackupEligible, Is.True);
         });
+    }
+
+    // RS256 is the key of Windows Hello: an RSA key registers and signs in like an ES256 one, and loads no libsodium either.
+    [Test]
+    public async Task Register_ThenSignIn_WithAnRs256Key()
+    {
+        var (parent, authenticator, _) = await ParentWithPasskeyAsync(rsa: true);
+
+        var signIn = await SignInAsync(authenticator);
+
+        Assert.That(signIn.StatusCode, Is.EqualTo(HttpStatusCode.OK), await signIn.Content.ReadAsStringAsync());
+        Assert.That((await signIn.Content.ReadFromJsonAsync<LoginResponse>())!.UserId, Is.EqualTo(parent.UserId));
+        Assert.That(NativeModules(), Has.None.Contains("sodium"));
     }
 
     [Test]
@@ -505,7 +519,7 @@ public class PasskeyTests
         var started = await StartSignInAsync();
 
         await AssertSignInRefused(await CompleteSignInAsync(started, authenticator.Assert(started.OptionsJson, withAttestedData: true)));
-        Assert.That(_logs.Logs.Select(l => l.Message), Has.Some.Contains("sign-in with a passkey was refused before its verification"));
+        Assert.That(_logs.Logs.Select(l => l.Message), Has.Some.Contains("sign-in with a passkey was refused before its verification: attested credential data in an assertion"));
         Assert.That(NativeModules(), Has.None.Contains("sodium"));
     }
 

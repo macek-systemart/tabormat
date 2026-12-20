@@ -79,7 +79,7 @@ public sealed class PasskeyService(
         var existing = await db.PasskeyCredentials.AsNoTracking().Where(c => c.UserId == userId)
             .Select(c => new { c.CredentialId, c.Transports }).ToListAsync(cancellationToken);
         var brand = await branding.GetAsync(cancellationToken);
-        var options = Fido2For(brand.ShortName ?? brand.Name ?? NeutralName).RequestNewCredential(new RequestNewCredentialParams
+        var options = Fido2For(RelyingPartyName(brand)).RequestNewCredential(new RequestNewCredentialParams
         {
             User = new Fido2User { Id = UserHandle(userId), Name = user.Email, DisplayName = user.Email },
             // The authenticator already holding a passkey of this account says so instead of making a second one.
@@ -274,14 +274,28 @@ public sealed class PasskeyService(
     /// <summary>The user handle of an account: the 16 bytes of its id (no personal data); <c>new Guid(bytes)</c> reads it back.</summary>
     public static byte[] UserHandle(Guid userId) => userId.ToByteArray();
 
+    /// <summary>
+    /// The relying party of the instance: the host of the frontend as the RP ID and its origin as the only one, both in ASCII (an international domain in
+    /// Punycode), the form browsers hash and send.
+    /// </summary>
+    public static (string Id, string Origin) RelyingParty(string frontendBaseUrl)
+    {
+        var baseUrl = new Uri(frontendBaseUrl);
+        var host = baseUrl.IdnHost;
+        return (host, baseUrl.IsDefaultPort ? $"{baseUrl.Scheme}://{host}" : $"{baseUrl.Scheme}://{host}:{baseUrl.Port}");
+    }
+
+    /// <summary>The name the authenticator shows next to the passkey: the brand of the instance, never the name of the software.</summary>
+    public static string RelyingPartyName(BrandInfo brand) => brand.ShortName ?? brand.Name ?? NeutralName;
+
     private IFido2 Fido2For(string relyingPartyName)
     {
-        var baseUrl = new Uri(frontend.Value.BaseUrl);
+        var (id, origin) = RelyingParty(frontend.Value.BaseUrl);
         return new Fido2(new Fido2Configuration
         {
-            RPID = baseUrl.Host,
+            RPID = id,
             RPName = relyingPartyName,
-            Origins = new HashSet<string> { baseUrl.GetLeftPart(UriPartial.Authority) },
+            Origins = new HashSet<string> { origin },
             Timeout = (uint)PasskeyChallenge.Lifetime.TotalMilliseconds,
         });
     }
