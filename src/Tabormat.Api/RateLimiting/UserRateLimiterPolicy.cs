@@ -33,6 +33,14 @@ public static class PasskeyRateLimits
     public const string RegisterError = "Přidáváte přístupové klíče příliš rychle. Zkuste to znovu za chvíli.";
 }
 
+/// <summary>The linking of a Google account a parent starts: every start stores a one-time request on the server and reads the secret of the Google client.</summary>
+public static class GoogleLinkRateLimits
+{
+    public const string Start = "google-link-start";
+
+    public const string StartError = "Propojení s Googlem zkoušíte příliš rychle. Zkuste to znovu za chvíli.";
+}
+
 /// <summary>
 /// A rate limit of a signed-in user (the budget belongs to the account, which cannot be changed, not to an address, which can), whose refusal is
 /// <c>429</c> with <c>{ "error": "…" }</c> in Czech like the refusals of the services, and <c>Retry-After</c> where the limiter knows it. The limiter

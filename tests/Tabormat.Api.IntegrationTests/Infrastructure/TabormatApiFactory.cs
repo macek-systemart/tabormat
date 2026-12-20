@@ -130,6 +130,7 @@ public class TabormatApiFactory : WebApplicationFactory<Program>
             ["RateLimiting:InboxDownloadConcurrency"] = "1000",
             ["RateLimiting:ApplicationFileUploadPermitLimit"] = "1000",
             ["RateLimiting:PasskeyRegisterPermitLimit"] = "1000",
+            ["RateLimiting:GoogleLinkStartPermitLimit"] = "1000",
             ["RateLimiting:ApiKeyPermitLimit"] = "100000",
             ["Mcp:AuthorizePermitLimit"] = "1000",
             ["Mcp:TokenPermitLimit"] = "1000",

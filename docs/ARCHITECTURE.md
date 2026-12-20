@@ -102,6 +102,7 @@ uživatele. `UtcDateTimeModelBinderProvider`: DateTime bez offsetu = UTC.
 |---|---|---|
 | `auth` (síť) | 10 / min | `register`, `verify-email`, `resend-code`, `login`, `forgot-password`, `reset-password[/validate]`, `google/start`, `google/callback`, `google/complete`, `passkey/options`, `passkey/complete` |
 | `passkey-register` (uživatel) | 10 / 15 min | `POST api/account/passkeys/options` (každý start drží obřad na serveru) |
+| `google-link-start` (uživatel) | 10 / 15 min | `POST api/account/external-logins/google` (každý start uloží jednorázovou žádost a přečte secret klienta) |
 | `password-check` (uživatel) | 5 / 15 min, sdílený | `change-password`, `DELETE api/account`, `POST api/api-keys` |
 | `application-file-upload`, `inbox-reply` (uživatel) | 30 / h | „Další soubory“; odeslání odpovědi ze schránky |
 | `inbox-download` (uživatel) | souběžnost 6 | přílohy a zdroj zprávy |
@@ -842,6 +843,7 @@ E-maily odesílá API samo, bez brokeru a bez samostatného workeru; jediná fro
 | `RateLimiting__AuthPermitLimit` | auth endpointy za minutu na IP (10) |
 | `RateLimiting__PasswordCheckPermitLimit` | změna hesla a výmaz účtu za 15 min na uživatele (5) |
 | `RateLimiting__PasskeyRegisterPermitLimit` | začátky přidání přístupového klíče za 15 min na uživatele (10) |
+| `RateLimiting__GoogleLinkStartPermitLimit` | začátky propojení s Googlem za 15 min na uživatele (10) |
 | `RateLimiting__SmtpTestPermitLimit` | testy vlastního SMTP pořadatele za 10 min na uživatele (5) |
 | `RateLimiting__MailboxTestPermitLimit` | testy a „Stáhnout hned“ vlastní schránky za 10 min na uživatele (10) |
 | `RateLimiting__ApplicationFileUploadPermitLimit` | soubory přidané k přihlášce za hodinu na uživatele (30) |

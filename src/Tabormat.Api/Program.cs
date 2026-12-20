@@ -147,6 +147,7 @@ try
     var inboxDownloadConcurrency = builder.Configuration.GetValue("RateLimiting:InboxDownloadConcurrency", 6);
     var applicationFileUploadPermitLimit = builder.Configuration.GetValue("RateLimiting:ApplicationFileUploadPermitLimit", 30);
     var passkeyRegisterPermitLimit = builder.Configuration.GetValue("RateLimiting:PasskeyRegisterPermitLimit", 10);
+    var googleLinkStartPermitLimit = builder.Configuration.GetValue("RateLimiting:GoogleLinkStartPermitLimit", 10);
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -206,6 +207,9 @@ try
         // The start of the registration of a passkey keeps a ceremony on the server: 10 per 15 minutes of one parent, apart from the budget of the passwords.
         options.AddPolicy(PasskeyRateLimits.Register, UserRateLimiterPolicy.FixedWindow(
             PasskeyRateLimits.Register, passkeyRegisterPermitLimit, TimeSpan.FromMinutes(15), PasskeyRateLimits.RegisterError));
+        // The start of linking a Google account stores a one-time request and reads the client secret: 10 per 15 minutes of one parent, the same as the passkey.
+        options.AddPolicy(GoogleLinkRateLimits.Start, UserRateLimiterPolicy.FixedWindow(
+            GoogleLinkRateLimits.Start, googleLinkStartPermitLimit, TimeSpan.FromMinutes(15), GoogleLinkRateLimits.StartError));
         // The anonymous OAuth endpoints of the MCP sign-in (D-108): by the network of the client, limits from Mcp:*PermitLimit.
         OAuthRateLimits.AddPolicies(options);
         // The trial organizations of the public demo, by the network of the visitor; outside a demo nothing is counted.
