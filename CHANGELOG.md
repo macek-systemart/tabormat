@@ -6,6 +6,34 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Upozornění
+
+- Přihlášení rodičů přes Google nastavuje pořadatel v aplikaci na stránce „Přihlášení rodičů“, ne v `.env`: potřebuje
+  vlastní projekt v Google Cloud Console a vloží z něj Client ID a Client secret. Postup je v návodu na webu. Dokud to
+  neudělá, aplikace se chová jako dřív.
+- Client secret se ukládá zašifrovaný klíčem instance (`MailSecrets__Key`, tentýž jako u hesel pošty), a je proto i v zálohách
+  databáze. Obnovíte-li zálohu bez klíče, přihlášení přes Google se vypne a pořadatel ho nastaví znovu.
+- Aktualizace přidá do databáze nové tabulky a sloupce (nastavení Googlu, propojení účtů, přístupové klíče, úvodní stránku
+  pořadatele). Data se nemění a stávající účty si ponechají svá hesla.
+
+### Přidáno
+
+- Režim jedné akce: na záložce „Úvodní stránka“ v profilu pořadatel zapne, aby úvodní stránka a katalog rodiče ukázaly místo
+  hledání a filtrů kartu jedné akce, nebo jeho text a odkaz na web, dokud žádná akce není. Akci vybere aplikace: nejbližší
+  vypsanou, která neskončila (otevřená nebo naplánovaná registrace, nebo už s přihláškou). Seznam akcí pro REST API a AI
+  asistenta se nemění. Ve výchozím stavu je režim vypnutý.
+- Detail akce s naplánovaným otevřením registrace říká, kdy se přihlášky otevřou, místo „Registrace uzavřena“.
+- Rodič se přihlásí a zaregistruje svým účtem Google („Pokračovat přes Google“ na přihlášení, registraci a v přihlášce dítěte).
+  Účet založený přes Google nemá heslo: první heslo si nastaví v „Heslo a účet“, kde karta „Přihlašovací metody“ i propojuje
+  a odpojuje Google. Propojení Googlu a přidání přístupového klíče chtějí přihlášení z posledních 15 minut, jinak nabídne
+  aplikace „Přihlásit se znovu“. Stejně se potvrzuje u účtu bez hesla první heslo, smazání účtu a souhlas s AI aplikací
+  (účet s heslem je potvrzuje heslem). Obnova hesla e-mailem Google odpojí. Účty pořadatelů se přes Google nepřihlašují.
+- Rodič se přihlásí přístupovým klíčem (otisk prstu, obličej nebo zámek obrazovky) bez e-mailu a hesla. Klíč přidá a smaže
+  v „Heslo a účet“, tlačítko „Přihlásit se přístupovým klíčem“ je na přihlášení i v přihlášce dítěte. Obnova hesla klíče smaže,
+  změna hesla je nechá. Google ani přístupové klíče ukázka nenabízí.
+- Návod na webu popisuje nové přihlašování, režim jedné akce a nastavení Googlu krok za krokem a všechny jeho obrázky jsou
+  znovu pořízené z aplikace.
+
 ### Změněno
 
 - Aplikace v obrazovkách, hláškách a e-mailech pořadateli nemluví o sobě názvem produktu, ale „aplikace“; název

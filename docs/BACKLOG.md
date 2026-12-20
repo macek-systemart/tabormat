@@ -2,7 +2,7 @@
 
 Jen otevřené chyby, odložené funkce a technický dluh; hotová nebo zrušená položka se maže. Otázka k produktu je řádek s defaultem v příslušné sekci. Plánované balíky po 1.0 jsou v `docs/ROADMAP.md`; bezpečnostní problémy se hlásí soukromě podle `SECURITY.md`.
 Formát řádku: `- **B-nnn** — co je potřeba nebo otázka (jedna věta). Default: co platí, dokud se nerozhodne.`
-Další volné číslo: B-568 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
+Další volné číslo: B-570 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
 
 ## Chyby
 
@@ -35,6 +35,8 @@ Další volné číslo: B-568 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-564** — Náhled šablony e-mailu bez přihlášky ukazuje `[childName] [childSurname]` místo ukázkového jména (`EmailTemplateRendererService.BuildPreviewVariables`); doplnit smyšlené jméno jako u ostatních proměnných (s tím upravit kapitolu návodu `poradatel/sablony-emailu`). Default: beze změny.
 - **B-565** — Změny přihlášky uložené najednou mají v historii stejný čas a náhodné pořadí (`ApplicationChangeRepository` řadí jen podle `ChangedAt`); doplnit druhé kritérium řazení. Default: beze změny.
 - **B-567** — Připojení AI asistenta v prohlížeči s propadlým přihlášením: ukončení staré relace při načtení zahodí i žádost, se kterou uživatel právě přišel, takže po přihlášení stránka `/pripojeni-ai` řekne „Není co schvalovat“ a připojení musí začít znovu. Default: žádost z adresy právě načtené stránky nemazat, starší mazat dál.
+- **B-568** — „Přihlásit se znovu“ na stránce souhlasu s AI aplikací (účet bez hesla, přihlášení starší 15 minut) odhlásí a zahodí i rozhodovanou žádost, takže po přihlášení se musí připojení začít v AI aplikaci znovu (stránka to říká); nést žádost přes nové přihlášení, spolu s B-567. Default: beze změny, uživatel začne připojení znovu.
+- **B-569** — Stránka `/auth/change-password` má titulek a drobečkovou navigaci „Změna hesla“, i když ji rodič otevřel z položky „Heslo a účet“ a účet bez hesla má nadpis „Heslo a účet“ (`ChangePassword.razor`, `AppShell.razor`); sjednotit titulek s nadpisem. Default: beze změny, kosmetická vada.
 
 ## Odložené funkce
 
