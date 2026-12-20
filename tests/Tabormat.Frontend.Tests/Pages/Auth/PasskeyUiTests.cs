@@ -375,6 +375,24 @@ public class PasskeyUiTests
         });
     }
 
+    // UX review 2026-12: the message of the last attempt stayed on screen after the parent closed the form with "Zrušit".
+    [Test]
+    public void Account_CancellingTheForm_TakesTheMessageOfTheLastAttemptAway()
+    {
+        BrowserAnswers("create", "exists", null);
+        var cut = RenderAccount(Parent(true, Passkey("Telefon")));
+        cut.Find("[data-passkey-add-open]").Click();
+        cut.Find("[data-passkey-form]").Submit();
+
+        cut.FindAll("[data-passkey-form] button").Single(b => b.TextContent.Trim() == "Zrušit").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-passkey-form]"), Is.Empty);
+            Assert.That(cut.FindAll("[data-sign-in-method='passkeys'] [data-sign-in-methods-error]"), Is.Empty);
+        });
+    }
+
     [Test]
     public void Account_ARefusedPasskey_SaysWhy()
     {

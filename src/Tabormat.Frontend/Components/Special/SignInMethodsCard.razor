@@ -212,7 +212,7 @@
                                 <button type="submit" class="@PrimaryButtonClass" disabled="@_busy" data-passkey-add>
                                     @(_busy ? "Čekám na přístupový klíč…" : "Přidat")
                                 </button>
-                                <button type="button" class="@SecondaryButtonClass" disabled="@_busy" @onclick="ClosePasskey">Zrušit</button>
+                                <button type="button" class="@SecondaryButtonClass" disabled="@_busy" @onclick="CancelPasskey">Zrušit</button>
                             </div>
                         </EditForm>
                     </div>
@@ -461,6 +461,13 @@
     {
         _addingPasskey = true;
         _focusPending = FocusTarget.PasskeyForm;
+    }
+
+    // Cancelled by the parent: a message of the last attempt (e.g. this device already has a key) goes with the form.
+    private void CancelPasskey()
+    {
+        _passkeyError = null;
+        ClosePasskey();
     }
 
     private void ClosePasskey()

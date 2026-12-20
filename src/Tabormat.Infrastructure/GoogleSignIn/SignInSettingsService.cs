@@ -30,7 +30,7 @@ public sealed class SignInSettingsService(
 
     public const string ClientSecretRequiredText = "Vyplňte Client secret.";
 
-    public const string ClientSecretUnreadableText = "Uložený Client secret nejde přečíst, protože se změnil klíč instance. Zadejte Client secret znovu.";
+    public const string ClientSecretUnreadableText = "Uložený Client secret nejde přečíst, protože se změnil klíč instance. Zadejte Client secret znovu; když ho už nemáte, vytvořte v Google Cloud Console u klienta nový.";
 
     public const string ClientSecretTooLongText = "Client secret je příliš dlouhý. Zkopírujte ho z Google Cloud Console.";
 
