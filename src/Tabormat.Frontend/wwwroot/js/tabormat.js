@@ -209,6 +209,12 @@ window.Tabormat = {
     }
 };
 
+// On desktop the sidebar stops covering the page, so the main content must no longer be inert.
+window.addEventListener('resize', function () {
+    var close = document.querySelector('[data-sidebar-close]');
+    if (close && !close.getClientRects().length) close.click();
+});
+
 // Modal dialogs: every [role=dialog][aria-modal=true] that appears in the DOM (Modal component or a page's own
 // dialog markup) gets focus on open, a Tab/Shift+Tab cycle that stays inside, Escape and focus back on the
 // control that opened it. Escape clicks the dialog's dismiss control: [data-dialog-dismiss], the "Zavřít"
@@ -272,9 +278,10 @@ window.Tabormat = {
     }
 
     document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab' && e.key !== 'Escape') return;
         var top = topDialog();
-        if (!top) return;
-        var dialog = top.dialog;
+        var dialog = top ? top.dialog : document.querySelector('[data-sidebar-close]')?.closest('aside');
+        if (!dialog) return;
         if (e.key === 'Tab') {
             var items = focusables(dialog);
             if (items.length === 0) { e.preventDefault(); dialog.focus(); return; }
@@ -283,7 +290,7 @@ window.Tabormat = {
             if (!dialog.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
             else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
             else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
-        } else if (e.key === 'Escape') {
+        } else if (top) {
             if (dialog.getAttribute('data-dialog-escape') === 'component' && dialog.contains(document.activeElement)) return;
             var dismiss = dismissControl(dialog);
             if (dismiss && !dismiss.disabled) { e.preventDefault(); dismiss.click(); }

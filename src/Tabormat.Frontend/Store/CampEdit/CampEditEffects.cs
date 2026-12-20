@@ -37,7 +37,7 @@ public class CampEditEffects
         try
         {
             var camp = await _apiClient.GetCampDetailAsync(action.CampId);
-            dispatcher.Dispatch(new SetEditCampPhotoUrlAction(camp.PhotoUrl));
+            dispatcher.Dispatch(new SetEditCampPhotoUrlAction(camp.PhotoUrl, camp.Media, action.CampId));
         }
         catch (Exception)
         {

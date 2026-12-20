@@ -125,6 +125,8 @@ public class ApplicationLogisticsResponse
 /// </summary>
 public class UpdateApplicationLogisticsRequest
 {
+    public Guid? DraftProfileId { get; set; }
+
     public Guid? OutboundOptionId { get; set; }
 
     public bool OutboundOwnTransport { get; set; }

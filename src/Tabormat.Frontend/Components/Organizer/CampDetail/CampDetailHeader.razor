@@ -78,7 +78,7 @@
 
             @* What still blocks opening the registration (B-027): with the toggle, so a refused opening lists everything at
                once instead of one toast. *@
-            @if (!Camp.IsRegistrationOpen)
+            @if (!TeamMember && !Camp.IsRegistrationOpen)
             {
                 <div class="mt-4">
                     <RegistrationReadinessBox Readiness="Readiness" Announce="AnnounceReadiness" Lead="@ReadinessLead" />
@@ -125,18 +125,24 @@
                     </div>
                 }
             </div>
-            <button type="button"
-                    class="col-span-2 flex items-center justify-center rounded-lg h-10 px-5 bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
-                    disabled="@_isDownloadingPoster"
-                    @onclick="HandleDownloadPoster">
-                <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">picture_as_pdf</span>
-                @(_isDownloadingPoster ? "Stahování..." : "Stáhnout plakát")
-            </button>
+            @if (!TeamMember)
+            {
+                <button type="button"
+                        class="col-span-2 flex items-center justify-center rounded-lg h-10 px-5 bg-bg-input border border-border text-text-primary text-sm font-medium hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                        disabled="@_isDownloadingPoster"
+                        @onclick="HandleDownloadPoster">
+                    <span class="material-symbols-outlined mr-2 text-[18px]" aria-hidden="true">picture_as_pdf</span>
+                    @(_isDownloadingPoster ? "Stahování..." : "Stáhnout plakát")
+                </button>
+            }
         </div>
     </div>
 </div>
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     [Parameter, EditorRequired]
     public CampDetailResponse Camp { get; set; } = null!;
 

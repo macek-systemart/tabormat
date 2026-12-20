@@ -16,6 +16,7 @@ namespace Tabormat.Api.Controllers;
 [ApiController]
 public class ApplicationLogisticsController(IApplicationLogisticsService logistics, ICurrentUserService currentUser) : ControllerBase
 {
+    [AllowTeam]
     [HttpGet("api/Applications/{applicationId}/logistics")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Doprava a vyzvedávání dítěte")]
     [Authorize]
@@ -33,6 +34,7 @@ public class ApplicationLogisticsController(IApplicationLogisticsService logisti
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPut("api/Applications/{applicationId}/logistics")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit dopravu a vyzvedávání dítěte")]
     [Authorize]
@@ -86,6 +88,7 @@ public class ApplicationLogisticsController(IApplicationLogisticsService logisti
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost("api/Applications/{applicationId}/early-pickup/confirm")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Potvrdit dřívější vyzvednutí dítěte")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

@@ -30,6 +30,10 @@ public interface IEmailVerificationService
     /// </summary>
     Task<bool> TrySendCodeAsync(User user, CancellationToken cancellationToken = default);
 
+    /// <summary>Only for a recently signed-in, verified parent. The code is bound to the contact address and cannot verify a registration.</summary>
+    Task<bool> TrySendContactCodeAsync(User user, string address, CancellationToken cancellationToken = default);
+    Task<VerificationCodeCheck> CheckContactCodeAsync(User user, string address, string code, CancellationToken cancellationToken = default);
+
     /// <summary>„Účet s tímto e-mailem už máte“ with links to sign in and to reset the password.</summary>
     Task SendExistingAccountNoticeAsync(User user, CancellationToken cancellationToken = default);
 

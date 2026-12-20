@@ -48,7 +48,7 @@ public class ToastAcrossLayoutsTests
         _ctx.Services.AddScoped<IApiErrorHandler, ApiErrorHandler>();
 
         // Real Fluxor store, but only the features the layouts read (no effects, so no API/storage dependencies).
-        _ctx.Services.AddFluxor(options => options.ScanTypes(typeof(UIState), typeof(AuthState), typeof(CampDetailState), typeof(CatalogState), typeof(InboxState)));
+        _ctx.Services.AddFluxor(options => options.ScanTypes(typeof(UIState), typeof(AuthState), typeof(AuthReducers), typeof(CampDetailState), typeof(CatalogState), typeof(InboxState)));
 
         // Pages that fetch or call the API on load get inert doubles; the facts of the instance stay unknown (the fake throws, the read is silent).
         _ctx.Services.AddScoped<ITabormatApiClient, FakeTabormatApiClientBase>();
@@ -74,7 +74,9 @@ public class ToastAcrossLayoutsTests
     private IRenderedComponent<App> RenderAppAt(string relativeUrl)
     {
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo(relativeUrl);
-        return _ctx.Render<App>();
+        var cut = _ctx.Render<App>();
+        _ctx.Services.GetRequiredService<IDispatcher>().Dispatch(new AuthStoreInitializedAction());
+        return cut;
     }
 
     private INotificationService Notifications => _ctx.Services.GetRequiredService<INotificationService>();

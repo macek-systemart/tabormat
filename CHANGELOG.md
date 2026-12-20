@@ -6,6 +6,20 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
+### Přidáno
+
+- Majitel organizace může pozvat další lidi do týmu. Vedoucí spravuje akce a odeslané přihlášky, náhled vidí seznam akcí s počty. Finance, schránka, exporty, přístupy a nastavení zůstávají majiteli.
+- Rodič může uložit profil dítěte a údaje prvního zástupce. V nové přihlášce vybere dítě, zkontroluje převzaté odpovědi a znovu udělí souhlasy. Staré přihlášky se nemění.
+- Běžné zprávy od pořadatele může rodič dostávat na jinou ověřenou adresu s volitelnou kopií na účet. Výzvy, nabídky míst, faktury a zabezpečení dál chodí na přihlašovací adresu.
+- Rodičovský katalog má filtry Rezervované a Přihlášené. V detailu přihlášky jsou aktuální vyplněné údaje, PDF ke stažení a samostatné pokyny s přílohami. Dokumenty lze také vyfotit telefonem.
+- Akce má veřejnou galerii až deseti fotek s volbou titulní fotky a volitelný vlastní plakát. Dosavadní fotografie zůstane titulní, generování plakátu se nemění.
+
+### Změněno
+
+- Průvodce ukazuje věk k prvnímu dni akce i bez věkových limitů. Výpočet pro děti narozené 29. února je stejný v přihlášce a u pořadatele. U pojišťovny mimo seznam lze zadat vlastní název.
+
 ## [1.2.1] - 2026-12-20
 
 ### Změněno

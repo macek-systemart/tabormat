@@ -53,6 +53,19 @@ public class TabormatApiClientUploadTests
         "{\"documentId\":\"00000000-0000-0000-0000-000000000000\",\"applicationId\":\"11111111-2222-3333-4444-555555555555\",\"requiredDocumentId\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"fileName\":\"a.pdf\",\"status\":\"PendingReview\"}";
 
     [Test]
+    public async Task UploadDocumentAsync_SendsDraftIdentityInTheFormOnly()
+    {
+        var (client, handler) = CreateClient(UploadedJson);
+        using var file = Pdf("a.pdf");
+        var profile = Guid.NewGuid();
+        await client.UploadDocumentAsync(ApplicationId, requiredDocumentId: RequiredDocumentId, file: file, draftProfileId: profile, draftOnly: true);
+        var request = handler.Requests.Single();
+        Assert.That(request.Uri!.Query, Is.Empty);
+        Assert.That(request.Fields["draftProfileId"], Is.EqualTo(profile.ToString()));
+        Assert.That(request.Fields["draftOnly"], Is.EqualTo("true").IgnoreCase);
+    }
+
+    [Test]
     public async Task UploadDocumentAsync_WithoutIssueDate_SendsNoDateParameter()
     {
         var (client, handler) = CreateClient(UploadedJson);

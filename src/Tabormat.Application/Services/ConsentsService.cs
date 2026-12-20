@@ -9,6 +9,7 @@ namespace Tabormat.Application.Services;
 
 public class ConsentsService : IConsentsService
 {
+    private readonly TeamAccess? _team;
     public const string OrganizerPolicyMissingError = "Pořadatel nemá zveřejněné zásady ochrany osobních údajů.";
 
     public const string OrganizerPolicyChangedError =
@@ -49,8 +50,10 @@ public class ConsentsService : IConsentsService
         IApplicationConsentsRepository consentsRepository,
         IOrganizerPrivacyPolicyRepository privacyPolicyRepository,
         IOrganizerConsentTextsRepository consentTextsRepository,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _consentsRepository = consentsRepository;
         _privacyPolicyRepository = privacyPolicyRepository;
@@ -72,7 +75,7 @@ public class ConsentsService : IConsentsService
         }
 
         // Neodeslaný draft vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Nemáte oprávnění zobrazit tuto přihlášku.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team), "Nemáte oprávnění zobrazit tuto přihlášku.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

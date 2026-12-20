@@ -81,7 +81,10 @@ public class Camp
     /// </summary>
     public DateTime? ParentEditDeadline { get; set; }
 
+    /// <summary>Path of the cover in Photos, also read by the catalog and the generated poster without loading the gallery.</summary>
     public string? PhotoPath { get; set; }
+    public List<CampPhoto> Photos { get; } = [];
+    public string? CustomPosterPath { get; set; }
 
     public DateTime CreatedAt { get; set; }
 

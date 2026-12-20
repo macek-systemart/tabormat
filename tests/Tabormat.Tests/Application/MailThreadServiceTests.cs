@@ -397,6 +397,41 @@ public class MailThreadServiceTests
     // ---------- related threads: a hint, never a connection ----------
 
     [Test]
+    public async Task ContactDelivery_RecognizesOnlyItsRecipient_WithoutLinkingFamiliesOrDisclosingTheContact()
+    {
+        const string contact = "shared@example.test";
+        const string subject = "Výprava";
+        async Task<ApplicationEmailLog> SendAsync(CampApplication application)
+        {
+            var log = SentEmailLog.Create(application.Id, new EmailMessage { Subject = subject, To = contact },
+                ApplicationEmailType.Custom, At(8), _f.OwnerUserId, mailTarget: ParentMailTarget.Contact);
+            await _f.Db.SeedAsync(log);
+            return log;
+        }
+
+        var first = await _f.AddApplicationAsync("first@example.test");
+        var second = await _f.AddApplicationAsync("second@example.test");
+        var sent = await SendAsync(first);
+        var other = await SendAsync(second);
+        var before = await GetAsync(sent.ThreadKey);
+        await ReceiveAsync(first, sent.ThreadKey, 9, subject, "Z účtu", from: "first@example.test");
+        await ReceiveAsync(first, sent.ThreadKey, 10, subject, "Z kontaktu", from: "SHARED@example.test");
+        await ReceiveAsync(second, other.ThreadKey, 11, subject, "Druhá rodina", from: contact);
+        var thread = await GetAsync(sent.ThreadKey);
+        var unmatched = await ReceiveAsync(null, Guid.NewGuid(), 12, subject, "Bez hlaviček", from: contact);
+        var lost = await GetAsync(unmatched.ThreadKey);
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.Thread.CounterpartyAddress, Is.EqualTo("Kontaktní e-mail rodiče"));
+            Assert.That(before.Messages.Items.Single().To, Is.EqualTo(before.Thread.CounterpartyAddress));
+            Assert.That(thread.Messages.Items[0].IsNewAddress, Is.False);
+            Assert.That(thread.Messages.Items[1].IsNewAddress, Is.True);
+            Assert.That(thread.Related, Is.Empty);
+            Assert.That(lost.Related, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task AThreadWithTheSameSubjectAndCounterparty_IsShownAsRelated_AndStaysAThreadOfItsOwn()
     {
         var application = await _f.AddApplicationAsync("jana@example.test");

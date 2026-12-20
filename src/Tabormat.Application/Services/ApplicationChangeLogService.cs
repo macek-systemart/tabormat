@@ -22,7 +22,8 @@ public class ApplicationChangeLogService(
     IEmailTemplateRenderer renderer,
     IUnitOfWork unitOfWork,
     TimeProvider time,
-    ILogger<ApplicationChangeLogService> logger) : IApplicationChangeLogService
+    ILogger<ApplicationChangeLogService> logger,
+    TeamAccess? team = null) : IApplicationChangeLogService
 {
     public async Task<ChangeBatch> RecordAsync(
         CampApplication application, Guid? actorUserId, ChangeActor actor, IEnumerable<FieldChange> fieldChanges, Guid? changeRequestId = null, CancellationToken cancellationToken = default)
@@ -134,7 +135,7 @@ public class ApplicationChangeLogService(
             return (null, "Přihláška nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Přístup odepřen.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, team), "Přístup odepřen.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

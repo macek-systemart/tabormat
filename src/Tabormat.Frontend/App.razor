@@ -15,19 +15,21 @@
     <CascadingAuthenticationState>
         <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="@typeof(Pages.NotFound)">
             <Found Context="routeData">
-                <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
-                    <NotAuthorized>
-                        <NotAuthorizedView AuthState="context" />
-                    </NotAuthorized>
-                    <Authorizing>
-                        <div class="flex items-center justify-center min-h-screen" role="status" aria-live="polite">
-                            <div class="text-center">
-                                <span class="material-symbols-outlined text-4xl text-primary-strong animate-spin" aria-hidden="true">progress_activity</span>
-                                <p class="text-text-muted mt-4">Ověřování...</p>
+                <TeamRouteGuard PageType="routeData.PageType">
+                    <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+                        <NotAuthorized>
+                            <NotAuthorizedView AuthState="context" />
+                        </NotAuthorized>
+                        <Authorizing>
+                            <div class="flex items-center justify-center min-h-screen" role="status" aria-live="polite">
+                                <div class="text-center">
+                                    <span class="material-symbols-outlined text-4xl text-primary-strong animate-spin" aria-hidden="true">progress_activity</span>
+                                    <p class="text-text-muted mt-4">Ověřování...</p>
+                                </div>
                             </div>
-                        </div>
-                    </Authorizing>
-                </AuthorizeRouteView>
+                        </Authorizing>
+                    </AuthorizeRouteView>
+                </TeamRouteGuard>
                 <FocusOnNavigate RouteData="@routeData" Selector="h1" />
             </Found>
         </Router>

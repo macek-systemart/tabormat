@@ -580,6 +580,32 @@ public class CustomFieldValueServiceTests
     }
 
     [Test]
+    public async Task UploadFileAsync_FailedSaveRemovesOnlyTheNewFile()
+    {
+        var field = SetupFileField();
+        _customFieldValueRepositoryMock.Setup(r => r.GetByApplicationAndFieldAsync(_applicationId, field.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CustomFieldValue { FileValue = "custom-fields/old/path.pdf" });
+        _customFieldValueRepositoryMock.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
+        using var stream = new MemoryStream(new byte[16]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UploadFileAsync(_applicationId, field.Id, _parentUserId, "new.pdf", stream, 16));
+        _fileStorageServiceMock.Verify(s => s.DeleteFileAsync("custom-fields/old/path.pdf", It.IsAny<CancellationToken>()), Times.Never);
+        _fileStorageServiceMock.Verify(s => s.DeleteFileAsync("custom-fields/app/field/new.pdf", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task UploadFileAsync_LinkedDraftAlsoParticipatesInTheApplicationVersionCheck()
+    {
+        var field = SetupFileField();
+        _validApplication.DraftProfileId = Guid.NewGuid();
+        _validApplication.UpdatedAt = Now.AddDays(-1);
+        using var stream = new MemoryStream(new byte[16]);
+        var (_, error, status) = await _service.UploadFileAsync(_applicationId, field.Id, _parentUserId, "new.pdf", stream, 16,
+            draftProfileId: _validApplication.DraftProfileId);
+        Assert.That(status, Is.EqualTo(200), error);
+        Assert.That(_validApplication.UpdatedAt, Is.EqualTo(Now));
+    }
+
+    [Test]
     public async Task UploadFileAsync_ExistingAnswer_ReplacesTheFileAndDeletesTheOldOne()
     {
         var field = SetupFileField();

@@ -15,6 +15,7 @@ namespace Tabormat.Api.Controllers;
 [ApiController]
 public class ApplicationEditController(IApplicationEditService edit, IApplicationChangeLogService changeLog, ICurrentUserService currentUser) : ControllerBase
 {
+    [AllowTeam]
     [HttpGet("api/Applications/{applicationId}/edit-state")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Co smí rodič v přihlášce upravit")]
     [Authorize]
@@ -32,6 +33,7 @@ public class ApplicationEditController(IApplicationEditService edit, IApplicatio
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("api/Applications/{applicationId}/change-log")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Historie změn přihlášky")]
     [Authorize]
@@ -50,6 +52,7 @@ public class ApplicationEditController(IApplicationEditService edit, IApplicatio
         return items is null ? this.ServiceError(error, statusCode) : Ok(items);
     }
 
+    [AllowTeam]
     [HttpGet("api/Camps/{campId}/parent-edit-deadline")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Do kdy smí rodiče upravovat přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -67,6 +70,7 @@ public class ApplicationEditController(IApplicationEditService edit, IApplicatio
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPut("api/Camps/{campId}/parent-edit-deadline")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit, do kdy smí rodiče upravovat přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

@@ -17,6 +17,7 @@ public class InvoiceIssuingService : IInvoiceIssuingService
     private readonly IInvoiceNumberAllocator _invoiceNumberAllocator;
     private readonly IOrganizerBillingRepository _billingRepository;
     private readonly ICampRepository _campRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<InvoiceIssuingService> _logger;
     private readonly TimeProvider _timeProvider;
 
@@ -42,6 +43,7 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         IInvoiceNumberAllocator invoiceNumberAllocator,
         IOrganizerBillingRepository billingRepository,
         ICampRepository campRepository,
+        IUnitOfWork unitOfWork,
         ILogger<InvoiceIssuingService> logger,
         TimeProvider timeProvider)
     {
@@ -52,6 +54,7 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         _invoiceNumberAllocator = invoiceNumberAllocator;
         _billingRepository = billingRepository;
         _campRepository = campRepository;
+        _unitOfWork = unitOfWork;
         _logger = logger;
         _timeProvider = timeProvider;
     }
@@ -78,7 +81,7 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         }
     }
 
-    public async Task<(UploadExternalInvoiceResponse? Response, string? Error, int StatusCode)> UploadExternalInvoiceAsync(
+    public Task<(UploadExternalInvoiceResponse? Response, string? Error, int StatusCode)> UploadExternalInvoiceAsync(
         Guid applicationId,
         Guid organizerUserId,
         string fileName,
@@ -89,7 +92,17 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         string? variableSymbol,
         bool isAdmin,
         bool replace = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await _applicationRepository.LockForInvoiceChangesAsync([applicationId], cancellationToken: ct);
+            return await UploadExternalInvoiceCoreAsync(applicationId, organizerUserId, fileName, fileStream, fileSizeBytes,
+                amount, dueDate, variableSymbol, isAdmin, replace, ct);
+        }, cancellationToken);
+
+    private async Task<(UploadExternalInvoiceResponse? Response, string? Error, int StatusCode)> UploadExternalInvoiceCoreAsync(
+        Guid applicationId, Guid organizerUserId, string fileName, Stream fileStream, long fileSizeBytes,
+        decimal amount, DateTime dueDate, string? variableSymbol, bool isAdmin, bool replace, CancellationToken cancellationToken)
     {
         // Validate amount
         if (amount <= 0)
@@ -148,7 +161,8 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         }
 
         // Validate application status is Approved
-        if (application.Status != ApplicationStatus.Approved)
+        if (application.Status != ApplicationStatus.Approved ||
+            await _applicationRepository.GetCurrentStatusAsync(applicationId, cancellationToken) != ApplicationStatus.Approved)
         {
             return (null, "Faktury lze nahrávat pouze pro schválené přihlášky.", 400);
         }
@@ -284,14 +298,22 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         return (response, null, 201);
     }
 
-    public async Task<(GenerateInvoiceResponse? Response, string? Error, int StatusCode)> GenerateInvoiceForApplicationAsync(
+    public Task<(GenerateInvoiceResponse? Response, string? Error, int StatusCode)> GenerateInvoiceForApplicationAsync(
         Guid applicationId,
         Guid organizerUserId,
         bool isAdmin,
         DateTime? issueDate = null,
         DateTime? dueDate = null,
         bool replace = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            await _applicationRepository.LockForInvoiceChangesAsync([applicationId], cancellationToken: ct);
+            return await GenerateInvoiceForApplicationCoreAsync(applicationId, organizerUserId, isAdmin, issueDate, dueDate, replace, ct);
+        }, cancellationToken);
+
+    private async Task<(GenerateInvoiceResponse? Response, string? Error, int StatusCode)> GenerateInvoiceForApplicationCoreAsync(
+        Guid applicationId, Guid organizerUserId, bool isAdmin, DateTime? issueDate, DateTime? dueDate, bool replace, CancellationToken cancellationToken)
     {
         // Load application with camp and organizer
         var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
@@ -314,7 +336,8 @@ public class InvoiceIssuingService : IInvoiceIssuingService
         }
 
         // Validate application status is Approved
-        if (application.Status != ApplicationStatus.Approved)
+        if (application.Status != ApplicationStatus.Approved ||
+            await _applicationRepository.GetCurrentStatusAsync(applicationId, cancellationToken) != ApplicationStatus.Approved)
         {
             return (null, "Faktury lze generovat pouze pro schválené přihlášky.", 400);
         }
@@ -362,18 +385,6 @@ public class InvoiceIssuingService : IInvoiceIssuingService
             // Nothing was saved; undo the pending cancellation so no later SaveChanges in this scope persists it.
             replacedState?.Restore(existingInvoice!);
             return (null, generateError, generateStatusCode);
-        }
-
-        // Update the generated invoice status to Issued (email is sent separately via SendInvoiceAsync)
-        var invoice = await _invoiceRepository.GetByIdWithApplicationAsync(generateResponse.InvoiceId, cancellationToken);
-        if (invoice is not null)
-        {
-            var now = _timeProvider.GetUtcNow().UtcDateTime;
-            invoice.Status = InvoiceStatus.Issued;
-            invoice.UpdatedAt = now;
-            await _invoiceRepository.SaveChangesAsync(cancellationToken);
-
-            generateResponse.Status = InvoiceStatus.Issued;
         }
 
         return (generateResponse, null, 201);

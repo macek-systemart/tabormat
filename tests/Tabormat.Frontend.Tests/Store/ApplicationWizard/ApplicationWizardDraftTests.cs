@@ -60,6 +60,17 @@ public class ApplicationWizardDraftTests
         Assert.That(ApplicationWizardDraft.Pick([], null), Is.Null);
     }
 
+    [Test]
+    public void Restore_OtherInsuranceSurvivesSavingAndResuming()
+    {
+        var sent = CreateReviewReadyState(s => s with { HealthInsuranceCompanyId = null, HealthInsuranceCompanyOther = "Zahraniční pojišťovna" });
+
+        var restored = ApplicationWizardDraft.Restore(new ApplicationWizardState(), SavedFrom(sent), CustomFields());
+
+        Assert.That(restored.HealthInsuranceCompanyOther, Is.EqualTo("Zahraniční pojišťovna"));
+        Assert.That(ApplicationWizardRequests.ChildInfo(restored, Defaults).HealthInsuranceCompanyOther, Is.EqualTo("Zahraniční pojišťovna"));
+    }
+
     // ===== Restore: the inverse of ApplicationWizardRequests =====
 
     /// <summary>What the server holds after a submission of <paramref name="state"/> failed: the requests the wizard sent, read back.</summary>
@@ -82,6 +93,7 @@ public class ApplicationWizardDraftTests
                 Nationality = child.Nationality,
                 BirthNumber = child.BirthNumber,
                 HealthInsuranceCompany = child.HealthInsuranceCompanyId is { } insurer ? new HealthInsuranceCompanyInfo { Id = insurer, Code = "111", Name = "VZP" } : null,
+                HealthInsuranceCompanyOther = child.HealthInsuranceCompanyOther,
                 HealthRestrictions = child.HealthRestrictions,
             },
             new GetGuardiansResponse
@@ -162,6 +174,7 @@ public class ApplicationWizardDraftTests
             CurrentStep = 0,
             DraftApplicationId = DraftId,
             SavedNationality = sent.Nationality,
+            HasSavedChild = true,
             // Consents are given at the submission, to the texts valid then (D-024): ticked again by the parent.
             DataProcessingConsent = false,
             CampTermsConsent = false,

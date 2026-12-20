@@ -101,7 +101,7 @@ public class FileUploadService : IFileUploadService
         return null;
     }
 
-    private static string GetUploadErrorMessage(Exception ex)
+    internal static string GetUploadErrorMessage(Exception ex)
     {
         if (ApiServerError.TryGetMessage(ex) is { } serverMessage)
             return serverMessage;

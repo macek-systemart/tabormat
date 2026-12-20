@@ -5,6 +5,7 @@
 @using Tabormat.Shared.DTOs
 @using Tabormat.Shared.Enums
 
+@inject Fluxor.IState<Tabormat.Frontend.Store.Auth.AuthState> AuthState
 @inject ITabormatApiClient ApiClient
 @inject INotificationService NotificationService
 @inject IFileDownloadService FileDownloadService
@@ -48,7 +49,9 @@
     {
         <EmptyState Icon="attach_file"
                     Title="Žádné další soubory"
-                    Description="Soubor sem přidáte tlačítkem Přidat soubor, nebo ho uložíte z přílohy e-mailu v Poště: otevřete e-mail, který patří k této přihlášce, a zvolte uložení do Dalších souborů." />
+                    Description="@(AuthState.Value.TeamRole is not null
+                        ? "Soubor sem přidáte tlačítkem Přidat soubor."
+                        : "Soubor sem přidáte tlačítkem Přidat soubor, nebo ho uložíte z přílohy e-mailu v Poště: otevřete e-mail, který patří k této přihlášce, a zvolte uložení do Dalších souborů.")" />
     }
     else
     {

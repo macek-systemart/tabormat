@@ -150,6 +150,68 @@ public class FileUploadTests : BunitContext
         Assert.That(inputFile.GetAttribute("accept"), Is.EqualTo(""));
     }
 
+    [TestCase(".jpg")]
+    [TestCase(".JPEG")]
+    [TestCase("png")]
+    public void Document_CameraIsSeparateFromTheNamedPickerAndUsesItsValidation(string type)
+    {
+        var selected = new List<string>();
+        var cut = Render<FileUpload>(parameters => parameters
+            .Add(p => p.DocumentName, "Posudek")
+            .Add(p => p.AcceptedFileTypes, new[] { ".pdf", type })
+            .Add(p => p.OnFilesSelected, files => selected.Add(files.Single().Name)));
+
+        var picker = cut.Find("[data-dropzone-input]");
+        Assert.That(picker.GetAttribute("aria-label"), Is.EqualTo("Vybrat soubor: Posudek"));
+        Assert.That(picker.GetAttribute("accept"), Is.EqualTo($".pdf,{type}"));
+        Assert.That(picker.HasAttribute("capture"), Is.False);
+        var camera = cut.Find("input[capture='environment']");
+        Assert.That(camera.GetAttribute("aria-label"), Is.EqualTo("Vyfotit dokument: Posudek"));
+        Assert.That(camera.GetAttribute("accept"), Is.EqualTo("image/*"));
+        BrowserFiles.SelectInto(cut, "input[capture]", new FakeBrowserFile("photo.heic", "image/heic", 100));
+        Assert.That(selected, Is.Empty);
+        Assert.That(cut.Find("input[capture]").GetAttribute("aria-describedby"), Is.EqualTo(cut.Find("[data-upload-error]").Id));
+        var name = $"photo.{type.TrimStart('.')}";
+        BrowserFiles.SelectInto(cut, "input[capture]", new FakeBrowserFile(name, "image/jpeg", 100));
+        BrowserFiles.SelectInto(cut, "[data-dropzone-input]", new FakeBrowserFile("file.pdf", "application/pdf", 100));
+        Assert.That(selected, Is.EqualTo(new[] { name, "file.pdf" }));
+    }
+
+    [Test]
+    public async Task Document_BothInputsWaitWhileThePhotoIsBeingRead()
+    {
+        var preview = new TaskCompletionSource<string?>();
+        var cut = Render<FileUploadWithPreview>(p => p
+            .Add(x => x.DocumentName, "Posudek")
+            .Add(x => x.AcceptedFileTypes, new[] { ".jpg" }));
+        cut.Instance.Preview = () => preview.Task;
+        var camera = cut.FindComponents<InputFile>().Single(f => f.Instance.AdditionalAttributes!.ContainsKey("capture"));
+        var pending = cut.InvokeAsync(() => camera.Instance.OnChange.InvokeAsync(new InputFileChangeEventArgs([new FakeBrowserFile("photo.jpg", "image/jpeg", 100)])));
+        try
+        {
+            Assert.That(cut.FindAll("input[disabled]"), Has.Count.EqualTo(2));
+        }
+        finally
+        {
+            preview.SetResult(null);
+            await pending;
+        }
+        Assert.That(cut.FindAll("input[disabled]"), Is.Empty);
+    }
+
+    [TestCase("Posudek", ".pdf")]
+    [TestCase("Posudek", ".svg")]
+    [TestCase(null, ".jpg")]
+    public void NoCameraForUnsupportedDocumentsOrOtherUploads(string? documentName, string type)
+    {
+        var cut = Render<FileUpload>(parameters => parameters
+            .Add(p => p.DocumentName, documentName)
+            .Add(p => p.AcceptedFileTypes, new[] { type }));
+
+        Assert.That(cut.FindAll("input[type=file]"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("input[capture]"), Is.Empty);
+    }
+
     // --- Multiple ---
 
     [Test]

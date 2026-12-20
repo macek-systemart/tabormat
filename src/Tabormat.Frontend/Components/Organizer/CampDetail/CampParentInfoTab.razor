@@ -32,15 +32,22 @@ else if (_loadError is not null)
 else
 {
     <div class="space-y-4" data-tab="parent-info">
-        <McpProposals Compact="true" Kind="camp_parent_info" TargetId="CampId" Title="Návrh AI asistenta: informace pro rodiče" OnApplied="OnProposalAppliedAsync" />
+        @if (_canEdit && !TeamMember)
+        {
+            <McpProposals Compact="true" Kind="camp_parent_info" TargetId="CampId" Title="Návrh AI asistenta: informace pro rodiče" OnApplied="OnProposalAppliedAsync" />
+        }
 
         <section class="@CardClass" aria-labelledby="@_titleId" data-parent-info>
             <div class="space-y-1">
                 <h2 id="@_titleId" class="text-lg font-bold text-text-primary">Informace pro rodiče</h2>
                 <p class="text-sm text-text-secondary">
-                    Co mají rodiče vědět před akcí: co s sebou, kdy a kam přijet, jak se s vámi spojit. Rodič to uvidí v sekci „Informace k akci“ na detailu odeslané přihlášky
-                    (u zrušené přihlášky ani u rozpracovaného konceptu ne) a můžete to vložit do e-mailu proměnnou <span class="font-mono">{{campParentInfo}}</span> v e-mailových šablonách.
-                    Nepište sem rodná čísla, zdravotní údaje ani hesla.
+                    Co s sebou, kdy a kam přijet, jak se s vámi spojit. Pokyny a přílohy uvidí v záložce „Pokyny pořadatelů“ v detailu přihlášky
+                    rodiče s alespoň jednou odeslanou přihláškou na tuto akci ve stavu „Nová“, „Čeká na doplnění“ nebo „Schváleno“.
+                    @if (!TeamMember)
+                    {
+                        <text>Proměnná <span class="font-mono">{{campParentInfo}}</span> vloží do e-mailu jen text.</text>
+                    }
+                    Neuvádějte rodná čísla, zdravotní údaje ani hesla.
                 </p>
             </div>
 
@@ -51,32 +58,81 @@ else
                               MaxLength="CampParentInfo.MaxLength"
                               Placeholder="@CampParentInfo.Placeholder"
                               ErrorMessage="@(OverLimit ? TooLongMessage : null)"
-                              Disabled="_isSaving" />
+                              Disabled="@(_isSaving || !_canEdit)" />
 
             @if (_error is not null)
             {
                 <p class="text-sm text-status-error-text font-medium" role="alert" data-parent-info-error>@_error</p>
             }
 
-            <div class="flex flex-wrap items-center gap-3">
-                <button type="button"
-                        class="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                        disabled="@(_isSaving || OverLimit || !Dirty)"
-                        data-parent-info-save
-                        @ref="_saveButton"
-                        @onclick="SaveAsync">
-                    @(_isSaving ? "Ukládání..." : "Uložit")
-                </button>
-                <p class="text-sm text-text-secondary" role="status" data-parent-info-unsaved>@(Dirty && !_isSaving ? "Změny zatím nejsou uložené." : null)</p>
-            </div>
+            @if (_canEdit)
+            {
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" class="@SaveButtonClass"
+                            disabled="@(_isSaving || OverLimit || !Dirty)"
+                            data-parent-info-save
+                            @ref="_saveButton"
+                            @onclick="SaveAsync">
+                        @(_isSaving ? "Ukládání..." : "Uložit")
+                    </button>
+                    <p class="text-sm text-text-secondary" role="status" data-parent-info-unsaved>@(Dirty && !_isSaving ? "Změny zatím nejsou uložené." : null)</p>
+                </div>
+            }
+        </section>
+
+        <section class="@CardClass" aria-labelledby="@(_titleId + "-attachments")" data-parent-info-attachments>
+            <h2 id="@(_titleId + "-attachments")" class="text-lg font-bold text-text-primary">Přílohy k pokynům</h2>
+            @if (_attachments.Count > 0)
+            {
+                <ParentInfoAttachmentList CampId="CampId" Attachments="_attachments" Busy="_changingAttachment"
+                                          OnRemove="@(_canEdit ? EventCallback.Factory.Create<CampParentInfoAttachmentResponse>(this, AskToRemove) : default)" />
+            }
+            @if (_canEdit)
+            {
+                <p class="text-sm text-text-secondary">Přílohy se rodičům zpřístupní hned po přidání, i bez textu pokynů. Nepřidávejte soubory s osobními údaji dětí.</p>
+                <fieldset disabled="@_changingAttachment" class="space-y-3 min-w-0">
+                    <FileUpload @key="_uploadKey" Label="Vyberte přílohu" AcceptedFileTypes="AttachmentTypes" MaxFileSizeMB="CampParentInfo.MaxAttachmentSizeMB"
+                                OnFilesSelected="SelectAttachment" OnFilesRejected="ClearSelection" ErrorMessage="@_attachmentError" />
+                    @if (_selected is not null)
+                    {
+                        <p class="text-sm text-text-primary break-all">@_selected.Name (@FileSize.Format(_selected.Size))</p>
+                        <button type="button" class="@SaveButtonClass" data-parent-info-add @onclick="UploadAsync">
+                            @(_changingAttachment ? "Nahrávání…" : "Přidat přílohu")
+                        </button>
+                    }
+                </fieldset>
+                @if (_removing is { } attachment)
+                {
+                    <ConfirmDialog IsOpen="true" Danger="true" Title="Odebrat přílohu" ConfirmText="Odebrat" CancelText="Zrušit"
+                                   Message="@($"Odebrat soubor „{attachment.FileName}“? Rodiče si ho už nebudou moct stáhnout.")"
+                                   OnConfirm="RemoveAsync" OnCancel="@(() => _removing = null)" />
+                }
+            }
+            else if (_attachments.Count == 0)
+            {
+                <p class="text-sm text-text-secondary">Zatím žádné přílohy.</p>
+            }
         </section>
     </div>
 }
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
 
+    private const string SaveButtonClass = "inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-lg bg-primary text-on-primary font-semibold text-sm hover:brightness-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
     private const string TooLongMessage = "Informace jsou příliš dlouhé, nejvýš 50 000 znaků.";
+    private static readonly string[] AttachmentTypes = [".pdf", ".jpg", ".jpeg", ".png"];
+
+    private bool _canEdit;
+    private List<CampParentInfoAttachmentResponse> _attachments = [];
+    private CampParentInfoAttachmentResponse? _removing;
+    private IBrowserFile? _selected;
+    private int _uploadKey;
+    private bool _changingAttachment;
+    private string? _attachmentError;
 
     private readonly string _titleId = $"parent-info-title-{Guid.NewGuid():N}";
 
@@ -134,11 +190,80 @@ else
         }
     }
 
-    // What the server answered becomes both the saved state and the draft.
+    // A text save and a file upload can finish in either order. Never replace the local list on a text save.
     private void Apply(CampParentInfoResponse response)
     {
+        _canEdit = response.CanEdit;
         _savedHtml = response.Html ?? string.Empty;
         _html = _savedHtml;
+        if (_isLoading)
+        {
+            _attachments = [.. response.Attachments];
+        }
+    }
+
+    private void SelectAttachment(IReadOnlyList<IBrowserFile> files)
+    {
+        _selected = files.FirstOrDefault();
+        _attachmentError = null;
+    }
+
+    private void ClearSelection() => SelectAttachment([]);
+
+    private async Task UploadAsync()
+    {
+        if (_changingAttachment || _selected is null)
+        {
+            return;
+        }
+
+        _changingAttachment = true;
+        _attachmentError = null;
+        try
+        {
+            using var stream = _selected.OpenReadStream(CampParentInfo.MaxAttachmentSizeBytes);
+            using var file = new FileParameter(stream, _selected.Name, _selected.ContentType);
+            _attachments.Add(await ApiClient.UploadParentInfoAttachmentAsync(CampId, file));
+            _selected = null;
+            _uploadKey++;
+            NotificationService.ShowSuccess("Příloha byla přidána k pokynům.");
+        }
+        catch (Exception ex)
+        {
+            _attachmentError = ApiServerError.TryGetMessage(ex) ?? ApiServerError.Describe(ex, "Přílohu se nepodařilo nahrát.").Message;
+        }
+        finally
+        {
+            _changingAttachment = false;
+        }
+    }
+
+    private void AskToRemove(CampParentInfoAttachmentResponse attachment) => _removing = attachment;
+
+    private async Task RemoveAsync()
+    {
+        if (_changingAttachment || _removing is not { } attachment)
+        {
+            return;
+        }
+
+        _removing = null;
+        _changingAttachment = true;
+        _attachmentError = null;
+        try
+        {
+            await ApiClient.DeleteParentInfoAttachmentAsync(CampId, attachment.Id);
+            _attachments.Remove(attachment);
+            NotificationService.ShowSuccess("Příloha byla odebrána.");
+        }
+        catch (Exception ex)
+        {
+            _attachmentError = ApiServerError.Describe(ex, "Přílohu se nepodařilo odebrat.").Message;
+        }
+        finally
+        {
+            _changingAttachment = false;
+        }
     }
 
     private void OnHtmlChanged(string? html)

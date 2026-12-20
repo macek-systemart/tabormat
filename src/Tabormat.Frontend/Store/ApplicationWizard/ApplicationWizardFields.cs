@@ -25,9 +25,19 @@ public static class ApplicationWizardFields
     public static string Nationality(ApplicationWizardState state, ApplicationFieldModes fields) =>
         fields.IsHidden(ApplicationFieldCatalog.ChildNationality) ? state.SavedNationality ?? ApplicationFieldRules.DefaultNationality : state.Nationality;
 
+    public static DateOnly? DateOfBirth(ApplicationWizardState state, ApplicationFieldModes fields)
+    {
+        if (ApplicationFieldRules.DerivesDateOfBirth(fields, Nationality(state, fields), state.BirthNumber))
+        {
+            return ApplicationWizardValidator.DateOfBirthFromBirthNumber(state.BirthNumber!);
+        }
+
+        return fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) ? null : state.DateOfBirth;
+    }
+
     public static ChildFieldValues Child(ApplicationWizardState state, ApplicationFieldModes fields) => new(
-        state.DateOfBirth?.ToDateTime(TimeOnly.MinValue), state.Gender, Nationality(state, fields), state.BirthNumber,
-        state.HealthInsuranceCompanyId.HasValue, state.HealthRestrictions);
+        DateOfBirth(state, fields)?.ToDateTime(TimeOnly.MinValue), state.Gender, Nationality(state, fields), state.BirthNumber,
+        state.HealthInsuranceCompanyId.HasValue || !string.IsNullOrWhiteSpace(state.HealthInsuranceCompanyOther), state.HealthRestrictions);
 
     public static GuardianFieldValues PrimaryGuardian(ApplicationWizardState state) => new(
         state.PrimaryGuardianFirstName, state.PrimaryGuardianLastName, state.PrimaryGuardianRelationship,

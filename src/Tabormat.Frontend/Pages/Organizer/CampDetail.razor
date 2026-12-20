@@ -29,8 +29,11 @@
 <div class="space-y-6">
     @* Breadcrumb *@
     <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
-        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
-        <span class="text-text-muted text-sm font-medium">/</span>
+        @if (!TeamMember)
+        {
+            <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+            <span class="text-text-muted text-sm font-medium">/</span>
+        }
         @* The link names the list as the sidebar and the list heading do, after the events of the organizer (D-092). *@
         <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, CzechCase.Nominative)</a>
         <span class="text-text-muted text-sm font-medium">/</span>
@@ -69,7 +72,7 @@
     {
         var camp = CampDetailState.Value.Camp;
 
-        <CampDetailHeader Camp="@camp"
+        <CampDetailHeader TeamMember="TeamMember" Camp="@camp"
                           CampId="@CampId"
                           IsTogglingRegistration="@CampDetailState.Value.IsTogglingRegistration"
                           Readiness="@CampDetailState.Value.Readiness"
@@ -97,7 +100,7 @@
 
         @* Tab content. The wrapper keeps the tabs' dialogs and floating bar (fixed overlays next to the tab's content)
            out of this list's spacing, which would shift or shorten them. *@
-        @if (ProposalKindsOf(CampDetailState.Value.ActiveTab) is { } proposalKinds)
+        @if (!TeamMember && ProposalKindsOf(CampDetailState.Value.ActiveTab) is { } proposalKinds)
         {
             @* The draft of a bulk e-mail (D-126) is not used with a click: its card opens the form of the bulk e-mail with the text, and the person sends it from there. *@
             <McpProposals @ref="_proposals"
@@ -111,13 +114,13 @@
         }
 
         <div @key="_proposalRound">
-            @switch (CampDetailState.Value.ActiveTab)
+            @switch (TabOf(CampDetailState.Value.ActiveTab))
             {
                 case "overview":
                     <CampOverviewTab Camp="@camp" CampId="@CampId" OnShowParticipants='() => OnTabChanged("participants")' OnShowWaitlist='() => OnTabChanged("waitlist")' />
                     break;
                 case "participants":
-                    <CampParticipantsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" IsFreeEvent="@FreeEvent.IsFree(camp.Price)" HasTransportOptions="@camp.HasTransportOptions"
+                    <CampParticipantsTab TeamMember="TeamMember" CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" IsFreeEvent="@FreeEvent.IsFree(camp.Price)" HasTransportOptions="@camp.HasTransportOptions"
                                          Fields="@ApplicationFieldModes.FromResponse(camp.FieldSettings)" />
                     break;
                 case "readiness":
@@ -127,7 +130,7 @@
                     <CampWaitlistTab CampId="@CampId" EventType="@_eventType" Fields="@ApplicationFieldModes.FromResponse(camp.FieldSettings)" />
                     break;
                 case "documents":
-                    <CampRequiredDocumentsTab CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" />
+                    <CampRequiredDocumentsTab TeamMember="TeamMember" CampId="@CampId" OrganizerId="@camp.OrganizerId" EventType="@_eventType" />
                     break;
                 case "check-in":
                     <CampCheckInTab CampId="@CampId" />
@@ -152,20 +155,20 @@
                     </div>
                     break;
                 case "parent-info":
-                    <CampParentInfoTab @ref="_parentInfoTab" CampId="@CampId" />
+                    <CampParentInfoTab TeamMember="TeamMember" @key="CampId" @ref="_parentInfoTab" CampId="@CampId" />
                     break;
                 case "transport":
                     <CampTransportTab CampId="@CampId" />
                     break;
                 case "changes":
-                    <CampParentChangesTab CampId="@CampId" CampEnd="@camp.EndDate" />
+                    <CampParentChangesTab TeamMember="TeamMember" CampId="@CampId" CampEnd="@camp.EndDate" />
                     break;
             }
         </div>
     }
 </div>
 
-@if (_draft is not null && CampDetailState.Value.Camp is { } draftCamp)
+@if (!TeamMember && _draft is not null && CampDetailState.Value.Camp is { } draftCamp)
 {
     <BulkEmailModal CampId="@CampId"
                     OrganizerId="@draftCamp.OrganizerId"
@@ -200,9 +203,10 @@
     private string Label(CzechCase c) => EventTypeLabelService.GetName(_eventType, c);
     private string LabelCap(CzechCase c) => EventTypeLabelService.GetNameCapitalized(_eventType, c);
 
-    // Náhradníci (D-128) only where an event keeps a waitlist or somebody already waits; the number is the length of the line, which
-    // the response carries for the owner and the administrator only.
-    private static IReadOnlyList<Tabs.TabItem> TabsFor(CampDetailResponse camp)
+    private bool TeamMember => AuthState.Value.TeamRole is not null;
+
+    // Náhradníci (D-128) only where an event keeps a waitlist or somebody already waits.
+    private IReadOnlyList<Tabs.TabItem> TabsFor(CampDetailResponse camp)
     {
         var tabs = new List<Tabs.TabItem>
         {
@@ -215,6 +219,9 @@
             new("Nastavení", SettingsGroup, "settings")
         };
 
+        if (TeamMember)
+            tabs.RemoveAll(t => OwnerTab(t.Key));
+
         var waiting = camp.WaitlistCount ?? 0;
         if (camp.AllowWaitlist || waiting > 0)
         {
@@ -225,7 +232,7 @@
     }
 
     // The settings of the event, one row under the tab "Nastavení" (UX review W1); a new settings tab is added here. The first one opens with a click on "Nastavení".
-    private static readonly IReadOnlyList<Tabs.TabItem> SettingsTabs =
+    private static readonly IReadOnlyList<Tabs.TabItem> AllSettingsTabs =
     [
         new("E-mailové šablony", "email-templates", "mail"),
         new("Vlastní pole", "custom-fields", "tune"),
@@ -236,12 +243,18 @@
 
     private const string SettingsGroup = "settings";
 
-    private static bool IsSettingsTab(string tab) => SettingsTabs.Any(t => t.Key == tab);
+    private static bool OwnerTab(string key) => key is "readiness" or "check-in" or "invoices" or "email-templates";
 
-    private static string PrimaryTabOf(string tab) => IsSettingsTab(tab) ? SettingsGroup : tab;
+    private static readonly IReadOnlyList<Tabs.TabItem> LeaderSettingsTabs = AllSettingsTabs.Where(t => !OwnerTab(t.Key)).ToList();
+    private IReadOnlyList<Tabs.TabItem> SettingsTabs => TeamMember ? LeaderSettingsTabs : AllSettingsTabs;
+
+    private bool IsSettingsTab(string tab) => SettingsTabs.Any(t => t.Key == tab);
+
+    private string PrimaryTabOf(string tab) => IsSettingsTab(tab) ? SettingsGroup : tab;
 
     // The group is not a tab of its own: ?tab=settings and a click on "Nastavení" open its first tab.
-    private static string TabOf(string tab) => tab == SettingsGroup ? SettingsTabs[0].Key : tab;
+    private string TabOf(string tab) => TeamMember && OwnerTab(tab) ? "overview"
+        : tab == SettingsGroup ? SettingsTabs[0].Key : tab;
 
     private void OnPrimaryTabChanged(string tab) => OnTabChanged(TabOf(tab));
 

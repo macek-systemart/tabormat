@@ -28,6 +28,14 @@ public class DateOfBirthValidatorTests
     }
 
     [Test]
+    public void ValidateAgeRange_LeapDayBirthday_OnFebruary28MatchesWizard()
+    {
+        var result = _validator.ValidateAgeRange(new DateTime(2012, 2, 29), 11, 11, new DateTime(2023, 2, 28));
+
+        Assert.That(result.IsValid, Is.True);
+    }
+
+    [Test]
     public void ValidateDateOfBirth_Missing_IsRequired()
     {
         Assert.That(_validator.ValidateDateOfBirth(null).Errors, Is.EqualTo(new[] { "Datum narození je povinné." }));

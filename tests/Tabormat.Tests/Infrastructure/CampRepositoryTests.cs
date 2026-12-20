@@ -63,6 +63,25 @@ public class CampRepositoryTests
     }
 
     [Test]
+    public async Task ParentInfoAttachments_BothListAndLookupAreScopedToOneCamp()
+    {
+        var first = new CampParentInfoAttachment { Id = Guid.NewGuid(), CampId = Guid.NewGuid(), FileName = "sraz.pdf", StoragePath = "first" };
+        var second = new CampParentInfoAttachment { Id = Guid.NewGuid(), CampId = Guid.NewGuid(), FileName = "cesta.pdf", StoragePath = "second" };
+        _context.CampParentInfoAttachments.AddRange(first, second);
+        await _context.SaveChangesAsync();
+
+        var files = await _repository.GetParentInfoAttachmentsAsync(first.CampId);
+        Assert.That(files.Select(f => f.Id), Is.EqualTo(new[] { first.Id }));
+        Assert.That(await _repository.GetParentInfoAttachmentAsync(first.CampId, second.Id), Is.Null);
+        var own = await _repository.GetParentInfoAttachmentAsync(first.CampId, first.Id);
+        Assert.That(own!.StoragePath, Is.EqualTo(first.StoragePath));
+        _repository.RemoveParentInfoAttachment(own);
+        await _repository.SaveChangesAsync();
+        Assert.That(await _repository.GetParentInfoAttachmentAsync(first.CampId, first.Id), Is.Null);
+        Assert.That(await _repository.GetParentInfoAttachmentAsync(second.CampId, second.Id), Is.Not.Null);
+    }
+
+    [Test]
     public async Task GetByIdAsync_ExistingCamp_ReturnsCamp()
     {
         // Arrange
@@ -1247,6 +1266,59 @@ public class CampRepositoryTests
 
         Assert.That(total, Is.EqualTo(3));
         Assert.That(items.Select(c => c.Name), Is.EqualTo(new[] { "Voda" }));
+    }
+
+    [Test]
+    public async Task ParentCatalog_FiltersBeforePaging_AndExcludesDraftsExpiredOffersAndOtherParents()
+    {
+        var (_, organizer) = await SeedOrganizerAsync();
+        var parent = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var camps = Enumerable.Range(1, 10).Select(i => CatalogCamp(organizer.Id, $"Camp {i}", null, null,
+            "2027-07-01", "2027-07-10", "Praha", 1000m, i, open: i != 1)).ToArray();
+        _context.Camps.AddRange(camps);
+
+        CampApplication Add(int camp, Guid owner, ApplicationStatus status, bool submitted = true)
+        {
+            var application = new CampApplication { Id = Guid.NewGuid(), CampId = camps[camp].Id, ParentId = owner,
+                Status = status, SubmittedAt = submitted ? now : null, CreatedAt = now, UpdatedAt = now };
+            _context.Applications.Add(application);
+            return application;
+        }
+
+        Add(0, parent, ApplicationStatus.Approved);
+        Add(0, parent, ApplicationStatus.New); // siblings must not duplicate the event
+        Add(1, parent, ApplicationStatus.PendingCompletion);
+        Add(2, parent, ApplicationStatus.New, submitted: false);
+        Add(3, other, ApplicationStatus.New);
+        var offered = Add(4, parent, ApplicationStatus.Waitlisted);
+        Add(4, parent, ApplicationStatus.New); // another child is already registered for the same event
+        var expired = Add(5, parent, ApplicationStatus.Waitlisted);
+        var foreign = Add(6, other, ApplicationStatus.Waitlisted);
+        var declined = Add(7, parent, ApplicationStatus.Waitlisted);
+        Add(8, parent, ApplicationStatus.Rejected);
+        var cancelled = Add(9, parent, ApplicationStatus.Cancelled);
+        _context.WaitlistOffers.AddRange(
+            new WaitlistOffer { Id = Guid.NewGuid(), ApplicationId = offered.Id, OfferedAt = now, ExpiresAt = now.AddDays(1) },
+            new WaitlistOffer { Id = Guid.NewGuid(), ApplicationId = expired.Id, OfferedAt = now.AddDays(-2), ExpiresAt = now.AddDays(-1) },
+            new WaitlistOffer { Id = Guid.NewGuid(), ApplicationId = foreign.Id, OfferedAt = now, ExpiresAt = now.AddDays(1) },
+            new WaitlistOffer { Id = Guid.NewGuid(), ApplicationId = declined.Id, OfferedAt = now, ExpiresAt = now.AddDays(1), Status = WaitlistOfferStatus.Declined },
+            new WaitlistOffer { Id = Guid.NewGuid(), ApplicationId = cancelled.Id, OfferedAt = now, ExpiresAt = now.AddDays(1) });
+        await _context.SaveChangesAsync();
+
+        var registered = await _repository.GetParentCampsAsync(parent, false, null, null, null, null, null, null, 2, 1, "name");
+        var reserved = await _repository.GetParentCampsAsync(parent, true, null, null, null, null, null, null, 1, 10, "name");
+        var publicCatalog = await _repository.GetPublicCampsAsync(null, null, null, null, null, null, 1, 20, "name", null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(registered.TotalCount, Is.EqualTo(3));
+            Assert.That(registered.Items.Select(c => c.Id), Is.EqualTo(new[] { camps[1].Id }));
+            Assert.That(reserved.TotalCount, Is.EqualTo(1));
+            Assert.That(reserved.Items.Select(c => c.Id), Is.EqualTo(new[] { camps[4].Id }));
+            Assert.That(publicCatalog.Items.Select(c => c.Id), Does.Not.Contain(camps[0].Id));
+        });
     }
 
     // The demo: the catalog of one organizer, the events of the others are not in it and are not counted.

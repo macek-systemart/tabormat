@@ -280,7 +280,7 @@ test('pořadatel → tábor → rodič v průvodci → přihláška → faktura 
     await parent
       .locator('article[data-required-document-id]')
       .filter({ hasText: DOCUMENT })
-      .locator('input[type=file]')
+      .getByLabel(`Vybrat soubor: ${DOCUMENT}`, { exact: true })
       .setInputFiles({ name: 'bezinfekcnost.pdf', mimeType: 'application/pdf', buffer: pdfUpload });
     await expect(parent.locator('[data-uploaded-document]')).toContainText('bezinfekcnost.pdf');
     await next(parent);

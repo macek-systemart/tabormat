@@ -1,4 +1,5 @@
 using Fluxor;
+using Tabormat.Shared;
 
 namespace Tabormat.Frontend.Store.ApplicationWizard;
 
@@ -7,11 +8,20 @@ public static class ApplicationWizardReducers
     private const int LastStepIndex = 6;
 
     [ReducerMethod]
+    public static ApplicationWizardState ConfirmProfile(ApplicationWizardState state, ConfirmChildProfileAction action)
+        => state with { ProfileConfirmed = state.Profile is not null && action.Confirmed };
+
+    [ReducerMethod]
+    public static ApplicationWizardState ChooseProfile(ApplicationWizardState state, ChooseChildProfileAction action)
+        => ApplicationWizardProfile.Apply(state, action);
+
+    [ReducerMethod]
     public static ApplicationWizardState ReduceSetApplicationWizardStepAction(
         ApplicationWizardState state,
         SetApplicationWizardStepAction action)
         => state with
         {
+            ProfileConfirmed = false,
             CurrentStep = Math.Clamp(action.Step, 0, LastStepIndex),
             ValidationErrors = new()
         };
@@ -20,6 +30,7 @@ public static class ApplicationWizardReducers
     public static ApplicationWizardState ReduceNextApplicationWizardStepAction(ApplicationWizardState state)
         => state with
         {
+            ProfileConfirmed = false,
             CurrentStep = Math.Min(state.CurrentStep + 1, LastStepIndex),
             ValidationErrors = new()
         };
@@ -28,6 +39,7 @@ public static class ApplicationWizardReducers
     public static ApplicationWizardState ReducePreviousApplicationWizardStepAction(ApplicationWizardState state)
         => state with
         {
+            ProfileConfirmed = false,
             CurrentStep = Math.Max(state.CurrentStep - 1, 0),
             ValidationErrors = new()
         };
@@ -36,31 +48,31 @@ public static class ApplicationWizardReducers
     public static ApplicationWizardState ReduceSetChildFirstNameAction(
         ApplicationWizardState state,
         SetChildFirstNameAction action)
-        => state with { FirstName = action.FirstName };
+        => state with { ProfileConfirmed = false, FirstName = action.FirstName };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildLastNameAction(
         ApplicationWizardState state,
         SetChildLastNameAction action)
-        => state with { LastName = action.LastName };
+        => state with { ProfileConfirmed = false, LastName = action.LastName };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildDateOfBirthAction(
         ApplicationWizardState state,
         SetChildDateOfBirthAction action)
-        => state with { DateOfBirth = action.DateOfBirth };
+        => state with { ProfileConfirmed = false, DateOfBirth = action.DateOfBirth };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildGenderAction(
         ApplicationWizardState state,
         SetChildGenderAction action)
-        => state with { Gender = action.Gender };
+        => state with { ProfileConfirmed = false, Gender = action.Gender };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildNationalityAction(
         ApplicationWizardState state,
         SetChildNationalityAction action)
-        => state with { Nationality = action.Nationality };
+        => state with { ProfileConfirmed = false, Nationality = action.Nationality };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildSavedNationalityAction(
@@ -72,19 +84,25 @@ public static class ApplicationWizardReducers
     public static ApplicationWizardState ReduceSetChildBirthNumberAction(
         ApplicationWizardState state,
         SetChildBirthNumberAction action)
-        => state with { BirthNumber = action.BirthNumber };
+        => state with { ProfileConfirmed = false, BirthNumber = action.BirthNumber };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildHealthInsuranceCompanyAction(
         ApplicationWizardState state,
         SetChildHealthInsuranceCompanyAction action)
-        => state with { HealthInsuranceCompanyId = action.HealthInsuranceCompanyId };
+        => state with { ProfileConfirmed = false, HealthInsuranceCompanyId = action.HealthInsuranceCompanyId, HealthInsuranceCompanyOther = null };
+
+    [ReducerMethod]
+    public static ApplicationWizardState ReduceSetChildHealthInsuranceCompanyOtherAction(
+        ApplicationWizardState state,
+        SetChildHealthInsuranceCompanyOtherAction action)
+        => state with { ProfileConfirmed = false, HealthInsuranceCompanyId = null, HealthInsuranceCompanyOther = action.HealthInsuranceCompanyOther };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetChildHealthRestrictionsAction(
         ApplicationWizardState state,
         SetChildHealthRestrictionsAction action)
-        => state with { HealthRestrictions = action.HealthRestrictions };
+        => state with { ProfileConfirmed = false, HealthRestrictions = action.HealthRestrictions };
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetPrimaryGuardianFirstNameAction(
@@ -103,6 +121,29 @@ public static class ApplicationWizardReducers
         ApplicationWizardState state,
         SetPrimaryGuardianRelationshipAction action)
         => state with { PrimaryGuardianRelationship = action.Relationship };
+
+    [ReducerMethod]
+    public static ApplicationWizardState ReducePrefillPrimaryGuardianAction(ApplicationWizardState state, PrefillPrimaryGuardianAction action)
+    {
+        var (profile, fields) = action;
+        if (!profile.PrefillGuardian || !fields.HasPrimaryGuardian || state.DraftApplicationId is not null)
+            return state;
+
+        bool CanFill(string key, string? current) => !fields.IsHidden(key) && string.IsNullOrWhiteSpace(current);
+        return state with
+        {
+            PrimaryGuardianFirstName = CanFill(ApplicationFieldCatalog.PrimaryGuardianName, state.PrimaryGuardianFirstName)
+                ? profile.FirstName ?? string.Empty : state.PrimaryGuardianFirstName,
+            PrimaryGuardianLastName = CanFill(ApplicationFieldCatalog.PrimaryGuardianName, state.PrimaryGuardianLastName)
+                ? profile.LastName ?? string.Empty : state.PrimaryGuardianLastName,
+            PrimaryGuardianRelationship = fields.IsHidden(ApplicationFieldCatalog.PrimaryGuardianRelationship)
+                ? state.PrimaryGuardianRelationship : state.PrimaryGuardianRelationship ?? profile.Relationship,
+            PrimaryGuardianPhone = CanFill(ApplicationFieldCatalog.PrimaryGuardianPhone, state.PrimaryGuardianPhone)
+                ? profile.Phone ?? string.Empty : state.PrimaryGuardianPhone,
+            PrimaryGuardianAddress = CanFill(ApplicationFieldCatalog.PrimaryGuardianAddress, state.PrimaryGuardianAddress)
+                ? profile.Address : state.PrimaryGuardianAddress,
+        };
+    }
 
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetPrimaryGuardianEmailAction(
@@ -266,7 +307,7 @@ public static class ApplicationWizardReducers
             [action.Value.CustomFieldId] = action.Value
         };
 
-        return state with { CustomFieldValues = values };
+        return state with { ProfileConfirmed = false, CustomFieldValues = values };
     }
 
     [ReducerMethod]
@@ -281,7 +322,7 @@ public static class ApplicationWizardReducers
 
         var values = new Dictionary<Guid, ApplicationWizardCustomFieldValue>(state.CustomFieldValues);
         values.Remove(action.CustomFieldId);
-        return state with { CustomFieldValues = values, ClearedCustomFieldIds = [.. state.ClearedCustomFieldIds.Append(action.CustomFieldId).Distinct()] };
+        return state with { ProfileConfirmed = false, CustomFieldValues = values, ClearedCustomFieldIds = [.. state.ClearedCustomFieldIds.Append(action.CustomFieldId).Distinct()] };
     }
 
     [ReducerMethod]

@@ -37,6 +37,8 @@ public sealed class BulkEmailFixture
 
     public BulkEmailFixture()
     {
+        ApplicationRepository.Setup(x => x.GetParentMailPreferencesAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, ParentMailPreference>());
         ApplicationFixtureDefaults.RenderNoTemplate(EmailTemplateRenderer);
         ApplicationFixtureDefaults.QueueEveryEmail(EmailQueue);
         ApplicationFixtureDefaults.NoInvoices(InvoiceRepository);

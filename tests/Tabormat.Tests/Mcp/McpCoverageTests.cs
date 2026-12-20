@@ -212,7 +212,7 @@ public class McpCoverageTests
     public void TheExportsTheWriteOfTheChildAndTheListOfInsurers_AreExceptions()
     {
         string[] sensitive = ["ExportParticipants", "ExportParticipantsExcel", "ExportSelectedParticipantsCsv", "ExportSelectedParticipantsExcel", "ExportPrintForms", "GetPrintForm",
-            "UpsertChildInfo", "GetHealthInsuranceCompanies"];
+            "GetParentApplicationForm", "GetParentApplicationFormPdf", "UpsertChildInfo", "GetHealthInsuranceCompanies"];
 
         Assert.Multiple(() =>
         {

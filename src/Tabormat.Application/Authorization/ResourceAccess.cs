@@ -26,6 +26,7 @@ namespace Tabormat.Application.Authorization;
 public static class ResourceAccess
 {
     public const string AccessDenied = "Přístup odepřen.";
+    public const string DraftChanged = "Koncept se mezitím změnil. Otevřete jej znovu a zkontrolujte dítě.";
     public const string ApplicationNotFound = "Přihláška nenalezena.";
     public const string AdminCannotAct = "Administrátor nemůže jednat za rodiče ani pořadatele.";
     public const string MailboxAdminDenied = "Administrátor nemá přístup k obsahu schránek pořadatelů.";
@@ -37,7 +38,19 @@ public static class ResourceAccess
         : IsOrganizerOf(camp, caller) ? AccessCheck.Allowed
         : AccessCheck.Forbidden(forbiddenError);
 
-    /// <summary>An organizer profile and its settings (billing, logo, privacy policy, dashboard, camps): its user; the admin reads.</summary>
+    public static AccessCheck ForCampList(Organizer organizer, Caller caller) =>
+        caller.CanListCampsOf(organizer.Id) ? AccessCheck.Allowed : ForOrganizer(organizer, caller, AccessIntent.Read);
+
+    /// <summary>Only operations on the event and its participants opt in. Invoices, exports and settings use ForCamp.</summary>
+    public static AccessCheck ForCampWork(Camp? camp, Caller caller, AccessIntent intent, string forbiddenError = AccessDenied) =>
+        !caller.IsAdmin && Leads(camp, caller) ? AccessCheck.Allowed : ForCamp(camp, caller, intent, forbiddenError);
+
+    private static bool Leads(Camp? camp, Caller caller) =>
+        camp?.Organizer is { } organizer && organizer.Id == camp.OrganizerId && caller.IsLeaderOf(organizer.Id);
+
+    private static bool Manages(Camp? camp, Caller caller) => IsOrganizerOf(camp, caller) || Leads(camp, caller);
+
+    /// <summary>An organizer profile and its settings (billing, logo, privacy policy, dashboard): its user; the admin reads.</summary>
     public static AccessCheck ForOrganizer(Organizer organizer, Caller caller, AccessIntent intent, string forbiddenError = AccessDenied) =>
         caller.IsAdmin ? AdminAccess(intent)
         : organizer.UserId == caller.UserId ? AccessCheck.Allowed
@@ -60,7 +73,7 @@ public static class ResourceAccess
     public static AccessCheck ForApplicationAsOrganizer(
         CampApplication application, Caller caller, AccessIntent intent, string forbiddenError, string draftNotFoundError = ApplicationNotFound)
     {
-        var camp = ForCamp(application.Camp, caller, intent, forbiddenError);
+        var camp = ForCampWork(application.Camp, caller, intent, forbiddenError);
         if (camp.IsDenied)
             return camp;
 
@@ -84,7 +97,7 @@ public static class ResourceAccess
         var readsAsParent = actingRole is null || string.Equals(actingRole, nameof(UserRole.Parent), StringComparison.OrdinalIgnoreCase);
         var readsAsOrganizer = actingRole is null || string.Equals(actingRole, nameof(UserRole.Organizer), StringComparison.OrdinalIgnoreCase);
 
-        if (!caller.IsAdmin && !(readsAsParent && isParent) && !(readsAsOrganizer && IsOrganizerOf(application.Camp, caller)))
+        if (!caller.IsAdmin && !(readsAsParent && isParent) && !(readsAsOrganizer && Manages(application.Camp, caller)))
             return AccessCheck.Forbidden(forbiddenError);
 
         return application.SubmittedAt is null && !caller.IsAdmin && !isParent
@@ -115,7 +128,7 @@ public static class ResourceAccess
         if (application.ParentId == caller.UserId)
             return AccessCheck.Allowed;
 
-        if (!IsOrganizerOf(application.Camp, caller))
+        if (!Manages(application.Camp, caller))
             return AccessCheck.Forbidden(forbiddenError);
 
         return application.SubmittedAt is null ? AccessCheck.NotFound(ApplicationNotFound) : AccessCheck.Allowed;
@@ -145,7 +158,7 @@ public static class ResourceAccess
     /// a closed or unfinished camp of another organizer is not even confirmed.
     /// </summary>
     public static async Task<bool> CanReadCampDefinitionsAsync(Camp camp, Caller caller, IApplicationRepository applications, CancellationToken cancellationToken) =>
-        caller.IsAdmin || IsOrganizerOf(camp, caller) || camp.IsRegistrationOpen
+        caller.IsAdmin || Manages(camp, caller) || camp.IsRegistrationOpen
         || await applications.ExistsForParentAsync(camp.Id, caller.UserId, cancellationToken);
 
     private static bool IsOrganizerOf(Camp? camp, Caller caller) => camp?.Organizer?.UserId == caller.UserId;

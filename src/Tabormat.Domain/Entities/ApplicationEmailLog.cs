@@ -26,6 +26,10 @@ public class ApplicationEmailLog
 
     public ApplicationEmailType EmailType { get; set; }
 
+    public ParentMailTarget MailTarget { get; set; }
+
+    public string? ContactFingerprint { get; set; }
+
     public DateTime SentAt { get; set; }
 
     public Guid? SentByUserId { get; set; }

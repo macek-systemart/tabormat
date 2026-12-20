@@ -32,6 +32,11 @@ public class ApplicationEmailLogConfiguration : IEntityTypeConfiguration<Applica
             .HasConversion<string>()
             .HasMaxLength(50);
 
+        builder.Property(e => e.MailTarget)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(ParentMailTarget.Account);
+
         builder.Property(e => e.SentAt)
             .IsRequired();
 

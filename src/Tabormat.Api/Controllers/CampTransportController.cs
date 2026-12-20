@@ -16,6 +16,7 @@ namespace Tabormat.Api.Controllers;
 [Route("api/Camps")]
 public class CampTransportController(ICampTransportService transport, ITransportOverviewService overview, ICurrentUserService currentUser) : ControllerBase
 {
+    [AllowTeam]
     [HttpGet("{campId}/transport-options")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Možnosti dopravy akce")]
     [Authorize]
@@ -32,6 +33,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
         return items is null ? this.ServiceError(error, statusCode) : Ok(items);
     }
 
+    [AllowTeam]
     [HttpPost("{campId}/transport-options")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat možnost dopravy")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -50,6 +52,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
         return response is null ? this.ServiceError(error, statusCode) : StatusCode(StatusCodes.Status201Created, response);
     }
 
+    [AllowTeam]
     [HttpPut("{campId}/transport-options/{optionId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit možnost dopravy")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -68,6 +71,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpDelete("{campId}/transport-options/{optionId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat možnost dopravy")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -87,6 +91,7 @@ public class CampTransportController(ICampTransportService transport, ITransport
     }
 
     /// <summary>Who comes how: the children of the live applications grouped by the way there and the way back (no note, no adults who may collect a child, D-146).</summary>
+    [AllowTeam]
     [HttpGet("{campId}/transport-overview")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Přehled dopravy akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

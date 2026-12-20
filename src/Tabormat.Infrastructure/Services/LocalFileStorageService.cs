@@ -29,7 +29,7 @@ public class LocalFileStorageService : IFileStorageService
         Stream fileStream,
         long fileSizeBytes,
         CancellationToken cancellationToken = default) =>
-        UploadImageAsync("logos", organizerId, "logo", UploadedImage.LogoMaxEdge, fileName, fileStream, fileSizeBytes, cancellationToken);
+        UploadPublicMediaAsync("logos", organizerId, UploadedImage.LogoMaxEdge, fileName, fileStream, fileSizeBytes, cancellationToken);
 
     public Task<(string? FilePath, string? Error, int StatusCode)> UploadCampPhotoAsync(
         Guid campId,
@@ -37,19 +37,15 @@ public class LocalFileStorageService : IFileStorageService
         Stream fileStream,
         long fileSizeBytes,
         CancellationToken cancellationToken = default) =>
-        UploadImageAsync("photos", campId, "photo", UploadedImage.PhotoMaxEdge, fileName, fileStream, fileSizeBytes, cancellationToken);
+        UploadPublicMediaAsync("photos", campId, UploadedImage.PhotoMaxEdge, fileName, fileStream, fileSizeBytes, cancellationToken);
 
-    /// <summary>
-    /// The organizer logo and the camp photo: one image per owner under <c>{folder}/{ownerId}/{storedName}.{ext}</c>, served
-    /// publicly. Everything is checked before the previous image is replaced, so a refused upload keeps it: name, size,
-    /// extension, the content matching the extension (a PDF or HTML renamed to .png), and the image itself, which is stored
-    /// decoded, scaled down to <paramref name="maxEdge"/> px on the longer edge and encoded again without metadata
-    /// (<see cref="UploadedImage"/>, D-057, D-072).
-    /// </summary>
-    private async Task<(string? FilePath, string? Error, int StatusCode)> UploadImageAsync(
+    public Task<(string? FilePath, string? Error, int StatusCode)> UploadCustomPosterAsync(
+        Guid campId, string fileName, Stream fileStream, long fileSizeBytes, CancellationToken cancellationToken = default) =>
+        UploadPublicMediaAsync("posters", campId, UploadedImage.PhotoMaxEdge, fileName, fileStream, fileSizeBytes, cancellationToken);
+
+    private async Task<(string? FilePath, string? Error, int StatusCode)> UploadPublicMediaAsync(
         string folder,
         Guid ownerId,
-        string storedName,
         int maxEdge,
         string fileName,
         Stream fileStream,
@@ -66,15 +62,16 @@ public class LocalFileStorageService : IFileStorageService
             return (null, "Soubor je prázdný.", 400);
         }
 
-        if (fileSizeBytes > _maxFileSizeBytes)
+        if (fileSizeBytes > _maxFileSizeBytes || fileStream.Length > _maxFileSizeBytes)
         {
             return (null, $"Soubor překračuje maximální povolenou velikost {_maxFileSizeBytes / (1024 * 1024)} MB.", 400);
         }
 
         var extension = Path.GetExtension(fileName)?.ToLowerInvariant();
-        if (string.IsNullOrEmpty(extension) || !_allowedExtensions.Contains(extension))
+        var pdf = folder == "posters" && extension == ".pdf";
+        if (string.IsNullOrEmpty(extension) || (!pdf && !_allowedExtensions.Contains(extension)))
         {
-            return (null, $"Typ souboru není povolen. Povolené typy: {string.Join(", ", _allowedExtensions)}", 400);
+            return (null, $"Typ souboru není povolen. Povolené typy: {string.Join(", ", _allowedExtensions)}{(folder == "posters" ? ", .pdf" : "")}", 400);
         }
 
         if (!await DocumentFileTypes.HasMatchingSignatureAsync(fileStream, extension, cancellationToken))
@@ -82,23 +79,41 @@ public class LocalFileStorageService : IFileStorageService
             return (null, $"Obsah souboru neodpovídá jeho příponě '{DocumentFileTypes.Normalize(extension)}'.", 400);
         }
 
-        var (image, imageError) = await UploadedImage.ReencodeAsync(fileStream, asPng: extension == ".png", maxEdge, cancellationToken);
-        if (image is null)
+        byte[]? image = null;
+        if (!pdf)
         {
-            return (null, imageError, 400);
+            (image, var imageError) = await UploadedImage.ReencodeAsync(fileStream, asPng: extension == ".png", maxEdge, cancellationToken);
+            if (image is null)
+                return (null, imageError, 400);
         }
 
         var ownerDirectory = Path.Combine(_basePath, folder, ownerId.ToString());
         Directory.CreateDirectory(ownerDirectory);
-
-        // One image per owner: the previous one goes, also when it had another extension.
-        foreach (var existingFile in Directory.GetFiles(ownerDirectory, $"{storedName}.*"))
+        if (folder == "logos")
         {
-            File.Delete(existingFile);
+            foreach (var existingFile in Directory.GetFiles(ownerDirectory, "logo.*"))
+                File.Delete(existingFile);
         }
 
-        var storedFileName = $"{storedName}{extension}";
-        await File.WriteAllBytesAsync(Path.Combine(ownerDirectory, storedFileName), image, cancellationToken);
+        // Never overwrite an event's live file. The database transaction decides which one to keep.
+        var storedFileName = folder == "logos" ? $"logo{extension}" : $"{Guid.NewGuid():N}{extension}";
+        var path = Path.Combine(ownerDirectory, storedFileName);
+        var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            await using (output)
+            {
+                if (pdf)
+                    await fileStream.CopyToAsync(output, cancellationToken);
+                else
+                    await output.WriteAsync(image!, cancellationToken);
+            }
+        }
+        catch
+        {
+            TryDelete(path);
+            throw;
+        }
 
         return (Path.Combine(folder, ownerId.ToString(), storedFileName).Replace("\\", "/"), null, 200);
     }
@@ -164,6 +179,27 @@ public class LocalFileStorageService : IFileStorageService
 
         var relativePath = Path.Combine("invoices", applicationId.ToString(), storedFileName).Replace("\\", "/");
         return (relativePath, null, 200);
+    }
+
+    public async Task<string> SaveParentInfoAttachmentAsync(Guid campId, Stream content, CancellationToken cancellationToken = default)
+    {
+        var relativePath = $"parent-info/{campId}/{Guid.NewGuid()}";
+        var path = Path.Combine(_basePath, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            await using (output)
+            {
+                await content.CopyToAsync(output, cancellationToken);
+            }
+            return relativePath;
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
     }
 
     public async Task<(string? FilePath, string? Error, int StatusCode)> UploadApplicationFileAsync(

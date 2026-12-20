@@ -12,8 +12,8 @@
 @using Tabormat.Frontend.Store.CampForm
 @using Tabormat.Shared.Enums
 @using Fluxor
-@using Microsoft.AspNetCore.Components.Forms
 
+@inject ITabormatApiClient ApiClient
 @inject IState<CampFormState> FormState
 @inject IState<AuthState> AuthState
 @inject IDispatcher Dispatcher
@@ -23,31 +23,48 @@
 
 <AppPageTitle Text="@($"Vytvořit {Label(CzechCase.Accusative)}")" />
 
-<WizardLayout Title="@($"Vytvořit {Label(CzechCase.Accusative)}")"
-              Steps="CampFormSteps.WizardSteps"
-              CurrentStep="Form.CurrentStep"
-              NextDisabled="@Form.IsSubmitting"
-              OnNext="HandleNext"
-              OnBack="HandleBack"
-              LastStepLabel="@($"Vytvořit {Label(CzechCase.Accusative)}")"
-              OnStepClick="HandleStepClick">
-    <ChildContent>
-        <CampFormSteps Form="Form"
-                       Mode="CampFormMode.Create"
-                       MinStartDate="MinStartDate"
-                       OnPhotosSelected="OnPhotosSelected" />
-    </ChildContent>
-</WizardLayout>
+@if (_media.CreatedCampId is Guid id)
+{
+    <div class="space-y-4">
+        <h1 class="text-xl font-bold text-text-primary">Akce je vytvořená</h1>
+        @foreach (var item in _media.Failed)
+        {
+            <div role="alert" class="break-words text-status-error-text">
+                <p><strong>@(item.File?.FileName ?? "Titulní fotka")</strong> – @item.Error</p>
+                <button type="button" class="min-h-11 underline" disabled="@_media.Busy" @onclick="() => RetryAsync(id, item)">Zkusit znovu</button>
+            </div>
+        }
+        <a href="@($"/organizer/camps/{id}")" class="text-primary-strong font-semibold underline">Přejít na detail akce</a>
+    </div>
+}
+else
+{
+    <WizardLayout Title="@($"Vytvořit {Label(CzechCase.Accusative)}")"
+                  Steps="CampFormSteps.WizardSteps"
+                  CurrentStep="Form.CurrentStep"
+                  NextDisabled="@(Form.IsSubmitting || _media.Busy)"
+                  OnNext="HandleNext"
+                  OnBack="HandleBack"
+                  LastStepLabel="@($"Vytvořit {Label(CzechCase.Accusative)}")"
+                  OnStepClick="HandleStepClick">
+        <ChildContent>
+            <CampFormSteps Form="Form"
+                           Mode="CampFormMode.Create"
+                           MinStartDate="MinStartDate"
+                           Media="_media" OnMediaChanged="StateHasChanged" />
+        </ChildContent>
+    </WizardLayout>
 
-<UnsavedChangesGuard HasUnsavedInput="() => Form.HasUnsavedChanges"
-                     Title="Odejít bez vytvoření?"
-                     Message="@($"Vyplněné údaje se neuloží a {Label(CzechCase.Accusative)} budete muset zadat znovu.")" />
+    <UnsavedChangesGuard HasUnsavedInput="() => Form.HasUnsavedChanges || _media.HasChanges"
+                         Title="Odejít bez vytvoření?"
+                         Message="@($"Vyplněné údaje se neuloží a {Label(CzechCase.Accusative)} budete muset zadat znovu.")" />
+}
 
 @code {
     private CampFormState Form => FormState.Value;
     private string Label(CzechCase c) => EventTypeLabelService.GetName(Form.EventType, c);
 
-    private BufferedFile? _bufferedPhoto;
+    private readonly CampMediaDraft _media = new();
 
     private DateOnly MinStartDate => CalendarDate.TodayDate(TimeProvider).AddDays(1);
 
@@ -67,26 +84,23 @@
         }
 
         // What opening the registration of the new camp will need (B-027), for the last step.
-        if (AuthState.Value.OrganizerId is { } organizerId)
+        if (AuthState.Value.TeamRole is null && AuthState.Value.OrganizerId is { } organizerId)
             Dispatcher.Dispatch(new LoadCampFormReadinessAction(null, organizerId));
     }
 
-    private async Task OnPhotosSelected(IReadOnlyList<IBrowserFile> files)
+    private async Task RetryAsync(Guid campId, CampMediaDraft.Item item)
     {
-        if (files.Count > 0)
-        {
-            var file = files[0];
-            using var stream = file.OpenReadStream(5 * 1024 * 1024);
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            _bufferedPhoto = new BufferedFile(ms.ToArray(), file.Name, file.ContentType);
-        }
+        if (_media.Busy) return;
+        _media.Busy = true;
+        await _media.SaveAsync(ApiClient, campId, item);
+        _media.Busy = false;
+        if (!_media.Failed.Any()) Navigation.NavigateTo($"/organizer/camps/{campId}");
     }
 
     private void HandleNext()
     {
         // A second click while the camp is being created would POST it again (duplicate camp).
-        if (Form.IsSubmitting) return;
+        if (Form.IsSubmitting || _media.Busy || _media.CreatedCampId.HasValue) return;
 
         // A new camp starts tomorrow at the earliest.
         var errors = CampFormValidation.ValidateStep(Form, Form.CurrentStep,
@@ -101,7 +115,7 @@
 
         if (Form.CurrentStep == CampFormStep.Last)
         {
-            Dispatcher.Dispatch(new SubmitCampAction(_bufferedPhoto));
+            Dispatcher.Dispatch(new SubmitCampAction(_media));
         }
         else
         {

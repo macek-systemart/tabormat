@@ -13,7 +13,6 @@ public class CampCreateEffects
 {
     private readonly ITabormatApiClient _apiClient;
     private readonly INotificationService _notificationService;
-    private readonly IFileUploadService _fileUploadService;
     private readonly NavigationManager _navigation;
     private readonly IState<CampFormState> _state;
     private readonly IEventTypesRefresher _eventTypes;
@@ -21,14 +20,12 @@ public class CampCreateEffects
     public CampCreateEffects(
         ITabormatApiClient apiClient,
         INotificationService notificationService,
-        IFileUploadService fileUploadService,
         NavigationManager navigation,
         IState<CampFormState> state,
         IEventTypesRefresher eventTypes)
     {
         _apiClient = apiClient;
         _notificationService = notificationService;
-        _fileUploadService = fileUploadService;
         _navigation = navigation;
         _state = state;
         _eventTypes = eventTypes;
@@ -44,18 +41,11 @@ public class CampCreateEffects
 
             var response = await _apiClient.CreateCampAsync(request);
 
-            // Upload photo if provided (non-blocking – camp is already created). The warning shows on the camp detail, which
-            // has no photo field: it says the camp is there without the photo and where to add it.
-            if (action.Photo != null)
+            // The camp already exists. Offer individual retries, never another CreateCamp request.
+            if (action.Media is { } media && !await media.SaveAsync(_apiClient, response.CampId))
             {
-                var uploadResult = await _fileUploadService.UploadCampPhotoAsync(
-                    response.CampId, action.Photo.Data, action.Photo.FileName, action.Photo.ContentType);
-                if (!uploadResult.Success)
-                {
-                    var reason = string.IsNullOrWhiteSpace(uploadResult.ErrorMessage) ? "" : $" {uploadResult.ErrorMessage}";
-                    var genLabel = EventTypeLabelService.GetName(state.EventType, CzechCase.Genitive);
-                    _notificationService.ShowWarning($"Fotku se nepodařilo nahrát.{reason} Přidáte ji v úpravě {genLabel}.");
-                }
+                media.CreatedCampId = response.CampId;
+                _notificationService.ShowWarning("Akce je vytvořená, ale některé soubory se nepodařilo uložit.");
             }
 
             // The menu and the summaries are named after the types of his events (D-092): read before the next page shows them.
@@ -71,7 +61,8 @@ public class CampCreateEffects
             if (stillOnTheForm)
             {
                 dispatcher.Dispatch(new ResetCampFormAction());
-                _navigation.NavigateTo($"/organizer/camps/{response.CampId}");
+                if (action.Media?.CreatedCampId is null)
+                    _navigation.NavigateTo($"/organizer/camps/{response.CampId}");
             }
         }
         catch (ApiException<ProblemDetails> ex)

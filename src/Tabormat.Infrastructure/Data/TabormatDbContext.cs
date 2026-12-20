@@ -14,12 +14,20 @@ public class TabormatDbContext : DbContext
     }
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<ParentProfile> ParentProfiles => Set<ParentProfile>();
 
     public DbSet<Organizer> Organizers => Set<Organizer>();
+
+    public DbSet<OrganizerMember> OrganizerMembers => Set<OrganizerMember>();
+
+    public DbSet<TeamInvitation> TeamInvitations => Set<TeamInvitation>();
 
     public DbSet<OrganizerBillingInfo> OrganizerBillingInfos => Set<OrganizerBillingInfo>();
 
     public DbSet<Camp> Camps => Set<Camp>();
+    public DbSet<CampPhoto> CampPhotos => Set<CampPhoto>();
+
+    public DbSet<CampParentInfoAttachment> CampParentInfoAttachments => Set<CampParentInfoAttachment>();
 
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
@@ -44,6 +52,10 @@ public class TabormatDbContext : DbContext
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<InvoiceNumberCounter> InvoiceNumberCounters => Set<InvoiceNumberCounter>();
+
+    public DbSet<ChildProfile> ChildProfiles => Set<ChildProfile>();
+
+    public DbSet<ChildProfileLink> ChildProfileLinks => Set<ChildProfileLink>();
 
     public DbSet<ChildInfo> ChildInfos => Set<ChildInfo>();
 

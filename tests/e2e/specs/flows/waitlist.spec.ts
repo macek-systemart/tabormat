@@ -42,6 +42,59 @@ async function openWaitlist(org: Page, campId: string) {
 }
 
 test.describe('čekací listina', () => {
+  test('rodičovský katalog rozlišuje rezervaci a přihlášku i po uzavření akce', async ({ page, problems, request }) => {
+    test.setTimeout(scaled(120_000));
+    const { org, camp, first, second } = await seedFullCamp(request);
+    await api.setApplicationStatus(request, org, first.applicationId, 'Rejected', 'e2e: uvolnění místa');
+    await api.call(request, 'POST', `/api/applications/${second.applicationId}/waitlist-offer`, { session: org, expectStatus: 201 });
+    await api.call(request, 'PATCH', `/api/camps/${camp.campId}/registration`, { session: org, data: { isOpen: false } });
+
+    await useSession(page, second.parent);
+    await page.goto('/parent/camps');
+    await waitForAppReady(page);
+    await page.getByRole('button', { name: 'Rezervované' }).click();
+    await expect(page.locator(`[data-camp-id="${camp.campId}"]`)).toHaveCount(1);
+    await expect(page).toHaveURL(/mine=reserved/);
+    await page.locator(`[data-camp-id="${camp.campId}"] a[href$="/${camp.campId}"]`).click();
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Rezervované' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator(`[data-camp-id="${camp.campId}"]`)).toHaveCount(1);
+
+    await api.call(request, 'POST', `/api/applications/${second.applicationId}/waitlist-offer/accept`, { session: second.parent });
+    await page.getByRole('button', { name: 'Přihlášené' }).click();
+    await expect(page.locator(`[data-camp-id="${camp.campId}"]`)).toHaveCount(1);
+    await page.getByRole('button', { name: 'Rezervované' }).click();
+    await expect(page.locator(`[data-camp-id="${camp.campId}"]`)).toHaveCount(0);
+    problems.assertClean();
+  });
+
+  test('sourozenci mají jednu kartu akce a po odvolání nabídky už nemají rezervaci', async ({ page, problems, request }) => {
+    test.setTimeout(scaled(120_000));
+    const org = await api.seedOrganizerReadyToOpen(request);
+    const camp = await api.seedOpenCamp(request, org, { capacity: 3 });
+    const { parent } = await api.seedSubmittedApplication(request, camp);
+    await api.seedSubmittedApplication(request, camp, parent);
+    const other = await api.seedSubmittedApplication(request, camp);
+    const waiting = await api.seedSubmittedApplication(request, camp, parent);
+    await api.setApplicationStatus(request, org, other.applicationId, 'Rejected', 'e2e: uvolnění místa');
+    await api.call(request, 'POST', `/api/applications/${waiting.applicationId}/waitlist-offer`, { session: org, expectStatus: 201 });
+
+    await useSession(page, parent);
+    await page.goto('/parent/camps?mine=reserved');
+    await waitForAppReady(page);
+    const card = page.locator(`[data-camp-id="${camp.campId}"]`);
+    await expect(page.getByRole('button', { name: 'Rezervované' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(card).toHaveCount(1);
+    await api.setApplicationStatus(request, org, waiting.applicationId, 'Rejected', 'e2e: ukončení nabídky místa');
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(page.getByText(/neodpovídají zadaným filtrům|Momentálně nejsou k dispozici/)).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await page.getByRole('button', { name: 'Přihlášené' }).click();
+    await expect(card).toHaveCount(1);
+    problems.assertClean();
+  });
+
   test('plná akce: náhradníci v pořadí → uvolněné místo → nabídka mimo pořadí → rodič ji přijme', async ({ page, problems, request, browser }, testInfo) => {
     // Dlouhý tok se dvěma prohlížeči: v klidu asi 55 s, při plné bráně přesáhl výchozích 60 s (spadl na limitu).
     test.setTimeout(scaled(120_000));

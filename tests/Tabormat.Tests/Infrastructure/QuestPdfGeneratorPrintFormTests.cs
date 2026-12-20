@@ -18,6 +18,18 @@ public class QuestPdfGeneratorPrintFormTests
 
     private string Text(PrintFormPdfData data) => PdfText.Of(_service.GeneratePrintFormPdf(data));
 
+    [Test]
+    public void ParentForm_PrintsTheCurrentValuesAndPragueSubmissionTime_WithoutASignatureLine()
+    {
+        var data = FullForm();
+        var pdf = _service.GenerateParentApplicationFormPdf(new(data.CampName, data.OrganizerName, data.CampStartDate, data.CampEndDate, data.SubmittedAt,
+            [new("Dítě", [new("Jméno a příjmení", "Jan Novák")]), new("Doprava a předání dítěte", [new("Cesta tam", "Vlak, 08:15")])]));
+
+        var text = PdfText.Of(pdf);
+        Assert.That(text, Does.Contain("Vyplněná přihláška").And.Contain("Aktuálně uložené údaje").And.Contain(data.CampName));
+        Assert.That(text, Does.Contain("Jan Novák").And.Contain("Vlak, 08:15").And.Contain("01.05.2026 10:32").And.Not.Contain("Podpis"));
+    }
+
     private static PrintFormPdfData FullForm() => new()
     {
         CampName = "Letní tábor Sluníčko 2026",

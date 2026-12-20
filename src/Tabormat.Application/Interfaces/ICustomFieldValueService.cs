@@ -19,7 +19,9 @@ public interface ICustomFieldValueService
         Stream fileStream,
         long fileSizeBytes,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? draftProfileId = null,
+        bool draftOnly = false);
 
     Task<(GetApplicationCustomFieldValuesResponse? Response, string? Error, int StatusCode)> GetValuesAsync(
         Guid applicationId,

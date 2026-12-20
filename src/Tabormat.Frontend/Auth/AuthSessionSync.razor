@@ -1,3 +1,4 @@
+@using System.Security.Claims
 @using Fluxor
 @using Tabormat.Frontend.Store.Auth
 @implements IDisposable
@@ -20,9 +21,19 @@
     private async Task SyncAsync(Task<AuthenticationState> stateTask)
     {
         var state = await stateTask;
+        var teamRole = TabormatAuthStateProvider.TeamRoleOf(state.User);
         if (state.User.Identity?.IsAuthenticated != true && AuthStore.Value.IsAuthenticated)
         {
             await InvokeAsync(() => Dispatcher.Dispatch(new SessionEndedAction()));
+        }
+        else if (AuthStore.Value is { IsAuthenticated: true, UserId: { } id, Role: "Organizer", Email: { } email } current
+                 && state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value == id.ToString()
+                 && teamRole != current.TeamRole)
+        {
+            // RefreshTokenService publishes the renewed identity without a LoginSuccessAction.
+            var name = state.User.FindFirst("fullName")?.Value ?? current.FullName;
+            await InvokeAsync(() => Dispatcher.Dispatch(new SetUserAction(
+                id, email, current.Role, current.OrganizerId, name, current.EventTypes, teamRole)));
         }
     }
 

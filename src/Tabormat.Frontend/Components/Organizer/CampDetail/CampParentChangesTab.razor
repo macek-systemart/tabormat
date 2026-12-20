@@ -35,7 +35,11 @@ else if (_deadline is not null)
                 <p class="text-sm text-text-secondary">
                     Do tohoto dne včetně mohou rodiče po odeslání přihlášky sami měnit kontakty zákonných zástupců a odpovědi, které v záložce Vlastní pole označíte
                     „Rodič může měnit i po odeslání“. Potom změnu napíší vám. Jméno, datum narození, rodné číslo a pojišťovnu dítěte rodič po odeslání mění jen žádostí
-                    o opravu, kterou schvalujete vy. O každé změně se dozvíte podle nastavení upozornění v <a href="/organizer/mail-settings" class="text-link underline">nastavení e-mailů</a>.
+                    o opravu, kterou schvalujete vy.
+                    @if (!TeamMember)
+                    {
+                        <text>O každé změně se dozvíte podle nastavení upozornění v <a href="/organizer/mail-settings" class="text-link underline">nastavení e-mailů</a>.</text>
+                    }
                 </p>
             </div>
 
@@ -85,6 +89,9 @@ else if (_deadline is not null)
 }
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     private const string CardClass = "bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4";
 
     private readonly string _titleId = $"parent-changes-title-{Guid.NewGuid():N}";

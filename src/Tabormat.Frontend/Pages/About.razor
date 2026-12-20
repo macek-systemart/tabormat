@@ -176,8 +176,8 @@
     private string? Role => AuthState.Value.IsAuthenticated ? AuthState.Value.Role : null;
 
     // The state of the update is for the organizer and the admin (GET api/system/update); the button of the deploy hook only for the organizer, the owner.
-    private bool IsManager => Role is "Organizer" or "Admin";
-    private bool IsOwner => Role == "Organizer";
+    private bool IsManager => IsOwner || Role == "Admin";
+    private bool IsOwner => Role == "Organizer" && AuthState.Value.TeamRole is null;
 
     private string ShortGitSha => Instance?.GitSha is { Length: > 0 } sha && sha != "unknown"
         ? sha[..Math.Min(7, sha.Length)]

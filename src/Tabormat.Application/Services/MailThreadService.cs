@@ -144,7 +144,8 @@ public class MailThreadService : IMailThreadService
                 PageSize = pageSize,
                 TotalCount = listed.Count
             },
-            Related = scope.ApplicationId is null ? await RelatedAsync(scope, summary, cancellationToken) : []
+            Related = scope.ApplicationId is null && rows.All(row => row.ContactFingerprint is null)
+                ? await RelatedAsync(scope, summary, cancellationToken) : []
         }, null, 200);
     }
 
@@ -191,6 +192,9 @@ public class MailThreadService : IMailThreadService
         var history = (await _threads.GetHistoryAsync(organizerId, IdsOf(MailThreadMessageSource.History), cancellationToken)).ToDictionary(l => l.Id);
         var places = thread.Where(row => row.Source == MailThreadMessageSource.Received).ToDictionary(row => row.Id);
         var known = KnownAddresses(thread);
+        var contacts = thread.Where(r => r.ContactFingerprint is not null && r.EmailMessageId.HasValue).ToList();
+        bool IsKnown(string address) => known.Contains(AccountEmail.Normalize(address))
+            || contacts.Any(r => r.ContactFingerprint == SentEmailLog.Fingerprint(r.EmailMessageId!.Value, address));
 
         var messages = new List<MailThreadMessageResponse>(page.Count);
         foreach (var row in page)
@@ -198,7 +202,7 @@ public class MailThreadService : IMailThreadService
             // A message deleted since the rows were read is simply not there any more.
             var message = row.Source switch
             {
-                MailThreadMessageSource.Received => received.TryGetValue(row.Id, out var email) ? ToMessage(row, email, known) : null,
+                MailThreadMessageSource.Received => received.TryGetValue(row.Id, out var email) ? ToMessage(row, email, IsKnown) : null,
                 MailThreadMessageSource.Answer => answers.TryGetValue(row.Id, out var reply) ? ToMessage(row, reply, places.GetValueOrDefault(reply.InboundEmailId)) : null,
                 _ => history.TryGetValue(row.Id, out var log) ? ToMessage(row, log) : null
             };
@@ -221,7 +225,7 @@ public class MailThreadService : IMailThreadService
             .Select(AccountEmail.Normalize)
     ];
 
-    private static MailThreadMessageResponse ToMessage(MailThreadRow row, InboundEmail email, HashSet<string> knownAddresses)
+    private static MailThreadMessageResponse ToMessage(MailThreadRow row, InboundEmail email, Func<string, bool> isKnown)
     {
         var replyAddress = InboxReplyAddress.Resolve(email.ReplyTo, email.FromAddress);
         return Placed(row, new MailThreadMessageResponse
@@ -249,7 +253,7 @@ public class MailThreadService : IMailThreadService
             IsAutomatic = email.IsAutomatic,
             CanReply = !email.IsAutomatic && replyAddress is not null,
             ReplyAddress = replyAddress,
-            IsNewAddress = replyAddress is not null && !knownAddresses.Contains(AccountEmail.Normalize(replyAddress)),
+            IsNewAddress = replyAddress is not null && !isKnown(replyAddress),
             SenderVerification = email.SenderVerification,
             SenderVerificationReason = InboxService.ReadVerificationReason(email.SenderVerificationDetail),
             HasMessageIdConflict = email.InboundMessage?.LastError == InboundMailFailure.MessageIdConflict,
@@ -278,7 +282,12 @@ public class MailThreadService : IMailThreadService
         Id = log.Id,
         Direction = MailDirection.Sent,
         At = log.SentAt,
-        To = row.Address,
+        To = log.MailTarget switch
+        {
+            ParentMailTarget.Contact => "Kontaktní e-mail rodiče",
+            ParentMailTarget.AccountCopy => "Kopie na přihlašovací e-mail rodiče",
+            _ => row.Address
+        },
         Subject = log.Subject,
         TextBody = log.BodyText,
         IsTextStored = log.BodyText is not null,

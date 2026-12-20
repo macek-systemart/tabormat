@@ -91,7 +91,8 @@ public class OpenApiContractTests
         Assert.That(formBodies.Keys, Is.EquivalentTo(new[]
         {
             "UploadDocument", "UploadExternalInvoice", "UploadCustomFieldFile", "UploadPhoto", "BulkSendEmail", "UploadLogo", "ReplyToInboxMessage",
-            "UploadApplicationFile", "UploadParentApplicationFile"
+            "UploadApplicationFile", "UploadParentApplicationFile", "UploadParentInfoAttachment",
+            "AddGalleryPhoto", "ReplaceGalleryPhoto", "UploadCustomPoster"
         }));
         Assert.Multiple(() =>
         {
@@ -102,14 +103,58 @@ public class OpenApiContractTests
                 Assert.That(schema.TryGetProperty("allOf", out _), Is.False, operationId);
             }
 
-            Assert.That(FieldNames(formBodies["UploadDocument"]), Is.EquivalentTo(new[] { "requiredDocumentId", "file" }));
+            Assert.That(FieldNames(formBodies["UploadDocument"]), Is.EquivalentTo(new[] { "requiredDocumentId", "file", "draftProfileId", "draftOnly" }));
+            Assert.That(FieldNames(formBodies["UploadCustomFieldFile"]), Is.EquivalentTo(new[] { "file", "draftProfileId", "draftOnly" }));
+            foreach (var operation in new[] { "UploadDocument", "UploadCustomFieldFile" })
+            {
+                var schema = formBodies[operation].GetProperty("multipart/form-data").GetProperty("schema");
+                var profile = schema.GetProperty("properties").GetProperty("draftProfileId");
+                Assert.That(profile.GetProperty("type").EnumerateArray().Select(t => t.GetString()), Is.EquivalentTo(new[] { "null", "string" }), operation);
+                Assert.That(profile.GetProperty("format").GetString(), Is.EqualTo("uuid"), operation);
+                if (schema.TryGetProperty("required", out var required))
+                    Assert.That(required.EnumerateArray().Select(t => t.GetString()), Does.Not.Contain("draftProfileId"), operation);
+            }
+            foreach (var operation in new[] { "AddGalleryPhoto", "ReplaceGalleryPhoto", "UploadCustomPoster" })
+                Assert.That(FieldNames(formBodies[operation]), Is.EquivalentTo(new[] { "file" }), operation);
             Assert.That(FieldNames(formBodies["UploadExternalInvoice"]),
                 Is.EquivalentTo(new[] { "file", "amount", "dueDate", "variableSymbol", "replace" }));
             Assert.That(FieldNames(formBodies["BulkSendEmail"]), Does.Contain("Subject").And.Contain("attachments"));
             Assert.That(FieldNames(formBodies["ReplyToInboxMessage"]), Is.EquivalentTo(new[] { "Body", "attachments" }));
             Assert.That(FieldNames(formBodies["UploadApplicationFile"]), Is.EquivalentTo(new[] { "file", "note" }));
             Assert.That(FieldNames(formBodies["UploadParentApplicationFile"]), Is.EquivalentTo(new[] { "file" }));
+            Assert.That(FieldNames(formBodies["UploadParentInfoAttachment"]), Is.EquivalentTo(new[] { "file" }));
         });
+    }
+
+    [Test]
+    public void NullableTeamRole_AcceptsNullExactlyOnce_AndTheKnownRoles()
+    {
+        var schemas = _contract.RootElement.GetProperty("components").GetProperty("schemas");
+        var role = schemas.GetProperty("TeamRole");
+        var values = role.GetProperty("enum").EnumerateArray().ToArray();
+        foreach (var (name, property) in new[]
+        {
+            ("ChangePasswordResponse", "teamRole"), ("CurrentUserResponse", "teamRole"),
+            ("GoogleSignInCompleteResponse", "teamRole"), ("LoginResponse", "teamRole"),
+            ("ChangeTeamRoleRequest", "role"), ("InviteTeamMemberRequest", "role"), ("TeamInvitationStatusResponse", "role")
+        })
+        {
+            var branches = schemas.GetProperty(name).GetProperty("properties").GetProperty(property).GetProperty("oneOf").EnumerateArray().ToArray();
+            foreach (var value in new string?[] { null, "Leader", "Viewer", "Invalid" })
+            {
+                var matches = branches.Count(branch => branch.TryGetProperty("$ref", out var reference)
+                    ? reference.GetString() == "#/components/schemas/TeamRole" && values.Any(v => v.ValueKind == JsonValueKind.Null ? value is null : v.GetString() == value)
+                    : branch.GetProperty("type").GetString() == "null" && value is null);
+                Assert.That(matches, Is.EqualTo(value == "Invalid" ? 0 : 1), $"{name}: {value ?? "null"}");
+            }
+        }
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Tabormat.slnx"))) dir = dir.Parent;
+        using var rest = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "src", "Tabormat.Api", "contract", "Tabormat.Api_rest.json")));
+        var restSchemas = rest.RootElement.GetProperty("components").GetProperty("schemas");
+        Assert.That(restSchemas.GetProperty("TeamRole").GetProperty("enum").EnumerateArray().Any(v => v.ValueKind == JsonValueKind.Null), Is.False);
+        Assert.That(restSchemas.GetProperty("CurrentUserResponse").GetProperty("properties").GetProperty("teamRole").GetProperty("oneOf").GetArrayLength(), Is.EqualTo(2));
     }
 
     private static IEnumerable<string> FieldNames(JsonElement content) =>

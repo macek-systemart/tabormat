@@ -201,6 +201,16 @@ public class MissingDocumentsReminderTests
     // ===== The addresses =====
 
     [Test]
+    public async Task TransactionalReminder_NeverLooksUpOrdinaryMailOverrides()
+    {
+        Application("rodic@example.com", "Eliška", Missing(_posudek));
+        await SendAsync();
+        Assert.That(_sent.Single().To, Is.EqualTo("rodic@example.com"));
+        Assert.That(_history.Single().MailTarget, Is.EqualTo(ParentMailTarget.Account));
+        _fixture.ApplicationRepository.Verify(x => x.GetParentMailPreferencesAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
     public async Task SiblingsOfOneParent_GetOneMessage_WithTheListByChild()
     {
         Application("rodic@example.com", "Eliška", Missing(_posudek));

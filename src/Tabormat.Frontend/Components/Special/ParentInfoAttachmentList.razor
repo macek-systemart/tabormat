@@ -1,0 +1,60 @@
+@namespace Tabormat.Frontend.Components.Special
+
+@inject IFileDownloadService FileDownloadService
+
+<ul class="divide-y divide-border" data-parent-info-files>
+    @foreach (var attachment in Attachments)
+    {
+        <li @key="attachment.Id" class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div class="min-w-0">
+                <p class="break-all font-medium text-text-primary">@attachment.FileName</p>
+                <span class="text-sm text-text-secondary">@FileSize.Format(attachment.Size)</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="min-h-11 px-3 rounded-lg border border-border-input text-sm font-semibold text-primary-strong hover:bg-primary-10 disabled:opacity-50"
+                        aria-label="@($"Stáhnout {attachment.FileName}")" disabled="@(_downloading is not null)" @onclick="() => DownloadAsync(attachment)" data-parent-info-download>
+                    @(_downloading == attachment.Id ? "Stahování…" : "Stáhnout")
+                </button>
+                @if (OnRemove.HasDelegate)
+                {
+                    <button type="button" class="min-h-11 px-3 rounded-lg text-sm font-semibold text-status-error-text hover:bg-status-error-bg disabled:opacity-50"
+                            aria-label="@($"Odebrat {attachment.FileName}")" disabled="@Busy" @onclick="() => OnRemove.InvokeAsync(attachment)" data-parent-info-remove>
+                        Odebrat
+                    </button>
+                }
+            </div>
+        </li>
+    }
+</ul>
+@if (_error is not null)
+{
+    <p class="text-sm text-status-error-text" role="alert">@_error</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid CampId { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<CampParentInfoAttachmentResponse> Attachments { get; set; } = [];
+    [Parameter] public EventCallback<CampParentInfoAttachmentResponse> OnRemove { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    private Guid? _downloading;
+    private string? _error;
+
+    private async Task DownloadAsync(CampParentInfoAttachmentResponse attachment)
+    {
+        _error = null;
+        _downloading = attachment.Id;
+        try
+        {
+            await FileDownloadService.DownloadFileAsync($"api/camps/{CampId}/parent-info/attachments/{attachment.Id}", attachment.FileName);
+        }
+        catch (Exception ex)
+        {
+            _error = ApiServerError.Describe(ex, "Přílohu se nepodařilo stáhnout.").Message;
+        }
+        finally
+        {
+            _downloading = null;
+        }
+    }
+}

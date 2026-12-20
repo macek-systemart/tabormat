@@ -31,7 +31,8 @@ public class InboxEffects
         // Only a signed-in organizer has a mailbox: the admin is refused by every endpoint of it (D-098) and a parent has none,
         // so for them nothing is requested (and nothing is shown).
         var auth = _authState.Value;
-        if (!string.Equals(auth.Role, "Organizer", StringComparison.OrdinalIgnoreCase) || auth.OrganizerId is not { } organizerId || organizerId == Guid.Empty)
+        if (auth.TeamRole is not null || !string.Equals(auth.Role, "Organizer", StringComparison.OrdinalIgnoreCase)
+            || auth.OrganizerId is not { } organizerId || organizerId == Guid.Empty)
         {
             return;
         }
@@ -65,5 +66,5 @@ public class InboxEffects
 
     // The answer belongs to the organizer who is still signed in and is the one asked for last.
     private bool IsCurrent(int sequence, Guid organizerId) =>
-        sequence == Volatile.Read(ref _sequence) && _authState.Value.OrganizerId == organizerId;
+        sequence == Volatile.Read(ref _sequence) && _authState.Value.TeamRole is null && _authState.Value.OrganizerId == organizerId;
 }

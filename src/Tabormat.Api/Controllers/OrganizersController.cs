@@ -107,6 +107,7 @@ public class OrganizersController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam(IncludeViewers = true)]
     [HttpGet("{organizerId}/camps")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Akce organizace")]
     [Authorize]

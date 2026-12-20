@@ -13,6 +13,7 @@ public class EmailVerificationService : IEmailVerificationService
 {
     public const string CodeTemplate = "email-verification";
     public const string ExistingAccountTemplate = "registration-existing-account";
+    public const string ContactCodeTemplate = "parent-contact-verification";
 
     private readonly IEmailVerificationCodeRepository _codes;
     private readonly IEmailQueueService _emailQueue;
@@ -43,7 +44,16 @@ public class EmailVerificationService : IEmailVerificationService
         _logger = logger;
     }
 
-    public async Task<bool> TrySendCodeAsync(User user, CancellationToken cancellationToken = default)
+    public Task<bool> TrySendCodeAsync(User user, CancellationToken cancellationToken = default) =>
+        IssueAsync(user, null, cancellationToken);
+
+    public Task<bool> TrySendContactCodeAsync(User user, string address, CancellationToken cancellationToken = default) =>
+        IssueAsync(user, address, cancellationToken);
+
+    // Different purposes even if exactly the same six digits happen to be issued. The pending address is never stored in the account.
+    private static string Bind(string code, string? contact) => contact is null ? code : $"contact:{contact}:{code}";
+
+    private async Task<bool> IssueAsync(User user, string? contact, CancellationToken cancellationToken)
     {
         var now = UtcNow();
         if (await _codes.CountCreatedSinceAsync(user.Id, now.AddHours(-1), cancellationToken) >= _settings.MaxCodesPerHour)
@@ -60,11 +70,26 @@ public class EmailVerificationService : IEmailVerificationService
             Id = Guid.NewGuid(),
             UserId = user.Id,
             // Bound to this registration: the next registration of the pending account changes the stamp.
-            CodeHash = VerificationCodes.Hash(user.Id, user.SecurityStamp, code),
+            CodeHash = VerificationCodes.Hash(user.Id, user.SecurityStamp, Bind(code, contact)),
             CreatedAt = now,
             ExpiresAt = now.AddMinutes(_settings.CodeLifetimeMinutes),
         }, cancellationToken);
         await _codes.SaveChangesAsync(cancellationToken);
+
+        if (contact is not null)
+        {
+            // Fixed security message, not an organizer-editable template. No sign-in link, account name or child data.
+            return await _emailQueue.PublishEmailAsync(new EmailMessage
+            {
+                TemplateCode = ContactCodeTemplate,
+                To = contact,
+                ToName = contact,
+                Subject = "Ověřte kontaktní e-mail pro zprávy od pořadatele",
+                Body = $"Kód pro nastavení kontaktního e-mailu je {code}. Platí {_settings.CodeLifetimeMinutes} minut. "
+                    + "Zadejte ho pouze v nastavení vlastního účtu. Pokud jste o změnu nežádali, zprávu ignorujte a kód nikomu nesdělujte.",
+                Priority = 1,
+            }, cancellationToken);
+        }
 
         // The code travels in the fragment: browsers never send it to the server, so it stays out of proxy access logs
         // (B-155); the page reads it and posts it.
@@ -103,13 +128,20 @@ public class EmailVerificationService : IEmailVerificationService
     public Task RevokeCodesAsync(User user, CancellationToken cancellationToken = default) =>
         _codes.RevokeOpenAsync(user.Id, UtcNow(), cancellationToken);
 
-    public async Task<VerificationCodeCheck> CheckCodeAsync(User user, string code, string password, CancellationToken cancellationToken = default)
+    public Task<VerificationCodeCheck> CheckCodeAsync(User user, string code, string password, CancellationToken cancellationToken = default) =>
+        CheckAsync(user, code, password, null, cancellationToken);
+
+    public Task<VerificationCodeCheck> CheckContactCodeAsync(User user, string address, string code, CancellationToken cancellationToken = default) =>
+        CheckAsync(user, code, string.Empty, address, cancellationToken);
+
+    private async Task<VerificationCodeCheck> CheckAsync(User user, string code, string password, string? contact, CancellationToken cancellationToken)
     {
         var now = UtcNow();
         var stored = await _codes.GetLatestOpenAsync(user.Id, cancellationToken);
         if (stored is null)
         {
-            _passwordHasher.VerifyAgainstDummyHash(password);
+            if (contact is null)
+                _passwordHasher.VerifyAgainstDummyHash(password);
             return VerificationCodeCheck.Wrong;
         }
 
@@ -125,10 +157,10 @@ public class EmailVerificationService : IEmailVerificationService
             return VerificationCodeCheck.TooManyAttempts;
         }
 
-        // Both always: the code proves the mailbox, the password that whoever verifies chose this registration (someone
+        // For registration both always: the code proves the mailbox, the password that whoever verifies chose this registration (someone
         // who registered the owner's address cannot get the owner to activate it). One answer for either mismatch.
-        var codeMatches = VerificationCodes.Matches(stored.CodeHash, user.Id, user.SecurityStamp, code);
-        var passwordMatches = _passwordHasher.VerifyPassword(password, user.PasswordHash);
+        var codeMatches = VerificationCodes.Matches(stored.CodeHash, user.Id, user.SecurityStamp, Bind(code, contact));
+        var passwordMatches = contact is not null || _passwordHasher.VerifyPassword(password, user.PasswordHash);
         if (!codeMatches || !passwordMatches)
         {
             return stored.Attempts + 1 >= _settings.MaxAttempts

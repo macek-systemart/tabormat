@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using Tabormat.Shared.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +21,7 @@ namespace Tabormat.Api.IntegrationTests.Authz;
 /// </summary>
 public class AuthorizationMatrixTests
 {
-    private static readonly Actor[] ActorOrder = [Actor.Anonymous, Actor.ParentA, Actor.ParentB, Actor.OrganizerB, Actor.OrganizerA, Actor.Admin];
+    private static readonly Actor[] ActorOrder = [Actor.Anonymous, Actor.ParentA, Actor.ParentB, Actor.OrganizerB, Actor.Viewer, Actor.Leader, Actor.OrganizerA, Actor.Admin];
 
     private string _uploads = null!;
     private TabormatApiFactory _factory = null!;
@@ -41,6 +43,7 @@ public class AuthorizationMatrixTests
             new Dictionary<string, string?> { ["FileStorage:BasePath"] = _uploads, ["MailSecurity:AllowPrivateHosts"] = "true" },
             services => services.Replace(ServiceDescriptor.Singleton<IMailboxTester>(new RefusingMailboxTester())));
         _scenario = await AuthzScenario.BuildAsync(_factory);
+        await _scenario.AddTeamAsync();
     }
 
     [OneTimeTearDown]
@@ -73,6 +76,30 @@ public class AuthorizationMatrixTests
         Assert.That(failures, Is.Empty, $"{row}{(row.Note is null ? "" : $" ({row.Note})")}\n" + string.Join("\n", failures));
     }
 
+    [Test]
+    public async Task Team_SeesOnlyItsPartOfSharedResponses()
+    {
+        var campId = _scenario.Shared("camp");
+        var applicationId = _scenario.Shared("application");
+        var leader = _scenario.ClientOf(Actor.Leader);
+        var owner = _scenario.OrganizerA.Client;
+        var applicationUrl = $"/api/applications/{applicationId}";
+        var ownerDetail = await owner.GetFromJsonAsync<ApplicationDetailResponse>(applicationUrl);
+        var leaderDetail = await leader.GetFromJsonAsync<ApplicationDetailResponse>(applicationUrl);
+        Assert.That(ownerDetail!.Invoice, Is.Not.Null);
+        Assert.That(leaderDetail!.Invoice, Is.Null);
+        Assert.That(leaderDetail.Payment, Is.Null);
+        Assert.That(leaderDetail.ChildSummary?.FirstName, Is.EqualTo(ownerDetail.ChildSummary?.FirstName));
+
+        var participants = await leader.GetFromJsonAsync<PaginatedResponse<ParticipantListItemResponse>>($"/api/camps/{campId}/participants");
+        Assert.That(participants!.Items, Is.Not.Empty);
+        Assert.That(participants.Items.All(p => p.IsPaid is null), Is.True);
+        var viewerCamps = await _scenario.ClientOf(Actor.Viewer).GetStringAsync($"/api/organizers/{_scenario.Shared("organizer")}/camps");
+        Assert.That(viewerCamps, Does.Not.Contain(AuthzScenario.ChildFirstName));
+        Assert.That(viewerCamps, Does.Not.Contain(_scenario.ParentA.Email));
+        Assert.That(viewerCamps, Does.Not.Contain(applicationId));
+    }
+
     private static IEnumerable<TestCaseData> NestedIdRows() =>
         AuthzMatrix.NestedIdRows.Select(row => new TestCaseData(row).SetName(row.ToString()));
 
@@ -94,6 +121,12 @@ public class AuthorizationMatrixTests
             request.Content = await body(context);
         }
         using var response = await _scenario.ClientOf(actor).SendAsync(request);
+        if (actor != Actor.OrganizerA && route.Contains("{mcpGrant!}", StringComparison.Ordinal))
+        {
+            // A refused disconnect must leave the grant live, but the next row needs room under the per-user cap.
+            using var cleanup = await _scenario.OrganizerA.Client.DeleteAsync($"/api/mcp/grants/{await context.IdAsync("mcpGrant!")}");
+            await CampFlow.EnsureAsync(cleanup, HttpStatusCode.NoContent, "disconnect the throwaway grant as its owner");
+        }
         return new Reply((int)response.StatusCode, await response.Content.ReadAsByteArrayAsync());
     }
 

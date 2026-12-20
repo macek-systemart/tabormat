@@ -24,7 +24,7 @@ public class RoleRouteGuardTests
         "PrivacyPolicy",
         // The facts of the software (version, licence, support), linked in every footer; the state of the update in it is the organizer's and the admin's.
         "About",
-        "Auth.Login", "Auth.Register", "Auth.ForgotPassword", "Auth.ResetPassword", "Auth.VerifyEmail",
+        "Auth.AcceptInvitation", "Auth.Login", "Auth.Register", "Auth.ForgotPassword", "Auth.ResetPassword", "Auth.VerifyEmail",
         // The way back from Google: the ticket of the sign-in is the credential, the parent is not signed in yet.
         "Auth.GoogleCallback",
         // A parent browses a camp and starts the application wizard anonymously; the wizard asks to sign in on its first step.
@@ -53,6 +53,8 @@ public class RoleRouteGuardTests
         // The backups of the instance: only its owner downloads its data; the API refuses the admin first (D-050).
         ["Organizer.Backups"] = ["Organizer"],
         // The keys of the REST API belong to the organizer who made them.
+        ["Parent.MyChildren"] = ["Parent"],
+        ["Organizer.Team"] = ["Organizer"],
         ["Organizer.ApiKeys"] = ["Organizer"],
         // How parents sign in (the Google client of the instance): the API refuses the admin, who has no organization.
         ["Organizer.SignInSettings"] = ["Organizer"],

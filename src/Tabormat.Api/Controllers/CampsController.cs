@@ -51,6 +51,34 @@ public class CampsController : ControllerBase
         return Ok(response);
     }
 
+    [HttpGet("mine")]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(PaginatedResponse<PublicCampListItemResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyCatalogCamps(
+        [FromQuery] bool reserved,
+        [FromQuery] string? search = null,
+        [FromQuery] int? minAge = null,
+        [FromQuery] int? maxAge = null,
+        [FromQuery] DateTime? dateFrom = null,
+        [FromQuery] DateTime? dateTo = null,
+        [FromQuery] string? location = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string sortBy = "createdAt",
+        CancellationToken cancellationToken = default)
+    {
+        var userId = _currentUserService.UserId;
+        if (userId is null)
+        {
+            return Forbid();
+        }
+
+        var response = await _campService.GetParentCampsAsync(userId.Value, reserved, search, minAge, maxAge,
+            dateFrom, dateTo, location, page, pageSize, sortBy, cancellationToken);
+        return Ok(response);
+    }
+
     [HttpGet("{campId}")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Detail akce")]
     [AllowAnonymous]
@@ -72,6 +100,7 @@ public class CampsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Založit akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -102,6 +131,7 @@ public class CampsController : ControllerBase
         return StatusCode(statusCode, response);
     }
 
+    [AllowTeam]
     [HttpPut("{campId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -162,6 +192,7 @@ public class CampsController : ControllerBase
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPatch("{campId}/registration")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Otevřít nebo zavřít přihlašování")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -198,6 +229,7 @@ public class CampsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost("{campId}/photo")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát fotku akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -249,7 +281,121 @@ public class CampsController : ControllerBase
             return this.ServiceError(error, statusCode);
         }
 
+        Response.Headers.CacheControl = "no-store";
         return File(fileBytes, contentType!);
+    }
+
+    [HttpGet("{campId}/photos/{photoId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Fotka z galerie akce")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/jpeg", "image/png")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetGalleryPhoto(Guid campId, Guid photoId, CancellationToken cancellationToken)
+    {
+        var (bytes, type, error, status) = await _campPhotoService.GetPhotoAsync(campId, cancellationToken, photoId);
+        if (bytes is null)
+            return this.ServiceError(error, status);
+        Response.Headers.CacheControl = "no-store";
+        return File(bytes, type!);
+    }
+
+    [HttpGet("{campId}/custom-poster")]
+    [ApiKeyAllowed(ApiKeyAccess.Read, "Vlastní plakát akce")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf", "image/jpeg", "image/png")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCustomPoster(Guid campId, CancellationToken cancellationToken, [FromQuery] bool download = false)
+    {
+        var (bytes, type, error, status) = await _campPhotoService.GetPhotoAsync(campId, cancellationToken, poster: true);
+        if (bytes is null)
+            return this.ServiceError(error, status);
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        // Never render an uploaded PDF in the API origin. The preview uses an isolated data URL.
+        if (type == "application/pdf" || download)
+        {
+            var name = type switch { "image/png" => "plakat.png", "image/jpeg" => "plakat.jpg", _ => "plakat.pdf" };
+            return File(bytes, type!, name);
+        }
+        return File(bytes, type!);
+    }
+
+    [AllowTeam]
+    [HttpPost("{campId}/photos")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat fotku do galerie")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(CampMediaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> AddGalleryPhoto(Guid campId, IFormFile file, CancellationToken cancellationToken) =>
+        ChangeMediaAsync(campId, CampMediaChange.AddPhoto, null, file, cancellationToken);
+
+    [AllowTeam]
+    [HttpPut("{campId}/photos/{photoId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nahradit fotku v galerii")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(CampMediaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> ReplaceGalleryPhoto(Guid campId, Guid photoId, IFormFile file, CancellationToken cancellationToken) =>
+        ChangeMediaAsync(campId, CampMediaChange.ReplacePhoto, photoId, file, cancellationToken);
+
+    [AllowTeam]
+    [HttpPut("{campId}/photos/{photoId}/cover")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nastavit titulní fotku")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(CampMediaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> SetGalleryCover(Guid campId, Guid photoId, CancellationToken cancellationToken) =>
+        ChangeMediaAsync(campId, CampMediaChange.SetCover, photoId, null, cancellationToken);
+
+    [AllowTeam]
+    [HttpDelete("{campId}/photos/{photoId}")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Odebrat fotku z galerie")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(CampMediaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> RemoveGalleryPhoto(Guid campId, Guid photoId, CancellationToken cancellationToken) =>
+        ChangeMediaAsync(campId, CampMediaChange.RemovePhoto, photoId, null, cancellationToken);
+
+    [AllowTeam]
+    [HttpPut("{campId}/custom-poster")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát vlastní plakát")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(CampMediaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> UploadCustomPoster(Guid campId, IFormFile file, CancellationToken cancellationToken) =>
+        ChangeMediaAsync(campId, CampMediaChange.UploadPoster, null, file, cancellationToken);
+
+    [AllowTeam]
+    [HttpDelete("{campId}/custom-poster")]
+    [ApiKeyAllowed(ApiKeyAccess.Write, "Odebrat vlastní plakát")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(CampMediaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> RemoveCustomPoster(Guid campId, CancellationToken cancellationToken) =>
+        ChangeMediaAsync(campId, CampMediaChange.RemovePoster, null, null, cancellationToken);
+
+    private async Task<IActionResult> ChangeMediaAsync(Guid campId, CampMediaChange change, Guid? photoId, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is not Guid userId)
+            return Forbid();
+
+        using var stream = file?.OpenReadStream();
+        var upload = file is null ? null : new CampMediaUpload(file.FileName, stream!, file.Length);
+        var (media, error, status) = await _campPhotoService.ChangeAsync(campId, new Caller(userId, _currentUserService.IsAdmin),
+            change, photoId, upload, cancellationToken);
+        return media is null ? this.ServiceError(error, status) : Ok(media);
     }
 
     [HttpGet("{campId}/poster")]
@@ -279,6 +425,7 @@ public class CampsController : ControllerBase
         return File(pdfBytes, "application/pdf", fileName);
     }
 
+    [AllowTeam]
     [HttpDelete("{campId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

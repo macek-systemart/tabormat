@@ -62,6 +62,7 @@ public abstract class ParentApplicationDetailTestBase
     public void TearDown()
     {
         _apiClient.ApplicationsGate?.TrySetCanceled();
+        _apiClient.DocumentTransferGate?.TrySetCanceled();
         _ctx.Dispose();
         _httpHandler.Dispose();
     }
@@ -218,6 +219,26 @@ public abstract class ParentApplicationDetailTestBase
     protected sealed class FakeParentApplicationDetailApiClient : FakeTabormatApiClientBase
     {
         public ApplicationDetailResponse ApplicationResult { get; set; } = CreateApplication();
+        public int ParentInfoCalls { get; private set; }
+
+        public override Task<CampParentInfoResponse> GetParentInfoAsync(Guid campId, CancellationToken cancellationToken = default)
+        {
+            ParentInfoCalls++;
+            return Task.FromResult(new CampParentInfoResponse { CampId = campId, Html = "<p>Pokyny</p>" });
+        }
+
+        public Guid? LastFormApplicationId { get; private set; }
+        public Exception? FormException { get; set; }
+        public string FormAnswer { get; set; } = "Zelené";
+
+        public override Task<ParentApplicationFormResponse> GetParentApplicationFormAsync(Guid applicationId, CancellationToken cancellationToken = default)
+        {
+            LastFormApplicationId = applicationId;
+            if (FormException is not null) throw FormException;
+            var camp = ApplicationResult.Camp;
+            return Task.FromResult(new ParentApplicationFormResponse(camp.Name, "Pořadatel", camp.StartDate, camp.EndDate, ApplicationResult.SubmittedAt,
+                [new("Odpovědi na otázky", [new("Barva trička", FormAnswer)])]));
+        }
 
         /// <summary>What the readiness endpoint answers; null leaves the base behaviour (the call fails and the page shows nothing of it).</summary>
         public ApplicationReadinessResponse? ReadinessResult { get; set; }
@@ -310,6 +331,12 @@ public abstract class ParentApplicationDetailTestBase
         public bool DocumentUploadCalled { get; private set; }
         public Exception? DocumentUploadException { get; set; }
         public Guid? LastRequiredDocumentId { get; private set; }
+        public Guid? LastUploadDraftProfileId { get; private set; }
+        public Guid? LastReuseDraftProfileId { get; private set; }
+        public bool? LastUploadDraftOnly { get; private set; }
+        public bool? LastReuseDraftOnly { get; private set; }
+        public TaskCompletionSource? DocumentTransferGate { get; set; }
+        public List<(string Kind, Guid ApplicationId, Guid RequiredDocumentId)> DocumentTransfers { get; } = [];
 
         /// <summary>The documents of earlier applications offered for the required documents (D-140); none by default.</summary>
         public ICollection<ReusableDocumentResponse> ReusableResult { get; set; } = [];
@@ -324,17 +351,21 @@ public abstract class ParentApplicationDetailTestBase
             return ReusableException is not null ? throw ReusableException : Task.FromResult(ReusableResult);
         }
 
-        public override Task<UploadApplicationDocumentResponse> ReuseDocumentAsync(Guid applicationId, Guid requiredDocumentId, ReuseDocumentRequest body, CancellationToken ct = default)
+        public override async Task<UploadApplicationDocumentResponse> ReuseDocumentAsync(Guid applicationId, Guid requiredDocumentId, ReuseDocumentRequest body, CancellationToken ct = default)
         {
+            DocumentTransfers.Add(("reuse", applicationId, requiredDocumentId));
+            if (DocumentTransferGate is not null) await DocumentTransferGate.Task.WaitAsync(ct);
             if (ReuseException is not null)
             {
                 throw ReuseException;
             }
 
+            LastReuseDraftProfileId = body.DraftProfileId;
+            LastReuseDraftOnly = body.DraftOnly;
             Reuses.Add((applicationId, requiredDocumentId, body.SourceDocumentId));
             var copy = CreateDocument(ApplicationDocumentStatus.PendingReview, requiredDocumentId);
             DocumentsResult = [copy];
-            return Task.FromResult(new UploadApplicationDocumentResponse
+            return new UploadApplicationDocumentResponse
             {
                 DocumentId = copy.Id,
                 ApplicationId = applicationId,
@@ -344,7 +375,7 @@ public abstract class ParentApplicationDetailTestBase
                 ContentType = copy.ContentType,
                 Status = copy.Status,
                 UploadedAt = copy.UploadedAt
-            });
+            };
         }
 
         /// <summary>The camp of the application (price and type); a paid camp by default.</summary>
@@ -458,10 +489,14 @@ public abstract class ParentApplicationDetailTestBase
             });
         }
 
-        public override Task<UploadApplicationDocumentResponse> UploadDocumentAsync(Guid applicationId, DateTimeOffset? issuedOn = null, Guid? requiredDocumentId = null, FileParameter file = null!, CancellationToken ct = default)
+        public override async Task<UploadApplicationDocumentResponse> UploadDocumentAsync(Guid applicationId, DateTimeOffset? issuedOn = null, Guid? requiredDocumentId = null, FileParameter file = null!, Guid? draftProfileId = null, bool? draftOnly = null, CancellationToken ct = default)
         {
+            DocumentTransfers.Add(("upload", applicationId, requiredDocumentId!.Value));
+            if (DocumentTransferGate is not null) await DocumentTransferGate.Task.WaitAsync(ct);
             DocumentUploadCalled = true;
             LastRequiredDocumentId = requiredDocumentId;
+            LastUploadDraftProfileId = draftProfileId;
+            LastUploadDraftOnly = draftOnly;
             LastIssuedOn = issuedOn;
             if (DocumentUploadException is not null)
             {
@@ -482,7 +517,7 @@ public abstract class ParentApplicationDetailTestBase
 
             DocumentsResult = DocumentsResult.Concat([uploadedDocument]).ToList();
 
-            return Task.FromResult(new UploadApplicationDocumentResponse
+            return new UploadApplicationDocumentResponse
             {
                 DocumentId = uploadedDocument.Id,
                 ApplicationId = applicationId,
@@ -492,7 +527,7 @@ public abstract class ParentApplicationDetailTestBase
                 ContentType = uploadedDocument.ContentType,
                 Status = uploadedDocument.Status,
                 UploadedAt = uploadedDocument.UploadedAt
-            });
+            };
         }
     }
 }

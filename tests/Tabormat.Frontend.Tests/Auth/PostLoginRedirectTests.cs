@@ -13,6 +13,7 @@ public class PostLoginRedirectTests
     [TestCase("/auth/register#top")]
     [TestCase("/auth/forgot-password")]
     [TestCase("/auth/reset-password?token=abc")]
+    [TestCase("/auth/accept-invitation#token=abc")]
     public void ReturnTarget_VisitorPage_IsIgnored(string returnUrl) =>
         Assert.That(PostLoginRedirect.ReturnTarget(returnUrl), Is.Null);
 

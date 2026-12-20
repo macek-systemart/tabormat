@@ -72,8 +72,9 @@ public class OrganizerNoticeTextsMigrationTests
             }
         });
 
-        await _db.Database.MigrateAsync();
+        await _db.GetService<IMigrator>().MigrateAsync(all[index]);
         var after = await TemplatesAsync();
+        Assert.That(after.Keys, Is.EquivalentTo(before.Keys), "the migration neither adds nor removes templates");
 
         Assert.Multiple(() =>
         {

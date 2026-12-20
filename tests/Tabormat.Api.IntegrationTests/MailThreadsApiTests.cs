@@ -126,6 +126,46 @@ public class MailThreadsApiTests
     // ---------- tests ----------
 
     [Test]
+    public async Task SharedContact_DoesNotLinkTwoFamilies_AndRepliesAreKnownOnlyInTheirOwnThread()
+    {
+        var contact = Sessions.UniqueEmail("contact");
+        var ids = new List<Guid>();
+        foreach (var name in new[] { "Jana", "Ema" })
+        {
+            var parent = await _factory.RegisterParentAsync();
+            ids.Add(await parent.SubmitNewApplicationAsync(_campId, name));
+            await _factory.WithDbAsync(async db =>
+            {
+                db.ParentProfiles.Add(new ParentProfile { UserId = parent.UserId, ContactEmail = contact });
+                return await db.SaveChangesAsync();
+            });
+        }
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("Výprava"), "Subject" }, { new StringContent("Odjezd v devět."), "Body" }
+        };
+        foreach (var id in ids) form.Add(new StringContent(id.ToString()), "ApplicationIds");
+        using var response = await _organizer.Client.PostAsync($"/api/camps/{_campId}/participants/bulk-email", form);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        var deliveries = await _factory.WithDbAsync(db => db.ApplicationEmailLogs.AsNoTracking()
+            .Where(l => ids.Contains(l.ApplicationId) && l.MailTarget == ParentMailTarget.Contact).ToListAsync());
+        Assert.That(deliveries.Select(l => l.ThreadKey).Distinct().Count(), Is.EqualTo(2));
+        Assert.That(deliveries.Select(l => l.ContactFingerprint).Distinct().Count(), Is.EqualTo(2));
+        foreach (var log in deliveries)
+        {
+            Assert.That((await ReadAsync(log.ThreadKey)).Thread.CounterpartyAddress, Is.EqualTo("Kontaktní e-mail rodiče"));
+            var reply = await ReceiveAsync(contact, "Re: Výprava", "Děkujeme.", answers: log.EmailMessageId);
+            Assert.That(reply.ThreadKey, Is.EqualTo(log.ThreadKey));
+        }
+        foreach (var log in deliveries)
+        {
+            var thread = await ReadAsync(log.ThreadKey);
+            Assert.That(thread.Related, Is.Empty);
+            Assert.That(thread.Messages.Items.Single(m => m.Direction == MailDirection.Received).IsNewAddress, Is.False);
+        }
+    }
+
+    [Test]
     public async Task AConversationAboutAnApplication_IsOneThread_InTheMailboxAndAtTheApplication()
     {
         var (parent, applicationId, threadId, question, thanks) = await TalkAsync();

@@ -19,6 +19,9 @@ public class ApplicationPrintFormServiceTests
     private Mock<IApplicationConsentsRepository> _mockConsentsRepo = null!;
     private Mock<ICustomFieldValueRepository> _mockCustomFieldValueRepo = null!;
     private Mock<IHealthInsuranceCompanyRepository> _mockHealthInsuranceRepo = null!;
+    private Mock<ICampRequiredDocumentRepository> _required = null!;
+    private Mock<IApplicationDocumentRepository> _documents = null!;
+    private Mock<ILogisticsRepository> _logistics = null!;
     private ApplicationPrintFormService _service = null!;
 
     private readonly Guid _applicationId = Guid.NewGuid();
@@ -37,6 +40,13 @@ public class ApplicationPrintFormServiceTests
         _mockConsentsRepo = new Mock<IApplicationConsentsRepository>();
         _mockCustomFieldValueRepo = new Mock<ICustomFieldValueRepository>();
         _mockHealthInsuranceRepo = new Mock<IHealthInsuranceCompanyRepository>();
+        _required = new Mock<ICampRequiredDocumentRepository>();
+        _documents = new Mock<IApplicationDocumentRepository>();
+        _logistics = new Mock<ILogisticsRepository>();
+        _required.Setup(r => r.GetByCampIdAsync(_campId, default)).ReturnsAsync([]);
+        _documents.Setup(r => r.GetByApplicationIdAsync(_applicationId, default)).ReturnsAsync([]);
+        _logistics.Setup(r => r.GetOptionsByCampIdAsync(_campId, default)).ReturnsAsync([]);
+        _logistics.Setup(r => r.GetByApplicationIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), default)).ReturnsAsync([]);
         _service = new ApplicationPrintFormService(
             _mockApplicationRepo.Object,
             _mockChildInfoRepo.Object,
@@ -44,7 +54,8 @@ public class ApplicationPrintFormServiceTests
             _mockSecondaryGuardianRepo.Object,
             _mockConsentsRepo.Object,
             _mockCustomFieldValueRepo.Object,
-            _mockHealthInsuranceRepo.Object);
+            _mockHealthInsuranceRepo.Object,
+            _required.Object, _documents.Object, _logistics.Object);
     }
 
     private CampApplication CreateTestApplication()
@@ -171,6 +182,86 @@ public class ApplicationPrintFormServiceTests
         _mockHealthInsuranceRepo
             .Setup(r => r.GetByIdAsync(childInfo.HealthInsuranceCompanyId!.Value, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HealthInsuranceCompany { Id = childInfo.HealthInsuranceCompanyId!.Value, Name = "VZP" });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ParentForm_OnlyTheParentOwnerMayReadIt(bool forPdf)
+    {
+        SetupDefaultMocks();
+        foreach (var (caller, admin) in new[] { (_organizerUserId, false), (Guid.NewGuid(), false), (_parentUserId, true) })
+        {
+            var (form, _, status) = await _service.GetParentFormAsync(_applicationId, caller, admin, forPdf);
+            Assert.That(status, Is.EqualTo(403));
+            Assert.That(form, Is.Null);
+        }
+        var (_, _, printStatus) = await _service.GetPrintFormDataAsync(_applicationId, _parentUserId, false);
+        Assert.That(printStatus, Is.EqualTo(403), "the organizer's operation stays separate");
+        _mockChildInfoRepo.Verify(r => r.GetByApplicationIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task ParentForm_DraftCanBeViewedButNotDownloaded()
+    {
+        SetupDefaultMocks();
+        var application = CreateTestApplication();
+        application.SubmittedAt = null;
+        _mockApplicationRepo.Setup(r => r.GetByIdWithCampAndOrganizerAsync(_applicationId, default)).ReturnsAsync(application);
+        _mockChildInfoRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, default)).ReturnsAsync((ChildInfo?)null);
+
+        var (pdf, _, status) = await _service.GetParentFormAsync(_applicationId, _parentUserId, false, forPdf: true);
+        Assert.That(status, Is.EqualTo(404));
+        Assert.That(pdf, Is.Null);
+        var (form, _, viewStatus) = await _service.GetParentFormAsync(_applicationId, _parentUserId, false, forPdf: false);
+        Assert.That(viewStatus, Is.EqualTo(200));
+        Assert.That(form!.SubmittedAt, Is.Null);
+        Assert.That(form.Sections.Any(s => s.Title == "Dítě"), Is.False);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ParentForm_OwnerGetsTheCurrentAnswersWithoutFilesNotesOrPickupPersons(bool forPdf)
+    {
+        SetupDefaultMocks();
+        var application = CreateTestApplication();
+        application.Camp.RequireBirthNumber = false;
+        _mockApplicationRepo.Setup(r => r.GetByIdWithCampAndOrganizerAsync(_applicationId, default)).ReturnsAsync(application);
+        _mockCustomFieldValueRepo.Setup(r => r.GetByApplicationIdWithFieldAsync(_applicationId, default)).ReturnsAsync([
+            new() { CustomField = new() { Label = "Tričko", FieldType = CustomFieldType.ShortText }, StringValue = "XL" },
+            new() { CustomField = new() { Label = "Příloha", FieldType = CustomFieldType.File }, FileValue = "private-file" }
+        ]);
+        var required = new CampRequiredDocument { Id = Guid.NewGuid(), Name = "Posudek" };
+        _required.Setup(r => r.GetByCampIdAsync(_campId, default)).ReturnsAsync([required, new() { Name = "Potvrzení" }]);
+        _documents.Setup(r => r.GetByApplicationIdAsync(_applicationId, default)).ReturnsAsync([
+            new() { RequiredDocumentId = required.Id, Status = ApplicationDocumentStatus.Rejected },
+            new() { RequiredDocumentId = required.Id, UploadedAt = new DateTime(2026, 1, 21), Status = ApplicationDocumentStatus.Approved,
+                StoragePath = "private-path", ReviewComment = "private-review" }
+        ]);
+        var bus = new CampTransportOption { Id = Guid.NewGuid(), Name = "Autobus", Time = new TimeOnly(8, 15) };
+        _logistics.Setup(r => r.GetOptionsByCampIdAsync(_campId, default)).ReturnsAsync([bus]);
+        _logistics.Setup(r => r.GetByApplicationIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), default)).ReturnsAsync(new Dictionary<Guid, ApplicationLogistics>
+        {
+            [_applicationId] = new() { OutboundOptionId = bus.Id, ReturnOwnTransport = true, SelfDepartureConsent = true,
+                AuthorizedPersons = [new AuthorizedPickupPerson { Name = "private-person" }] }
+        });
+
+        var (form, _, status) = await _service.GetParentFormAsync(_applicationId, _parentUserId, false, forPdf);
+
+        Assert.That(status, Is.EqualTo(200));
+        var fields = form!.Sections.SelectMany(s => s.Fields).ToList();
+        string Value(string label) => fields.Single(f => f.Label == label).Value;
+        Assert.That(Value("Rodné číslo"), Is.EqualTo(CreateTestChildInfo().BirthNumber));
+        Assert.That(fields.Select(f => f.Value), Is.SupersetOf(new[] { "Jan Novák", "Karel Novák", "Marie Nováková", "VZP", "Syn neumí plavat." }));
+        Assert.That(Value("Zpracování osobních údajů"), Is.EqualTo("Ano (15.01.2026 11:29)"));
+        Assert.That(Value("Tričko"), Is.EqualTo("XL"));
+        Assert.That(Value("Příloha"), Is.EqualTo("Soubor nahrán"));
+        Assert.That(Value("Posudek"), Is.EqualTo("Schváleno"));
+        Assert.That(Value("Potvrzení"), Is.EqualTo("Nenahráno"));
+        Assert.That(Value("Cesta tam"), Is.EqualTo("Autobus, 08:15"));
+        Assert.That(Value("Cesta zpět"), Is.EqualTo("Vlastní doprava"));
+        Assert.That(Value("Souhlas se samostatným odjezdem"), Is.EqualTo("Ano"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(form), Does.Not.Contain("private-"));
+        _logistics.Verify(r => r.GetByApplicationIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // --- Authorization tests ---

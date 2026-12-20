@@ -26,6 +26,8 @@ public enum Actor
     ParentA,
     ParentB,
     Admin,
+    Leader,
+    Viewer,
 }
 
 /// <summary>
@@ -75,6 +77,31 @@ public sealed class AuthzScenario
     public string Shared(string token) =>
         _shared.TryGetValue(token, out var value) ? value : throw new InvalidOperationException($"Unknown scenario token {{{token}}}.");
 
+    public async Task AddTeamAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var hash = scope.ServiceProvider.GetRequiredService<IPasswordHasher>().HashPassword(Sessions.Password);
+        foreach (var (actor, role) in new[] { (Actor.Leader, TeamRole.Leader), (Actor.Viewer, TeamRole.Viewer) })
+        {
+            var user = new User
+            {
+                Id = Guid.NewGuid(), Email = Sessions.UniqueEmail("team"), Role = UserRole.Organizer,
+                PasswordHash = hash, SecurityStamp = Guid.NewGuid(), EmailVerifiedAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            };
+            await Factory.WithDbAsync(async db =>
+            {
+                db.OrganizerMembers.Add(new OrganizerMember
+                {
+                    User = user, UserId = user.Id, OrganizerId = OrganizerA.OrganizerId!.Value,
+                    Role = role, FullName = "Alex Test", IsActive = true
+                });
+                await db.SaveChangesAsync();
+            });
+            _sessions[actor] = await Factory.LoginAsync(user.Email, Sessions.Password);
+        }
+    }
+
     public static async Task<AuthzScenario> BuildAsync(TabormatApiFactory factory)
     {
         var scenario = new AuthzScenario(factory) { Anonymous = factory.CreateClient() };
@@ -108,8 +135,10 @@ public sealed class AuthzScenario
 
         var campId = await organizerA.CreateOpenCampAsync(c => c.Capacity = 1000);
         scenario._shared["camp"] = campId.ToString();
+        scenario._shared["parentInfoAttachment"] = (await scenario.SeedParentInfoAttachmentAsync(campId)).ToString();
         var requiredDocumentId = await organizerA.CreateRequiredDocumentAsync(campId, submissionRequired: false);
         scenario._shared["requiredDocument"] = requiredDocumentId.ToString();
+        scenario._shared["photo"] = (await AddPhotoAsync(organizerA, campId)).ToString();
         scenario._shared["customField"] = (await CreateCustomFieldAsync(organizerA, campId, CustomFieldType.ShortText, "Alergie")).ToString();
         var fileFieldId = await CreateCustomFieldAsync(organizerA, campId, CustomFieldType.File, "Lékařský posudek");
         scenario._shared["fileField"] = fileFieldId.ToString();
@@ -133,6 +162,14 @@ public sealed class AuthzScenario
 
         scenario._shared["snippet"] = (await scenario.CreateSnippetOfOrganizerAAsync()).ToString();
         return scenario;
+    }
+
+    private static async Task<Guid> AddPhotoAsync(ApiSession organizer, Guid campId)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(Tabormat.Tests.TestDoubles.TestImages.Png(2, 2)), "file", "foto.png" } };
+        using var response = await organizer.Client.PostAsync($"/api/camps/{campId}/photos", form);
+        await CampFlow.EnsureAsync(response, HttpStatusCode.OK, "gallery photo");
+        return (await response.Content.ReadFromJsonAsync<CampMediaResponse>())!.Photos.Last().Id;
     }
 
     private static async Task<Guid> CreateCustomFieldAsync(ApiSession organizer, Guid campId, CustomFieldType fieldType, string label)
@@ -220,6 +257,14 @@ public sealed class AuthzScenario
                 return (await Factory.RegisterOrganizerAsync()).OrganizerId!.Value.ToString();
             case "camp!":
                 return (FreshCampOverride ?? await Factory.SeedCampAsync(OrganizerA)).ToString();
+            case "childProfile!":
+                return await Factory.WithDbAsync(async db =>
+                {
+                    var profile = new ChildProfile { Id = Guid.NewGuid(), ParentId = ParentA.UserId, FirstName = ChildFirstName, LastName = "Testovací" };
+                    db.ChildProfiles.Add(profile);
+                    await db.SaveChangesAsync();
+                    return profile.Id.ToString();
+                });
             case "application!":
                 return (await Factory.SeedApprovedApplicationAsync(campId, ParentA, ApplicationStatus.New)).ToString();
             case "approvedApplication!":
@@ -246,6 +291,13 @@ public sealed class AuthzScenario
             case "requiredDocument!":
                 return (await OrganizerA.CreateRequiredDocumentAsync(
                     await context.IdAsync("camp!"), submissionRequired: false, $"Doklad {Guid.NewGuid():N}")).ToString();
+            case "photo!":
+                return (await AddPhotoAsync(OrganizerA, await context.IdAsync("camp!"))).ToString();
+            case "campWithPoster!":
+                var withPoster = await context.IdAsync("camp!");
+                using (var form = new MultipartFormDataContent { { PdfPart(), "file", "plakat.pdf" } })
+                    await CampFlow.EnsureAsync(await OrganizerA.Client.PutAsync($"/api/camps/{withPoster}/custom-poster", form), HttpStatusCode.OK, "poster");
+                return withPoster.ToString();
             case "customField!":
                 return (await CreateCustomFieldAsync(OrganizerA, await context.IdAsync("camp!"), CustomFieldType.ShortText, $"Pole {Guid.NewGuid():N}"[..20])).ToString();
             case "templateCode!":
@@ -261,6 +313,8 @@ public sealed class AuthzScenario
             case "filledDraft!":
                 await ForgetOldDraftsAsync();
                 return Remember(await ParentA.CreateFilledDraftAsync(campId)).ToString();
+            case "parentInfoAttachment!":
+                return (await SeedParentInfoAttachmentAsync(campId)).ToString();
             case "applicationFile!":
                 return (await SeedApplicationFileAsync(Guid.Parse(Shared("application")))).ToString();
             case "transportOption!":
@@ -275,6 +329,31 @@ public sealed class AuthzScenario
                 return (await StartOAuthRequestAsync()).RequestId;
             case "mcpGrant!":
                 return (await CreateMcpGrantOfOrganizerAAsync()).ToString();
+            case "teamInvitation!":
+                return await Factory.WithDbAsync(async db =>
+                {
+                    var id = Guid.NewGuid();
+                    db.TeamInvitations.Add(new TeamInvitation
+                    {
+                        Id = id, OrganizerId = OrganizerA.OrganizerId!.Value, Email = $"{id:N}@example.test",
+                        Role = TeamRole.Viewer, TokenHash = id.ToString("N"), ExpiresAt = DateTime.UtcNow.AddHours(1)
+                    });
+                    await db.SaveChangesAsync();
+                    return id.ToString();
+                });
+            case "teamMember!":
+                return await Factory.WithDbAsync(async db =>
+                {
+                    var id = Guid.NewGuid();
+                    var now = DateTime.UtcNow;
+                    db.OrganizerMembers.Add(new OrganizerMember
+                    {
+                        UserId = id, OrganizerId = OrganizerA.OrganizerId!.Value, Role = TeamRole.Viewer, FullName = "Matice", IsActive = true,
+                        User = new User { Id = id, Email = $"{id:N}@example.test", Role = UserRole.Organizer, EmailVerifiedAt = now, CreatedAt = now, UpdatedAt = now }
+                    });
+                    await db.SaveChangesAsync();
+                    return id.ToString();
+                });
             case "apiKey!":
                 return (await OrganizerA.CreateApiKeyAsync()).Key.Id.ToString();
             case "mcpProposal!":
@@ -490,6 +569,15 @@ public sealed class AuthzScenario
             await db.SaveChangesAsync();
             return draft.Id;
         });
+
+    private async Task<Guid> SeedParentInfoAttachmentAsync(Guid campId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        using var stream = new MemoryStream(Pdf);
+        var (attachment, error, _) = await scope.ServiceProvider.GetRequiredService<ICampParentInfoService>()
+            .UploadAttachmentAsync(campId, OrganizerA.UserId, false, "pokyny.pdf", stream);
+        return attachment?.Id ?? throw new InvalidOperationException($"Seeding a parent info attachment failed: {error}");
+    }
 
     /// <summary>A file of the "Další soubory" of an application with its bytes on the disk (the organizer saved it from an e-mail).</summary>
     private async Task<Guid> SeedApplicationFileAsync(Guid applicationId, ApplicationFileSource source = ApplicationFileSource.InboundEmail, Guid? uploadedByUserId = null)

@@ -96,6 +96,10 @@ else if (_entries.Count > 0)
                                     {
                                         var (typeText, typeVariant) = ApplicationDetailFormat.EmailTypeBadge(sent.EmailType);
                                         <Badge Text="@typeText" Variant="@typeVariant" Size="Badge.BadgeSize.Sm" />
+                                        @if (sent.MailTarget != ParentMailTarget.Account)
+                                        {
+                                            <span class="text-xs text-text-secondary">@(sent.MailTarget == ParentMailTarget.AccountCopy ? "Kopie na účet" : "Kontaktní e-mail")</span>
+                                        }
                                         @if (ApplicationDetailFormat.DeliveryBadge(sent.DeliveryStatus) is { } status)
                                         {
                                             <span class="inline-flex" data-delivery-status="@sent.DeliveryStatus"><Badge Text="@status.Text" Variant="@status.Variant" Size="Badge.BadgeSize.Sm" /></span>

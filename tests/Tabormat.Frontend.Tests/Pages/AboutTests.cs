@@ -118,11 +118,14 @@ public class AboutTests
 
     [TestCase(null, TestName = "Anonymous")]
     [TestCase("Parent", TestName = "AParent")]
-    public void TheUpdate_IsNotShown_NorAsked(string? role)
+    [TestCase("Organizer", TeamRole.Leader)]
+    [TestCase("Organizer", TeamRole.Viewer)]
+    public void TheUpdate_IsNotShown_NorAsked(string? role, TeamRole? teamRole = null)
     {
         if (role is not null)
         {
             SignIn(role);
+            _auth.SetState(_auth.Value with { TeamRole = teamRole });
         }
 
         var cut = RenderPage();

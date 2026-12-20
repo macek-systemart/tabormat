@@ -91,6 +91,9 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DraftProfileId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("ParentId")
                         .HasColumnType("uuid");
 
@@ -455,6 +458,9 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<string>("BodyText")
                         .HasColumnType("text");
 
+                    b.Property<string>("ContactFingerprint")
+                        .HasColumnType("text");
+
                     b.Property<string>("DeliveryStatus")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -469,6 +475,13 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<string>("MailTarget")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Account");
 
                     b.Property<string>("ProviderMessageId")
                         .HasMaxLength(128)
@@ -713,6 +726,10 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasColumnType("character varying(10)")
                         .HasDefaultValue("CZK");
 
+                    b.Property<string>("CustomPosterPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -884,6 +901,62 @@ namespace Tabormat.Infrastructure.Migrations
                     b.ToTable("CampEmailTemplates", (string)null);
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.CampParentInfoAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CampId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampId", "CreatedAt");
+
+                    b.ToTable("CampParentInfoAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.CampPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CampId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("CampPhotos", (string)null);
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.CampRequiredDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1040,6 +1113,63 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ChildInfos", (string)null);
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ChildProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DateOfBirth")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Gender")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Nationality")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<Guid>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("ChildProfiles");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ChildProfileLink", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChildProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ApplicationId");
+
+                    b.HasIndex("ChildProfileId");
+
+                    b.HasIndex("SourceApplicationId");
+
+                    b.ToTable("ChildProfileLinks");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.CustomField", b =>
@@ -1787,6 +1917,19 @@ namespace Tabormat.Infrastructure.Migrations
                             Name = "Nový klíč API",
                             Subject = "Vznikl nový klíč API",
                             TextBody = "Dobrý den,\n\nve vaší aplikaci vznikl klíč API {{keyName}} ({{createdAt}}).\n\nCo smí: {{access}}\nPlatí: {{validUntil}}\n\nProgram s tímto klíčem jedná vaším jménem. Klíč samotný e-mailem neposíláme, ukázal se jednou při založení.\n\nZobrazit klíče API:\n{{manageUrl}}\n\nPokud jste klíč nezaložili vy, hned ho odvolejte a změňte si heslo. Změna hesla sama klíč neodvolá.\n\nS pozdravem\n{{organizerName}}",
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000019"),
+                            AvailableVariables = new[] { "organizerName", "teamRole", "invitationLink" },
+                            Body = "<!DOCTYPE html><html lang=\"cs\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"><title>{{organizerName}}</title></head><body style=\"margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"background-color:#f4f5f7;\"><tr><td align=\"center\" style=\"padding:24px 16px;\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"600\" style=\"max-width:600px;width:100%;background-color:#ffffff;border-radius:8px;overflow:hidden;\"><tr><td style=\"background-color:#1e3a5f;padding:24px 32px;text-align:center;\"><h1 style=\"margin:0;color:#ffffff;font-size:20px;font-weight:700;line-height:1.4;\">{{organizerName}}</h1></td></tr><tr><td style=\"padding:32px;color:#1a1a1a;font-size:15px;line-height:1.6;\"><p>Dobrý den,</p><p>Organizace <strong>{{organizerName}}</strong> vás zve do týmu. Vaše role: <strong>{{teamRole}}</strong>.</p><p>Pro přijetí pozvánky otevřete odkaz do 48 hodin. Platí jen jednou.</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 auto 16px auto;\"><tr><td align=\"center\" style=\"background-color:#1e3a5f;border-radius:6px;\"><a href=\"{{invitationLink}}\" style=\"display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;\">Přijmout pozvánku</a></td></tr></table><p>Odkaz nikomu nepřeposílejte. Pokud pozvánku nečekáte, e-mail ignorujte.</p><p>S pozdravem</p></td></tr><tr><td style=\"background-color:#f8f9fa;padding:24px 32px;border-top:1px solid #e5e7eb;\"><p style=\"margin:0;color:#6b7280;font-size:13px;line-height:1.5;text-align:center;\">Tento e-mail byl odeslán automaticky.</p></td></tr></table></td></tr></table></body></html>",
+                            Code = "team-invitation",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsSystem = true,
+                            Name = "Pozvánka do týmu",
+                            Subject = "{{organizerName}} – pozvánka do týmu",
+                            TextBody = "Dobrý den,\n\norganizace {{organizerName}} vás zve do týmu. Vaše role: {{teamRole}}.\n\nPro přijetí pozvánky otevřete odkaz do 48 hodin. Platí jen jednou.\n{{invitationLink}}\n\nOdkaz nikomu nepřeposílejte. Pokud pozvánku nečekáte, e-mail ignorujte.\n\nS pozdravem\n{{organizerName}}",
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
@@ -3506,6 +3649,34 @@ namespace Tabormat.Infrastructure.Migrations
                     b.ToTable("OrganizerMailboxSeenUids", (string)null);
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerMember", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OrganizerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("OrganizerId");
+
+                    b.ToTable("OrganizerMembers");
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerPrivacyPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3604,6 +3775,46 @@ namespace Tabormat.Infrastructure.Migrations
                     b.HasIndex("OrganizerId", "SortOrder");
 
                     b.ToTable("OrganizerReplySnippets", (string)null);
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ParentProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<bool>("CopyToAccount")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("FirstName")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("LastName")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("PrefillGuardian")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Relationship")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("ParentProfiles", (string)null);
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.PasskeyChallenge", b =>
@@ -3915,6 +4126,9 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("UserSecurityStamp")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FamilyId");
@@ -3972,6 +4186,50 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("SecondaryGuardians", (string)null);
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.TeamInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReturningUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("TokenHash")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReturningUserId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizerId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("TeamInvitations");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.User", b =>
@@ -4288,6 +4546,24 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Navigation("EmailTemplate");
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.CampParentInfoAttachment", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Camp", null)
+                        .WithMany()
+                        .HasForeignKey("CampId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.CampPhoto", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Camp", null)
+                        .WithMany("Photos")
+                        .HasForeignKey("CampId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.CampRequiredDocument", b =>
                 {
                     b.HasOne("Tabormat.Domain.Entities.Camp", "Camp")
@@ -4319,6 +4595,39 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ChildProfile", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ChildProfileLink", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Application", "Application")
+                        .WithOne()
+                        .HasForeignKey("Tabormat.Domain.Entities.ChildProfileLink", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tabormat.Domain.Entities.ChildProfile", "Profile")
+                        .WithMany()
+                        .HasForeignKey("ChildProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tabormat.Domain.Entities.Application", null)
+                        .WithMany()
+                        .HasForeignKey("SourceApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Profile");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.CustomField", b =>
@@ -4730,6 +5039,23 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Navigation("Mailbox");
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerMember", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Organizer", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tabormat.Domain.Entities.User", "User")
+                        .WithOne()
+                        .HasForeignKey("Tabormat.Domain.Entities.OrganizerMember", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerPrivacyPolicy", b =>
                 {
                     b.HasOne("Tabormat.Domain.Entities.Organizer", "Organizer")
@@ -4761,6 +5087,15 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Organizer");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ParentProfile", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.User", null)
+                        .WithOne()
+                        .HasForeignKey("Tabormat.Domain.Entities.ParentProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.PasskeyChallenge", b =>
@@ -4844,6 +5179,20 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Navigation("Application");
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.TeamInvitation", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Organizer", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tabormat.Domain.Entities.OrganizerMember", null)
+                        .WithMany()
+                        .HasForeignKey("ReturningUserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.WaitlistOffer", b =>
                 {
                     b.HasOne("Tabormat.Domain.Entities.Application", "Application")
@@ -4865,6 +5214,11 @@ namespace Tabormat.Infrastructure.Migrations
             modelBuilder.Entity("Tabormat.Domain.Entities.ApplicationLogistics", b =>
                 {
                     b.Navigation("AuthorizedPersons");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.Camp", b =>
+                {
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.CustomField", b =>

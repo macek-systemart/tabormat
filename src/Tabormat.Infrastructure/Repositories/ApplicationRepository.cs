@@ -19,6 +19,31 @@ public class ApplicationRepository : IApplicationRepository
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    public Task<Dictionary<Guid, ParentMailPreference>> GetParentMailPreferencesAsync(List<Guid> parentIds, CancellationToken cancellationToken) =>
+        _context.ParentProfiles.AsNoTracking()
+            .Where(p => parentIds.Contains(p.UserId) && p.ContactEmail != null)
+            .Select(p => new { p.UserId, p.ContactEmail, p.CopyToAccount })
+            .ToDictionaryAsync(p => p.UserId, p => new ParentMailPreference(p.ContactEmail!, p.CopyToAccount), cancellationToken);
+
+    public async Task LockForInvoiceChangesAsync(IReadOnlyCollection<Guid> ids, Guid? campId = null, CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0) return;
+        var applicationIds = ids.ToArray();
+        if (campId is { } camp)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Applications\" WHERE \"CampId\" = {camp} AND \"Id\" = ANY({applicationIds}) ORDER BY \"Id\" FOR NO KEY UPDATE", cancellationToken);
+            return;
+        }
+
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"Applications\" WHERE \"Id\" = ANY({applicationIds}) ORDER BY \"Id\" FOR NO KEY UPDATE", cancellationToken);
+    }
+
+    public Task<ApplicationStatus?> GetCurrentStatusAsync(Guid id, CancellationToken cancellationToken = default) =>
+        _context.Applications.AsNoTracking().Where(a => a.Id == id)
+            .Select(a => (ApplicationStatus?)a.Status).SingleOrDefaultAsync(cancellationToken);
+
     public async Task<CampApplication?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.Applications

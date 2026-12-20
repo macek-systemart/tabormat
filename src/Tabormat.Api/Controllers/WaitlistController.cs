@@ -25,6 +25,7 @@ public class WaitlistController : ControllerBase
         _currentUserService = currentUserService;
     }
 
+    [AllowTeam]
     [HttpGet("Camps/{campId}/waitlist")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Náhradníci akce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -49,6 +50,7 @@ public class WaitlistController : ControllerBase
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost("Applications/{applicationId}/waitlist-offer")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Nabídnout místo náhradníkovi")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

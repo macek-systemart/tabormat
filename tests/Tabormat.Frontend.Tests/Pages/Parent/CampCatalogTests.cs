@@ -28,6 +28,7 @@ public class CampCatalogTests
         _notificationService = new FakeNotificationService();
 
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
         _ctx.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
         _ctx.Services.AddPlatformOfEvents();
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
@@ -1260,6 +1261,37 @@ public class CampCatalogTests
         Assert.That(_apiClient.LastLocation, Is.Null);
     }
 
+    [Test]
+    public void ParentQuickFilters_UsePrivateApiAndReflectSelectionInUrl()
+    {
+        _apiClient.CampsGETResult = CreateResponse(CreateCamp("Vlastní akce"));
+        var cut = Render();
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Rezervované").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.LastReserved, Is.True);
+            Assert.That(_apiClient.LastPage, Is.EqualTo(1));
+            Assert.That(_ctx.Services.GetRequiredService<NavigationManager>().Uri, Does.Contain("mine=reserved"));
+            var selected = cut.FindAll("button").Single(b => b.TextContent.Trim() == "Rezervované");
+            Assert.That(selected.GetAttribute("aria-pressed"), Is.EqualTo("true"));
+            Assert.That(selected.ClassList, Does.Contain("text-on-primary"));
+        });
+
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Přihlášené").Click();
+        Assert.That(_apiClient.LastReserved, Is.False);
+        Assert.That(_ctx.Services.GetRequiredService<NavigationManager>().Uri, Does.Contain("mine=registered"));
+    }
+
+    [Test]
+    public void ParentQuickFilters_RestoreSelectionFromUrl()
+    {
+        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/parent/camps?mine=reserved");
+        var cut = Render();
+        Assert.That(_apiClient.LastReserved, Is.True);
+        Assert.That(cut.FindAll("button").Single(b => b.TextContent.Trim() == "Rezervované").GetAttribute("aria-pressed"), Is.EqualTo("true"));
+    }
+
     // ============================================================
     // FAKE CLASSES
     // ============================================================
@@ -1287,6 +1319,16 @@ public class CampCatalogTests
         public string? LastLocation { get; private set; }
         public int? LastPage { get; private set; }
         public int? LastPageSize { get; private set; }
+        public bool? LastReserved { get; private set; }
+
+        public override Task<PaginatedResponseOfPublicCampListItemResponse> GetMyCatalogCampsAsync(
+            bool? reserved = null, string? search = null, int? minAge = null, int? maxAge = null,
+            DateTimeOffset? dateFrom = null, DateTimeOffset? dateTo = null, string? location = null,
+            int? page = null, int? pageSize = null, string? sortBy = null, CancellationToken cancellationToken = default)
+        {
+            LastReserved = reserved;
+            return GetPublicCampsAsync(search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy, cancellationToken);
+        }
 
         public override async Task<PaginatedResponseOfPublicCampListItemResponse> GetPublicCampsAsync(
             string? search = null, int? minAge = null, int? maxAge = null,

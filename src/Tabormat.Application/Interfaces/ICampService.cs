@@ -26,6 +26,10 @@ public interface ICampService
         string sortBy,
         CancellationToken cancellationToken = default);
 
+    Task<PaginatedResponse<PublicCampListItemResponse>> GetParentCampsAsync(
+        Guid parentId, bool reserved, string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo,
+        string? location, int page, int pageSize, string sortBy, CancellationToken cancellationToken = default);
+
     /// <summary>Distinct types of the events the public catalog offers (D-092), for the anonymous platform info.</summary>
     Task<List<EventType>> GetCatalogEventTypesAsync(CancellationToken cancellationToken = default);
 

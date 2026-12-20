@@ -71,8 +71,12 @@ public class ServiceErrorMappingTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<(Tabormat.Shared.DTOs.CampMediaResponse? Media, string? Error, int StatusCode)> ChangeAsync(
+            Guid campId, Tabormat.Application.Authorization.Caller caller, CampMediaChange change, Guid? photoId,
+            CampMediaUpload? file, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<(byte[]? FileBytes, string? ContentType, string? Error, int StatusCode)> GetPhotoAsync(
-            Guid campId, CancellationToken cancellationToken = default) =>
+            Guid campId, CancellationToken cancellationToken = default, Guid? photoId = null, bool poster = false) =>
             Task.FromResult<(byte[]?, string?, string?, int)>((null, null, Message, StatusCode));
     }
 }

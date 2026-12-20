@@ -1,0 +1,87 @@
+@inject ITabormatApiClient ApiClient
+@inject IFileDownloadService FileDownloadService
+@inject IApiErrorHandler ApiErrorHandler
+
+<section class="space-y-4" data-tab-content="form" aria-label="Vyplněná přihláška">
+    @if (_error is not null)
+    {
+        <ErrorState Message="@_error" IsNetworkError="_networkError" OnRetry="LoadAsync" />
+    }
+    else if (_form is null)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+    }
+    else
+    {
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-text-secondary">
+                @(_form.SubmittedAt is null ? "Zde vidíte dosud uložené údaje. PDF si můžete stáhnout po odeslání přihlášky."
+                    : "Zde i v PDF vidíte aktuálně uložené údaje včetně změn po odeslání přihlášky.")
+            </p>
+            @if (_form.SubmittedAt is not null)
+            {
+                <button type="button" @onclick="DownloadAsync" disabled="@_downloading" data-download-parent-form
+                        class="inline-flex items-center gap-2 min-h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-bold hover:brightness-95 transition-colors disabled:opacity-50">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                    @(_downloading ? "Stahování…" : "Stáhnout PDF")
+                </button>
+            }
+        </div>
+        @foreach (var section in _form.Sections)
+        {
+            <section class="bg-bg-card rounded-xl border border-border shadow-sm p-5 space-y-4">
+                <h2 class="text-lg font-bold text-text-primary">@(section.Title)</h2>
+                <dl class="grid gap-4 sm:grid-cols-2">
+                    @foreach (var field in section.Fields)
+                    {
+                        <div class="min-w-0 break-words">
+                            <dt class="text-sm font-medium text-text-secondary">@field.Label</dt>
+                            <dd class="text-text-primary whitespace-pre-line">@field.Value</dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid ApplicationId { get; set; }
+
+    private ParentApplicationFormResponse? _form;
+    private string? _error;
+    private bool _networkError;
+    private bool _downloading;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            _form = await ApiClient.GetParentApplicationFormAsync(ApplicationId);
+        }
+        catch (Exception ex)
+        {
+            (_error, _networkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst vyplněnou přihlášku.");
+        }
+    }
+
+    private async Task DownloadAsync()
+    {
+        _downloading = true;
+        try
+        {
+            await FileDownloadService.DownloadFileAsync($"api/Applications/{ApplicationId}/parent-form/pdf", "prihlaska.pdf");
+        }
+        catch (Exception ex)
+        {
+            ApiErrorHandler.HandleError(ex);
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+}

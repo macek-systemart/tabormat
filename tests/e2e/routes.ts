@@ -34,6 +34,7 @@ export const ROUTES: RouteSpec[] = [
   { template: '/auth/google', role: 'anonymous', title: 'Přihlášení přes Google' },
   // Token odkazu na reset hesla nese fragment (#), který prohlížeč serveru neposílá (B-155).
   { template: '/auth/reset-password', role: 'anonymous', title: 'Nové heslo', query: '#token=e2e-invalid-token' },
+  { template: '/auth/accept-invitation', role: 'anonymous', title: 'Pozvánka do týmu', query: '#token=e2e-invalid-token' },
   // Odkaz z e-mailu s kódem registrace (D-059): e-mail a kód nese fragment (#), bez něj stránka řekne, že je odkaz neúplný;
   // ověření odkazem projde flows/email-verification.
   { template: '/auth/verify-email', role: 'anonymous', title: 'Ověření e-mailu' },
@@ -77,6 +78,7 @@ export const ROUTES: RouteSpec[] = [
   { template: '/organizer/change-requests', role: 'organizer', title: 'Žádosti o opravu' },
   { template: '/organizer/invoices', role: 'organizer', title: 'Neuhrazené faktury' },
   { template: '/organizer/profile', role: 'organizer', title: 'Profil pořadatele' },
+  { template: '/organizer/team', role: 'organizer', title: 'Tým' },
   { template: '/organizer/inbox', role: 'organizer', title: 'Pošta' },
   { template: '/organizer/inbox/{EmailId:guid}', role: 'organizer', title: 'Detail zprávy' },
   { template: '/organizer/mail-settings', role: 'organizer', title: 'Nastavení pošty' },

@@ -24,7 +24,8 @@ public class ApplicationChangeRequestService(
     IApplicationChangeLogService changeLog,
     IParentNoticeMailer notices,
     IEmailTemplateRenderer renderer,
-    TimeProvider time) : IApplicationChangeRequestService
+    TimeProvider time,
+    TeamAccess? team = null) : IApplicationChangeRequestService
 {
     public const string KeyFirstName = "firstName";
     public const string KeyLastName = "lastName";
@@ -117,7 +118,7 @@ public class ApplicationChangeRequestService(
             return (null, ResourceAccess.ApplicationNotFound, 404);
         }
 
-        var caller = new Caller(userId, isAdmin);
+        var caller = new Caller(userId, isAdmin, team);
         var access = ResourceAccess.ForApplicationRead(application, caller, "Přístup odepřen.");
         if (access.IsDenied)
         {
@@ -126,7 +127,7 @@ public class ApplicationChangeRequestService(
 
         var rows = await requests.GetRequestsByApplicationIdAsync(applicationId, cancellationToken);
         var child = await children.GetByApplicationIdAsync(applicationId, cancellationToken);
-        var seesBirthNumber = IsOrganizerOf(application, userId) && BirthNumberPolicy.IsVisibleToOrganizer(application.Camp);
+        var seesBirthNumber = (IsOrganizerOf(application, userId) || caller.IsLeaderOf(application.Camp.OrganizerId)) && BirthNumberPolicy.IsVisibleToOrganizer(application.Camp);
         var names = await InsurerNamesAsync(cancellationToken);
         return (rows.Select(r => Map(r, application, child, names, seesBirthNumber)).ToList(), null, 200);
     }
@@ -140,7 +141,7 @@ public class ApplicationChangeRequestService(
             return (null, ApplicationEditService.CampNotFound, 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -499,7 +500,7 @@ public class ApplicationChangeRequestService(
             return (null, null, RequestNotFound, 404);
         }
 
-        var access = ResourceAccess.ForApplicationAsOrganizer(request.Application, new Caller(userId, isAdmin), AccessIntent.Write, "Nemáte oprávnění rozhodovat o této žádosti.");
+        var access = ResourceAccess.ForApplicationAsOrganizer(request.Application, new Caller(userId, isAdmin, team), AccessIntent.Write, "Nemáte oprávnění rozhodovat o této žádosti.");
         if (access.IsDenied)
         {
             return (null, null, access.Error, access.StatusCode);

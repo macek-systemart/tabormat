@@ -227,6 +227,7 @@ public class AuthController : ControllerBase
         return Ok(new PasswordResetTokenStatusResponse { IsValid = isValid });
     }
 
+    [AllowTeam(IncludeViewers = true)]
     [HttpGet("me")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Účet, kterému klíč patří, a ID jeho organizace")]
     [Authorize]
@@ -273,6 +274,7 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam(IncludeViewers = true)]
     [HttpPost("change-password")]
     [DemoBlocked(DemoTexts.Accounts)]
     [Authorize]
@@ -309,6 +311,7 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam(IncludeViewers = true)]
     [HttpPost("revoke")]
     [Authorize]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]

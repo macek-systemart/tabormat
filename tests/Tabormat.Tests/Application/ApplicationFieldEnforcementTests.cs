@@ -172,7 +172,7 @@ public class ApplicationFieldEnforcementTests
     }
 
     private ChildInfoService ChildService() => new(
-        _applications.Object, _children.Object, Mock.Of<IHealthInsuranceCompanyRepository>(), new TextFieldValidator(), new DateOfBirthValidator(_clock), new BirthNumberValidator(), new RecordingChangeLog(), _clock);
+        _applications.Object, _children.Object, Mock.Of<IHealthInsuranceCompanyRepository>(), new TextFieldValidator(), new DateOfBirthValidator(_clock), new BirthNumberValidator(), new RecordingChangeLog(), Mock.Of<IChildProfileService>(), _clock);
 
     private Task<string?> SubmissionRefusalAsync() => new ApplicationSubmissionValidator(
         _children.Object, _primaries.Object, _secondaries.Object, _consentRows.Object, _customFields.Object, Mock.Of<ICustomFieldValueRepository>(), _requiredDocuments.Object, Mock.Of<IApplicationDocumentRepository>())

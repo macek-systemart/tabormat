@@ -14,6 +14,7 @@ namespace Tabormat.Application.Services;
 /// </summary>
 public class ParticipantQueryService : IParticipantQueryService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly ICampRepository _campRepository;
     private readonly IChildInfoRepository _childInfoRepository;
@@ -37,8 +38,10 @@ public class ParticipantQueryService : IParticipantQueryService
         IApplicationEmailLogRepository applicationEmailLogRepository,
         IApplicationReadinessService readiness,
         ILogisticsRepository logisticsRepository,
-        IWaitlistOfferRepository waitlistOfferRepository)
+        IWaitlistOfferRepository waitlistOfferRepository,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _campRepository = campRepository;
         _childInfoRepository = childInfoRepository;
@@ -75,11 +78,14 @@ public class ParticipantQueryService : IParticipantQueryService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
         }
+
+        if (_team?.Role is not null && isPaid.HasValue)
+            return (null, ResourceAccess.AccessDenied, 403);
 
         // Parse status filter
         ApplicationStatus? statusFilter = null;
@@ -112,7 +118,8 @@ public class ParticipantQueryService : IParticipantQueryService
         // Child, guardian and payment data in batches (a fixed number of queries instead of 3–4 per application)
         var applicationIds = applications.Select(a => a.Id).ToList();
         var childInfos = await ParticipantLookups.LoadChildInfosAsync(_childInfoRepository, applicationIds, cancellationToken);
-        var paidByApplicationId = await ParticipantLookups.LoadPaymentStatusAsync(_invoiceRepository, applicationIds, cancellationToken);
+        var paidByApplicationId = _team?.Role is not null ? null
+            : await ParticipantLookups.LoadPaymentStatusAsync(_invoiceRepository, applicationIds, cancellationToken);
         var guardians = await ParticipantLookups.LoadPrimaryGuardiansAsync(_primaryGuardianRepository, applicationIds, cancellationToken);
         var waitlistPositions = await ParticipantLookups.LoadWaitlistPositionsAsync(_applicationRepository, applications, cancellationToken);
 
@@ -128,7 +135,7 @@ public class ParticipantQueryService : IParticipantQueryService
         {
             childInfos.TryGetValue(a.Id, out var childInfo);
             int? age = childInfo != null ? ParticipantLookups.CalculateAge(childInfo.DateOfBirth, camp.StartDate) : null;
-            var applicationIsPaid = paidByApplicationId[a.Id];
+            var applicationIsPaid = paidByApplicationId?[a.Id];
 
             // Apply age filters
             if (minAge.HasValue && (age == null || age < minAge.Value))
@@ -238,6 +245,7 @@ public class ParticipantQueryService : IParticipantQueryService
             return new ParentApplicationListItemResponse
             {
                 ApplicationId = a.Id,
+                DraftVersion = a.SubmittedAt is null ? a.Version : null,
                 CampId = a.CampId,
                 CampName = a.Camp?.Name ?? string.Empty,
                 EventType = a.Camp?.EventType ?? EventType.Camp,
@@ -277,7 +285,7 @@ public class ParticipantQueryService : IParticipantQueryService
 
         // Authorization: parent owns the application, organizer owns the camp, or admin
         // Neodeslaný draft vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Přístup odepřen.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team), "Přístup odepřen.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -286,9 +294,8 @@ public class ParticipantQueryService : IParticipantQueryService
         // Load child info
         var childInfo = await _childInfoRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
 
-        // Load invoice
-        var invoices = await _invoiceRepository.GetByApplicationIdsAsync(
-            new List<Guid> { applicationId }, cancellationToken);
+        var invoices = _team?.Role is not null ? []
+            : await _invoiceRepository.GetByApplicationIdsAsync([applicationId], cancellationToken);
         var invoice = ParticipantLookups.SelectCurrentInvoice(invoices);
 
         // Load the invoice's payments (D-053: several); the summary keeps the paid one, else the newest
@@ -311,6 +318,7 @@ public class ParticipantQueryService : IParticipantQueryService
         var detailResponse = new ApplicationDetailResponse
         {
             ApplicationId = application.Id,
+            CanReadParentInfo = await CampParentInfoService.CanReadAsync(application.Camp!, new Caller(userId, isAdmin), _applicationRepository, cancellationToken),
             Status = application.Status,
             WaitlistPosition = waitlistPositions.TryGetValue(applicationId, out var waitlistPosition) ? waitlistPosition : null,
             RejectedFromWaitlist = application.RejectedFromWaitlist,
@@ -326,6 +334,7 @@ public class ParticipantQueryService : IParticipantQueryService
                     ExpiresAt = waitlistOffer.ExpiresAt
                 },
             SubmittedAt = application.SubmittedAt,
+            DraftProfileId = !isAdmin && application.ParentId == userId && application.SubmittedAt is null ? application.DraftProfileId : null,
             // What the organizer wrote is for the parent and the organizer's side alike (B-022, B-056, B-100).
             RejectionReason = application.RejectionReason,
             CompletionMessage = application.CompletionMessage,
@@ -410,6 +419,7 @@ public class ParticipantQueryService : IParticipantQueryService
             AttachmentNames = [.. SentEmailLog.AttachmentNamesOf(log)],
             ThreadId = log.ThreadKey,
             EmailType = log.EmailType,
+            MailTarget = log.MailTarget,
             SentAt = log.SentAt,
             SentByUserName = log.SentByUser?.Email,
             TemplateCode = log.TemplateCode,

@@ -37,6 +37,9 @@ public class CampCreateTests
         _ctx = new BunitContext();
         _clock = TestClock.InPrague();
         _ctx.Services.AddSingleton<TimeProvider>(_clock);
+        _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
+        _ctx.Services.AddSingleton<ITabormatApiClient>(new FakeTabormatApiClientBase());
         _campCreateState = new FakeState<CampFormState>(new());
         _dispatcher = new RecordingDispatcher();
         _notificationService = new FakeNotificationService();

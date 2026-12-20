@@ -94,7 +94,6 @@ Další volné číslo: B-573 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-559** — `McpTextChannelSweepTests` selže, když v témže procesu předtím běžely `McpProposalKindsTests`: ty přesunou veřejnou akci na 3. 2. 2031 a sweep si stejný den vygeneruje jako hodnotu, kterou nikdo jiný nepíše. V shardech brány jsou třídy v různých procesech. Dát akci den mimo rozsah sweepu. Default: opravit při práci na MCP testech.
 
 - **B-013** — Self-hostovaný font Material Symbols má 4 MB; zmenšit ho na použité ikony (seznam generovaný z kódu a test, že žádná nechybí). Default: plný font.
-- **B-019** — Moje děti načítají detail každé přihlášky zvlášť (N+1 dotazů); přidat jméno a věk dítěte do `ParentApplicationListItemResponse` a detail nenačítat. Default: opravit při práci na stránkách rodiče.
 - **B-037** — Sjednotit hodiny na jeden `TimeProvider`: `JwtService` čte skutečné hodiny (změnit jen spolu s validátorem `JwtBearer`). Default: přijmout, v produkci jde o milisekundy.
 - **B-039** — E-mailový outbox: zámek tábora drží až do commitu i během renderování šablon a mazání sad příloh při souběhu jen zaloguje warning. Default: zámek přijmout, uklidit při další práci na outboxu.
 - **B-046** — Integrační testy běží na `postgres:17-alpine`, produkce na Debian `postgres:17`, takže řazení příjmení s diakritikou se může lišit; sjednotit image (nebo ICU collation na sloupcích jmen) a pak napsat test řazení. Default: beze změny.

@@ -38,6 +38,8 @@ public class CampFormStepsTests
         _ctx = new BunitContext();
         _dispatcher = new RecordingDispatcher();
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
+        _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
     }
 
     [TearDown]
@@ -76,8 +78,7 @@ public class CampFormStepsTests
         return _ctx.Render<CampFormSteps>(p => p
             .Add(x => x.Form, state)
             .Add(x => x.Mode, mode)
-            .Add(x => x.MinStartDate, mode == Create ? CreateMinStartDate : null)
-            .Add(x => x.ExistingPhotoUrl, mode == Edit ? state.PhotoUrl : null));
+            .Add(x => x.MinStartDate, mode == Create ? CreateMinStartDate : null));
     }
 
     private IRenderedComponent<CampFormSteps> RenderStep(CampFormMode mode, int step) => Render(mode, StateFor(mode, step));
@@ -180,7 +181,7 @@ public class CampFormStepsTests
     {
         var cut = Render(Create);
 
-        Assert.That(cut.Markup, Does.Contain("Fotka tábora"));
+        Assert.That(cut.Markup, Does.Contain("Fotky tábora"));
     }
 
     [Test]
@@ -214,24 +215,64 @@ public class CampFormStepsTests
 
     [TestCase(Create)]
     [TestCase(Edit)]
-    public void PhotoUpload_IsSingleFileOnly(CampFormMode mode)
+    public void PhotoUpload_AcceptsMultiplePhotosButOnlyOnePoster(CampFormMode mode)
     {
         var cut = Render(mode);
+        var inputs = cut.FindAll("input[type='file']");
+        Assert.That(inputs[0].HasAttribute("multiple"), Is.True);
+        Assert.That(inputs[0].GetAttribute("accept"), Does.Not.Contain(".pdf"));
+        Assert.That(inputs[1].HasAttribute("multiple"), Is.False);
+        Assert.That(inputs[1].GetAttribute("accept"), Does.Contain(".pdf"));
+    }
 
-        // The FileUpload component should NOT have the "multiple" attribute on the file input
-        var fileInputs = cut.FindAll("input[type='file']");
-        Assert.That(fileInputs.Count, Is.GreaterThanOrEqualTo(1));
-        Assert.That(fileInputs[0].HasAttribute("multiple"), Is.False);
+    [Test]
+    public void PhotoUpload_ShowsBothSelectedPhotos_AndReplacesOnlyTheChosenPreview()
+    {
+        var cut = Render(Create);
+        BrowserFiles.SelectInto(cut, "input[type='file']",
+            new FakeBrowserFile("first.png", "image/png", 1, [1]),
+            new FakeBrowserFile("second.png", "image/png", 1, [2]));
+        var previews = cut.FindAll("[data-gallery-photo] img");
+        Assert.That(previews.Count, Is.EqualTo(2));
+        var before = previews.Select(p => p.GetAttribute("src")).ToArray();
+        BrowserFiles.Select(cut, "[data-gallery-photo]", new FakeBrowserFile("third.png", "image/png", 1, [3]));
+        var after = cut.FindAll("[data-gallery-photo] img").Select(p => p.GetAttribute("src")).ToArray();
+        Assert.That(after, Has.Length.EqualTo(2));
+        Assert.That(after[0], Is.Not.EqualTo(before[0]));
+        Assert.That(after[1], Is.EqualTo(before[1]));
+    }
+
+    [Test]
+    public void PhotoUpload_OnDemo_RejectsOversizeButKeepsOtherSelectedFiles()
+    {
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures { Demo = new DemoInfoResponse() });
+        var cut = Render(Create);
+        BrowserFiles.SelectInto(cut, "#camp-photos", new FakeBrowserFile("large.png", "image/png", 2 * 1024 * 1024 + 1),
+            new FakeBrowserFile("ok.png", "image/png", 1, [1]));
+        Assert.That(cut.Find("[role=alert]").TextContent, Does.Contain("large.png").And.Contain("2 MB"));
+        Assert.That(cut.FindAll("[data-gallery-photo] img"), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void PhotoUpload_CapsAtTenAndRemovingTheLastAllowsANewSelection()
+    {
+        var cut = Render(Create);
+        BrowserFiles.SelectInto(cut, "#camp-photos", Enumerable.Range(1, 11).Select(i => new FakeBrowserFile($"{i}.png", "image/png", 1, [1])).ToArray());
+        Assert.That(cut.FindAll("[data-gallery-photo]"), Has.Count.EqualTo(10));
+        Assert.That(cut.FindAll("#camp-photos"), Is.Empty);
+        for (var i = 0; i < 10; i++) cut.FindAll("button").First(b => b.TextContent.Trim() == "Odebrat").Click();
+        Assert.That(cut.FindAll("[data-gallery-photo]"), Is.Empty);
+        Assert.That(cut.FindAll("#camp-photos"), Has.Count.EqualTo(1));
     }
 
     [TestCase(Create)]
     [TestCase(Edit)]
-    public void PhotoUpload_LabelIsSingular(CampFormMode mode)
+    public void PhotoUpload_DistinguishesPublicMediaFromInstructions(CampFormMode mode)
     {
         var cut = Render(mode);
 
-        Assert.That(cut.Markup, Does.Contain("Fotka tábora"));
-        Assert.That(cut.Markup, Does.Not.Contain("Fotky tábora"));
+        Assert.That(cut.Markup, Does.Contain("Fotky tábora"));
+        Assert.That(cut.Markup, Does.Contain("Pokyny jen pro přihlášené sem nepatří"));
     }
 
     [Test]
@@ -710,7 +751,7 @@ public class CampFormStepsTests
         var cut = RenderStep(mode, 1);
 
         Assert.That(cut.Markup, Does.Not.Contain("Základní informace"));
-        Assert.That(cut.Markup, Does.Not.Contain("Fotka tábora"));
+        Assert.That(cut.Markup, Does.Not.Contain("Fotky tábora"));
         Assert.That(cut.Markup, Does.Not.Contain("URL webu"));
     }
 
@@ -975,7 +1016,7 @@ public class CampFormStepsTests
         var cut = RenderStep(Create, 2);
 
         Assert.That(cut.Markup, Does.Not.Contain("Základní informace"));
-        Assert.That(cut.Markup, Does.Not.Contain("Fotka tábora"));
+        Assert.That(cut.Markup, Does.Not.Contain("Fotky tábora"));
         Assert.That(cut.Markup, Does.Not.Contain("URL webu"));
     }
 
@@ -1420,7 +1461,7 @@ public class CampFormStepsTests
         var cut = RenderStep(Create, CampFormStep.Pricing);
 
         Assert.That(cut.Markup, Does.Not.Contain("Základní informace"));
-        Assert.That(cut.Markup, Does.Not.Contain("Fotka tábora"));
+        Assert.That(cut.Markup, Does.Not.Contain("Fotky tábora"));
         Assert.That(cut.Markup, Does.Not.Contain("URL webu"));
     }
 

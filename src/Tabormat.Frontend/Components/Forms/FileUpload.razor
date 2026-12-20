@@ -21,7 +21,7 @@
             <span class="material-symbols-outlined text-primary-strong text-2xl" aria-hidden="true">cloud_upload</span>
         </div>
 
-        <p class="text-text-primary dark:text-white font-medium mb-1" data-upload-text>Klikněte pro nahrání nebo přetáhněte soubor</p>
+        <p class="text-text-primary dark:text-white font-medium mb-1" data-upload-text>@(DocumentName is null ? "Klikněte pro nahrání nebo přetáhněte soubor" : "Vybrat soubor")</p>
         <p class="text-text-secondary dark:text-gray-400 text-xs" data-upload-hint>@AcceptedTypesDisplay (max. @MaxFileSizeMB MB)</p>
 
         @* How long the caller takes the file is not known, so the bar is indeterminate (no aria-valuenow): a fixed width read as a
@@ -48,8 +48,26 @@
                    aria-required="@(Required ? "true" : null)"
                    aria-invalid="@(ErrorIds is not null ? "true" : null)"
                    aria-describedby="@ErrorIds"
+                   disabled="@_uploading"
                    data-dropzone-input />
     </div>
+
+    @if (CanPhotographDocument)
+    {
+        @* Keep capture off the ordinary picker: the parent can still choose a PDF or a saved image. *@
+        <div class="relative flex items-center justify-center gap-2 min-h-11 rounded-lg border border-border text-sm font-semibold text-text-primary hover:bg-bg-input focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2"
+             data-document-camera>
+            <span class="material-symbols-outlined text-xl" aria-hidden="true">photo_camera</span>
+            Vyfotit dokument
+            <InputFile OnChange="OnFileSelected" accept="image/*" capture="environment"
+                       class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                       id="@($"{_inputId}-camera")"
+                       aria-label="@($"Vyfotit dokument: {DocumentName}")"
+                       aria-invalid="@(ErrorIds is not null ? "true" : null)"
+                       aria-describedby="@ErrorIds"
+                       disabled="@_uploading" />
+        </div>
+    }
 
     @if (_previewUrls.Count > 0 || !string.IsNullOrEmpty(ExistingFileUrl))
     {
@@ -87,7 +105,11 @@
     private string _validationErrorId = $"file-validation-{Guid.NewGuid():N}";
 
     // An empty Label (the caller renders its own heading) must not leave the file input without a name.
-    private string InputLabel => string.IsNullOrWhiteSpace(Label) ? "Nahrát soubor" : Label;
+    private string InputLabel => DocumentName is not null ? $"Vybrat soubor: {DocumentName}"
+        : string.IsNullOrWhiteSpace(Label) ? "Nahrát soubor" : Label;
+
+    private bool CanPhotographDocument => DocumentName is not null
+        && AcceptedFileTypes?.Any(t => t.TrimStart('.').ToLowerInvariant() is "jpg" or "jpeg" or "png") == true;
 
     // The shown errors describe the input (and mark it invalid, so a rejected wizard step focuses it).
     private string? ErrorIds
@@ -108,6 +130,10 @@
 
     [Parameter]
     public string? Label { get; set; }
+
+    /// <summary>Names both inputs of an application document and opts into capture for supported image types.</summary>
+    [Parameter]
+    public string? DocumentName { get; set; }
 
     [Parameter]
     public string[]? AcceptedFileTypes { get; set; }
@@ -222,6 +248,21 @@
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
+        // Both inputs share one upload. A second pick must not overtake the first while its preview is being decoded.
+        if (_uploading) return;
+        _uploading = true;
+        try
+        {
+            await ValidateAndUploadAsync(e);
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    private async Task ValidateAndUploadAsync(InputFileChangeEventArgs e)
+    {
         _validationError = null;
         _previewUrls.Clear();
 
@@ -265,14 +306,6 @@
             }
         }
 
-        // The progress bar stands while the caller takes the file (reads or uploads it) and goes with it. No wait on the clock
-        // after it: a timer ending the selection re-entered the renderer from another thread after the selection was reported
-        // done, and a click right after the selection then ran late.
-        _uploading = true;
-        StateHasChanged();
-
         await OnFilesSelected.InvokeAsync(files.ToList().AsReadOnly());
-
-        _uploading = false;
     }
 }

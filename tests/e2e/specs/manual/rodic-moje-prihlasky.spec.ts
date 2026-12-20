@@ -14,7 +14,14 @@ test('moje přihlášky: seznam, děti a nabídka místa', async ({ page, reques
   await openDemo(page, request, 'rodic3@tabormat.test', '/parent/applications');
   await shot(page, 'rodic-prihlasky');
   await openDemo(page, request, 'rodic2@tabormat.test', '/parent/children');
-  await shot(page, 'rodic-deti');
+  const edit = page.getByRole('button', { name: 'Upravit profil' }).first();
+  if (!(await edit.isVisible())) {
+    await page.getByRole('button', { name: 'Uložit dítě z této přihlášky' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Vytvořit profil' }).click();
+  }
+  await expect(edit).toBeVisible();
+  await blur(page);
+  await shot(page, 'rodic-deti', { mark: edit });
   await openSampleApplication(page, request, 'rodic6@tabormat.test', EVENTS.trip);
   await shot(page, 'rodic-nabidka', { of: page.locator('[data-application-header]'), mark: page.locator('[data-next-step-actions]') });
 });
@@ -33,6 +40,22 @@ test('moje přihlášky: schválená přihláška', async ({ page, request }) =>
   await open(detail);
   await onPicture(page, { [parent.email]: SAMPLE.parent });
   await shot(page, 'rodic-detail', { mark: page.locator('[data-next-step]') });
+
+  await page.getByRole('tab', { name: 'Vyplněná přihláška' }).click();
+  const download = page.locator('[data-download-parent-form]');
+  await expect(download).toBeVisible();
+  await shot(page, 'rodic-vyplnena', { of: download.locator('..'), mark: download });
+
+  const instructions = api(`camps/${campId}/parent-info`);
+  await call(request, 'PUT', instructions, {
+    session: organizer, data: { html: '<p>Sraz je v sobotu v 9 hodin u hlavního vchodu na nádraží. Batoh označte jménem dítěte.</p>' },
+  });
+  await call(request, 'POST', `${instructions}/attachments`, {
+    session: organizer, multipart: { file: { name: 'Seznam věcí.pdf', mimeType: 'application/pdf', buffer: minimalPdf('Seznam') } },
+  });
+  await page.getByRole('tab', { name: 'Pokyny pořadatelů' }).click();
+  await expect(page.locator('[data-parent-info-files]')).toContainText('Seznam věcí.pdf');
+  await shot(page, 'rodic-pokyny', { of: page.locator('[data-event-info]'), mark: page.locator('[data-parent-info-download]') });
 
   await page.getByRole('tab', { name: 'Faktura a platby' }).click();
   await waitForAppReady(page);

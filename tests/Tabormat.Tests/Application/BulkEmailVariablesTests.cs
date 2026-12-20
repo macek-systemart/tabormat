@@ -95,6 +95,46 @@ public class BulkEmailVariablesTests
     }
 
     [Test]
+    public async Task SameContactMailbox_NeverCombinesTwoAccountsOrTheirVariables()
+    {
+        var first = Application("a@example.com", "Eliška");
+        var second = Application("b@example.com", "Tomáš");
+        _fixture.ApplicationRepository.Setup(x => x.GetParentMailPreferencesAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Tabormat.Application.Interfaces.ParentMailPreference>
+            {
+                [first.ParentId] = new("contact@example.com", false),
+                [second.ParentId] = new("contact@example.com", false),
+            });
+
+        var (response, _, _) = await SendAsync("{{childName}}", "{{applicationUrl}}", first, second);
+
+        Assert.That(response!.RecipientCount, Is.EqualTo(2));
+        Assert.That(_sent.Select(m => m.To), Is.All.EqualTo("contact@example.com"));
+        Assert.That(_sent.Select(m => m.Subject), Is.EquivalentTo(new[] { "Eliška Testová", "Tomáš Testová" }));
+        Assert.That(_sent.Select(m => m.MessageId).Distinct().Count(), Is.EqualTo(2));
+    }
+
+    [TestCase("{{applicationUrl}}")]
+    [TestCase("missingItems")]
+    [TestCase("{{missingItemsOther}}")]
+    public async Task OtherVariables_KeepTheContactAndAccountCopy(string body)
+    {
+        var application = Application("account@example.com", "Eliška");
+        _fixture.ApplicationRepository.Setup(x => x.GetParentMailPreferencesAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Tabormat.Application.Interfaces.ParentMailPreference> { [application.ParentId] = new("contact@example.com", true) });
+
+        var (response, _, status) = await SendAsync("{{childName}}", body, application);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Is.EqualTo(202));
+            Assert.That(response!.RecipientCount, Is.EqualTo(1));
+            Assert.That(_sent.Select(m => m.To), Is.EqualTo(new[] { "contact@example.com", "account@example.com" }));
+            Assert.That(_sent.All(m => m.Subject == "Eliška Testová"), Is.True);
+        });
+    }
+
+    [Test]
     public async Task TheSiblingsOfOneParent_GetOneMessage_WithBothNamesAndTheListOfApplications()
     {
         var first = Application("rodic@example.com", "Eliška");
@@ -141,6 +181,37 @@ public class BulkEmailVariablesTests
             Assert.That(subject, Does.Not.Contain('\n').And.Not.Contain('\r'));
             Assert.That(subject, Has.Length.EqualTo(ReplyVariables.SubjectMaxLength));
             Assert.That(subject, Does.StartWith("Chybí: - AAAA"));
+        });
+    }
+
+    [TestCase("Chybí: {{missingItems}}", "Dobrý den.", false)]
+    [TestCase("Informace", "Dobrý den, {{ missingItems }}", false)]
+    [TestCase("Chybí: {{ missingItems }}", "Dobrý den.", true)]
+    [TestCase("Informace", "Dobrý den, {{missingItems}}", true)]
+    public async Task MissingItems_AreSentOnlyToTheAccount(string subject, string body, bool copy)
+    {
+        var application = Application("account@example.com", "Eliška");
+        _fixture.Items[application.Id] =
+        [
+            new ReadinessItemResponse { Kind = ReadinessItemKind.InvoiceUnpaid, Severity = ReadinessSeverity.Missing, Label = "Faktura čeká na úhradu", Detail = "Zbývá uhradit 2 500 Kč" },
+        ];
+        _fixture.ApplicationRepository.Setup(x => x.GetParentMailPreferencesAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Tabormat.Application.Interfaces.ParentMailPreference> { [application.ParentId] = new("contact@example.com", copy) });
+        var logs = new List<ApplicationEmailLog>();
+        _fixture.ApplicationEmailLogRepository.Setup(x => x.AddAsync(It.IsAny<ApplicationEmailLog>(), It.IsAny<CancellationToken>()))
+            .Callback<ApplicationEmailLog, CancellationToken>((log, _) => logs.Add(log));
+
+        var (response, _, status) = await SendAsync(subject, body, application);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Is.EqualTo(202));
+            Assert.That(response!.RecipientCount, Is.EqualTo(1));
+            Assert.That(_sent, Has.Count.EqualTo(1));
+            Assert.That(_sent[0].To, Is.EqualTo("account@example.com"));
+            Assert.That(_sent[0].Subject + _sent[0].Body, Does.Contain("Zbývá uhradit 2 500 Kč"));
+            Assert.That(logs, Has.Count.EqualTo(1));
+            Assert.That(logs[0].MailTarget, Is.EqualTo(ParentMailTarget.Account));
         });
     }
 

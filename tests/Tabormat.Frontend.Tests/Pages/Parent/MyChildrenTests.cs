@@ -10,8 +10,6 @@ using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Pages.Parent;
 
-// "Moje děti" (/parent/children): the parent's children collected from their applications (name, age at the camp,
-// the camps with the application state). It used to only redirect to /parent/applications.
 [TestFixture]
 public class MyChildrenTests
 {
@@ -25,6 +23,7 @@ public class MyChildrenTests
         _apiClient = new FakeChildrenApiClient();
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
         _ctx.Services.AddPlatformOfEvents();
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
     [TearDown]
@@ -35,21 +34,11 @@ public class MyChildrenTests
     private void AddApplication(string firstName, string lastName, string campName, DateTime start, int? age,
         ApplicationStatus status = ApplicationStatus.Approved, DateTime? submittedAt = null, bool withChild = true)
     {
-        var id = Guid.NewGuid();
-        _apiClient.Details[id] = new ApplicationDetailResponse
+        if (!withChild) return;
+        _apiClient.Applications.Add(new ChildApplicationSummary
         {
-            ApplicationId = id,
-            Status = status,
-            SubmittedAt = submittedAt,
-            Camp = new ApplicationDetailCampSummary { Id = Guid.NewGuid(), Name = campName, StartDate = start, EndDate = start.AddDays(13) },
-            ChildSummary = withChild ? new ApplicationDetailChildSummary { FirstName = firstName, LastName = lastName, Age = age } : null
-        };
-        _apiClient.Applications.Add(new ParentApplicationListItemResponse
-        {
-            ApplicationId = id,
-            CampName = campName,
-            Status = status,
-            SubmittedAt = submittedAt
+            ApplicationId = Guid.NewGuid(), FirstName = firstName, LastName = lastName, Age = age,
+            CampName = campName, StartDate = start, EndDate = start.AddDays(13), Status = status, IsDraft = submittedAt is null
         });
     }
 
@@ -66,19 +55,27 @@ public class MyChildrenTests
     }
 
     [Test]
-    public void GroupsApplicationsByChild_SortedByName()
+    public void GroupsApplicationsOnlyByExplicitProfile_NotByName()
     {
-        // The same child typed differently in an older application; the card shows the name of the newest one.
+        var first = new ChildProfileDto { Id = Guid.NewGuid(), FirstName = "Eva", LastName = "Nováková" };
+        var second = new ChildProfileDto { Id = Guid.NewGuid(), FirstName = "Jan", LastName = "Novák" };
+        _apiClient.Data.Profiles.AddRange([first, second]);
         AddApplication("jan", "novák ", "Letní tábor", new DateTime(2026, 7, 1), 10, submittedAt: Submitted);
         AddApplication("Eva", "Nováková", "Příměstský tábor", new DateTime(2026, 8, 3), 8, submittedAt: Submitted);
         AddApplication("Jan", "Novák", "Zimní tábor", new DateTime(2027, 1, 2), 11, status: ApplicationStatus.New, submittedAt: Submitted);
 
+        _apiClient.Applications[0].ChildProfileId = second.Id;
+        _apiClient.Applications[1].ChildProfileId = first.Id;
+        _apiClient.Applications[2].ChildProfileId = second.Id;
+        AddApplication("Jan", "Novák", "Jiná přihláška", new DateTime(2026, 9, 1), 8, submittedAt: Submitted);
         var cut = Render();
 
         var cards = cut.FindAll("[data-child-card]");
-        Assert.That(cards.Select(c => c.QuerySelector("h2")!.TextContent.Trim()), Is.EqualTo(new[] { "Eva Nováková", "Jan Novák" }));
+        Assert.That(cards.Select(c => c.QuerySelector("h2")!.TextContent.Trim()), Is.EqualTo(new[] { "Eva Nováková", "Jan Novák", "Jan Novák" }));
         Assert.That(cards[1].QuerySelector("[data-application-count]")!.TextContent.Trim(), Is.EqualTo("2 přihlášky"));
         Assert.That(cards[0].QuerySelector("[data-application-count]")!.TextContent.Trim(), Is.EqualTo("1 přihláška"));
+        Assert.That(cards[2].TextContent, Does.Contain("Uložit dítě z této přihlášky"));
+        Assert.That(cards[1].TextContent, Does.Not.Contain("Uložit dítě z této přihlášky"));
         // Newest camp first.
         Assert.That(cards[1].QuerySelectorAll("[data-child-application] a").Select(a => a.TextContent.Trim()),
             Is.EqualTo(new[] { "Zimní tábor", "Letní tábor" }));
@@ -159,7 +156,7 @@ public class MyChildrenTests
         var cut = Render();
 
         Assert.That(cut.Markup, Does.Contain("Zatím tu nejsou žádné děti."));
-        Assert.That(cut.Markup, Does.Contain("Děti se tu zobrazí, jakmile pro ně podáte přihlášku."));
+        Assert.That(cut.Markup, Does.Contain("Přidejte dítě nebo uložte jeho profil z odeslané přihlášky."));
         Assert.That(cut.FindAll("a").Any(a => a.GetAttribute("href") == "/parent/camps"), Is.True);
         Assert.That(_apiClient.DetailCalls, Is.Zero);
     }
@@ -178,7 +175,7 @@ public class MyChildrenTests
     }
 
     [Test]
-    public void LoadsEveryPageOfApplications()
+    public void OneSummaryRequestLoadsAllApplicationsWithoutDetails()
     {
         for (var i = 0; i < 101; i++)
         {
@@ -187,8 +184,9 @@ public class MyChildrenTests
 
         var cut = Render();
 
-        Assert.That(_apiClient.RequestedPages, Is.EqualTo(new[] { 1, 2 }));
-        Assert.That(cut.Find("[data-application-count]").TextContent.Trim(), Is.EqualTo("101 přihlášek"));
+        Assert.That(_apiClient.ListCalls, Is.EqualTo(1));
+        Assert.That(_apiClient.DetailCalls, Is.Zero);
+        Assert.That(cut.FindAll("[data-child-application]"), Has.Count.EqualTo(101));
     }
 
     [Test]
@@ -206,10 +204,10 @@ public class MyChildrenTests
     }
 
     [Test]
-    public void DetailLoadError_ShowsErrorInsteadOfIncompleteList()
+    public void SummaryLoadError_ShowsErrorInsteadOfIncompleteList()
     {
         AddApplication("Jan", "Novák", "Letní tábor", new DateTime(2026, 7, 1), 10, submittedAt: Submitted);
-        _apiClient.DetailException = new ApiException("Server error", 500, string.Empty, null!, null!);
+        _apiClient.ListException = new ApiException("Server error", 500, string.Empty, null!, null!);
 
         var cut = Render();
 
@@ -217,37 +215,63 @@ public class MyChildrenTests
         Assert.That(cut.FindAll("[data-child-card]"), Is.Empty);
     }
 
+    [Test]
+    public void EmptyProfile_IdentifiesBothMissingNamesWithoutSaving()
+    {
+        var cut = Render();
+        cut.FindAll("button").Single(b => b.TextContent == "Přidat dítě").Click();
+        cut.FindAll("button").Single(b => b.TextContent == "Uložit profil").Click();
+        Assert.That(cut.FindAll("[data-child-editor] input[aria-invalid=true]"), Has.Count.EqualTo(2));
+        Assert.That(cut.FindAll("[data-child-card]"), Is.Empty);
+    }
+
+    [Test]
+    public void CreateAndDeleteProfileDoNotNeedAnApplication()
+    {
+        var cut = Render();
+        cut.FindAll("button").Single(b => b.TextContent == "Přidat dítě").Click();
+        var names = cut.FindAll("[data-child-editor] input[type=text]");
+        names[0].Input("Jan");
+        names[1].Input("Novák");
+        cut.FindAll("button").Single(b => b.TextContent == "Uložit profil").Click();
+        Assert.That(cut.Find("[data-child-card] h2").TextContent, Is.EqualTo("Jan Novák"));
+        cut.FindAll("button").Single(b => b.TextContent == "Smazat profil").Click();
+        cut.Find("[data-confirm]").Click();
+        Assert.That(cut.FindAll("[data-child-card]"), Is.Empty);
+    }
+
     private sealed class FakeChildrenApiClient : FakeTabormatApiClientBase
     {
-        public List<ParentApplicationListItemResponse> Applications { get; } = new();
-        public Dictionary<Guid, ApplicationDetailResponse> Details { get; } = new();
+        public MyChildrenResponse Data { get; } = new();
+        public List<ChildApplicationSummary> Applications => Data.Applications;
         public Exception? ListException { get; set; }
-        public Exception? DetailException { get; set; }
-        public List<int> RequestedPages { get; } = new();
+        public int ListCalls { get; private set; }
         public int DetailCalls { get; private set; }
 
-        public override Task<PaginatedResponseOfParentApplicationListItemResponse> GetMyApplicationsAsync(string? status = null, Guid? campId = null,
-            DateTimeOffset? submittedFrom = null, DateTimeOffset? submittedTo = null, int? page = null, int? pageSize = null,
-            string? sortBy = null, CancellationToken ct = default)
+        public override Task<MyChildrenResponse> GetMyChildrenAsync(CancellationToken ct = default)
         {
+            ListCalls++;
             if (ListException is not null) throw ListException;
-            var p = page ?? 1;
-            var size = pageSize ?? 10;
-            RequestedPages.Add(p);
-            return Task.FromResult(new PaginatedResponseOfParentApplicationListItemResponse
-            {
-                Items = Applications.Skip((p - 1) * size).Take(size).ToList(),
-                Page = p,
-                PageSize = size,
-                TotalCount = Applications.Count
-            });
+            return Task.FromResult(Data);
         }
 
         public override Task<ApplicationDetailResponse> GetApplicationDetailAsync(Guid applicationId, CancellationToken ct = default)
         {
             DetailCalls++;
-            if (DetailException is not null) throw DetailException;
-            return Task.FromResult(Details[applicationId]);
+            throw new InvalidOperationException();
+        }
+
+        public override Task<ChildProfileDto> CreateChildProfileAsync(ChildProfileDto body, CancellationToken ct = default)
+        {
+            body.Id = Guid.NewGuid();
+            Data.Profiles.Add(body);
+            return Task.FromResult(body);
+        }
+
+        public override Task DeleteChildProfileAsync(Guid childProfileId, CancellationToken ct = default)
+        {
+            Data.Profiles.RemoveAll(p => p.Id == childProfileId);
+            return Task.CompletedTask;
         }
     }
 }

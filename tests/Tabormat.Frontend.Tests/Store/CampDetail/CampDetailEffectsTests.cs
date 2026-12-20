@@ -1,8 +1,10 @@
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Services;
+using Tabormat.Frontend.Store.Auth;
 using Tabormat.Frontend.Store.CampDetail;
 using Tabormat.Frontend.Tests.TestDoubles;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Store.CampDetail;
 
@@ -22,7 +24,7 @@ public class CampDetailEffectsTests
         _api = new FakeCampApi();
         _notifications = new FakeNotificationService();
         _dispatcher = new RecordingDispatcher();
-        _sut = new CampDetailEffects(_api, _notifications, new ApiErrorHandler(_notifications));
+        _sut = new CampDetailEffects(_api, _notifications, new ApiErrorHandler(_notifications), new FakeState<AuthState>(new()));
     }
 
     // ===== Load =====
@@ -276,6 +278,21 @@ public class CampDetailEffectsTests
             new ToggleCampRegistrationSuccessAction(CampId, false, reloaded),
             new LoadCampRegistrationReadinessSuccessAction(CampId, _api.Readiness)
         }));
+    }
+
+    [Test]
+    public async Task Leader_LoadRefreshAndRefusedOpeningNeverAskForOwnerReadiness()
+    {
+        var auth = new FakeState<AuthState>(new AuthState { TeamRole = TeamRole.Leader });
+        _sut = new CampDetailEffects(_api, _notifications, new ApiErrorHandler(_notifications), auth);
+        _api.Camp = new CampDetailResponse { Id = CampId };
+        await _sut.HandleLoadCampDetailAction(new LoadCampDetailAction(CampId), _dispatcher);
+        await _sut.HandleRefreshCampDetailAction(new RefreshCampDetailAction(CampId), _dispatcher);
+        _api.ToggleException = ApiErrorResponses.ServiceError(400, "Registraci nelze otevřít.");
+        await _sut.HandleToggleCampRegistrationAction(new ToggleCampRegistrationAction(CampId, true), _dispatcher);
+
+        Assert.That(_api.ReadinessCampIds, Is.Empty);
+        Assert.That(_api.LoadedCampIds, Has.Count.EqualTo(2));
     }
 
     private sealed class FakeCampApi : FakeTabormatApiClientBase

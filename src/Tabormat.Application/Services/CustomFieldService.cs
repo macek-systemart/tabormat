@@ -8,6 +8,7 @@ namespace Tabormat.Application.Services;
 
 public class CustomFieldService : ICustomFieldService
 {
+    private readonly TeamAccess? _team;
     public const string FileNotEditableAfterSubmitError = "U otázky typu soubor nejde zapnout „měnit po odeslání“: soubor se nahrává zvlášť.";
 
     private readonly ICustomFieldRepository _customFieldRepository;
@@ -19,8 +20,10 @@ public class CustomFieldService : ICustomFieldService
         ICustomFieldRepository customFieldRepository,
         ICampRepository campRepository,
         IApplicationRepository applicationRepository,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _customFieldRepository = customFieldRepository;
         _campRepository = campRepository;
         _applicationRepository = applicationRepository;
@@ -42,7 +45,7 @@ public class CustomFieldService : ICustomFieldService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -163,7 +166,7 @@ public class CustomFieldService : ICustomFieldService
         CancellationToken cancellationToken = default)
     {
         var camp = await _campRepository.GetByIdWithOrganizerAsync(campId, cancellationToken);
-        if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, new Caller(userId, isAdmin), _applicationRepository, cancellationToken))
+        if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, new Caller(userId, isAdmin, _team), _applicationRepository, cancellationToken))
         {
             return (null, "Akce nenalezena.", 404);
         }
@@ -181,7 +184,7 @@ public class CustomFieldService : ICustomFieldService
         CancellationToken cancellationToken = default)
     {
         var camp = await _campRepository.GetByIdWithOrganizerAsync(campId, cancellationToken);
-        if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, new Caller(userId, isAdmin), _applicationRepository, cancellationToken))
+        if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, new Caller(userId, isAdmin, _team), _applicationRepository, cancellationToken))
         {
             return (null, "Akce nenalezena.", 404);
         }
@@ -211,7 +214,7 @@ public class CustomFieldService : ICustomFieldService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -317,7 +320,7 @@ public class CustomFieldService : ICustomFieldService
             return ("Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (access.Error, access.StatusCode);

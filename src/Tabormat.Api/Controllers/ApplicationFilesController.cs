@@ -31,6 +31,7 @@ public class ApplicationFilesController : ControllerBase
     }
 
     /// <summary>The files of the application, the oldest first. The note of a file is only for the organizer.</summary>
+    [AllowTeam]
     [HttpGet]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Soubory přihlášky")]
     [Authorize]
@@ -49,6 +50,7 @@ public class ApplicationFilesController : ControllerBase
     }
 
     /// <summary>Downloads the file: always an attachment, with the type of the server-side whitelist.</summary>
+    [AllowTeam]
     [HttpGet("{fileId:guid}/file")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Obsah souboru přihlášky")]
     [ApiKeySensitive]
@@ -72,6 +74,7 @@ public class ApplicationFilesController : ControllerBase
     }
 
     /// <summary>Deletes the file, row and file on the disk; the organizer of the camp only.</summary>
+    [AllowTeam]
     [HttpDelete("{fileId:guid}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat soubor přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -91,6 +94,7 @@ public class ApplicationFilesController : ControllerBase
     /// The organizer adds a file to an application of his camp by hand (B-291): the same type, size and content checks as for a file saved from the mailbox,
     /// and an optional note only he sees. 201 with the file; the admin is refused.
     /// </summary>
+    [AllowTeam]
     [HttpPost]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Nahrát soubor k přihlášce")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

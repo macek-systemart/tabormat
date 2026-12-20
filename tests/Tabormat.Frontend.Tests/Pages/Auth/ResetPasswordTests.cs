@@ -417,6 +417,22 @@ public class ResetPasswordTests
         Assert.That(cut.Markup, Does.Contain("Odkaz pro nastavení hesla je neúplný."));
     }
 
+    [Test]
+    public void TeamInvitationOpenedOverResetPage_LeavesTheLinkForTheInvitationPage()
+    {
+        RenderWithToken("reset-link");
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        const string invitation = "auth/accept-invitation#token=invitation-link";
+
+        nav.NavigateTo("/" + invitation);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nav.Uri, Is.EqualTo(nav.BaseUri + invitation));
+            Assert.That(_apiClient.ValidatedTokens, Is.EqualTo(new[] { "reset-link" }));
+        });
+    }
+
     // A second link opened over the page already open only changes the fragment, so the page is not created again: it takes the new token.
     // Only the navigation happens, no render from outside: the router sets no parameter of a page that has none, so the page renders again
     // only because it listens to the address itself (the test called Render here and passed while the browser kept the error of the old link).

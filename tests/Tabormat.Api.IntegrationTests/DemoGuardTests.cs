@@ -118,6 +118,10 @@ public partial class DemoGuardTests
             ("anonymous", anonymous, HttpMethod.Post, "/api/auth/google/start", DemoTexts.Accounts),
             ("anonymous", anonymous, HttpMethod.Post, "/api/auth/google/complete", DemoTexts.Accounts),
             ("parent", _parent.Client, HttpMethod.Post, "/api/account/password", DemoTexts.Accounts),
+            ("parent", _parent.Client, HttpMethod.Put, "/api/account/profile", DemoTexts.Accounts),
+            ("parent", _parent.Client, HttpMethod.Post, "/api/account/contact-email/code", DemoTexts.Accounts),
+            ("parent", _parent.Client, HttpMethod.Put, "/api/account/contact-email", DemoTexts.Accounts),
+            ("parent", _parent.Client, HttpMethod.Delete, "/api/account/contact-email", DemoTexts.Accounts),
             ("parent", _parent.Client, HttpMethod.Post, "/api/account/external-logins/google", DemoTexts.Accounts),
             ("parent", _parent.Client, HttpMethod.Post, "/api/account/external-logins/google/complete", DemoTexts.Accounts),
             ("parent", _parent.Client, HttpMethod.Delete, "/api/account/external-logins/google", DemoTexts.Accounts),
@@ -135,6 +139,11 @@ public partial class DemoGuardTests
             ("organizer", organizer, HttpMethod.Post, $"{mail}/mailbox/poll-now", DemoTexts.MailSettings),
             ("organizer", organizer, HttpMethod.Put, $"/api/organizers/{_organizer.OrganizerId}/home-page", DemoTexts.HomePage),
             ("organizer", organizer, HttpMethod.Post, "/api/api-keys", DemoTexts.ApiKeys),
+            ("organizer", organizer, HttpMethod.Post, "/api/team/invitations", DemoTexts.Team),
+            ("organizer", organizer, HttpMethod.Delete, $"/api/team/invitations/{Guid.NewGuid()}", DemoTexts.Team),
+            ("organizer", organizer, HttpMethod.Put, $"/api/team/members/{Guid.NewGuid()}", DemoTexts.Team),
+            ("organizer", organizer, HttpMethod.Delete, $"/api/team/members/{Guid.NewGuid()}", DemoTexts.Team),
+            ("anonymous", anonymous, HttpMethod.Post, "/api/team/invitations/accept", DemoTexts.Team),
             ("organizer", organizer, HttpMethod.Put, "/api/instance/sign-in", DemoTexts.SignIn),
             ("organizer", organizer, HttpMethod.Delete, "/api/instance/sign-in", DemoTexts.SignIn),
             ("anonymous", anonymous, HttpMethod.Post, "/api/setup/smtp-test", DemoBlockedAttribute.DefaultMessage),
@@ -255,7 +264,10 @@ public partial class DemoGuardTests
     // after a look at what it does on a demo.
     private static readonly Dictionary<string, string> EmailOfAnAccountInTheRequest = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["POST api/account/contact-email/code"] = "sends a code for a contact mailbox, never a login address change (refused on a demo)",
+        ["PUT api/account/contact-email"] = "updates verified organizer mail routing only (refused on a demo)",
         ["POST api/Auth/register"] = "creates an account (refused on a demo)",
+        ["POST api/team/invitations"] = "invites a new or former member (refused on a demo)",
         ["POST api/Auth/verify-email"] = "verifies the account of the e-mail (refused on a demo)",
         ["POST api/Auth/resend-code"] = "a new code for the account of the e-mail (refused on a demo)",
         ["POST api/Auth/login"] = "signs in with the e-mail",

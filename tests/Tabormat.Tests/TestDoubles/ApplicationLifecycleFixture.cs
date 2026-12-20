@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using Tabormat.Application.Authorization;
 using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
@@ -32,7 +33,7 @@ public sealed class ApplicationLifecycleFixture
 
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(ApplicationFixtureDefaults.Now));
 
-    public ApplicationLifecycleFixture()
+    public ApplicationLifecycleFixture(TeamAccess? team = null)
     {
         ApplicationFixtureDefaults.RenderNoTemplate(EmailTemplateRenderer);
 
@@ -77,6 +78,8 @@ public sealed class ApplicationLifecycleFixture
             MailIdentityDefaults.ContactEmail(),
             WaitlistService.Object,
             new PassThroughUnitOfWork(),
-            Clock);
+            Mock.Of<IChildProfileService>(),
+            Clock,
+            team);
     }
 }

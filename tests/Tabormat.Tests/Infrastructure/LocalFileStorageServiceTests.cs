@@ -45,6 +45,19 @@ public class LocalFileStorageServiceTests
         }
     }
 
+    [Test]
+    public async Task ParentInfoAttachments_HaveUniquePrivatePathsAndCanBeReadAndRemovedIndividually()
+    {
+        var campId = Guid.NewGuid();
+        var path = await _service.SaveParentInfoAttachmentAsync(campId, new MemoryStream(PngImage));
+        var second = await _service.SaveParentInfoAttachmentAsync(campId, new MemoryStream(PngImage));
+        Assert.That(path, Does.StartWith($"parent-info/{campId}/"));
+        Assert.That(second, Is.Not.EqualTo(path));
+        Assert.That(await _service.DeleteFileAsync(path), Is.True);
+        Assert.That((await _service.GetFileAsync(path)).StatusCode, Is.EqualTo(404));
+        Assert.That((await _service.GetFileAsync(second)).FileBytes, Is.EqualTo(PngImage));
+    }
+
     public delegate Task<(string? FilePath, string? Error, int StatusCode)> ImageUpload(
         LocalFileStorageService service, Guid ownerId, string fileName, Stream? stream, long size);
 
@@ -68,7 +81,7 @@ public class LocalFileStorageServiceTests
 
     // The image is stored encoded again in the format of its extension (D-057): a JPEG stays a JPEG, a PNG a PNG.
     [TestCaseSource(nameof(AllowedImages))]
-    public async Task ImageUpload_AllowedType_IsStoredUnderTheOwnerWithAFixedName(
+    public async Task ImageUpload_AllowedType_IsStoredUnderTheOwnerWithAServerName(
         ImageUpload upload, string folder, string storedName, string fileName, string extension)
     {
         var ownerId = Guid.NewGuid();
@@ -77,7 +90,11 @@ public class LocalFileStorageServiceTests
 
         var (filePath, error, statusCode) = await upload(_service, ownerId, fileName, stream, stream.Length);
 
-        Assert.That((filePath, error, statusCode), Is.EqualTo(($"{folder}/{ownerId}/{storedName}{extension}", (string?)null, 200)));
+        Assert.That((error, statusCode), Is.EqualTo(((string?)null, 200)));
+        if (folder == "photos")
+            Assert.That(filePath, Does.Match($"^photos/{ownerId}/[0-9a-f]{{32}}\\{extension}$"));
+        else
+            Assert.That(filePath, Is.EqualTo($"{folder}/{ownerId}/{storedName}{extension}"));
         var stored = TestImages.Decode(await File.ReadAllBytesAsync(Path.Combine(_testBasePath, filePath!)));
         using (stored.Pixels)
         {
@@ -189,7 +206,7 @@ public class LocalFileStorageServiceTests
 
     // Nový obrázek nahradí předchozí i s jinou příponou (na disku zůstane jen jeden).
     [TestCaseSource(nameof(ImageUploads))]
-    public async Task ImageUpload_ReplacesThePreviousImageOfTheOwner(ImageUpload upload, string folder, string storedName)
+    public async Task ImageUpload_ReplacesOnlyLogos_AndKeepsGalleryPhotosUntilCommit(ImageUpload upload, string folder, string storedName)
     {
         var ownerId = Guid.NewGuid();
         using var first = new MemoryStream(JpegImage);
@@ -199,7 +216,10 @@ public class LocalFileStorageServiceTests
         await upload(_service, ownerId, "druhy.png", second, second.Length);
 
         var files = Directory.GetFiles(Path.Combine(_testBasePath, folder, ownerId.ToString())).Select(Path.GetFileName);
-        Assert.That(files, Is.EqualTo(new[] { $"{storedName}.png" }));
+        if (folder == "photos")
+            Assert.That(files.Select(Path.GetExtension), Is.EquivalentTo(new[] { ".jpg", ".png" }));
+        else
+            Assert.That(files, Is.EqualTo(new[] { $"{storedName}.png" }));
     }
 
     // ---- D-057: the public image is decoded and stored again without metadata ---------------------------------------
@@ -746,5 +766,24 @@ public class LocalFileStorageServiceTests
         Assert.That(
             async () => await _service.SaveRawInboundMailAsync(DateTime.UtcNow, Segments("x"u8.ToArray())),
             Throws.InstanceOf<IOException>());
+    }
+
+    [Test]
+    public async Task CustomPoster_AllowsOnlyMatchingSignatures_UsesFreshPaths_AndStripsExif()
+    {
+        var id = Guid.NewGuid();
+        using var pdf = new MemoryStream(PdfContent);
+        var first = await _service.UploadCustomPosterAsync(id, "plakat.PDF", pdf, pdf.Length);
+        Assert.That(first.FilePath, Does.StartWith($"posters/{id}/").And.EndWith(".pdf"));
+        Assert.That((await _service.GetFileAsync(first.FilePath!)).FileBytes, Is.EqualTo(PdfContent));
+        using var jpeg = new MemoryStream(TestImages.JpegWithExif(40, 20));
+        var second = await _service.UploadCustomPosterAsync(id, "plakat.jpg", jpeg, jpeg.Length);
+        var image = await _service.GetFileAsync(second.FilePath!);
+        Assert.That(TestImages.Contains(image.FileBytes!, TestImages.ExifDeviceMarker), Is.False);
+        using var fake = new MemoryStream("<html>not a PDF"u8.ToArray());
+        Assert.That((await _service.UploadCustomPosterAsync(id, "fake.pdf", fake, fake.Length)).StatusCode, Is.EqualTo(400));
+        Assert.That((await _service.UploadCustomPosterAsync(id, "fake.svg", fake, fake.Length)).StatusCode, Is.EqualTo(400));
+        Assert.That((await _service.UploadCustomPosterAsync(id, "large.pdf", pdf, FiveMegabytes + 1)).StatusCode, Is.EqualTo(400));
+        Assert.That(Directory.GetFiles(Path.Combine(_testBasePath, "posters", id.ToString())), Has.Length.EqualTo(2));
     }
 }

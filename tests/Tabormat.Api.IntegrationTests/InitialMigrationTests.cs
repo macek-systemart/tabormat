@@ -67,6 +67,42 @@ public class InitialMigrationTests
     }
 
     [Test]
+    public async Task UpgradeFrom121_KeepsOwnerApplicationAndMail_AndBackfillsOnlyExistingCovers()
+    {
+        await using var db = CreateContext();
+        await db.GetService<IMigrator>().MigrateAsync("20261220005958_PasskeySignIn");
+        var organizer = await InsertOrganizerAsync(db);
+        var owner = await db.Organizers.Select(o => o.UserId).SingleAsync();
+        var withCover = await InsertApplicationAsync(db, organizer, "Approved");
+        var withoutCover = await InsertApplicationAsync(db, organizer, "New");
+        var campId = await db.Applications.Where(a => a.Id == withCover).Select(a => a.CampId).SingleAsync();
+        var path = $"photos/{campId}/cover.jpg";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "Camps" SET "PhotoPath" = {path} WHERE "Id" = {campId};
+            INSERT INTO "ApplicationEmailLogs" ("Id", "ApplicationId", "Subject", "BodyPreview", "EmailType", "SentAt", "ThreadKey")
+            VALUES ({Guid.NewGuid()}, {withCover}, 'Přihláška', 'Potvrzení', 'Custom', {Created}, {Guid.NewGuid()});
+            """);
+
+        await db.Database.MigrateAsync();
+        var photo = await db.CampPhotos.SingleAsync();
+        var camp = await db.Camps.SingleAsync(c => c.Id == campId);
+        var mail = await db.ApplicationEmailLogs.SingleAsync();
+        Assert.That(await db.Organizers.Select(o => new { o.Id, o.UserId }).SingleAsync(), Is.EqualTo(new { Id = organizer, UserId = owner }));
+        Assert.That(await db.OrganizerMembers.AnyAsync(), Is.False);
+        Assert.That(await db.ChildProfiles.AnyAsync(), Is.False);
+        Assert.That(await db.ParentProfiles.AnyAsync(), Is.False);
+        Assert.That(await db.Applications.Select(a => a.Id).ToListAsync(), Is.EquivalentTo(new[] { withCover, withoutCover }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(photo.Id, Is.Not.EqualTo(Guid.Empty));
+            Assert.That((photo.CampId, photo.FilePath, photo.SortOrder), Is.EqualTo((campId, path, 0)));
+            Assert.That(camp.PhotoPath, Is.EqualTo(path));
+            Assert.That(camp.CustomPosterPath, Is.Null);
+            Assert.That((mail.ApplicationId, mail.MailTarget), Is.EqualTo((withCover, ParentMailTarget.Account)));
+        });
+    }
+
+    [Test]
     public async Task Initial_SeedsExactlyTheRowsOfTheModel()
     {
         await using var db = await MigratedAsync();

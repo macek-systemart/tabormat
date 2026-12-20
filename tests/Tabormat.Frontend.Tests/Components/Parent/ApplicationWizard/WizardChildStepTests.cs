@@ -48,6 +48,90 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     }
 
     [Test]
+    public void InsuranceOptions_IncludeOtherCompany()
+    {
+        var cut = Render();
+
+        var insuranceSelect = cut.FindAll("select").First(s => s.InnerHtml.Contains("VZP"));
+        Assert.That(insuranceSelect.InnerHtml, Does.Contain("Jiná pojišťovna"));
+    }
+
+    [Test]
+    public void Age_ShowsWithoutLimitsForManualForeignDate()
+    {
+        _apiClient.CampDetailResult = CreateCamp(c => { c.MinAge = null; c.MaxAge = null; });
+        _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = null, DateOfBirth = new DateOnly(2016, 1, 1) }));
+        var cut = Render();
+
+        Assert.That(cut.Find("[data-child-age]").TextContent, Does.Contain("10 let"));
+    }
+
+    [Test]
+    public void Age_DoesNotUseStaleDateWhenBirthNumberIsInvalid()
+    {
+        _wizardState.SetState(CreateValidState(s => s with { BirthNumber = "140510/1234", DateOfBirth = new DateOnly(2014, 5, 10) }));
+        var cut = Render();
+
+        Assert.That(cut.FindAll("[data-child-age]"), Is.Empty);
+    }
+
+    [Test]
+    public void SwitchingToCzech_UsesTheBirthNumberDateAndClearsItWhenSwitchingBack()
+    {
+        _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = "140510/1005", DateOfBirth = new DateOnly(2016, 1, 1) }));
+        _dispatcher.Reduce = action => _wizardState.SetStateWithoutNotify(action switch
+        {
+            SetChildNationalityAction a => ApplicationWizardReducers.ReduceSetChildNationalityAction(_wizardState.Value, a),
+            SetChildBirthNumberAction a => ApplicationWizardReducers.ReduceSetChildBirthNumberAction(_wizardState.Value, a),
+            SetChildDateOfBirthAction a => ApplicationWizardReducers.ReduceSetChildDateOfBirthAction(_wizardState.Value, a),
+            _ => _wizardState.Value
+        });
+        var cut = Render();
+
+        cut.Find("[data-field='nationality'] select").Change("CZ");
+        Assert.That(_wizardState.Value.DateOfBirth, Is.EqualTo(new DateOnly(2014, 5, 10)));
+        Assert.That(cut.Find("input[type='date']").GetAttribute("value"), Is.EqualTo("2014-05-10"));
+
+        cut.Find("[data-field='nationality'] select").Change("SK");
+        Assert.That(_wizardState.Value.DateOfBirth, Is.Null);
+        Assert.That(_wizardState.Value.BirthNumber, Is.Null);
+    }
+
+    [Test]
+    public void ForeignBirthNumber_IsNotValidatedAsCzech()
+    {
+        _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = "140510/1234", DateOfBirth = new DateOnly(2016, 1, 1) }));
+        var cut = Render();
+        _dispatcher.DispatchedActions.Clear();
+
+        var input = cut.Find("input[placeholder='např. 105512/1234']");
+        Assert.That(input.GetAttribute("maxlength"), Is.EqualTo("20"));
+        input.Input("140510/1234");
+        Assert.That(_dispatcher.DispatchedActions.OfType<SetApplicationWizardValidationErrorsAction>().Any(a => a.Errors.ContainsKey("BirthNumber")), Is.False);
+        cut.Find("[data-wizard-next]").Click();
+        Assert.That(_dispatcher.DispatchedActions.OfType<SetApplicationWizardValidationErrorsAction>().Any(a => a.Errors.ContainsKey("BirthNumber")), Is.False);
+    }
+
+    [Test]
+    public void Age_DisappearsAndDateClearsWhenBirthNumberIsRemoved()
+    {
+        _wizardState.SetState(CreateValidState(s => s with { BirthNumber = "140510/1005", DateOfBirth = new DateOnly(2014, 5, 10) }));
+        _dispatcher.Reduce = action => _wizardState.SetStateWithoutNotify(action switch
+        {
+            SetChildBirthNumberAction a => ApplicationWizardReducers.ReduceSetChildBirthNumberAction(_wizardState.Value, a),
+            SetChildDateOfBirthAction a => ApplicationWizardReducers.ReduceSetChildDateOfBirthAction(_wizardState.Value, a),
+            _ => _wizardState.Value
+        });
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-child-age]"), Has.Count.EqualTo(1));
+
+        cut.Find("input[placeholder='např. 105512/1234']").Input("");
+
+        Assert.That(_wizardState.Value.DateOfBirth, Is.Null);
+        Assert.That(cut.FindAll("[data-child-age]"), Is.Empty);
+    }
+
+    [Test]
     public void RendersCampAgeHint()
     {
         var cut = Render();
@@ -173,7 +257,7 @@ public class WizardChildStepTests : ApplicationWizardTestBase
     public void AgeLimits_AreWrittenWithTheNounInAgreement(int minAge, int maxAge, int birthYear, string banner, string error)
     {
         _apiClient.CampDetailResult = CreateCamp(c => { c.MinAge = minAge; c.MaxAge = maxAge; });
-        _wizardState.SetState(CreateValidState(s => s with { DateOfBirth = new DateOnly(birthYear, 1, 1) }));
+        _wizardState.SetState(CreateValidState(s => s with { Nationality = "SK", BirthNumber = null, DateOfBirth = new DateOnly(birthYear, 1, 1) }));
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
 

@@ -108,6 +108,34 @@ public class ApplicationRepositoryTests
         return application;
     }
 
+    [Test]
+    public async Task ParentInfo_OnlyLiveSubmittedApplicationsOfThisParentAndCampGrantAccess()
+    {
+        var (_, _, camp) = await SeedCampAsync();
+        var (_, _, otherCamp) = await SeedCampAsync();
+        var parent = await SeedParentAsync();
+        var other = await SeedParentAsync();
+        var now = DateTime.UtcNow;
+        await AddApplicationAsync(camp.Id, other.Id, ApplicationStatus.Approved, now);
+        await AddApplicationAsync(otherCamp.Id, parent.Id, ApplicationStatus.New, now);
+        await AddApplicationAsync(camp.Id, parent.Id, ApplicationStatus.Cancelled, now);
+        await AddApplicationAsync(camp.Id, parent.Id, ApplicationStatus.New, null);
+        Assert.That(await _repository.ExistsLiveSubmittedForParentAsync(camp.Id, parent.Id), Is.False);
+
+        var sibling = await AddApplicationAsync(camp.Id, parent.Id, ApplicationStatus.New, now);
+        var allowed = new List<ApplicationStatus>();
+        foreach (var status in Enum.GetValues<ApplicationStatus>())
+        {
+            sibling.Status = status;
+            await _context.SaveChangesAsync();
+            if (await _repository.ExistsLiveSubmittedForParentAsync(camp.Id, parent.Id))
+            {
+                allowed.Add(status);
+            }
+        }
+        Assert.That(allowed, Is.EquivalentTo(new[] { ApplicationStatus.New, ApplicationStatus.PendingCompletion, ApplicationStatus.Approved }));
+    }
+
     // D-128: the list of an event is its submitted waiting applications, the earliest submission first; a draft, an application that has
     // left the list and the ones of another event are not in it.
     [Test]

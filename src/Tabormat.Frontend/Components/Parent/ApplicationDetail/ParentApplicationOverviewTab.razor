@@ -26,11 +26,6 @@
         </div>
     </div>
 
-    @if (Application.Camp is { } camp)
-    {
-        <ParentApplicationEventInfo CampId="@camp.Id" Status="@Application.Status" SubmittedAt="@Application.SubmittedAt" />
-    }
-
     <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
         <h2 class="text-xl font-bold text-text-primary">Historie změn</h2>
         @{

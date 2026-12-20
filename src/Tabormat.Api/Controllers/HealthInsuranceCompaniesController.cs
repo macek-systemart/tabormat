@@ -22,6 +22,7 @@ public class HealthInsuranceCompaniesController : ControllerBase
         _currentUserService = currentUserService;
     }
 
+    [AllowTeam]
     [HttpGet]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Číselník zdravotních pojišťoven")]
     [Authorize]

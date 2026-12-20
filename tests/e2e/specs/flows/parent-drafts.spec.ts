@@ -148,12 +148,12 @@ test.describe('rozpracovaná přihláška', () => {
     await walkToDocuments(page, camp, parent);
 
     const card = page.locator(`article[data-required-document-id="${camp.requiredDocument.id}"]`);
-    await card.locator('input[type=file]').setInputFiles({
-      name: 'omylem.pdf',
-      mimeType: 'application/pdf',
-      buffer: api.minimalPdf('Omylem nahrany dokument'),
+    await card.locator('input[capture="environment"]').setInputFiles({
+      name: 'omylem.png',
+      mimeType: 'image/png',
+      buffer: api.tinyPng(),
     });
-    await expect(card.locator(`[data-uploaded-document="${camp.requiredDocument.id}"]`)).toContainText('omylem.pdf');
+    await expect(card.locator(`[data-uploaded-document="${camp.requiredDocument.id}"]`)).toContainText('omylem.png');
 
     // Odebrat: soubor zmizí z konceptu i ze serveru (koncept rodiče = jeho jediná přihláška na tábor).
     await card.getByRole('button', { name: `Odebrat dokument ${camp.requiredDocument.name}` }).click();
@@ -173,7 +173,7 @@ test.describe('rozpracovaná přihláška', () => {
     await expect(page.getByText(`Dokument „${camp.requiredDocument.name}“ je povinný pro odeslání přihlášky.`)).toBeVisible();
 
     // Správný soubor jde nahrát znovu.
-    await card.locator('input[type=file]').setInputFiles({
+    await card.locator('[data-dropzone-input]').setInputFiles({
       name: 'spravny.pdf',
       mimeType: 'application/pdf',
       buffer: api.minimalPdf('Spravny dokument'),

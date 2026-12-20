@@ -15,6 +15,8 @@ public static class DemoTexts
     /// <summary>An organizer of a demo erases no parent account (the parents of a demo are its published accounts).</summary>
     public const string ParentErasure = "V ukázce se účty rodičů nemažou.";
 
+    public const string Team = "V ukázce se pozvánky neposílají a členství v týmu se nemění.";
+
     /// <summary>A demo makes no keys of the REST API: its accounts are published, a key would be everybody's.</summary>
     public const string ApiKeys = "V ukázce se klíče API nezakládají.";
 

@@ -123,9 +123,11 @@ try
         options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
         options.AddOperationTransformer<ActionNameOperationIdTransformer>();
         options.AddOperationTransformer<FormRequestBodyTransformer>();
+        options.AddDocumentTransformer(RestApiDocument.FixTeamRoleEnum);
     });
     builder.Services.AddRestApiDocument();
     builder.Services.AddAuthorization(AuthorizationPolicyConfiguration.ConfigurePolicies);
+    builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Tabormat.Api.Controllers.TeamRequirementHandler>();
 
     // MCP server and the OAuth sign-in of AI applications in front of it (D-108): its own authentication scheme (opaque tokens, never the JWT of the
     // SPA), policies, limits, CORS of the protocol endpoints and the tools. Needs PublicUrls:Api (the issuer), PublicUrlsSettings keeps it valid.

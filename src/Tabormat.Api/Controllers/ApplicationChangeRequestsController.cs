@@ -32,6 +32,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
         return response is null ? this.ServiceError(error, statusCode) : StatusCode(StatusCodes.Status201Created, response);
     }
 
+    [AllowTeam]
     [HttpGet("api/Applications/{applicationId}/change-requests")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Žádosti rodiče o opravu přihlášky")]
     [Authorize]
@@ -49,6 +50,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
         return items is null ? this.ServiceError(error, statusCode) : Ok(items);
     }
 
+    [AllowTeam]
     [HttpGet("api/Camps/{campId}/change-requests")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Čekající žádosti o opravu v akci")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -86,6 +88,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost("api/ChangeRequests/{requestId}/approve")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Schválit žádost o opravu přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -104,6 +107,7 @@ public class ApplicationChangeRequestsController(IApplicationChangeRequestServic
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost("api/ChangeRequests/{requestId}/reject")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Zamítnout žádost o opravu přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

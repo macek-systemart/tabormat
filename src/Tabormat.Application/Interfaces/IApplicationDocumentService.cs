@@ -14,7 +14,9 @@ public interface IApplicationDocumentService
         long fileSizeBytes,
         bool isAdmin = false,
         DateTime? issuedOn = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? draftProfileId = null,
+        bool draftOnly = false);
 
     /// <summary>
     /// The organizer saves a file as the document of a required document in the name of the parent (D-098); with <paramref name="approve"/> the
@@ -58,7 +60,9 @@ public interface IApplicationDocumentService
         Guid requiredDocumentId,
         Guid sourceDocumentId,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? draftProfileId = null,
+        bool draftOnly = false);
 
     Task<(string? Error, int StatusCode)> DeleteDocumentUploadedOnBehalfAsync(
         Guid applicationId,

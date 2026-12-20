@@ -1,3 +1,5 @@
+using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Store.ApplicationWizard;
@@ -8,6 +10,7 @@ public record NextApplicationWizardStepAction;
 public record PreviousApplicationWizardStepAction;
 
 // Step 1: Child info
+public record ConfirmChildProfileAction(bool Confirmed);
 public record SetChildFirstNameAction(string FirstName);
 public record SetChildLastNameAction(string LastName);
 public record SetChildDateOfBirthAction(DateOnly? DateOfBirth);
@@ -16,12 +19,14 @@ public record SetChildNationalityAction(string Nationality);
 public record SetChildSavedNationalityAction(string? Nationality);
 public record SetChildBirthNumberAction(string? BirthNumber);
 public record SetChildHealthInsuranceCompanyAction(Guid? HealthInsuranceCompanyId);
+public record SetChildHealthInsuranceCompanyOtherAction(string? HealthInsuranceCompanyOther);
 public record SetChildHealthRestrictionsAction(string? HealthRestrictions);
 
 // Step 2: Guardians
 public record SetPrimaryGuardianFirstNameAction(string FirstName);
 public record SetPrimaryGuardianLastNameAction(string LastName);
 public record SetPrimaryGuardianRelationshipAction(Relationship? Relationship);
+public record PrefillPrimaryGuardianAction(ParentProfileRequest Profile, ApplicationFieldModes Fields);
 public record SetPrimaryGuardianEmailAction(string Email);
 public record SetPrimaryGuardianPhoneAction(string Phone);
 public record SetPrimaryGuardianAddressAction(string? Address);

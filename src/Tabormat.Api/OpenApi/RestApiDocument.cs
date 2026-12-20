@@ -47,8 +47,17 @@ public static class RestApiDocument
         options.AddOperationTransformer<FormRequestBodyTransformer>();
         options.AddOperationTransformer(DescribeOperation);
         options.AddSchemaTransformer(DescribeSchema);
+        options.AddDocumentTransformer(FixTeamRoleEnum);
         options.AddDocumentTransformer(DescribeDocument);
     });
+
+    // A nullable reference already has its own null branch; leaving null in the shared enum makes oneOf reject null.
+    public static Task FixTeamRoleEnum(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    {
+        if (document.Components?.Schemas?.TryGetValue(nameof(TeamRole), out var schema) == true && schema is OpenApiSchema role && role.Enum is not null)
+            role.Enum = role.Enum.Where(value => value is not null).ToList();
+        return Task.CompletedTask;
+    }
 
     private static Task DescribeDocument(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {

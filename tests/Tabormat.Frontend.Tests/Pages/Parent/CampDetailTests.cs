@@ -189,6 +189,34 @@ public class CampDetailTests
     }
 
     [Test]
+    public void GalleryLoadsLazily_AndImagePosterHasADownloadLink()
+    {
+        _apiClient.CampDetailResult = CreateCamp(c => c.Media = new CampMediaResponse
+        {
+            Photos = [new CampPhotoResponse { Url = "/first", IsCover = true }, new CampPhotoResponse { Url = "/second" }],
+            CustomPosterUrl = "/custom-poster?v=1"
+        });
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-gallery] img[loading='lazy']").Select(i => i.GetAttribute("src")),
+            Is.EqualTo(new[] { "http://localhost:5269/first", "http://localhost:5269/second" }));
+        Assert.That(cut.Find("[data-public-poster] img").GetAttribute("src"), Does.EndWith("/custom-poster?v=1"));
+        Assert.That(cut.Find("[data-public-poster] a[download]").GetAttribute("href"), Does.EndWith("&download=true"));
+    }
+
+    [Test]
+    public void PdfPoster_LoadsOnlyOnRequest_InAnIsolatedPreview()
+    {
+        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _apiClient.CampDetailResult = CreateCamp(c => c.Media = new CampMediaResponse { CustomPosterUrl = "/custom-poster?v=2", IsPdf = true });
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-public-poster] iframe"), Is.Empty);
+        Assert.That(_apiClient.PosterCalls, Is.Zero);
+        cut.Find("[data-public-poster] button").Click();
+        Assert.That(cut.Find("[data-public-poster] iframe").GetAttribute("src"), Does.StartWith("data:application/pdf;base64,"));
+        Assert.That(_apiClient.PosterCalls, Is.EqualTo(1));
+    }
+
+    [Test]
     public void ShowsPlaceholderWhenPhotoMissing()
     {
         _apiClient.CampDetailResult = CreateCamp(c => c.PhotoUrl = null);
@@ -994,6 +1022,13 @@ public class CampDetailTests
         public Exception? CampDetailException { get; set; }
         /// <summary>When set, the call completes only together with this task (the page keeps loading).</summary>
         public TaskCompletionSource? CampDetailGate { get; set; }
+        public int PosterCalls { get; private set; }
+        public override Task<FileResponse> GetCustomPosterAsync(Guid campId, bool? download = null, CancellationToken cancellationToken = default)
+        {
+            PosterCalls++;
+            return Task.FromResult(new FileResponse(200, new Dictionary<string, IEnumerable<string>>(), new MemoryStream("%PDF-1.4"u8.ToArray()), null!, null!));
+        }
+
         public bool CampsGet2Called { get; private set; }
         public Guid LastCampDetailCampId { get; private set; }
 

@@ -1,4 +1,5 @@
 using Tabormat.Domain.Entities;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Application.Interfaces;
 
@@ -14,7 +15,7 @@ public interface IJwtService
     /// (a renewal by a refresh token), which carries no such claim. A sensitive action (the consent to an AI application, D-119) asks for a fresh one.
     /// </param>
     /// <returns>The generated JWT token.</returns>
-    string GenerateToken(User user, Guid? organizerId = null, string? fullName = null, DateTime? authenticatedAt = null);
+    string GenerateToken(User user, Guid? organizerId = null, string? fullName = null, DateTime? authenticatedAt = null, TeamRole? teamRole = null);
 
     /// <summary>
     /// Validates a JWT token and returns the claims if valid.

@@ -1,12 +1,12 @@
-# ROADMAP — plán vývoje po 1.2
+# ROADMAP — plán vývoje po 1.3
 
-Balíky funkcí, které přijdou po vydání 1.2, v tomto pořadí. Každý balík je jedna vedlejší verze (1.3, 1.4, …).
+Zbývající balíky funkcí v plánovaném pořadí. Čísla příštích vydání jsou orientační.
 Termíny nejsou. Hotový balík se z tohoto souboru smaže a jeho funkce popíše `docs/FEATURES.md`; menší odložené
 funkce a technický dluh jsou v `docs/BACKLOG.md`.
 
 | Verze | Balík |
 |---|---|
-| 1.3 | W8 — Přihlásit znovu, sourozenci, pozvánky, validace |
+| neurčeno | W8 — Sourozenci, pozvánky, validace |
 | 1.4 | W5 — Fakturace zaměstnavateli (FKSP, benefity) a ISDOC |
 | 1.5 | W6 — Banka a doručení faktur |
 | 1.6 | W9 — Po akci |
@@ -23,13 +23,11 @@ Další balíky zatím zůstávají v backlogu jako jeden řádek: **W4 Storno a
   číslo, zdravotní údaje, pojišťovna, obsah dokumentů) jen se zapnutým „Povolit AI přístup ke všem údajům“.
 - Vydání se sekcí v `CHANGELOG.md`.
 
-## 1.3 — W8: Přihlásit znovu, sourozenci, pozvánky, validace
+## W8: Sourozenci, pozvánky, validace
 
-- **Přihlásit znovu:** nová přihláška předvyplněná z poslední přihlášky dítěte (dítě, zástupci, kontakty) s nabídkou
-  znovupoužití dokumentů. **Přidat sourozence** zkopíruje zástupce.
+- **Přidat sourozence** zkopíruje zástupce z předchozí přihlášky. Profily dítěte a prvního zástupce už průvodce nabízí.
 - **Validace:**
-  - věk k datům akce proti `MinAge`/`MaxAge` (rodiči varování, pořadateli příznak);
-  - datum narození v budoucnu je chyba;
+  - pořadateli příznak při nesouladu s věkovým limitem (rodiči už průvodce věk k začátku akce ukazuje a limity kontroluje);
   - stejné dítě (jméno a datum narození) v jedné akci: u stejného účtu blokuje, jinak varování pořadateli.
 - **Pozvánka minulým účastníkům:**
   - příjemci jsou zástupci schválených přihlášek vybraných minulých akcí, každý e-mail nese odhlašovací odkaz

@@ -173,7 +173,7 @@ test.describe('doplnění přihlášky', () => {
     await next(page);
     await expect(page.getByText(`Dokument „${camp.requiredDocument.name}“ pořadatel zamítl, nahrajte ho znovu.`)).toBeVisible();
 
-    await card.locator('input[type=file]').setInputFiles({
+    await card.locator('[data-dropzone-input]').setInputFiles({
       name: 'podepsane-potvrzeni.pdf',
       mimeType: 'application/pdf',
       buffer: api.minimalPdf('Podepsane potvrzeni'),

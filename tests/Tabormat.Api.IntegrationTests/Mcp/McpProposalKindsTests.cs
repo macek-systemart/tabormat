@@ -676,8 +676,11 @@ public class McpProposalKindsTests
     public async Task TheProfileToolOfAnOrganizerWhoHasNone_ProposesNothing_AndMakesNoProfile()
     {
         var user = await _world.Host.Factory.RegisterOrganizerAsync();
-        await _world.WithDbAsync(db => db.Organizers.Where(o => o.UserId == user.UserId).ExecuteDeleteAsync());
         var token = (await _world.Oauth.ObtainTokensAsync(user, "write")).Access;
+        var client = await _world.Oauth.RegisterAsync();
+        var requestId = OAuthClientHelper.RequestIdOf(await _world.Oauth.AuthorizeAsync(client, OAuthClientHelper.NewVerifier()));
+        await _world.WithDbAsync(db => db.Organizers.Where(o => o.UserId == user.UserId).ExecuteDeleteAsync());
+        using var approval = await OAuthClientHelper.ApproveAsync(user, requestId);
         var marker = Marker();
 
         var reply = await RawMcp.PostAsync(_world.Host.NoRedirect, token, RawMcp.CallTool("propose_organizer_profile",
@@ -685,7 +688,8 @@ public class McpProposalKindsTests
 
         Assert.Multiple(async () =>
         {
-            Assert.That(McpReadWorld.IsError(reply), Is.True, reply.Body);
+            Assert.That(approval.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), "no new grant without an organization");
+            Assert.That(reply.Status, Is.EqualTo(HttpStatusCode.Unauthorized), "the existing token no longer works");
             Assert.That(await _world.WithDbAsync(db => db.Organizers.AsNoTracking().CountAsync(o => o.UserId == user.UserId)), Is.Zero, "no profile was made");
             Assert.That(await _world.WithDbAsync(db => db.McpProposals.AsNoTracking().CountAsync(p => p.UserId == user.UserId)), Is.Zero, "no proposal was saved");
             Assert.That(await _world.WithDbAsync(db => db.McpProposals.AsNoTracking().CountAsync(p => p.Kind == "organizer_create")), Is.Zero, "the kind is gone");

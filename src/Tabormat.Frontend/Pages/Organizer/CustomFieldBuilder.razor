@@ -15,8 +15,11 @@
 <div class="space-y-6">
     @* Breadcrumb *@
     <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
-        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
-        <span class="text-text-muted text-sm font-medium">/</span>
+        @if (AuthState.Value.TeamRole is null)
+        {
+            <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+            <span class="text-text-muted text-sm font-medium">/</span>
+        }
         <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@LabelPlural(CzechCase.Nominative)</a>
         <span class="text-text-muted text-sm font-medium">/</span>
         <a href="@($"/organizer/camps/{CampId}")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Detail</a>

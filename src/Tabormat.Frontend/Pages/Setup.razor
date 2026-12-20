@@ -45,7 +45,7 @@
             </div>
             @if (AuthState.Value.IsAuthenticated)
             {
-                <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
+                <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role, AuthState.Value.TeamRole)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
                 <DemoTrialLink />
             }
             else
@@ -65,7 +65,7 @@
                     Teď si můžete založit první akci.
                 </p>
             </div>
-            <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
+            <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role, AuthState.Value.TeamRole)" class="@SetupStyles.PrimaryButton" data-setup-open-app>Pokračovat do aplikace</a>
         </div>
     }
     else

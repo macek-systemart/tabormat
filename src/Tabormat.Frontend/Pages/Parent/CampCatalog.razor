@@ -15,6 +15,7 @@
 @using Tabormat.Frontend.Store.Catalog
 
 @inject ITabormatApiClient ApiClient
+@inject IInstanceFeatures Features
 @inject NavigationManager Navigation
 @inject INotificationService Notification
 @inject IState<CatalogState> CatalogState
@@ -35,6 +36,13 @@
 <AppPageTitle Text="@(_single is null ? _catalogTitle : _single.Camp?.Name ?? "Úvodní stránka")" />
 
 <div class="space-y-6">
+    @if (_offerProfile)
+    {
+        <p class="text-sm text-text-secondary" data-profile-invitation>
+            Chcete při přihlašování dětí méně psát?
+            <a class="font-semibold text-link hover:underline" href="/auth/change-password#profile-title">Doplňte si profil rodiče</a> pro předvyplnění prvního zástupce.
+        </p>
+    }
     @if (_single is not null)
     {
         <SingleEventView Home="_single" />
@@ -149,6 +157,15 @@
         </div>
     </div>
 
+    <div class="flex flex-wrap gap-2" role="group" aria-label="Moje akce">
+        <button type="button" class="@MineButtonClass(_mine is null)"
+                aria-pressed="@(_mine is null ? "true" : "false")" @onclick="() => SelectMineAsync(null)">Všechny</button>
+        <button type="button" class='@MineButtonClass(_mine == "reserved")'
+                aria-pressed='@(_mine == "reserved" ? "true" : "false")' @onclick='() => SelectMineAsync("reserved")'>Rezervované</button>
+        <button type="button" class='@MineButtonClass(_mine == "registered")'
+                aria-pressed='@(_mine == "registered" ? "true" : "false")' @onclick='() => SelectMineAsync("registered")'>Přihlášené</button>
+    </div>
+
     @* Content *@
     @if (_isLoading)
     {
@@ -219,7 +236,18 @@
     private DateTime? _dateFrom;
     private DateTime? _dateTo;
     private string? _location;
+    private string? _mine;
     private int _currentPage = 1;
+
+    private static string MineButtonClass(bool selected) =>
+        $"h-12 px-4 rounded-lg border text-sm font-medium {(selected ? "bg-primary text-on-primary border-primary-strong" : "bg-bg-input text-text-primary border-border-input")}";
+
+    private async Task SelectMineAsync(string? value)
+    {
+        _mine = value;
+        _currentPage = 1;
+        await LoadDataAsync();
+    }
 
     // The filters live in the query string too (CatalogFilterQuery), so "Zpět" from a detail restores them (P13).
     [SupplyParameterFromQuery(Name = "q")]
@@ -243,6 +271,9 @@
     [SupplyParameterFromQuery(Name = "page")]
     public string? QueryPage { get; set; }
 
+    [SupplyParameterFromQuery(Name = "mine")]
+    public string? QueryMine { get; set; }
+
     private void ReadFiltersFromQuery()
     {
         _searchText = QuerySearch;
@@ -251,6 +282,7 @@
         _dateFrom = CatalogFilterQuery.ParseDate(QueryDateFrom);
         _dateTo = CatalogFilterQuery.ParseDate(QueryDateTo);
         _location = QueryLocation;
+        _mine = QueryMine is "reserved" or "registered" ? QueryMine : null;
         _currentPage = CatalogFilterQuery.ParseInt(QueryPage) is > 0 and var page ? page : 1;
     }
 
@@ -271,13 +303,26 @@
         _maxAge.HasValue ||
         _dateFrom.HasValue ||
         _dateTo.HasValue ||
-        !string.IsNullOrEmpty(_location);
+        !string.IsNullOrEmpty(_location) ||
+        _mine is not null;
+
+    [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
+    private bool _offerProfile;
 
     protected override async Task OnInitializedAsync()
     {
         RefreshSingleEventMode();
         ReadFiltersFromQuery();
         await LoadDataAsync();
+        if (Authentication is null || !(await Authentication).User.IsInRole("Parent")) return;
+        try
+        {
+            if ((await Features.GetAsync()).Demo is not null) return;
+            var profile = (await ApiClient.GetParentProfileAsync()).Profile;
+            _offerProfile = !profile.PrefillGuardian && profile.Relationship is null && profile.FirstName is null
+                && profile.LastName is null && profile.Phone is null && profile.Address is null;
+        }
+        catch (Exception) { /* An optional suggestion must never prevent access to the catalog. */ }
     }
 
     // The single event mode is live: over an answer the store already has, the page asks again and keeps the old one on screen until the new one comes.
@@ -292,7 +337,7 @@
 
     private async Task LoadDataAsync()
     {
-        CatalogFilterQuery.Reflect(Navigation, _searchText, _minAge, _maxAge, _dateFrom, _dateTo, _location, _currentPage);
+        CatalogFilterQuery.Reflect(Navigation, _searchText, _minAge, _maxAge, _dateFrom, _dateTo, _location, _currentPage, _mine);
 
         var sequence = ++_loadSequence;
         _isLoading = true;
@@ -301,15 +346,13 @@
 
         try
         {
-            var response = await ApiClient.GetPublicCampsAsync(
-                search: _searchText,
-                minAge: _minAge,
-                maxAge: _maxAge,
-                dateFrom: _dateFrom.HasValue ? new DateTimeOffset(_dateFrom.Value) : null,
-                dateTo: _dateTo.HasValue ? new DateTimeOffset(_dateTo.Value) : null,
-                location: _location,
-                page: _currentPage,
-                pageSize: PageSize);
+            var from = _dateFrom.HasValue ? new DateTimeOffset(_dateFrom.Value) : (DateTimeOffset?)null;
+            var to = _dateTo.HasValue ? new DateTimeOffset(_dateTo.Value) : (DateTimeOffset?)null;
+            var response = _mine is null
+                ? await ApiClient.GetPublicCampsAsync(search: _searchText, minAge: _minAge, maxAge: _maxAge,
+                    dateFrom: from, dateTo: to, location: _location, page: _currentPage, pageSize: PageSize)
+                : await ApiClient.GetMyCatalogCampsAsync(reserved: _mine == "reserved", search: _searchText, minAge: _minAge,
+                    maxAge: _maxAge, dateFrom: from, dateTo: to, location: _location, page: _currentPage, pageSize: PageSize);
             if (sequence != _loadSequence)
             {
                 return; // a newer request (another filter) is on its way: only the last one shows
@@ -399,6 +442,7 @@
         _dateFrom = null;
         _dateTo = null;
         _location = null;
+        _mine = null;
         _currentPage = 1;
         await LoadDataAsync();
     }

@@ -13,7 +13,7 @@
     }
 
     <div class="relative">
-        <select id="@_selectId"
+        <select id="@_selectId" @ref="_select"
                 class="@SelectCssClass"
                 value="@Value"
                 @onchange="OnChange"
@@ -43,6 +43,9 @@
 </div>
 
 @code {
+    private ElementReference _select;
+    public ValueTask FocusAsync() => _select.FocusAsync();
+
     private string _selectId = $"select-{Guid.NewGuid():N}";
     private string _errorId = $"error-{Guid.NewGuid():N}";
 

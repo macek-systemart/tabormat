@@ -26,6 +26,7 @@ public class WizardRestoredDraftTests : ApplicationWizardTestBase
     private void GiveTheParentADraft()
     {
         _apiClient.MyApplications = [Mine(DraftId)];
+        _apiClient.MyApplications[0].DraftVersion = 73;
         _apiClient.DraftChild = new GetChildInfoResponse { FirstName = "Jan", LastName = "Novák" };
         _apiClient.DraftDocuments =
         [
@@ -60,6 +61,7 @@ public class WizardRestoredDraftTests : ApplicationWizardTestBase
         Assert.Multiple(() =>
         {
             Assert.That(restored.DraftApplicationId, Is.EqualTo(DraftId), "uploads and the submission go into the draft");
+            Assert.That(restored.DraftVersion, Is.EqualTo(73));
             Assert.That(restored.FirstName, Is.EqualTo("Jan"));
             Assert.That(restored.UploadedDocuments.Keys, Is.EqualTo(new[] { ConsentDocumentId }));
             Assert.That(restored.CurrentStep, Is.EqualTo(0));

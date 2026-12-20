@@ -59,7 +59,7 @@ public class ApplicationsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> SubmitApplication(Guid applicationId, CancellationToken cancellationToken)
+    public async Task<IActionResult> SubmitApplication(Guid applicationId, CancellationToken cancellationToken, [FromQuery] Guid? confirmedChildProfileId = null)
     {
         var userId = _currentUserService.UserId;
         if (userId is null)
@@ -68,7 +68,7 @@ public class ApplicationsController : ControllerBase
         }
 
         var (response, error, statusCode) = await _lifecycleService.SubmitApplicationAsync(
-            applicationId, userId.Value, _currentUserService.IsAdmin, cancellationToken);
+            applicationId, userId.Value, _currentUserService.IsAdmin, cancellationToken, confirmedChildProfileId);
 
         if (response is null)
         {
@@ -104,6 +104,7 @@ public class ApplicationsController : ControllerBase
         return NoContent();
     }
 
+    [AllowTeam]
     [HttpPatch("{applicationId}/status")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit stav přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -160,6 +161,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/documents")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Dokumenty přihlášky a jejich stav")]
     [Authorize]
@@ -198,6 +200,8 @@ public class ApplicationsController : ControllerBase
         Guid applicationId,
         [FromForm] Guid requiredDocumentId,
         IFormFile file,
+        [FromForm] Guid? draftProfileId,
+        [FromForm] bool? draftOnly,
         [FromQuery] DateTime? issuedOn,
         CancellationToken cancellationToken)
     {
@@ -222,7 +226,7 @@ public class ApplicationsController : ControllerBase
             file.Length,
             _currentUserService.IsAdmin,
             issuedOn,
-            cancellationToken);
+            cancellationToken, draftProfileId, draftOnly == true);
 
         if (response is null)
         {
@@ -300,7 +304,7 @@ public class ApplicationsController : ControllerBase
         }
 
         var (response, error, statusCode) = await _applicationDocumentService.ReuseDocumentAsync(
-            applicationId, userId.Value, requiredDocumentId, request.SourceDocumentId, _currentUserService.IsAdmin, cancellationToken);
+            applicationId, userId.Value, requiredDocumentId, request.SourceDocumentId, _currentUserService.IsAdmin, cancellationToken, request.DraftProfileId, request.DraftOnly);
 
         return response is null ? this.ServiceError(error, statusCode) : StatusCode(201, response);
     }
@@ -335,6 +339,7 @@ public class ApplicationsController : ControllerBase
     /// The organizer removes a document he saved in the name of the parent from an e-mail of his mailbox (D-098), row and file, in any state of
     /// the document and without an e-mail; 409 for a document the parent uploaded.
     /// </summary>
+    [AllowTeam]
     [HttpDelete("{applicationId}/documents/{documentId}/uploaded-by-organizer")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat dokument nahraný organizací")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -364,6 +369,7 @@ public class ApplicationsController : ControllerBase
     /// <summary>
     /// The organizer fills in, corrects or removes (null) the issue date of an uploaded document (D-138); the validity of the document on the last day of the event follows from it.
     /// </summary>
+    [AllowTeam]
     [HttpPut("{applicationId}/documents/{documentId}/issued-on")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Doplnit datum vystavení dokumentu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -397,6 +403,7 @@ public class ApplicationsController : ControllerBase
     /// <summary>
     /// The organizer records where the paper original of a document is at the entry check (D-141): presented, given back, or not presented (a tick taken back). The times are the server's.
     /// </summary>
+    [AllowTeam]
     [HttpPut("{applicationId}/documents/{documentId}/original")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Označit, že originál dokumentu dorazil")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -427,6 +434,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpPatch("{applicationId}/documents/{documentId}/review")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Schválit nebo vrátit dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -459,6 +467,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/documents/{documentId}/file")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Soubor dokumentu přihlášky")]
     [ApiKeySensitive]
@@ -541,6 +550,7 @@ public class ApplicationsController : ControllerBase
         return StatusCode(201, response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/child")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Údaje dítěte v přihlášce")]
     [Authorize]
@@ -597,6 +607,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/guardians")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Zástupci dítěte v přihlášce")]
     [Authorize]
@@ -654,6 +665,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/consents")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Souhlasy a poznámka rodiče v přihlášce")]
     [Authorize]
@@ -752,6 +764,8 @@ public class ApplicationsController : ControllerBase
         Guid applicationId,
         Guid customFieldId,
         IFormFile file,
+        [FromForm] Guid? draftProfileId,
+        [FromForm] bool? draftOnly,
         CancellationToken cancellationToken)
     {
         if (file is null || file.Length == 0)
@@ -774,7 +788,7 @@ public class ApplicationsController : ControllerBase
             stream,
             file.Length,
             _currentUserService.IsAdmin,
-            cancellationToken);
+            cancellationToken, draftProfileId, draftOnly == true);
 
         if (response is null)
         {
@@ -784,6 +798,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/custom-fields")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Odpovědi na vlastní otázky v přihlášce")]
     [Authorize]
@@ -812,6 +827,7 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}/custom-fields/{customFieldId}/file")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Soubor z odpovědi na vlastní otázku")]
     [ApiKeySensitive]
@@ -897,6 +913,43 @@ public class ApplicationsController : ControllerBase
         return Ok(response);
     }
 
+    [HttpGet("{applicationId}/parent-form")]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(ParentApplicationFormResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetParentApplicationForm(Guid applicationId, CancellationToken cancellationToken) =>
+        ParentFormAsync(applicationId, forPdf: false, cancellationToken);
+
+    [HttpGet("{applicationId}/parent-form/pdf")]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/pdf")]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetParentApplicationFormPdf(Guid applicationId, CancellationToken cancellationToken) =>
+        ParentFormAsync(applicationId, forPdf: true, cancellationToken);
+
+    private async Task<IActionResult> ParentFormAsync(Guid applicationId, bool forPdf, CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is not { } userId)
+        {
+            return Forbid();
+        }
+
+        var (data, error, statusCode) = await _printFormService.GetParentFormAsync(
+            applicationId, userId, _currentUserService.IsAdmin, forPdf, cancellationToken);
+        if (data is null)
+        {
+            return this.ServiceError(error, statusCode);
+        }
+
+        return forPdf
+            ? File(_pdfGeneratorService.GenerateParentApplicationFormPdf(data), "application/pdf", "prihlaska.pdf")
+            : Ok(data);
+    }
+
     [HttpGet("{applicationId}/print-form")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Přihláška k tisku v PDF")]
     [ApiKeySensitive]
@@ -928,6 +981,7 @@ public class ApplicationsController : ControllerBase
         return File(pdfBytes, "application/pdf", fileName);
     }
 
+    [AllowTeam]
     [HttpGet("{applicationId}")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Detail přihlášky")]
     [Authorize]

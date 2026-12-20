@@ -98,6 +98,40 @@ public class ApplicationDetailTests : ParentApplicationDetailTestBase
         Assert.That(cut.FindAll("[data-application-header]"), Is.Empty);
     }
 
+    [TestCase(ApplicationStatus.New)]
+    [TestCase(ApplicationStatus.PendingCompletion)]
+    [TestCase(ApplicationStatus.Approved)]
+    [TestCase(ApplicationStatus.Cancelled)]
+    [TestCase(ApplicationStatus.Rejected)]
+    [TestCase(ApplicationStatus.Waitlisted)]
+    public void ParentInfo_IsOnItsOwnTab_WhenTheServerAllowsAccessForTheEvent(ApplicationStatus status)
+    {
+        _apiClient.ApplicationResult = CreateApplication(status: status);
+        _apiClient.ApplicationResult.CanReadParentInfo = true;
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-event-info]"), Is.Empty, "the overview does not contain the instructions");
+        Assert.That(_apiClient.ParentInfoCalls, Is.Zero);
+        cut.FindAll("[role=tab]").Single(t => t.TextContent.Contains("Pokyny pořadatelů")).Click();
+        cut.WaitForElement("[data-event-info-frame]");
+        Assert.That(_apiClient.ParentInfoCalls, Is.EqualTo(1));
+    }
+
+    [TestCase(ApplicationStatus.Cancelled)]
+    [TestCase(ApplicationStatus.Rejected)]
+    [TestCase(ApplicationStatus.Waitlisted)]
+    [TestCase(ApplicationStatus.New)]
+    public void NoEligibleApplication_OffersNoInstructionsAndDoesNotAskForThem(ApplicationStatus status)
+    {
+        _apiClient.ApplicationResult = CreateApplication(status: status);
+        if (status == ApplicationStatus.New)
+        {
+            _apiClient.ApplicationResult.SubmittedAt = null;
+        }
+        var cut = Render();
+        Assert.That(cut.Markup, Does.Not.Contain("Pokyny pořadatelů"));
+        Assert.That(_apiClient.ParentInfoCalls, Is.Zero);
+    }
+
     [Test]
     public void RendersTabsInCzech()
     {
@@ -189,6 +223,23 @@ public class ApplicationDetailTests : ParentApplicationDetailTestBase
         Assert.That(trail.ClassList, Does.Contain("sm:hidden"));
         Assert.That(trail.QuerySelectorAll("a").Select(a => a.GetAttribute("href")), Is.EqualTo(new[] { "/parent/applications" }));
         Assert.That(cut.Markup, Does.Not.Contain("Detail přihlášky</span>"), "no second trail with the current page");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Cancellation_ReloadsAccessToInstructionsForRemainingSiblings(bool stillEligible)
+    {
+        _apiClient.ApplicationResult.CanReadParentInfo = true;
+        var cut = Render();
+        cut.FindAll("[role=tab]").Single(t => t.TextContent.Contains("Pokyny pořadatelů")).Click();
+        cut.WaitForElement("[data-event-info-frame]");
+        cut.Find("[data-cancel-application]").Click();
+        _apiClient.ApplicationResult = CreateApplication(status: ApplicationStatus.Cancelled);
+        _apiClient.ApplicationResult.CanReadParentInfo = stillEligible;
+        cut.Find("[role=dialog] [data-confirm]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-event-info-frame]"), Is.Empty));
+        Assert.That(cut.FindAll("[role=tab]").Any(t => t.TextContent.Contains("Pokyny pořadatelů")), Is.EqualTo(stillEligible));
     }
 
     [Test]

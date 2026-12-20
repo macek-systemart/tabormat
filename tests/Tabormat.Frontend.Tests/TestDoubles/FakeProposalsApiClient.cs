@@ -11,7 +11,7 @@ namespace Tabormat.Frontend.Tests.TestDoubles;
 /// </summary>
 public class FakeProposalsApiClient : FakeTabormatApiClientBase
 {
-    public CampParentInfoResponse ParentInfo { get; set; } = new() { CampId = Guid.NewGuid(), CampName = "Letní tábor", Html = null };
+    public CampParentInfoResponse ParentInfo { get; set; } = new() { CampId = Guid.NewGuid(), CampName = "Letní tábor", CanEdit = true };
 
     public Exception? GetException { get; set; }
 
@@ -20,6 +20,21 @@ public class FakeProposalsApiClient : FakeTabormatApiClientBase
     public List<UpdateCampParentInfoRequest> Saves { get; } = [];
 
     public int GetCalls { get; private set; }
+    public List<(Guid CampId, Guid AttachmentId)> DeletedAttachments { get; } = [];
+
+    public override Task<CampParentInfoAttachmentResponse> UploadParentInfoAttachmentAsync(Guid campId, FileParameter? file = null, CancellationToken cancellationToken = default)
+    {
+        var attachment = new CampParentInfoAttachmentResponse { Id = Guid.NewGuid(), FileName = file!.FileName!, Size = file.Data.Length };
+        ParentInfo.Attachments.Add(attachment);
+        return Task.FromResult(attachment);
+    }
+
+    public override Task DeleteParentInfoAttachmentAsync(Guid campId, Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        DeletedAttachments.Add((campId, attachmentId));
+        ParentInfo.Attachments.RemoveAll(f => f.Id == attachmentId);
+        return Task.CompletedTask;
+    }
 
     public List<McpProposalResponse> Proposals { get; } = [];
 
@@ -80,7 +95,7 @@ public class FakeProposalsApiClient : FakeTabormatApiClientBase
         }
 
         Saves.Add(body);
-        ParentInfo = new CampParentInfoResponse { CampId = ParentInfo.CampId, CampName = ParentInfo.CampName, Html = string.IsNullOrWhiteSpace(body.Html) ? null : body.Html };
+        ParentInfo.Html = string.IsNullOrWhiteSpace(body.Html) ? null : body.Html;
         return Task.FromResult(ParentInfo);
     }
 

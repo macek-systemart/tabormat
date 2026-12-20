@@ -22,7 +22,8 @@ public class ApplicationLogisticsService(
     IApplicationChangeLogService changeLog,
     IParentNoticeMailer notices,
     IEmailTemplateRenderer renderer,
-    TimeProvider time) : IApplicationLogisticsService
+    TimeProvider time,
+    TeamAccess? team = null) : IApplicationLogisticsService
 {
     public const string KeyOutbound = "transportOutbound";
     public const string KeyReturn = "transportReturn";
@@ -76,6 +77,7 @@ public class ApplicationLogisticsService(
         var nowUtc = time.GetUtcNow().UtcDateTime;
         if (isParent)
         {
+            if (application.DraftProfileId != request.DraftProfileId) return (null, ResourceAccess.DraftChanged, 409);
             if (ParentEditWindow.ModeOf(application, application.Camp, nowUtc) == ApplicationEditMode.Closed)
             {
                 return (null, ParentEditWindow.ClosedReason(application, application.Camp, nowUtc), 400);
@@ -137,6 +139,7 @@ public class ApplicationLogisticsService(
         row.ReturnOptionId = request.ReturnOptionId;
         row.ReturnOwnTransport = request.ReturnOwnTransport;
         row.UpdatedAt = nowUtc;
+        if (application.SubmittedAt is null && isNew) application.UpdatedAt = nowUtc;
 
         var after = Snapshot(row, options, newPersons);
         changes.Add(new FieldChange(KeyOutbound, "Doprava tam", before.Outbound, after.Outbound));
@@ -341,7 +344,7 @@ public class ApplicationLogisticsService(
             return (null, false, ResourceAccess.ApplicationNotFound, 404);
         }
 
-        var access = ResourceAccess.ForApplicationHandover(application, new Caller(userId, isAdmin), Forbidden);
+        var access = ResourceAccess.ForApplicationHandover(application, new Caller(userId, isAdmin, team), Forbidden);
         return access.IsDenied
             ? (null, false, access.Error, access.StatusCode)
             : (application, application.ParentId == userId, null, 200);

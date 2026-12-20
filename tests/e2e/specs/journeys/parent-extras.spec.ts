@@ -129,7 +129,8 @@ test('dítě s cizím státním občanstvím nemusí mít rodné číslo: průvo
   await step.getByLabel(/^Jméno/).fill(child.firstName);
   await step.getByLabel(/^Příjmení/).fill(child.lastName);
   await step.getByLabel(/^Pohlaví/).selectOption('Male');
-  await step.getByLabel(/^Zdravotní pojišťovna/).selectOption({ index: 1 });
+  await step.getByLabel(/^Zdravotní pojišťovna/).selectOption('other');
+  await step.getByLabel(/^Název jiné pojišťovny/).fill('Zahraniční pojišťovna');
 
   await test.step('české státní občanství rodné číslo vyžaduje', async () => {
     await expect(step.getByLabel(/^Státní občanství/)).toHaveValue('CZ');
@@ -143,6 +144,7 @@ test('dítě s cizím státním občanstvím nemusí mít rodné číslo: průvo
     await expect(step.getByLabel(/^Datum narození/)).toBeEnabled();
     await step.getByLabel(/^Datum narození/).fill(isoDate(dob));
     await step.getByLabel(/^Datum narození/).blur();
+    await expect(step.locator('[data-child-age]')).toBeVisible();
     await next(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Zákonní zástupci' })).toBeVisible();
   });
@@ -156,13 +158,14 @@ test('dítě s cizím státním občanstvím nemusí mít rodné číslo: průvo
   await next(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Dokumenty' })).toBeVisible();
   await page
-    .locator(`article[data-required-document-id="${camp.requiredDocument.id}"] input[type=file]`)
+    .locator(`article[data-required-document-id="${camp.requiredDocument.id}"] [data-dropzone-input]`)
     .setInputFiles({ name: 'bezinfekcnost.pdf', mimeType: 'application/pdf', buffer: api.minimalPdf('Bezinfekcnost') });
   await expect(page.locator(`[data-uploaded-document="${camp.requiredDocument.id}"]`)).toContainText('bezinfekcnost.pdf');
   await next(page);
 
   const review = page.locator('[data-review-section="child-info"]');
   await expect(review).toContainText('Ukrajina');
+  await expect(review).toContainText('Zahraniční pojišťovna');
   await expect(review.getByText('Rodné číslo')).toHaveCount(0);
   await expectNoHorizontalOverflow(page, 'krok Kontrola a odeslání');
   const applicationId = await submitWizard(page);
@@ -170,6 +173,7 @@ test('dítě s cizím státním občanstvím nemusí mít rodné číslo: průvo
   await test.step('pořadatel dostane dítě bez rodného čísla se zadaným datem narození', async () => {
     const stored = await (await api.call(request, 'GET', `/api/applications/${applicationId}/child`, { session: org })).json();
     expect(stored).toMatchObject({ firstName: child.firstName, lastName: child.lastName, nationality: 'UA' });
+    expect(stored.healthInsuranceCompanyOther).toBe('Zahraniční pojišťovna');
     expect(stored.birthNumber, 'rodné číslo nebylo zadáno').toBeNull();
     expect(stored.dateOfBirth).toMatch(new RegExp(`^${isoDate(dob)}`));
     const detail = await (await api.call(request, 'GET', `/api/applications/${applicationId}`, { session: org })).json();
@@ -207,7 +211,7 @@ test('zamítnutý dokument rodič znovu nahraje v detailu přihlášky a pořada
 
   await test.step('nový soubor nahradí zamítnutý a čeká na kontrolu; znovu už nahrát nejde', async () => {
     await page
-      .locator(`[data-upload-required-document-id="${camp.requiredDocument.id}"] input[type=file]`)
+      .locator(`[data-upload-required-document-id="${camp.requiredDocument.id}"] [data-dropzone-input]`)
       .setInputFiles({ name: 'bezinfekcnost-opraveno.pdf', mimeType: 'application/pdf', buffer: api.minimalPdf('Opraveno') });
     await expect(toast(page, 'Dokument byl úspěšně nahrán.')).toBeVisible();
     await expect(article).toContainText('bezinfekcnost-opraveno.pdf');

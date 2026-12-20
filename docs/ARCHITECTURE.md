@@ -77,7 +77,13 @@ Testy: `tests/Tabormat.Tests` (unit, vč. `Mcp/`), `tests/Tabormat.Frontend.Test
 
 ### 3.2 Autorizace
 - **Policy** (`Application/Authorization/AuthorizationPolicyConfiguration.cs`): `RequireOrganizer` = Organizer nebo Admin,
-  `RequireParent` = Parent nebo Admin. `[Authorize]` bez policy = libovolná přihlášená role.
+  `RequireParent` = Parent nebo Admin. Pro obě i pro `[Authorize]` a výchozí politiku platí navíc `TeamRequirement`:
+  člen týmu smí jen na akce označené `[AllowTeam]`, náhled pouze s `IncludeViewers = true`.
+- **Tým:** `Organizer.UserId` zůstává jediný majitel. Pozvánka `TeamInvitation` nevytváří druhou organizaci. Přijetí zakládá
+  jmenovitý účet s `OrganizerMember` nebo po ověření původního hesla obnoví členství. `AuthService` načte aktuální přístup při
+  přihlášení, obnově i pro `/me`. `OnTokenValidated` kontroluje majitele nebo platnou dvojici `organizerId` a `teamRole`
+  proti databázi, `TeamAccess` platí jen pro tento požadavek. `ForCampWork` ověřuje i uživatele a organizaci načtené akce;
+  samotné `ForCamp` členství nepřijímá. Změna práv odvolá relace a změní `SecurityStamp`, který nesou i nové obnovovací tokeny.
 - **Vlastnictví kontrolují služby:** controller předá `userId` a `IsAdmin`, služba nad načtenou entitou zavolá
   `Application/Authorization/ResourceAccess` (`ForCamp`, `ForOrganizer`, `ForApplicationAsOrganizer`, `ForApplicationRead`,
   `ForApplicationWrite`, `ForOwnWrite`, `ForInvoiceRead`, `ForOrganizerMailbox`, …) a jeho `AccessCheck` (403/404) vrátí beze změny.
@@ -409,17 +415,20 @@ Mimo controllery: `GET /health` (PostgreSQL; žádný broker a SMTP, nedostupná
 | | `InstanceSignInSettings` | přihlášení rodičů instance: jeden řádek (`Id = 1`), Client ID a šifrotext Client secretu OAuth klienta Google (`ISecretProtector`, klíč `MailSecrets:Key`); obě hodnoty = zapnuto |
 | | `RefreshToken`, `PasswordResetToken`, `EmailVerificationCode`, `PasswordResetRequest`, `Login*Throttle`, `LoginResetGrant` | v DB jen hashe; čítače `LoginLockout` |
 | Pořadatel | `Organizer` | 1:1 User; kontakt, logo, barva organizace `BrandColor` (`#RRGGBB` velkými písmeny, barva značky instance), plátce DPH, šablona řady faktur, úvodní stránka: `SingleEventMode` (výchozí vypnutý) a `NoEventText` (nejvýš 2 000 znaků, null = výchozí věta) |
-| | `OrganizerBillingInfo` | IČO, DIČ, adresa, účet; zdroj jen pro **nové** doklady, vystavený doklad nese vlastní kopii |
+| | `OrganizerMember`, `TeamInvitation` | členství v jedné organizaci, úroveň přístupu a jednorázová pozvánka; vlastnictví určuje dál `Organizer.UserId` |
+| Rodina | `ParentProfile`, `ChildProfile`, `ChildProfileLink` | soukromé údaje rodiče, předvolby doručení, základní údaje dětí a výslovná vazba na přihlášku; `ChildInfo` je samostatná kopie. `Application.DraftProfileId` chrání zápis do konceptu a vyžaduje kontrolu i po smazání profilu. Při odeslání se vynuluje. Zápis dítěte a změny souborů konceptu mění i verzi přihlášky (`xmin`), ke které se váže potvrzení souborů při výběru profilu. Výmaz účtu odstraní profily i vazby |
+| Pořadatel | `OrganizerBillingInfo` | IČO, DIČ, adresa, účet; zdroj jen pro **nové** doklady, vystavený doklad nese vlastní kopii |
 | | `OrganizerPrivacyPolicy`, `OrganizerPrivacyPolicyRevision` | zásady OÚ s neměnnými verzemi (souhlas rodiče drží číslo verze) |
 | | `OrganizerConsentTexts` | 1:1 Organizer, vzniká až prvním uložením: texty souhlasů, které rodič potvrzuje (zpracování osobních údajů, potvrzení zásad, samostatný odjezd), každý s vlastní verzí |
 | | `OrganizerMailSettings`, `OrganizerMailbox`, `OrganizerMailboxSeenUid` | odesílání a odpovědi, podpis, upozornění, volba upozornění na změny přihlášek (`ChangeNotification`); vlastní IMAP/POP3 schránka (kurzor, zámek kola); hesla jen šifrotext |
 | | `OrganizerReplySnippet` | rychlé odpovědi s proměnnými |
 | Akce | `Camp` | N:1 Organizer; termín, kapacita, cena, plán registrace, `FieldSettings` (jsonb klíč → režim pole přihlášky jako text, null = výchozí) a `RequireBirthNumber` (= režim „povinné“ rodného čísla), řada faktur, `ParentInfoHtml`, čekací listina, `ParentEditDeadline`, `DeletedAt` |
+| | `CampPhoto`, `CampParentInfoAttachment` | veřejné fotky s pořadím (`Camp.PhotoPath` zůstává titulní), veřejný plakát v `Camp.CustomPosterPath`; přílohy pokynů se čtou jen po ověření vztahu k akci |
 | | `CampRequiredDocument`, `CustomField` (`IsSensitive`, `EditableAfterSubmit`), `CustomFieldOption`, `CampEmailTemplate` | konfigurace přihlášky a e-mailů |
 | | `CampTransportOption` | možnost dopravy akce: N:1 Camp (kaskáda), `Direction` (tam, zpět; po vzniku se nemění), název, místo, hodina; nejvýš 30 na akci |
 | Přihláška | `Application` | N:1 Camp a rodič; `Status`, `SubmittedAt` (null = draft), zamítnutí a doplnění, `RejectedFromWaitlist`, `Version` |
 | | `ChildInfo`, `PrimaryGuardian`, `SecondaryGuardian`, `ApplicationConsents` | 1:1; řádek zástupce nemusí být a datum narození i vztah mohou chybět (podle `FieldSettings`); souhlasy s verzemi zásad, snímkem podmínek a verzí i zněním textů souhlasů pořadatele |
-| | `ApplicationDocument`, `CustomFieldValue`, `ApplicationEmailLog`, `ApplicationFile`, `WaitlistOffer` | dokumenty, odpovědi, odeslané e-maily (text `BodyText`, názvy příloh, `ThreadKey`, `EmailMessageId`, `DeliveryStatus`), „Další soubory“, nabídka místa (nejvýš jedna otevřená) |
+| | `ApplicationDocument`, `CustomFieldValue`, `ApplicationEmailLog`, `ApplicationFile`, `WaitlistOffer` | dokumenty, odpovědi, odeslané e-maily (text `BodyText`, názvy příloh, `ThreadKey`, `EmailMessageId`, `DeliveryStatus`, `MailTarget` a u kontaktní adresy otisk vázaný na zprávu), „Další soubory“, nabídka místa (nejvýš jedna otevřená) |
 | | `ApplicationChangeLog`, `ApplicationChangeRequest` | historie změn odeslané přihlášky (aktér, čas, pole, staré a nové hodnoty, u citlivých polí bez hodnot, `NotifiedAt` = upozornění čeká) a žádost rodiče o opravu jádra dítěte (`Status`, nejvýš jedna čekající; rodné číslo jen na čekajícím řádku, rozhodnutí ho vymaže) |
 | | `ApplicationLogistics`, `AuthorizedPickupPerson` | 1:1 doprava a předání: volba tam a zpět (`NoAction` na `CampTransportOption`, aby smazání akce neselhalo na dvou cestách kaskády) nebo vlastní doprava, poznámka, dřívější vyzvednutí a souhlas se samostatným odjezdem s verzí a zněním textu pořadatele; nejvýš 6 osob k vyzvednutí (osobní údaje dospělých, čte je jen pořadatel akce a rodič) |
 | Fakturace | `Invoice`, `Payment`, `InvoiceNumberCounter` | faktura (číslo unikátní u pořadatele, VS, `PaidAmount`, kopie dodavatele, `Version`); platby a vrácení; atomické čítače řad |
@@ -442,7 +451,7 @@ jinak fyzické mazání s kaskádami.
 
 ### 5.4 Soubory
 `IFileStorageService` → `LocalFileStorageService`: kořen `FileStorage:BasePath` (v kontejneru `/app/uploads`), podadresáře `logos/`,
-`photos/`, `documents/`, `invoices/`, `custom-fields/`, `application-files/`, `mail/raw/{rok}/{měsíc}/`; v DB relativní cesta. Typ
+`photos/`, `posters/`, `parent-info/`, `documents/`, `invoices/`, `custom-fields/`, `application-files/`, `mail/raw/{rok}/{měsíc}/`; v DB relativní cesta. Typ
 souboru ověřuje server z přípony **a signatury obsahu**, `Content-Type` klienta se nevěří. Logo a fotka projdou `UploadedImage`
 (SkiaSharp: mez rozměrů před alokací, zmenšení, orientace z EXIF, nové zakódování bez metadat). Soubory vydává jen API (`…/logo`,
 `…/photo`, stahované soubory jako `attachment` + `nosniff`); mazání souborů běží až po commitu.
@@ -494,7 +503,8 @@ aby chyba nebyla uloženým souborem) a dokončení či přerušení zapíše do
 - Pořadatel čte jen odeslané přihlášky (`ParticipantQueryService`); přehledy napříč akcemi `OrganizerOverviewService` (stejné řádky
   jako dlaždice dashboardu).
 - Změna stavu (`UpdateApplicationStatusAsync`): matice `Shared/ApplicationStatusTransitions`, e-mail a `ApplicationEmailLog`, souběh 409;
-  zrušení stornuje neuhrazené faktury. Náhradníka jde jen zamítnout nebo zrušit.
+  zrušení přihlášky pořadatelem a vystavení faktury drží do konce transakce stejný řádkový zámek přihlášky (`FOR NO KEY UPDATE`, u dávky v pořadí ID), který neblokuje kontrolu cizího klíče při zápisu platby.
+  Majitel při zrušení stornuje faktury bez platby, vedoucímu se takové zrušení nepovolí. Náhradníka jde jen zamítnout nebo zrušit.
 - Čekací listina (`WaitlistService`): pořadí se počítá (`WaitlistRules.Positions`), nic se nepřečísluje. Nabídka pod zámkem akce založí
   `WaitlistOffer`, přijetí převede přihlášku na `New`. Volné místo = kapacita − aktivní přihlášky − živé nabídky.
 - „Další soubory“ (`IApplicationFileService`): z e-mailu, od pořadatele i rodiče; poznámku vidí jen pořadatel.

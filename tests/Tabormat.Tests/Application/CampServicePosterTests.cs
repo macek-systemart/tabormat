@@ -117,12 +117,12 @@ public class CampServicePosterTests
     [Test]
     public async Task GetCampPosterAsync_WithPhoto_LoadsPhotoFromStorage()
     {
-        var camp = CreateCamp(photoPath: "camps/photo.jpg");
+        var camp = CreateCamp(photoPath: $"photos/{_campId}/photo.jpg");
         _campRepositoryMock.Setup(x => x.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(camp);
 
         var photoBytes = new byte[] { 0xFF, 0xD8, 0xFF };
-        _fileStorageServiceMock.Setup(x => x.GetFileAsync("camps/photo.jpg", It.IsAny<CancellationToken>()))
+        _fileStorageServiceMock.Setup(x => x.GetFileAsync($"photos/{_campId}/photo.jpg", It.IsAny<CancellationToken>()))
             .ReturnsAsync((photoBytes, (string?)null, 200));
 
         _pdfGeneratorServiceMock.Setup(x => x.GenerateCampPosterPdf(It.Is<CampPosterPdfData>(d => d.PhotoBytes == photoBytes)))
@@ -137,6 +137,7 @@ public class CampServicePosterTests
 
     [TestCase(null)]
     [TestCase("")]
+    [TestCase("photos/00000000-0000-0000-0000-000000000001/photo.jpg")]
     public async Task GetCampPosterAsync_NoPhoto_GeneratesPosterWithoutReadingStorage(string? photoPath)
     {
         var camp = CreateCamp(photoPath: photoPath);
@@ -156,11 +157,11 @@ public class CampServicePosterTests
     [Test]
     public async Task GetCampPosterAsync_PhotoLoadFails_StillGeneratesPdfWithoutPhoto()
     {
-        var camp = CreateCamp(photoPath: "camps/missing.jpg");
+        var camp = CreateCamp(photoPath: $"photos/{_campId}/missing.jpg");
         _campRepositoryMock.Setup(x => x.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(camp);
 
-        _fileStorageServiceMock.Setup(x => x.GetFileAsync("camps/missing.jpg", It.IsAny<CancellationToken>()))
+        _fileStorageServiceMock.Setup(x => x.GetFileAsync($"photos/{_campId}/missing.jpg", It.IsAny<CancellationToken>()))
             .ReturnsAsync(((byte[]?)null, "File not found", 404));
 
         _pdfGeneratorServiceMock.Setup(x => x.GenerateCampPosterPdf(It.Is<CampPosterPdfData>(d => d.PhotoBytes == null)))

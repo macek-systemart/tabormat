@@ -3,6 +3,7 @@ using Bunit;
 using Tabormat.Frontend.Pages.Auth;
 using Tabormat.Frontend.Store.Auth;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 using Fluxor;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -412,6 +413,19 @@ public class LoginTests
     // ============================================================
     // REDIRECT AFTER LOGIN
     // ============================================================
+
+    [TestCase(TeamRole.Leader)]
+    [TestCase(TeamRole.Viewer)]
+    public void TeamMember_StartsInTheCampList_EvenWithAnOwnerReturnUrl(TeamRole role)
+    {
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(nav.GetUriWithQueryParameter("returnUrl", "/organizer/inbox"));
+        _ctx.Render<Login>();
+
+        _authState.SetState(new AuthState { IsAuthenticated = true, Role = "Organizer", TeamRole = role, UserId = Guid.NewGuid() });
+
+        Assert.That(nav.Uri, Is.EqualTo(nav.BaseUri + "organizer/camps"));
+    }
 
     [Test]
     public void RedirectsOrganizer_ToDashboard()

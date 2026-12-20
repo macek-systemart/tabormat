@@ -11,6 +11,7 @@ namespace Tabormat.Application.Services;
 /// <inheritdoc cref="IApplicationFileService"/>
 public class ApplicationFileService : IApplicationFileService
 {
+    private readonly TeamAccess? _team;
     public const string FileNotFound = "Soubor nenalezen.";
 
     /// <summary>The most files a parent adds to one application (B-290, D-103): enough for the documents that belong to no requirement, not a free store.</summary>
@@ -38,8 +39,10 @@ public class ApplicationFileService : IApplicationFileService
         IApplicationRepository applications,
         IApplicationFileRepository files,
         IFileStorageService storage,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applications = applications;
         _files = files;
         _storage = storage;
@@ -55,7 +58,7 @@ public class ApplicationFileService : IApplicationFileService
             return (null, ResourceAccess.ApplicationNotFound, 404);
         }
 
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin),
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team),
             "Nemáte oprávnění zobrazit soubory této přihlášky.", actingRole: userRole);
         if (access.IsDenied)
         {
@@ -82,7 +85,7 @@ public class ApplicationFileService : IApplicationFileService
             return (null, null, null, ResourceAccess.ApplicationNotFound, 404);
         }
 
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin),
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team),
             "Nemáte oprávnění stáhnout tento soubor.", FileNotFound, actingRole: userRole);
         if (access.IsDenied)
         {
@@ -110,7 +113,7 @@ public class ApplicationFileService : IApplicationFileService
             return (ResourceAccess.ApplicationNotFound, 404);
         }
 
-        var access = ResourceAccess.ForApplicationAsOrganizer(application, new Caller(userId, isAdmin), AccessIntent.Write,
+        var access = ResourceAccess.ForApplicationAsOrganizer(application, new Caller(userId, isAdmin, _team), AccessIntent.Write,
             "Nemáte oprávnění odebrat tento soubor.", FileNotFound);
         if (access.IsDenied)
         {
@@ -140,7 +143,7 @@ public class ApplicationFileService : IApplicationFileService
         }
 
         // A draft of a parent does not exist for the organizer (404); the admin reads the files but never adds one (D-050).
-        var access = ResourceAccess.ForApplicationAsOrganizer(application, new Caller(organizerUserId, isAdmin), AccessIntent.Write,
+        var access = ResourceAccess.ForApplicationAsOrganizer(application, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write,
             "Nemáte oprávnění přidávat soubory k této přihlášce.");
         if (access.IsDenied)
         {

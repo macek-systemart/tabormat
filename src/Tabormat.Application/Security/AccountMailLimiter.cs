@@ -10,6 +10,11 @@ public enum AccountMail
 
     /// <summary>The link of a password reset (a request is counted whether the account exists or not).</summary>
     PasswordReset,
+
+    TeamInvitation,
+
+    /// <summary>Verification of a contact address, across all requesting accounts.</summary>
+    ContactVerification,
 }
 
 /// <summary>

@@ -35,6 +35,8 @@ public sealed class MailThreadRow
     /// <summary>The sender of a received message, otherwise the recipient.</summary>
     public string Address { get; init; } = string.Empty;
 
+    public string? ContactFingerprint { get; init; }
+
     public string Name { get; init; } = string.Empty;
 
     public string Subject { get; init; } = string.Empty;

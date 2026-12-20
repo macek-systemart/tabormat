@@ -225,7 +225,7 @@ public class EmailHtmlTests
         using var context = new TabormatDbContext(options);
         var seeds = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(EmailTemplate))!.GetSeedData().ToList();
 
-        Assert.That(seeds, Has.Count.EqualTo(26));
+        Assert.That(seeds, Has.Count.EqualTo(27));
         Assert.Multiple(() =>
         {
             foreach (var seed in seeds)

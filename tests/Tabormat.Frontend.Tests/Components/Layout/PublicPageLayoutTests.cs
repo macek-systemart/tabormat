@@ -1,3 +1,4 @@
+using Tabormat.Shared.Enums;
 using Bunit;
 using NUnit.Framework;
 using Tabormat.Frontend.Components.Layout;
@@ -424,6 +425,14 @@ public class PublicPageLayoutTests
             Assert.That(cut.Markup.IndexOf("data-demo-banner", StringComparison.Ordinal),
                 Is.LessThan(cut.Markup.IndexOf("data-public-header", StringComparison.Ordinal)), "the strip stands above the header");
         }
+    }
+
+    [Test]
+    public void TeamMember_ReturnsFromPublicDetailToCampList()
+    {
+        _fakeAuthState.SetState(new AuthState { Role = "Organizer", TeamRole = TeamRole.Viewer, FullName = "Člen týmu" });
+        var cut = RenderLayout();
+        Assert.That(cut.Find("a[data-dashboard-link]").GetAttribute("href"), Is.EqualTo("/organizer/camps"));
     }
 
     private IRenderedComponent<PublicPageLayout> RenderLayout(string bodyContent = "<div>Body</div>")

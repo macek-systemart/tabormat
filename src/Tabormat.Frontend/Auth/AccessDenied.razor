@@ -10,7 +10,10 @@
     <AppPageTitle Text="Přístup odepřen" />
 
     @* MainLayout, which shows this page, has no strip of the demo. *@
-    <DemoBanner />
+    @if (!TeamMember)
+    {
+        <DemoBanner />
+    }
 
     <div class="flex items-center justify-center min-h-[60vh] px-4 py-8" data-access-denied>
         <div class="w-full max-w-md text-center">
@@ -23,7 +26,7 @@
             </p>
             <a href="@_homeUrl"
                class="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-bold text-on-primary hover:brightness-90">
-                Přejít na můj přehled
+                @(_homeUrl == PostLoginRedirect.TeamHome ? "Přejít na seznam akcí" : "Přejít na můj přehled")
             </a>
 
             @* On the public demo: the accounts of the other role, which may open this page; after the sign-in the visitor returns to it. *@
@@ -35,6 +38,9 @@
 @code {
     [Parameter]
     public AuthenticationState? AuthState { get; set; }
+
+    [Parameter]
+    public bool TeamMember { get; set; }
 
     private string? _homeUrl;
     private UserRole? _otherRole;
@@ -50,7 +56,8 @@
     protected override void OnParametersSet()
     {
         var role = AuthState?.User.FindFirst(ClaimTypes.Role)?.Value;
-        _homeUrl = GetHomeUrl(role);
+        _homeUrl = TeamMember || AuthState?.User.HasClaim(c => c.Type == "teamRole") == true
+            ? PostLoginRedirect.TeamHome : GetHomeUrl(role);
         _otherRole = role switch
         {
             "Organizer" => UserRole.Parent,

@@ -412,6 +412,126 @@ public class ApplicationLifecycleServiceStatusTests
         _campRepositoryMock.Verify(x => x.ExecuteWithCampLockAsync(It.IsAny<Guid>(), It.IsAny<Func<CampLockState, Task>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [TestCase(InvoiceStatus.Draft)]
+    [TestCase(InvoiceStatus.Issued)]
+    [TestCase(InvoiceStatus.Sent)]
+    [TestCase(InvoiceStatus.Overdue)]
+    public async Task UpdateApplicationStatusAsync_LeaderCannotCancelAnUnpaidInvoice(InvoiceStatus invoiceStatus)
+    {
+        var leaderId = Guid.NewGuid();
+        var camp = CreateCampWithOrganizer();
+        var fixture = new ApplicationLifecycleFixture(new TeamAccess(leaderId, camp.OrganizerId, TeamRole.Leader));
+        var application = TestEntities.Application(Guid.NewGuid(), camp, _parentUserId, ApplicationStatus.Approved, submittedAt: Now.AddHours(-1), withParent: true);
+        var invoice = CreateInvoice(application.Id, invoiceStatus);
+        fixture.ApplicationRepository.Setup(x => x.GetByIdWithCampAndOrganizerAsync(application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(application);
+        fixture.InvoiceRepository.Setup(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([invoice]);
+
+        var (response, error, status) = await fixture.Service.UpdateApplicationStatusAsync(
+            application.Id, leaderId, new UpdateApplicationStatusRequest { NewStatus = ApplicationStatus.Cancelled });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Is.EqualTo(403));
+            Assert.That(error, Is.EqualTo("Tuto změnu může provést pouze majitel organizace."));
+            Assert.That(response, Is.Null);
+            Assert.That(application.Status, Is.EqualTo(ApplicationStatus.Approved));
+            Assert.That(invoice.Status, Is.EqualTo(invoiceStatus));
+        });
+        fixture.ApplicationRepository.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        fixture.EmailQueue.Verify(x => x.PublishEmailAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestCase(InvoiceStatus.Paid)]
+    [TestCase(InvoiceStatus.PartiallyPaid)]
+    [TestCase(InvoiceStatus.Cancelled)]
+    public async Task UpdateApplicationStatusAsync_LeaderCanCancelWhenInvoiceWouldNotChange(InvoiceStatus invoiceStatus)
+    {
+        var leaderId = Guid.NewGuid();
+        var camp = CreateCampWithOrganizer();
+        var fixture = new ApplicationLifecycleFixture(new TeamAccess(leaderId, camp.OrganizerId, TeamRole.Leader));
+        var application = TestEntities.Application(Guid.NewGuid(), camp, _parentUserId, ApplicationStatus.Approved, submittedAt: Now.AddHours(-1), withParent: true);
+        var invoice = CreateInvoice(application.Id, invoiceStatus);
+        fixture.ApplicationRepository.Setup(x => x.GetByIdWithCampAndOrganizerAsync(application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(application);
+        fixture.InvoiceRepository.Setup(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([invoice]);
+
+        var (_, error, status) = await fixture.Service.UpdateApplicationStatusAsync(
+            application.Id, leaderId, new UpdateApplicationStatusRequest { NewStatus = ApplicationStatus.Cancelled });
+
+        Assert.That(status, Is.EqualTo(200), error);
+        Assert.That(application.Status, Is.EqualTo(ApplicationStatus.Cancelled));
+        Assert.That(invoice.Status, Is.EqualTo(invoiceStatus));
+    }
+
+    [Test]
+    public async Task UpdateApplicationStatusAsync_LeaderDoesNotCancelInvoiceCreatedAfterCheck()
+    {
+        var leaderId = Guid.NewGuid();
+        var camp = CreateCampWithOrganizer();
+        var fixture = new ApplicationLifecycleFixture(new TeamAccess(leaderId, camp.OrganizerId, TeamRole.Leader));
+        var application = TestEntities.Application(Guid.NewGuid(), camp, _parentUserId, ApplicationStatus.Approved, submittedAt: Now.AddHours(-1), withParent: true);
+        var invoice = CreateInvoice(application.Id, InvoiceStatus.Issued);
+        fixture.ApplicationRepository.Setup(x => x.GetByIdWithCampAndOrganizerAsync(application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(application);
+        fixture.InvoiceRepository.SetupSequence(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]).ReturnsAsync([invoice]);
+
+        var (_, error, status) = await fixture.Service.UpdateApplicationStatusAsync(
+            application.Id, leaderId, new UpdateApplicationStatusRequest { NewStatus = ApplicationStatus.Cancelled });
+
+        Assert.That(status, Is.EqualTo(200), error);
+        Assert.That(invoice.Status, Is.EqualTo(InvoiceStatus.Issued));
+        fixture.InvoiceRepository.Verify(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task UpdateApplicationStatusAsync_LeaderCanCancelApplicationWithRecordedPayment()
+    {
+        var leaderId = Guid.NewGuid();
+        var camp = CreateCampWithOrganizer();
+        var fixture = new ApplicationLifecycleFixture(new TeamAccess(leaderId, camp.OrganizerId, TeamRole.Leader));
+        var application = TestEntities.Application(Guid.NewGuid(), camp, _parentUserId, ApplicationStatus.Approved, submittedAt: Now.AddHours(-1), withParent: true);
+        var invoice = CreateInvoice(application.Id, InvoiceStatus.Sent);
+        invoice.PaidAmount = 100m;
+        fixture.ApplicationRepository.Setup(x => x.GetByIdWithCampAndOrganizerAsync(application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(application);
+        fixture.InvoiceRepository.Setup(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([invoice]);
+
+        var (_, error, status) = await fixture.Service.UpdateApplicationStatusAsync(
+            application.Id, leaderId, new UpdateApplicationStatusRequest { NewStatus = ApplicationStatus.Cancelled });
+
+        Assert.That(status, Is.EqualTo(200), error);
+        Assert.That(application.Status, Is.EqualTo(ApplicationStatus.Cancelled));
+        Assert.That(invoice.Status, Is.EqualTo(InvoiceStatus.Sent));
+    }
+
+    [Test]
+    public async Task BulkChangeStatusAsync_LeaderCannotCancelUnpaidInvoicesButCanCancelOtherApplications()
+    {
+        var leaderId = Guid.NewGuid();
+        var camp = CreateCampWithOrganizer();
+        var fixture = new ApplicationLifecycleFixture(new TeamAccess(leaderId, camp.OrganizerId, TeamRole.Leader));
+        var applications = Enumerable.Range(0, 2).Select(_ => TestEntities.Application(Guid.NewGuid(), camp, _parentUserId,
+            ApplicationStatus.Approved, submittedAt: Now.AddHours(-1), withParent: true)).ToList();
+        var ids = applications.Select(a => a.Id).ToList();
+        var invoice = CreateInvoice(ids[0], InvoiceStatus.Issued);
+        fixture.CampRepository.Setup(x => x.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync(camp);
+        fixture.ApplicationRepository.Setup(x => x.GetByIdsAndCampIdAsync(ids, _campId, It.IsAny<CancellationToken>())).ReturnsAsync(applications);
+        fixture.InvoiceRepository.Setup(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([invoice]);
+
+        var (response, error, status) = await fixture.Service.BulkChangeStatusAsync(_campId, leaderId, false,
+            new BulkStatusChangeRequest { ApplicationIds = ids, NewStatus = ApplicationStatus.Cancelled });
+
+        Assert.That(status, Is.EqualTo(200), error);
+        Assert.Multiple(() =>
+        {
+            Assert.That(response!.SuccessCount, Is.EqualTo(1));
+            Assert.That(response.Results.Single(r => r.ApplicationId == ids[0]).Success, Is.False);
+            Assert.That(response.Results.Single(r => r.ApplicationId == ids[0]).Error, Is.EqualTo("Tuto změnu může provést pouze majitel organizace."));
+            Assert.That(response.Results.Single(r => r.ApplicationId == ids[1]).Success, Is.True);
+            Assert.That(applications[0].Status, Is.EqualTo(ApplicationStatus.Approved));
+            Assert.That(applications[1].Status, Is.EqualTo(ApplicationStatus.Cancelled));
+            Assert.That(invoice.Status, Is.EqualTo(InvoiceStatus.Issued));
+        });
+    }
+
     private static Invoice CreateInvoice(Guid applicationId, InvoiceStatus status) => new()
     {
         Id = Guid.NewGuid(),

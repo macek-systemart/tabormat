@@ -12,6 +12,7 @@ namespace Tabormat.Application.Services;
 
 public class CustomFieldValueService : ICustomFieldValueService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly ICustomFieldRepository _customFieldRepository;
     private readonly ICustomFieldValueRepository _customFieldValueRepository;
@@ -25,8 +26,10 @@ public class CustomFieldValueService : ICustomFieldValueService
         ICustomFieldValueRepository customFieldValueRepository,
         IFileStorageService fileStorageService,
         IApplicationChangeLogService changeLog,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _customFieldRepository = customFieldRepository;
         _customFieldValueRepository = customFieldValueRepository;
@@ -173,7 +176,9 @@ public class CustomFieldValueService : ICustomFieldValueService
         Stream fileStream,
         long fileSizeBytes,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? draftProfileId = null,
+        bool draftOnly = false)
     {
         // Load application with camp
         var application = await _applicationRepository.GetByIdWithCampAsync(applicationId, cancellationToken);
@@ -188,6 +193,9 @@ public class CustomFieldValueService : ICustomFieldValueService
         {
             return (null, access.Error, access.StatusCode);
         }
+
+        if (application.DraftProfileId != draftProfileId || (draftOnly && application.SubmittedAt is not null))
+            return (null, ResourceAccess.DraftChanged, 409);
 
         // Load the custom field
         var customField = await _customFieldRepository.GetByIdAsync(customFieldId, cancellationToken);
@@ -246,14 +254,9 @@ public class CustomFieldValueService : ICustomFieldValueService
 
         // Get or create CustomFieldValue
         var existingValue = await _customFieldValueRepository.GetByApplicationAndFieldAsync(applicationId, customFieldId, cancellationToken);
+        var oldPath = existingValue?.FileValue;
         if (existingValue is not null)
         {
-            // Delete old file if it exists
-            if (!string.IsNullOrEmpty(existingValue.FileValue))
-            {
-                await _fileStorageService.DeleteFileAsync(existingValue.FileValue, cancellationToken);
-            }
-
             existingValue.FileValue = filePath;
             existingValue.UpdatedAt = now;
         }
@@ -272,7 +275,17 @@ public class CustomFieldValueService : ICustomFieldValueService
             existingValue = newValue;
         }
 
-        await _customFieldValueRepository.SaveChangesAsync(cancellationToken);
+        if (application.SubmittedAt is null) application.UpdatedAt = now;
+        try
+        {
+            await _customFieldValueRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await _fileStorageService.DeleteFileAsync(filePath, CancellationToken.None);
+            throw;
+        }
+        if (!string.IsNullOrEmpty(oldPath)) await _fileStorageService.DeleteFileAsync(oldPath, cancellationToken);
 
         var response = new UploadCustomFieldFileResponse
         {
@@ -301,7 +314,7 @@ public class CustomFieldValueService : ICustomFieldValueService
 
         // Same rule as the application document download: parent owner, organizer of the camp, admin
         // Neodeslaný draft vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Nemáte oprávnění stáhnout tento soubor.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team), "Nemáte oprávnění stáhnout tento soubor.");
         if (access.IsDenied)
         {
             return (null, null, null, access.Error, access.StatusCode);
@@ -338,7 +351,7 @@ public class CustomFieldValueService : ICustomFieldValueService
         }
 
         // Neodeslaný draft vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Nemáte oprávnění zobrazit tuto přihlášku.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team), "Nemáte oprávnění zobrazit tuto přihlášku.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -402,7 +415,7 @@ public class CustomFieldValueService : ICustomFieldValueService
         };
     }
 
-    private static string? ValidateFieldValue(CustomField field, object? value)
+    internal static string? ValidateFieldValue(CustomField field, object? value)
     {
         // Null/empty value is allowed (IsRequired is checked at submission time by ApplicationSubmissionValidator)
         if (value is null)

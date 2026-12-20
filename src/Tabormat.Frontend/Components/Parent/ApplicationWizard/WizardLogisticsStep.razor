@@ -12,7 +12,7 @@
         </p>
     </div>
 
-    <ApplicationLogisticsCard @ref="_card" ApplicationId="@ApplicationId" CampId="@CampId" />
+    <ApplicationLogisticsCard @ref="_card" ApplicationId="@ApplicationId" CampId="@CampId" DraftProfileId="@DraftProfileId" />
 </section>
 
 @code {
@@ -20,6 +20,8 @@
 
     [Parameter, EditorRequired]
     public Guid ApplicationId { get; set; }
+
+    [Parameter] public Guid? DraftProfileId { get; set; }
 
     [Parameter, EditorRequired]
     public Guid CampId { get; set; }

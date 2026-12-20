@@ -12,7 +12,7 @@ public record LoadCampEditFailureAction(string ErrorMessage);
 
 // Photo: after an upload only the PhotoUrl is refreshed – a full LoadCampEditSuccess would overwrite unsaved edits.
 public record RefreshCampEditPhotoAction(Guid CampId);
-public record SetEditCampPhotoUrlAction(string? PhotoUrl);
+public record SetEditCampPhotoUrlAction(string? PhotoUrl, CampMediaResponse? Media = null, Guid? CampId = null);
 
 // Update. The results carry the camp: a late answer after the organizer left for another camp form (which reset or loaded
 // the shared state) is dropped by the reducers (D-065).

@@ -58,7 +58,7 @@
     </aside>
 
     @* Main area *@
-    <main class="flex-1 flex flex-col overflow-hidden">
+    <main class="flex-1 flex flex-col overflow-hidden" inert="@_isSidebarOpen">
         <DemoBanner />
         @* Header *@
         @* Opaque, not sticky and without z-index or backdrop-blur: nothing scrolls under this header (the content has
@@ -98,8 +98,8 @@
            The browser brings in only the line with the caret of a textarea; wwwroot/js/tabormat.js then brings in
            the whole box when it fits between the top of the view and the reserved bottom. *@
         <div class="relative flex-1 overflow-y-auto scroll-smooth scroll-pb-36" data-app-scroll @ref="_scroller">
-            <div class="px-4 sm:px-6 md:px-10 py-6 sm:py-8 md:py-10 max-w-[1600px] mx-auto">
-                @if (AuthState.Value.IsStoreInitialized)
+            <div @key="AuthState.Value.TeamRole" class="px-4 sm:px-6 md:px-10 py-6 sm:py-8 md:py-10 max-w-[1600px] mx-auto">
+                @if (AuthState.Value.IsStoreInitialized && !RolePending)
                 {
                     @Body
                 }
@@ -165,12 +165,13 @@
 
     // Right after a reload the role comes with the user (AuthEffects): until then the menu would be the organizer's (the
     // default below) and an admin or a parent would see it swapped for their own, so it waits with placeholders.
-    private bool RolePending => !AuthState.Value.IsStoreInitialized && string.IsNullOrEmpty(AuthState.Value.Role);
+    private bool RolePending => string.IsNullOrEmpty(AuthState.Value.Role);
 
     // The badge of "Pošta" (D-101): only an organizer has a mailbox, and the number is shown once the server has told it.
-    private int? InboxUnreadCount => IsOrganizer && InboxState.Value.IsLoaded ? InboxState.Value.UnreadCount : null;
+    private int? InboxUnreadCount => HasMailbox && InboxState.Value.IsLoaded ? InboxState.Value.UnreadCount : null;
 
-    private bool IsOrganizer => string.Equals(AuthState.Value.Role, "Organizer", StringComparison.OrdinalIgnoreCase)
+    private bool HasMailbox => AuthState.Value.TeamRole is null
+        && string.Equals(AuthState.Value.Role, "Organizer", StringComparison.OrdinalIgnoreCase)
         && AuthState.Value.OrganizerId is { } id && id != Guid.Empty;
 
     private bool ContextPending => !AuthState.Value.IsStoreInitialized
@@ -178,6 +179,8 @@
 
     private Sidebar.SidebarRole CurrentSidebarRole => AuthState.Value.Role?.ToLowerInvariant() switch
     {
+        "organizer" when AuthState.Value.TeamRole == TeamRole.Leader => Sidebar.SidebarRole.Leader,
+        "organizer" when AuthState.Value.TeamRole is not null => Sidebar.SidebarRole.Viewer,
         "admin" => Sidebar.SidebarRole.Admin,
         "parent" => Sidebar.SidebarRole.Parent,
         _ => Sidebar.SidebarRole.Organizer
@@ -200,6 +203,7 @@
         ["create"] = "Vytvořit",
         ["edit"] = "Upravit",
         ["profile"] = "Profil",
+        ["team"] = "Tým",
         ["participants"] = "Účastníci",
         ["invoices"] = "Faktury",
         ["email-templates"] = "E-mailové šablony",
@@ -268,12 +272,7 @@
             ];
         }
 
-        // Strip query string to prevent it from contaminating segment parsing
-        var queryIndex = relativePath.IndexOf('?');
-        if (queryIndex >= 0)
-            relativePath = relativePath[..queryIndex];
-
-        var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var segments = CurrentPath().Split('/', StringSplitOptions.RemoveEmptyEntries);
 
         if (segments.Length < 2)
             return new List<Breadcrumb.BreadcrumbItem>();
@@ -381,7 +380,7 @@
     // when the organizer becomes known after a reload; the store skips the request while the last answer is fresh (no polling).
     private void RefreshInbox()
     {
-        if (IsOrganizer)
+        if (HasMailbox)
         {
             Dispatcher.Dispatch(new InboxUnreadCountRequestedAction());
         }

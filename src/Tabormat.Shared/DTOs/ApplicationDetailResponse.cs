@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Shared.DTOs;
@@ -19,6 +20,13 @@ public class ApplicationDetailResponse
     /// </summary>
     public bool RejectedFromWaitlist { get; set; }
     public DateTime? SubmittedAt { get; set; }
+
+    /// <summary>The linked profile of the parent's own unsubmitted draft, used to guard document writes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? DraftProfileId { get; set; }
+
+    /// <summary>Whether to offer the instructions tab. For a parent, any live submitted application of the event counts.</summary>
+    public bool CanReadParentInfo { get; set; }
 
     /// <summary>Why the organizer rejected the application; only while it is rejected (B-022, B-100).</summary>
     public string? RejectionReason { get; set; }

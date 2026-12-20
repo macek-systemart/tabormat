@@ -86,6 +86,44 @@ public class BulkEmailServiceTests
         return apps;
     }
 
+    [TestCase("parent0@example.com", true, 1)]
+    [TestCase(" PARENT0@EXAMPLE.COM ", true, 1)]
+    [TestCase("kontakt@example.com", false, 1)]
+    [TestCase("kontakt@example.com", true, 2)]
+    public async Task OrdinaryMail_SiblingsCountOnce_IndependentDeliveriesAndLogs(string contact, bool copy, int deliveries)
+    {
+        var apps = CreateBulkApplications(2);
+        apps[1].Parent = apps[0].Parent;
+        var ids = apps.Select(a => a.Id).ToList();
+        _campRepositoryMock.Setup(x => x.GetByIdWithOrganizerAsync(_campId, default)).ReturnsAsync(CreateCampWithOrganizer());
+        _applicationRepositoryMock.Setup(x => x.GetByIdsAndCampIdAsync(ids, _campId, default)).ReturnsAsync(apps);
+        _applicationRepositoryMock.Setup(x => x.GetParentMailPreferencesAsync(It.IsAny<List<Guid>>(), default))
+            .ReturnsAsync(new Dictionary<Guid, ParentMailPreference> { [_parentUserId] = new(contact, copy) });
+        var emails = new List<EmailMessage>();
+        _emailQueueServiceMock.Setup(x => x.PublishEmailAsync(It.IsAny<EmailMessage>(), default))
+            .Callback<EmailMessage, CancellationToken>((message, _) => emails.Add(message)).ReturnsAsync(true);
+        var logs = new List<ApplicationEmailLog>();
+        _applicationEmailLogRepositoryMock.Setup(x => x.AddAsync(It.IsAny<ApplicationEmailLog>(), default))
+            .Callback<ApplicationEmailLog, CancellationToken>((log, _) => logs.Add(log));
+        var request = new BulkEmailRequest { Subject = "Pokyny", Body = "Sraz", ApplicationIds = ids };
+        var (response, _, _) = await _applicationService.BulkSendEmailAsync(_campId, _organizerUserId, false, request,
+            [new EmailAttachment { FileName = "pokyny.pdf", ContentType = "application/pdf", Base64Content = "AQID" }]);
+
+        Assert.That(response!.RecipientCount, Is.EqualTo(1));
+        Assert.That(emails, Has.Count.EqualTo(deliveries));
+        Assert.That(emails[0].To, Is.EqualTo(AccountEmail.Normalize(contact)));
+        Assert.That(emails.All(e => e.To == e.ToName && e.Attachments.Single().FileName == "pokyny.pdf"), Is.True);
+        Assert.That(emails.Select(e => e.MessageId).Distinct().Count(), Is.EqualTo(deliveries));
+        Assert.That(logs, Has.Count.EqualTo(deliveries * 2));
+        Assert.That(logs.All(l => l.ThreadKey == emails[0].MessageId), Is.True);
+        if (deliveries == 2)
+        {
+            Assert.That(emails[1].To, Is.EqualTo("parent0@example.com"));
+            Assert.That(logs.Where(l => l.MailTarget == ParentMailTarget.AccountCopy).Select(l => l.ApplicationId), Is.EquivalentTo(ids));
+            Assert.That(logs.Where(l => l.MailTarget == ParentMailTarget.Contact).Select(l => l.ApplicationId), Is.EquivalentTo(ids));
+        }
+    }
+
     // ===== BulkSendEmailAsync tests =====
 
     [Test]

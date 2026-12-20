@@ -7,6 +7,7 @@ public interface IPdfGeneratorService
     byte[] GenerateInvoicePdf(InvoicePdfData data);
     byte[] GenerateCampPosterPdf(CampPosterPdfData data);
     byte[] GeneratePrintFormPdf(PrintFormPdfData data);
+    byte[] GenerateParentApplicationFormPdf(Tabormat.Shared.DTOs.ParentApplicationFormResponse data);
 
     /// <summary>The printed entry check of an event (D-141): the list for the door, or the originals to give back; carries only what <see cref="CheckInPdfData"/> holds.</summary>
     byte[] GenerateCheckInPdf(CheckInPdfData data);

@@ -38,7 +38,7 @@ public class DateOfBirthValidator : IDateOfBirthValidator
             return ValidationResult.Success();
         }
 
-        var age = CalculateAge(dateOfBirth, campStartDate);
+        var age = Age.At(DateOnly.FromDateTime(dateOfBirth), DateOnly.FromDateTime(campStartDate));
 
         if (minAge is not null && age < minAge.Value)
         {
@@ -51,15 +51,5 @@ public class DateOfBirthValidator : IDateOfBirthValidator
         }
 
         return ValidationResult.Success();
-    }
-
-    private static int CalculateAge(DateTime dateOfBirth, DateTime referenceDate)
-    {
-        var age = referenceDate.Year - dateOfBirth.Year;
-        if (dateOfBirth.Date > referenceDate.AddYears(-age))
-        {
-            age--;
-        }
-        return age;
     }
 }

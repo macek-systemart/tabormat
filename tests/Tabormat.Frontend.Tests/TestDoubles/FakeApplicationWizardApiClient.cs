@@ -32,6 +32,16 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
         Status = ApplicationStatus.New
     };
     public Exception? CreateApplicationException { get; set; }
+    public TaskCompletionSource? CreateGate { get; set; }
+    public TaskCompletionSource? ChildPutGate { get; set; }
+    public TaskCompletionSource? CustomFieldUploadGate { get; set; }
+    public TaskCompletionSource? SensitivePrefillGate { get; set; }
+
+    private static async Task<T> WaitForAsync<T>(TaskCompletionSource gate, T result)
+    {
+        await gate.Task;
+        return result;
+    }
 
     public UpsertChildInfoResponse ChildPutResult { get; set; } = new()
     {
@@ -115,6 +125,9 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
     public List<ReusableDocumentResponse> ReusableResult { get; set; } = new();
     public Exception? ReusableException { get; set; }
     public List<FindReusableDocumentsRequest> ReusableRequests { get; } = new();
+    public bool? LastUploadDraftOnly { get; private set; }
+    public bool? LastCustomFieldDraftOnly { get; private set; }
+    public bool? LastReuseDraftOnly { get; private set; }
     public Exception? ReuseException { get; set; }
     public List<(Guid ApplicationId, Guid RequiredDocumentId, Guid SourceDocumentId)> Reuses { get; } = new();
 
@@ -126,6 +139,7 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
 
     public override Task<UploadApplicationDocumentResponse> ReuseDocumentAsync(Guid applicationId, Guid requiredDocumentId, ReuseDocumentRequest body, CancellationToken ct = default)
     {
+        LastReuseDraftOnly = body.DraftOnly;
         ApiCallSequence.Add("ReusePOSTAsync");
         if (ReuseException is not null)
         {
@@ -148,6 +162,9 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
 
     /// <summary>When set, UploadDocumentAsync completes only together with this task (the upload keeps running).</summary>
     public TaskCompletionSource? DocumentUploadGate { get; set; }
+
+    public ParentProfileResponse ParentProfile { get; set; } = new();
+    public override Task<ParentProfileResponse> GetParentProfileAsync(CancellationToken cancellationToken = default) => Task.FromResult(ParentProfile);
 
     public CurrentUserResponse MeResult { get; set; } = new()
     {
@@ -284,7 +301,7 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
             throw CreateApplicationException;
         }
 
-        return Task.FromResult(CreateApplicationResult);
+        return CreateGate is null ? Task.FromResult(CreateApplicationResult) : WaitForAsync(CreateGate, CreateApplicationResult);
     }
 
     public override Task<UpsertChildInfoResponse> UpsertChildInfoAsync(Guid applicationId, UpsertChildInfoRequest body, CancellationToken ct = default)
@@ -297,7 +314,7 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
             throw ChildPutException;
         }
 
-        return Task.FromResult(ChildPutResult);
+        return ChildPutGate is null ? Task.FromResult(ChildPutResult) : WaitForAsync(ChildPutGate, ChildPutResult);
     }
 
     public override Task<UpsertGuardiansResponse> UpsertGuardiansAsync(Guid applicationId, UpsertGuardiansRequest body, CancellationToken ct = default)
@@ -329,8 +346,9 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
         return Task.FromResult(ConsentsPutResult);
     }
 
-    public override Task<UploadCustomFieldFileResponse> UploadCustomFieldFileAsync(Guid applicationId, Guid customFieldId, FileParameter file = null!, CancellationToken ct = default)
+    public override Task<UploadCustomFieldFileResponse> UploadCustomFieldFileAsync(Guid applicationId, Guid customFieldId, FileParameter file = null!, Guid? draftProfileId = null, bool? draftOnly = null, CancellationToken ct = default)
     {
+        LastCustomFieldDraftOnly = draftOnly;
         CustomFieldFileUploadCalled = true;
         ApiCallSequence.Add("FilePOSTAsync");
         using (var copy = new MemoryStream())
@@ -345,7 +363,7 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
             throw CustomFieldFileUploadException;
         }
 
-        return Task.FromResult(CustomFieldFileUploadResult);
+        return CustomFieldUploadGate is null ? Task.FromResult(CustomFieldFileUploadResult) : WaitForAsync(CustomFieldUploadGate, CustomFieldFileUploadResult);
     }
 
     public override Task<UpdateCustomFieldValuesResponse> UpdateCustomFieldValuesAsync(Guid applicationId, UpdateCustomFieldValuesRequest body, CancellationToken ct = default)
@@ -361,7 +379,7 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
         return Task.FromResult(CustomFieldsPutResult);
     }
 
-    public override Task<SubmitApplicationResponse> SubmitApplicationAsync(Guid applicationId, CancellationToken ct = default)
+    public override Task<SubmitApplicationResponse> SubmitApplicationAsync(Guid applicationId, Guid? confirmedChildProfileId = null, CancellationToken ct = default)
     {
         SubmitCalled = true;
         ApiCallSequence.Add("SubmitAsync");
@@ -374,8 +392,9 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
         return Task.FromResult(SubmitResult);
     }
 
-    public override Task<UploadApplicationDocumentResponse> UploadDocumentAsync(Guid applicationId, DateTimeOffset? issuedOn = null, Guid? requiredDocumentId = null, FileParameter file = null!, CancellationToken ct = default)
+    public override Task<UploadApplicationDocumentResponse> UploadDocumentAsync(Guid applicationId, DateTimeOffset? issuedOn = null, Guid? requiredDocumentId = null, FileParameter file = null!, Guid? draftProfileId = null, bool? draftOnly = null, CancellationToken ct = default)
     {
+        LastUploadDraftOnly = draftOnly;
         DocumentUploadCalled = true;
         LastDocumentApplicationId = applicationId;
         LastRequiredDocumentId = requiredDocumentId;
@@ -403,6 +422,14 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
     public Exception? MyApplicationsException { get; set; }
     /// <summary>The camp and the order the wizard asked for (null = not asked).</summary>
     public (Guid? CampId, string SortBy)? MyApplicationsQuery { get; private set; }
+    public MyChildrenResponse Children { get; set; } = new();
+    public ChildPrefillResponse Prefill { get; set; } = new();
+    public Exception? ChildrenException { get; set; }
+    public override Task<MyChildrenResponse> GetMyChildrenAsync(CancellationToken ct = default)
+        => ChildrenException is null ? Task.FromResult(Children) : Task.FromException<MyChildrenResponse>(ChildrenException);
+    public override Task<ChildPrefillResponse> GetChildPrefillAsync(Guid childProfileId, ChildPrefillRequest body, CancellationToken ct = default)
+        => body.IncludeSensitiveFromApplicationId is not null && SensitivePrefillGate is { } gate
+            ? WaitForAsync(gate, Prefill) : Task.FromResult(Prefill);
     public GetChildInfoResponse DraftChild { get; set; } = new();
     public GetGuardiansResponse DraftGuardians { get; set; } = new();
     public GetConsentsResponse DraftConsents { get; set; } = new();

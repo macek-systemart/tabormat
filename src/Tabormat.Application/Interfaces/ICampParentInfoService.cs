@@ -15,4 +15,13 @@ public interface ICampParentInfoService
     /// <summary>Sets the information of the event (its organizer only): cleaned by <c>EmailHtml.Sanitize</c>, at most 50 000 characters before and after, an empty text removes it.</summary>
     Task<(CampParentInfoResponse? Response, string? Error, int StatusCode)> UpdateAsync(
         Guid campId, Guid userId, bool isAdmin, UpdateCampParentInfoRequest request, CancellationToken cancellationToken = default);
+
+    Task<(CampParentInfoAttachmentResponse? Response, string? Error, int StatusCode)> UploadAttachmentAsync(
+        Guid campId, Guid userId, bool isAdmin, string fileName, Stream content, CancellationToken cancellationToken = default);
+
+    Task<(Stream? Content, string? FileName, string? ContentType, string? Error, int StatusCode)> DownloadAttachmentAsync(
+        Guid campId, Guid attachmentId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default);
+
+    Task<(string? Error, int StatusCode)> DeleteAttachmentAsync(
+        Guid campId, Guid attachmentId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default);
 }

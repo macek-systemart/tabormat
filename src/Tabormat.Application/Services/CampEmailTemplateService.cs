@@ -13,6 +13,7 @@ public class CampEmailTemplateService : ICampEmailTemplateService
     private static readonly HashSet<string> NonEditableTemplateCodes = new(StringComparer.OrdinalIgnoreCase)
     {
         "password-reset",
+        ITeamService.InvitationTemplate,
         // Account e-mails of the registration (D-059).
         "email-verification",
         "registration-existing-account",

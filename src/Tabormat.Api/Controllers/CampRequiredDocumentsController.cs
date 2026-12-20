@@ -25,6 +25,7 @@ public class CampRequiredDocumentsController : ControllerBase
         _currentUserService = currentUserService;
     }
 
+    [AllowTeam]
     [HttpPost("{campId}/required-documents")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat požadovaný dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -61,6 +62,7 @@ public class CampRequiredDocumentsController : ControllerBase
         return StatusCode(statusCode, response);
     }
 
+    [AllowTeam]
     [HttpGet("{campId}/required-documents")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Požadované dokumenty akce")]
     [Authorize]
@@ -85,6 +87,7 @@ public class CampRequiredDocumentsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpPut("{campId}/required-documents/{documentId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit požadovaný dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -122,6 +125,7 @@ public class CampRequiredDocumentsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpDelete("{campId}/required-documents/{documentId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat požadovaný dokument")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -154,6 +158,7 @@ public class CampRequiredDocumentsController : ControllerBase
     }
 
     /// <summary>How the event treats the documents of the parents: whether the parent is told by e-mail that a document arrived (D-139). The admin reads.</summary>
+    [AllowTeam]
     [HttpGet("{campId}/document-settings")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Zda rodič dostane e-mail o přijatém dokumentu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -175,6 +180,7 @@ public class CampRequiredDocumentsController : ControllerBase
     }
 
     /// <summary>Switches the confirmation of a received document on or off for the event (D-139). The admin does not write (D-050).</summary>
+    [AllowTeam]
     [HttpPut("{campId}/document-settings")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Nastavit e-mail o přijatém dokumentu")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

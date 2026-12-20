@@ -20,7 +20,13 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task DeleteOwnAccountAsync(DeleteAccountRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<RegistrationReadinessResponse> GetRegistrationReadinessAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<RegistrationReadinessResponse> GetNewCampRegistrationReadinessAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
-    public virtual Task<SubmitApplicationResponse> SubmitApplicationAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<SubmitApplicationResponse> SubmitApplicationAsync(Guid applicationId, Guid? confirmedChildProfileId = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<MyChildrenResponse> GetMyChildrenAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ChildProfileDto> CreateChildProfileAsync(ChildProfileDto body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ChildProfileDto> UpdateChildProfileAsync(Guid childProfileId, ChildProfileDto body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task DeleteChildProfileAsync(Guid childProfileId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ChildProfileDto> LinkChildApplicationAsync(Guid applicationId, LinkChildApplicationRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ChildPrefillResponse> GetChildPrefillAsync(Guid childProfileId, ChildPrefillRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task DeleteDraftAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<UpdateApplicationStatusResponse> UpdateApplicationStatusAsync(Guid applicationId, UpdateApplicationStatusRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CancelApplicationResponse> CancelApplicationAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
@@ -29,7 +35,7 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<WaitlistOfferAnswerResponse> AcceptWaitlistOfferAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<WaitlistOfferAnswerResponse> DeclineWaitlistOfferAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ICollection<ApplicationDocumentListItemResponse>> GetDocumentsAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
-    public virtual Task<UploadApplicationDocumentResponse> UploadDocumentAsync(Guid applicationId, DateTimeOffset? issuedOn = null, Guid? requiredDocumentId = null, FileParameter file = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<UploadApplicationDocumentResponse> UploadDocumentAsync(Guid applicationId, DateTimeOffset? issuedOn = null, Guid? requiredDocumentId = null, FileParameter file = null!, Guid? draftProfileId = null, bool? draftOnly = null, CancellationToken cancellationToken = default) => throw Unexpected();
     // The offers of documents of earlier applications are a convenience (D-140): a test that does not care gets none.
     public virtual Task<ICollection<ReusableDocumentResponse>> FindReusableDocumentsAsync(FindReusableDocumentsRequest body, CancellationToken cancellationToken = default) => Task.FromResult<ICollection<ReusableDocumentResponse>>([]);
     public virtual Task<ICollection<ReusableDocumentResponse>> GetReusableDocumentsOfApplicationAsync(Guid applicationId, CancellationToken cancellationToken = default) => Task.FromResult<ICollection<ReusableDocumentResponse>>([]);
@@ -49,11 +55,13 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<GetConsentsResponse> GetConsentsAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<UpsertConsentsResponse> UpsertConsentsAsync(Guid applicationId, UpsertConsentsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<GenerateInvoiceResponse> GenerateInvoiceAsync(Guid applicationId, GenerateInvoiceRequest body = null!, CancellationToken cancellationToken = default) => throw Unexpected();
-    public virtual Task<UploadCustomFieldFileResponse> UploadCustomFieldFileAsync(Guid applicationId, Guid customFieldId, FileParameter file = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<UploadCustomFieldFileResponse> UploadCustomFieldFileAsync(Guid applicationId, Guid customFieldId, FileParameter file = null!, Guid? draftProfileId = null, bool? draftOnly = null, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> GetCustomFieldFileAsync(Guid applicationId, Guid customFieldId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<GetApplicationCustomFieldValuesResponse> GetCustomFieldValuesAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<UpdateCustomFieldValuesResponse> UpdateCustomFieldValuesAsync(Guid applicationId, UpdateCustomFieldValuesRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ICollection<ApplicationEmailLogResponse>> GetApplicationEmailsAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ParentApplicationFormResponse> GetParentApplicationFormAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<FileResponse> GetParentApplicationFormPdfAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> GetPrintFormAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ApplicationDetailResponse> GetApplicationDetailAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<MessageResponse> RegisterAsync(RegisterRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
@@ -72,16 +80,32 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<MessageResponse> RevokeTokenAsync(RevokeTokenRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<BackupOverviewResponse> GetBackupOverviewAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<BackupDownloadLinkResponse> CreateBackupDownloadLinkAsync(CreateBackupDownloadLinkRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<TeamResponse> GetTeamAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task InviteTeamMemberAsync(InviteTeamMemberRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task CancelTeamInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task ChangeTeamRoleAsync(Guid memberId, ChangeTeamRoleRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task RemoveTeamMemberAsync(Guid memberId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<TeamInvitationStatusResponse> ValidateTeamInvitationAsync(ValidateTeamInvitationRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task AcceptTeamInvitationAsync(AcceptTeamInvitationRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ICollection<ApiKeyResponse>> ListApiKeysAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CreateApiKeyResponse> CreateApiKeyAsync(CreateApiKeyRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task RevokeApiKeyAsync(Guid keyId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<PaginatedResponseOfPublicCampListItemResponse> GetPublicCampsAsync(string search = null!, int? minAge = null, int? maxAge = null, DateTimeOffset? dateFrom = null, DateTimeOffset? dateTo = null, string location = null!, int? page = null, int? pageSize = null, string sortBy = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<PaginatedResponseOfPublicCampListItemResponse> GetMyCatalogCampsAsync(bool? reserved = null, string search = null!, int? minAge = null, int? maxAge = null, DateTimeOffset? dateFrom = null, DateTimeOffset? dateTo = null, string location = null!, int? page = null, int? pageSize = null, string sortBy = null!, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CreateCampResponse> CreateCampAsync(CreateCampRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CampDetailResponse> GetCampDetailAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<UpdateCampResponse> UpdateCampAsync(Guid campId, UpdateCampRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task DeleteCampAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ToggleRegistrationResponse> ToggleRegistrationAsync(Guid campId, ToggleRegistrationRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<UploadCampPhotoResponse> UploadPhotoAsync(Guid campId, FileParameter file = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<FileResponse> GetGalleryPhotoAsync(Guid campId, Guid photoId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampMediaResponse> ReplaceGalleryPhotoAsync(Guid campId, Guid photoId, FileParameter file = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampMediaResponse> RemoveGalleryPhotoAsync(Guid campId, Guid photoId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<FileResponse> GetCustomPosterAsync(Guid campId, bool? download = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampMediaResponse> UploadCustomPosterAsync(Guid campId, FileParameter file = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampMediaResponse> RemoveCustomPosterAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampMediaResponse> AddGalleryPhotoAsync(Guid campId, FileParameter file = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampMediaResponse> SetGalleryCoverAsync(Guid campId, Guid photoId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> GetPhotoAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> DownloadCampPosterAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<PaginatedResponseOfParticipantListItemResponse> GetParticipantsAsync(Guid campId, string status = null!, DateTimeOffset? submittedFrom = null, DateTimeOffset? submittedTo = null, int? minAge = null, int? maxAge = null, bool? isPaid = null, int? page = null, int? pageSize = null, string sortBy = null!, CancellationToken cancellationToken = default) => throw Unexpected();
@@ -197,6 +221,9 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<ICollection<McpGrantResponse>> ListMcpGrantsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task DisconnectMcpGrantAsync(Guid grantId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CampParentInfoResponse> GetParentInfoAsync(Guid campId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<CampParentInfoAttachmentResponse> UploadParentInfoAttachmentAsync(Guid campId, FileParameter? file = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<FileResponse> DownloadParentInfoAttachmentAsync(Guid campId, Guid attachmentId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task DeleteParentInfoAttachmentAsync(Guid campId, Guid attachmentId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<CampParentInfoResponse> UpdateParentInfoAsync(Guid campId, UpdateCampParentInfoRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     // The pages of the settings AI assistants propose changes to show a strip of the waiting proposals that loads for itself (D-123): a test that is not about it gets none.
     public virtual Task<ICollection<McpProposalResponse>> ListMcpProposalsAsync(McpProposalStatus? status = null, string kind = null!, Guid? targetId = null, CancellationToken cancellationToken = default) =>
@@ -250,6 +277,11 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<SignInSettingsResponse> GetSignInSettingsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<SignInSettingsResponse> UpdateSignInSettingsAsync(UpdateSignInSettingsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<SignInSettingsResponse> TurnOffGoogleSignInAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ParentProfileResponse> GetParentProfileAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task UpdateParentProfileAsync(ParentProfileRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task SendParentContactCodeAsync(ParentContactCodeRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task SetParentContactEmailAsync(ParentContactRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task RemoveParentContactEmailAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<SignInMethodsResponse> GetSignInMethodsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ChangePasswordResponse> SetPasswordAsync(SetPasswordRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<GoogleSignInStartResponse> StartGoogleLinkAsync(CancellationToken cancellationToken = default) => throw Unexpected();

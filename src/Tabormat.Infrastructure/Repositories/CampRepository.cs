@@ -19,6 +19,23 @@ public class CampRepository : ICampRepository
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    public Task LoadPhotosAsync(Camp camp, CancellationToken cancellationToken) =>
+        _context.Entry(camp).Collection(c => c.Photos).LoadAsync(cancellationToken);
+
+    // Only read the current cover, poster and photo count AFTER taking the lock. Return only after commit:
+    // the caller can then discard the previous file, or the new file if the transaction failed.
+    public async Task ExecuteWithMediaLockAsync(Guid campId, Func<Camp?, Task> action, CancellationToken cancellationToken)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"Camps\" WHERE \"Id\" = {campId} FOR UPDATE", cancellationToken);
+        var camp = await GetByIdWithOrganizerAsync(campId, cancellationToken);
+        if (camp is not null)
+            await LoadPhotosAsync(camp, cancellationToken);
+        await action(camp);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<Camp?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.Camps
@@ -31,6 +48,16 @@ public class CampRepository : ICampRepository
             .Include(c => c.Organizer)
             .FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null, cancellationToken);
     }
+
+    public Task<List<CampParentInfoAttachment>> GetParentInfoAttachmentsAsync(Guid campId, CancellationToken cancellationToken = default) =>
+        _context.CampParentInfoAttachments.AsNoTracking().Where(f => f.CampId == campId)
+            .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).ToListAsync(cancellationToken);
+
+    public Task<CampParentInfoAttachment?> GetParentInfoAttachmentAsync(Guid campId, Guid attachmentId, CancellationToken cancellationToken = default) =>
+        _context.CampParentInfoAttachments.SingleOrDefaultAsync(f => f.CampId == campId && f.Id == attachmentId, cancellationToken);
+
+    public void AddParentInfoAttachment(CampParentInfoAttachment attachment) => _context.CampParentInfoAttachments.Add(attachment);
+    public void RemoveParentInfoAttachment(CampParentInfoAttachment attachment) => _context.CampParentInfoAttachments.Remove(attachment);
 
     public async Task<(List<Camp> Items, int TotalCount)> GetByOrganizerIdAsync(
         Guid organizerId, int page, int pageSize, string sortBy, CancellationToken cancellationToken = default)
@@ -236,13 +263,35 @@ public class CampRepository : ICampRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<(List<Camp> Items, int TotalCount)> GetPublicCampsAsync(
+    public Task<(List<Camp> Items, int TotalCount)> GetPublicCampsAsync(
         string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
-        int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken = default)
+        int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken = default) =>
+        GetCatalogCampsAsync(null, false, search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy, organizerId, cancellationToken);
+
+    public Task<(List<Camp> Items, int TotalCount)> GetParentCampsAsync(
+        Guid parentId, bool reserved, string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
+        int page, int pageSize, string sortBy, CancellationToken cancellationToken = default) =>
+        GetCatalogCampsAsync(parentId, reserved, search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy, null, cancellationToken);
+
+    private async Task<(List<Camp> Items, int TotalCount)> GetCatalogCampsAsync(
+        Guid? parentId, bool reserved, string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
+        int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken)
     {
-        var query = _context.Camps
-            .Include(c => c.Organizer)
-            .Where(c => c.DeletedAt == null && c.IsRegistrationOpen);
+        var query = _context.Camps.Include(c => c.Organizer).Where(c => c.DeletedAt == null);
+        if (parentId is { } parent)
+        {
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            query = reserved
+                ? query.Where(c => _context.WaitlistOffers.Any(o => o.Application.CampId == c.Id && o.Application.ParentId == parent &&
+                    o.Application.SubmittedAt != null && o.Application.Status == ApplicationStatus.Waitlisted &&
+                    o.Status == WaitlistOfferStatus.Pending && o.ExpiresAt > now))
+                : query.Where(c => _context.Applications.Any(a => a.CampId == c.Id && a.ParentId == parent && a.SubmittedAt != null &&
+                    (a.Status == ApplicationStatus.New || a.Status == ApplicationStatus.PendingCompletion || a.Status == ApplicationStatus.Approved)));
+        }
+        else
+        {
+            query = query.Where(c => c.IsRegistrationOpen);
+        }
 
         if (organizerId is { } id)
         {
