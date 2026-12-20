@@ -12,7 +12,8 @@ public class ApplicationEditService(
     ICampRepository camps,
     ICustomFieldRepository customFields,
     IChildInfoRepository children,
-    TimeProvider time) : IApplicationEditService
+    TimeProvider time,
+    TeamAccess? team = null) : IApplicationEditService
 {
     public const string CampNotFound = "Akce nenalezena.";
 
@@ -27,7 +28,7 @@ public class ApplicationEditService(
             return (null, "Přihláška nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Přístup odepřen.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, team), "Přístup odepřen.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -58,7 +59,7 @@ public class ApplicationEditService(
             return (null, CampNotFound, 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, team), AccessIntent.Read);
         return access.IsDenied ? (null, access.Error, access.StatusCode) : (Map(camp), null, 200);
     }
 
@@ -71,7 +72,7 @@ public class ApplicationEditService(
             return (null, CampNotFound, 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

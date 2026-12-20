@@ -89,7 +89,7 @@
                             <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
                                 @if (AuthState.Value.IsAuthenticated)
                                 {
-                                    <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role)" class="inline-flex items-center min-h-11 text-sm font-medium text-link hover:underline">Zpět do aplikace</a>
+                                    <a href="@PostLoginRedirect.HomeFor(AuthState.Value.Role, AuthState.Value.TeamRole)" class="inline-flex items-center min-h-11 text-sm font-medium text-link hover:underline">Zpět do aplikace</a>
                                 }
                                 else
                                 {

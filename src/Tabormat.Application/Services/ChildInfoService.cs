@@ -12,6 +12,7 @@ namespace Tabormat.Application.Services;
 
 public class ChildInfoService : IChildInfoService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly IChildInfoRepository _childInfoRepository;
     private readonly IHealthInsuranceCompanyRepository _healthInsuranceCompanyRepository;
@@ -19,6 +20,7 @@ public class ChildInfoService : IChildInfoService
     private readonly IDateOfBirthValidator _dateOfBirthValidator;
     private readonly IBirthNumberValidator _birthNumberValidator;
     private readonly IApplicationChangeLogService _changeLog;
+    private readonly IChildProfileService _profiles;
     private readonly TimeProvider _timeProvider;
 
     public ChildInfoService(
@@ -29,8 +31,11 @@ public class ChildInfoService : IChildInfoService
         IDateOfBirthValidator dateOfBirthValidator,
         IBirthNumberValidator birthNumberValidator,
         IApplicationChangeLogService changeLog,
-        TimeProvider timeProvider)
+        IChildProfileService profiles,
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _childInfoRepository = childInfoRepository;
         _healthInsuranceCompanyRepository = healthInsuranceCompanyRepository;
@@ -38,6 +43,7 @@ public class ChildInfoService : IChildInfoService
         _dateOfBirthValidator = dateOfBirthValidator;
         _birthNumberValidator = birthNumberValidator;
         _changeLog = changeLog;
+        _profiles = profiles;
         _timeProvider = timeProvider;
     }
 
@@ -108,6 +114,10 @@ public class ChildInfoService : IChildInfoService
         {
             validationResult.Merge(_birthNumberValidator.ValidateBirthNumber(birthNumber!));
         }
+        else if (birthNumber?.Length > 20)
+        {
+            validationResult.AddError("Rodné číslo je příliš dlouhé.");
+        }
 
         DateTime? dateOfBirth;
         if (modes.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
@@ -166,8 +176,16 @@ public class ChildInfoService : IChildInfoService
             return (null, string.Join(" ", validationResult.Errors), 400);
         }
 
-        // Get or create ChildInfo
+        if (application.DraftProfileId is not null && request.Profile?.ChildProfileId != application.DraftProfileId)
+            return (null, ResourceAccess.DraftChanged, 409);
+        if (request.Profile is { } profile)
+        {
+            var link = await _profiles.PrepareDraftAsync(application, childInfo is not null, profile, cancellationToken);
+            if (link.IsDenied) return (null, link.Error, link.StatusCode);
+        }
+
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+        if (application.SubmittedAt is null) application.UpdatedAt = now;
 
         if (childInfo is null)
         {
@@ -411,7 +429,7 @@ public class ChildInfoService : IChildInfoService
             return (null, "Přihláška nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Nemáte oprávnění zobrazit tuto přihlášku.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team), "Nemáte oprávnění zobrazit tuto přihlášku.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

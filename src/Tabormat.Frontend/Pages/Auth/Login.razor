@@ -275,7 +275,7 @@ else
             : "Zadejte své přihlašovací údaje";
 
     // A return URL that is a visitor-only page (login itself, registration ...) is ignored: the user would stay on it.
-    private string GetRedirectUrl(AuthState state) => PostLoginRedirect.TargetFor(state.Role, ReturnUrl);
+    private string GetRedirectUrl(AuthState state) => PostLoginRedirect.TargetFor(state.Role, ReturnUrl, state.TeamRole);
 
     private string GetRegisterUrl() => WithReturnUrl("/auth/register");
 

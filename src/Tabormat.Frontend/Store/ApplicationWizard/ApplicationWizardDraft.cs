@@ -20,7 +20,9 @@ public static class ApplicationWizardDraft
         GetGuardiansResponse Guardians,
         GetConsentsResponse Consents,
         IReadOnlyList<ApplicationCustomFieldValueItem> Answers,
-        IReadOnlyList<ApplicationDocumentListItemResponse> Documents);
+        IReadOnlyList<ApplicationDocumentListItemResponse> Documents,
+        ChildProfileSelection? Profile = null,
+        long? DraftVersion = null);
 
     /// <summary>An application the parent has not sent yet and can continue (a cancelled draft is closed).</summary>
     public static bool IsOpenDraft(ParentApplicationListItemResponse application)
@@ -60,6 +62,9 @@ public static class ApplicationWizardDraft
         {
             CurrentStep = 0,
             DraftApplicationId = draft.ApplicationId,
+            DraftVersion = draft.DraftVersion,
+            Profile = draft.Profile,
+            HasSavedChild = !string.IsNullOrWhiteSpace(child.FirstName) || !string.IsNullOrWhiteSpace(child.LastName),
 
             FirstName = child.FirstName ?? string.Empty,
             LastName = child.LastName ?? string.Empty,
@@ -69,6 +74,7 @@ public static class ApplicationWizardDraft
             SavedNationality = child.Nationality,
             BirthNumber = child.BirthNumber,
             HealthInsuranceCompanyId = child.HealthInsuranceCompany?.Id,
+            HealthInsuranceCompanyOther = child.HealthInsuranceCompanyOther,
             HealthRestrictions = child.HealthRestrictions,
 
             PrimaryGuardianFirstName = primary?.FirstName ?? string.Empty,
@@ -122,7 +128,7 @@ public static class ApplicationWizardDraft
     };
 
     // A File answer is on the server already: the wizard shows its name and does not upload it again.
-    private static ApplicationWizardCustomFieldValue Answer(ApplicationCustomFieldValueItem answer, CustomFieldType fieldType)
+    internal static ApplicationWizardCustomFieldValue Answer(ApplicationCustomFieldValueItem answer, CustomFieldType fieldType)
         => new(
             CustomFieldId: answer.CustomFieldId,
             FieldType: fieldType,

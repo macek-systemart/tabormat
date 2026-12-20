@@ -20,6 +20,16 @@ public class ApplicationWizardRequestsTests
         Assert.That(request.Nationality, Is.EqualTo(code));
     }
 
+    [Test]
+    public void ChildInfo_SendsOtherInsuranceUnlessHidden()
+    {
+        var state = new ApplicationWizardState { HealthInsuranceCompanyOther = "Zahraniční pojišťovna" };
+        var hidden = ApplicationFieldModes.FromResponse(Modes((ApplicationFieldCatalog.ChildInsurance, ApplicationFieldMode.Hidden)));
+
+        Assert.That(ApplicationWizardRequests.ChildInfo(state, Defaults).HealthInsuranceCompanyOther, Is.EqualTo("Zahraniční pojišťovna"));
+        Assert.That(ApplicationWizardRequests.ChildInfo(state, hidden).HealthInsuranceCompanyOther, Is.Null);
+    }
+
     // The relationship is a choice of the parent: without one the request says so and does not make up „Jiný“.
     [TestCase(null)]
     [TestCase(Relationship.Mother)]

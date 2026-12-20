@@ -71,6 +71,7 @@ export default defineConfig({
               label: 'Pořadatel',
               items: [
                 { label: 'Přehled', link: '/dokumentace/poradatel/prehled/' },
+                { label: 'Tým', link: '/dokumentace/poradatel/tym/' },
                 { label: 'Založení a úprava akce', link: '/dokumentace/poradatel/akce/' },
                 { label: 'Pole přihlášky', link: '/dokumentace/poradatel/pole-prihlasky/' },
                 { label: 'Detail akce', link: '/dokumentace/poradatel/detail-akce/' },

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { registerParent } from '../../support/api';
 import { uniqueEmail } from '../../support/env';
 import { continueWithGoogle, googleSubject } from '../../support/google';
+import { waitForMail } from '../../support/mailpit';
 import { shot } from '../../support/manual';
 import { onPicture, openMain, SAMPLE } from '../../support/manualMain';
 import { blur } from '../../support/manualOrganizer';
@@ -12,6 +13,37 @@ import { waitForAppReady } from '../../support/ready';
 // Google je tam zapnutý klientem falešného Googlu (global-setup) a klíč dělá virtuální autentizátor prohlížeče.
 
 const METHODS = '[data-sign-in-methods]';
+
+test('účet: profil rodiče a kopie zpráv na účet', async ({ page, request }) => {
+  const parent = await registerParent(request);
+  const contact = uniqueEmail('kontakt');
+  await openMain(page, '/auth/change-password', parent);
+  const profile = page.locator('[data-parent-profile]');
+  await profile.getByLabel('Jméno', { exact: true }).fill('Jana');
+  await profile.getByLabel('Příjmení').fill('Svobodová');
+  await profile.getByLabel('Telefon').fill('+420 000 111 222');
+  await profile.getByLabel('Adresa').fill('Lesní 18, Jihlava');
+  await profile.getByLabel('Vztah k dítěti').selectOption('Mother');
+  const prefill = profile.getByLabel('Automaticky vyplnit jako zákonného zástupce');
+  await prefill.check();
+  await blur(page);
+  await shot(page, 'ucet-profil', { of: profile, mark: profile.locator('[data-save-profile]') });
+
+  const settings = page.locator('[data-parent-mail]');
+  await settings.locator('[data-change-contact]').click();
+  await settings.getByLabel(/^Nový kontaktní e-mail/).fill(contact);
+  await settings.getByRole('button', { name: 'Poslat ověřovací kód' }).click();
+  const mail = await waitForMail(request, contact, 'Ověřte kontaktní e-mail');
+  const code = /\b[0-9]{6}\b/.exec(mail.Text || mail.HTML)?.[0];
+  expect(code).toBeTruthy();
+  await settings.getByLabel(/^Ověřovací kód/).fill(code!);
+  await settings.getByRole('button', { name: 'Ověřit a nastavit adresu' }).click();
+  const copy = settings.getByLabel('Posílat kopie i na přihlašovací e-mail');
+  await copy.check();
+  await blur(page);
+  await onPicture(page, { [parent.email]: SAMPLE.parent, [contact]: 'rodina@tabormat.test' });
+  await shot(page, 'ucet-kopie', { of: settings, mark: copy });
+});
 
 test('účet: Google a přístupový klíč v Přihlašovacích metodách', async ({ page, request }) => {
   const parent = await registerParent(request);

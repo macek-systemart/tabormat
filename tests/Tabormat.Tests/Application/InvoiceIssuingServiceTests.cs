@@ -44,6 +44,8 @@ public class InvoiceIssuingServiceTests
     public void SetUp()
     {
         _mockApplicationRepo = new Mock<IApplicationRepository>();
+        _mockApplicationRepo.Setup(r => r.GetCurrentStatusAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApplicationStatus.Approved);
         _mockInvoiceRepo = new Mock<IInvoiceRepository>();
         _mockFileStorage = new Mock<IFileStorageService>();
         _mockEmailQueue = new Mock<IEmailQueueService>();
@@ -62,6 +64,7 @@ public class InvoiceIssuingServiceTests
             new InvoiceNumberAllocator(_mockInvoiceRepo.Object),
             _mockBillingRepo.Object,
             _mockCampRepo.Object,
+            new PassThroughUnitOfWork(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<InvoiceIssuingService>.Instance,
             clock);
 
@@ -400,6 +403,24 @@ public class InvoiceIssuingServiceTests
         AssertNothingUploaded();
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Issuing_ApplicationCancelledAfterItWasTracked_StoresNothing(bool upload)
+    {
+        SetupValidUploadScenario();
+        _mockApplicationRepo.Setup(r => r.GetCurrentStatusAsync(_applicationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApplicationStatus.Cancelled);
+
+        var status = upload
+            ? (await UploadAsync()).StatusCode
+            : (await _service.GenerateInvoiceForApplicationAsync(_applicationId, _organizerUserId, false)).StatusCode;
+
+        Assert.That(status, Is.EqualTo(400));
+        AssertNothingUploaded();
+        _mockInvoiceGenerator.Verify(g => g.GenerateInvoiceAsync(It.IsAny<Guid>(), It.IsAny<DateTime?>(),
+            It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [TestCase("invoice.docx")]
     [TestCase("invoice.jpg")]
     [TestCase("invoice.pdf.exe")]
@@ -679,7 +700,8 @@ public class InvoiceIssuingServiceTests
         _mockInvoiceGenerator.Verify(
             s => s.GenerateInvoiceAsync(_applicationId, It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
             Times.Once);
-        _mockInvoiceRepo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _mockInvoiceRepo.Verify(r => r.GetByIdWithApplicationAsync(invoiceId, It.IsAny<CancellationToken>()), Times.Never);
+        _mockInvoiceRepo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         _mockEmailQueue.Verify(e => e.PublishEmailAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -1775,7 +1797,7 @@ public class InvoiceIssuingServiceTests
     }
 
     [Test]
-    public async Task GenerateBulkInvoicesAsync_SetsStatusToIssued()
+    public async Task GenerateBulkInvoicesAsync_ReturnsTheIssuedInvoiceWithoutSavingItAgain()
     {
         // Arrange
         _mockCampRepo
@@ -1793,10 +1815,10 @@ public class InvoiceIssuingServiceTests
             _campId, _organizerUserId, false, request);
 
         // Assert
-        Assert.That(response, Is.Not.Null);
-        _mockInvoiceRepo.Verify(
-            r => r.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.AtLeastOnce);
+        Assert.That(response!.SuccessCount, Is.EqualTo(1));
+        Assert.That(response.Results.Single().InvoiceId, Is.EqualTo(invId));
+        _mockInvoiceRepo.Verify(r => r.GetByIdWithApplicationAsync(invId, It.IsAny<CancellationToken>()), Times.Never);
+        _mockInvoiceRepo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]

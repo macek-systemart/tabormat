@@ -39,6 +39,10 @@
                 <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4"
                          data-custom-field-id="@customField.Id"
                          data-custom-field-type="@customField.FieldType">
+                    @if (WizardState.Value.ImportedAnswers.Contains(customField.Id))
+                    {
+                        <p class="text-sm font-semibold text-status-info-text">Převzato z propojené přihlášky</p>
+                    }
                     @* The organizer's field name is the input's own label (accessible name, asterisk when required);
                        only fields made of several controls get a heading that names the group. *@
                     @if (IsCustomFieldGroup(customField))

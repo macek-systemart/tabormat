@@ -1,7 +1,7 @@
 using Bunit;
 using Fluxor;
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Components.Special;
 using Tabormat.Frontend.Pages.Organizer;
 using Tabormat.Frontend.Services;
@@ -32,7 +32,8 @@ public class LoadingSkeletonCoverageTests
         _ctx.Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>(new AuthState { OrganizerId = Guid.NewGuid() }));
         _ctx.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
         _ctx.Services.AddSingleton<INotificationService>(new FakeNotificationService());
-        _ctx.Services.AddSingleton<IFileUploadService>(new NoUploads());
+        _ctx.Services.AddSingleton<ITabormatApiClient, FakeTabormatApiClientBase>();
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
         _ctx.Services.AddSingleton<IActionSubscriber>(new FakeActionSubscriber());
         _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
         _ctx.Services.AddSingleton<TimeProvider>(TestClock.InPrague());
@@ -73,14 +74,5 @@ public class LoadingSkeletonCoverageTests
             Assert.That(cut.FindComponents<LoadingSkeleton>(), Is.Empty);
             Assert.That(cut.Find("input[type='text']").GetAttribute("value"), Is.EqualTo("Letní tábor Sázava"));
         });
-    }
-
-    private sealed class NoUploads : IFileUploadService
-    {
-        public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, IBrowserFile file) => throw new NotSupportedException();
-        public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, byte[] data, string fileName, string contentType) => throw new NotSupportedException();
-        public Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, IBrowserFile file) => throw new NotSupportedException();
-        public Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, byte[] data, string fileName, string contentType) => throw new NotSupportedException();
-        public string? ValidateFile(IBrowserFile file, FileUploadType uploadType) => throw new NotSupportedException();
     }
 }

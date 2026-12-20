@@ -73,7 +73,7 @@
                            ValueChanged="OnBirthNumberChanged"
                            HelperText="@GetBirthNumberHelperText()"
                            Required="@IsBirthNumberRequired()"
-                           MaxLength="11"
+                           MaxLength="@(ApplicationFieldRules.IsCzech(Nationality) ? 11 : 20)"
                            ErrorMessage="@GetValidationError("BirthNumber")" />
             </div>
         }
@@ -81,7 +81,7 @@
         @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
         {
             <DatePicker Label="Datum narození"
-                        Value="@WizardState.Value.DateOfBirth"
+                        Value="@ApplicationWizardFields.DateOfBirth(WizardState.Value, Fields)"
                         ValueChanged="OnDateOfBirthChanged"
                         Max="@MaxBirthDate"
                         Required="@(IsRequired(ApplicationFieldCatalog.ChildDateOfBirth) && !IsDateOfBirthReadOnly())"
@@ -90,15 +90,26 @@
                         ErrorMessage="@GetValidationError("DateOfBirth")" />
         }
 
+        @if (AgeAtCampStart is { } age)
+        {
+            <p class="text-sm text-text-secondary" data-child-age>Věk v první den @(Wizard.EventGenitive): @CzechPlural.Years(age)</p>
+        }
+
         @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildInsurance))
         {
             <Select Label="Zdravotní pojišťovna"
                     Placeholder="@OptionalSelect.Placeholder(IsRequired(ApplicationFieldCatalog.ChildInsurance), "Vyberte pojišťovnu")"
                     Value="@GetInsuranceValue()"
                     ValueChanged="OnHealthInsuranceChanged"
-                    Options="OptionalSelect.Options(IsRequired(ApplicationFieldCatalog.ChildInsurance), Wizard.HealthInsuranceOptions)"
+                    Options="OptionalSelect.Options(IsRequired(ApplicationFieldCatalog.ChildInsurance), InsuranceOptions)"
                     Required="@IsRequired(ApplicationFieldCatalog.ChildInsurance)"
                     ErrorMessage="@GetValidationError("HealthInsuranceCompanyId")" />
+            @if (WizardState.Value.HealthInsuranceCompanyOther is not null)
+            {
+                <TextInput Label="Název jiné pojišťovny" Value="@WizardState.Value.HealthInsuranceCompanyOther"
+                           ValueChanged="OnOtherInsuranceChanged" MaxLength="100"
+                           Required="true" ErrorMessage="@GetValidationError("HealthInsuranceCompanyOther")" />
+            }
         }
 
         @if (!Fields.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions))
@@ -132,6 +143,25 @@
 
     private DateOnly MaxBirthDate => CalendarDate.TodayDate(TimeProvider).AddDays(-1);
 
+    private const string OtherInsurance = "other";
+
+    private List<Select.SelectOption> InsuranceOptions => [.. Wizard.HealthInsuranceOptions, new(OtherInsurance, "Jiná pojišťovna")];
+
+    private int? AgeAtCampStart
+    {
+        get
+        {
+            var birth = ApplicationWizardFields.DateOfBirth(WizardState.Value, Fields);
+            if (birth is not { } date || date > MaxBirthDate || Wizard.Camp is null)
+            {
+                return null;
+            }
+
+            var start = DateOnly.FromDateTime(Wizard.Camp.StartDate);
+            return date <= start ? Age.At(date, start) : null;
+        }
+    }
+
     private static readonly List<Select.SelectOption> _genderOptions = new Gender[] { Gender.Female, Gender.Male, Gender.Other }
         .Select(gender => new Select.SelectOption(gender.ToString(), CzechLabels.ForGender(gender)!))
         .ToList();
@@ -163,12 +193,22 @@
     private async Task OnNationalityChanged(string? value)
     {
         var nationality = string.IsNullOrWhiteSpace(value) ? "CZ" : value;
+        var hadDerivedDate = ApplicationFieldRules.DerivesDateOfBirth(Fields, Nationality, WizardState.Value.BirthNumber);
         await OnFieldChange.InvokeAsync(new SetChildNationalityAction(nationality));
 
-        // When switching away from CZ, clear birth number and let user set DOB manually
-        if (nationality != "CZ")
+        if (ApplicationFieldRules.DerivesDateOfBirth(Fields, nationality, WizardState.Value.BirthNumber)
+            && !Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
+        {
+            var date = ApplicationWizardValidator.DateOfBirthFromBirthNumber(WizardState.Value.BirthNumber!);
+            if (date.HasValue) await OnFieldChange.InvokeAsync(new SetChildDateOfBirthAction(date));
+        }
+        else if (!ApplicationFieldRules.IsCzech(nationality))
         {
             await OnFieldChange.InvokeAsync(new SetChildBirthNumberAction(null));
+            if (hadDerivedDate)
+            {
+                await OnFieldChange.InvokeAsync(new SetChildDateOfBirthAction(null));
+            }
         }
 
         ClearNationalityDependentErrors();
@@ -187,20 +227,19 @@
 
     private async Task OnBirthNumberChanged(string? value)
     {
+        var hadDerivedDate = ApplicationFieldRules.DerivesDateOfBirth(Fields, Nationality, WizardState.Value.BirthNumber);
         await OnFieldChange.InvokeAsync(new SetChildBirthNumberAction(value?.Trim()));
 
-        // For CZ nationality only, auto-extract DOB from birth number
-        if (ApplicationFieldRules.IsCzech(Nationality) && !string.IsNullOrWhiteSpace(value))
+        if (ApplicationFieldRules.IsCzech(Nationality) && !Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth))
         {
-            var dob = ApplicationWizardValidator.DateOfBirthFromBirthNumber(value.Trim());
-            if (dob.HasValue)
+            var dob = string.IsNullOrWhiteSpace(value) ? null : ApplicationWizardValidator.DateOfBirthFromBirthNumber(value.Trim());
+            if (dob.HasValue || hadDerivedDate)
             {
-                await OnFieldChange.InvokeAsync(new SetChildDateOfBirthAction(dob.Value));
+                await OnFieldChange.InvokeAsync(new SetChildDateOfBirthAction(dob));
             }
         }
 
-        // Inline validation: show error for complete-looking but invalid birth numbers
-        if (!string.IsNullOrWhiteSpace(value))
+        if (ApplicationFieldRules.IsCzech(Nationality) && !string.IsNullOrWhiteSpace(value))
         {
             var normalized = value.Trim().Replace(" ", string.Empty);
             if (BirthNumber.HasBirthNumberShape(normalized))
@@ -222,8 +261,13 @@
 
     private string GetBirthNumberHelperText()
     {
+        if (!ApplicationFieldRules.IsCzech(Nationality))
+        {
+            return "Nepovinné, nejvýše 20 znaků.";
+        }
+
         var format = IsBirthNumberRequired() ? "Formát XXXXXX/XXXX" : "Nepovinné, formát XXXXXX/XXXX";
-        return ApplicationFieldRules.IsCzech(Nationality) && !Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth)
+        return !Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth)
             ? $"{format}, datum narození se z něj doplní samo."
             : $"{format}.";
     }
@@ -237,6 +281,11 @@
 
     private Task OnHealthInsuranceChanged(string? value)
     {
+        if (value == OtherInsurance)
+        {
+            return OnFieldChange.InvokeAsync(new SetChildHealthInsuranceCompanyOtherAction(string.Empty));
+        }
+
         if (Guid.TryParse(value, out var insuranceId))
         {
             return OnFieldChange.InvokeAsync(new SetChildHealthInsuranceCompanyAction(insuranceId));
@@ -244,6 +293,9 @@
 
         return OnFieldChange.InvokeAsync(new SetChildHealthInsuranceCompanyAction(null));
     }
+
+    private Task OnOtherInsuranceChanged(string? value)
+        => OnFieldChange.InvokeAsync(new SetChildHealthInsuranceCompanyOtherAction(value ?? string.Empty));
 
     private Task OnHealthRestrictionsChanged(string? value)
         => OnFieldChange.InvokeAsync(new SetChildHealthRestrictionsAction(value));
@@ -255,7 +307,7 @@
         => WizardState.Value.Gender?.ToString();
 
     private string? GetInsuranceValue()
-        => WizardState.Value.HealthInsuranceCompanyId?.ToString();
+        => WizardState.Value.HealthInsuranceCompanyOther is not null ? OtherInsurance : WizardState.Value.HealthInsuranceCompanyId?.ToString();
 
     private string GetCampAgeRangeLabel()
         => CzechPlural.AgeRangeOr(Wizard.Camp?.MinAge, Wizard.Camp?.MaxAge, "bez omezení", " až ");

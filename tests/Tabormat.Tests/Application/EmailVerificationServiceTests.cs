@@ -148,6 +148,40 @@ public class EmailVerificationServiceTests
         Assert.That(codes, Has.Count.GreaterThan(15), "codes are random, not derived from the account or the clock");
     }
 
+    [Test]
+    public async Task ContactCode_IsBoundToPurposeAddressAndAccountStamp_WithoutDisclosingTheAccount()
+    {
+        const string address = "kontakt@tabormat.test";
+        Assert.That(await _service.TrySendContactCodeAsync(_user, address), Is.True);
+        var mail = _sent.Single();
+        var code = Regex.Match(mail.Body, "[0-9]{6}").Value;
+        Assert.That(code, Has.Length.EqualTo(6));
+        Assert.That(mail.To, Is.EqualTo(address));
+        Assert.That(mail.Body, Does.Not.Contain(_user.Email));
+        Assert.That(mail.Subject, Does.Not.Contain(code));
+        Assert.That(SentEmailLog.Create(Guid.NewGuid(), mail, Tabormat.Shared.Enums.ApplicationEmailType.System, Now, null).BodyText, Is.Null);
+        Latest(_added.Single());
+        Assert.That(await Check(code), Is.EqualTo(VerificationCodeCheck.Wrong));
+        Assert.That(await _service.CheckContactCodeAsync(_user, "jiny@tabormat.test", code), Is.EqualTo(VerificationCodeCheck.Wrong));
+        var stamp = _user.SecurityStamp;
+        _user.SecurityStamp = Guid.NewGuid();
+        Assert.That(await _service.CheckContactCodeAsync(_user, address, code), Is.EqualTo(VerificationCodeCheck.Wrong));
+        _user.SecurityStamp = stamp;
+        Assert.That(await _service.CheckContactCodeAsync(_user, address, code), Is.EqualTo(VerificationCodeCheck.Verified));
+    }
+
+    [Test]
+    public async Task ContactCode_RegistrationCodeAndExpiredOrExhaustedCodesAreRejected()
+    {
+        const string address = "kontakt@tabormat.test";
+        Latest(OpenCode());
+        Assert.That(await _service.CheckContactCodeAsync(_user, address, "123456"), Is.EqualTo(VerificationCodeCheck.Wrong));
+        Latest(OpenCode(minutesLeft: 0));
+        Assert.That(await _service.CheckContactCodeAsync(_user, address, "123456"), Is.EqualTo(VerificationCodeCheck.Expired));
+        Latest(OpenCode(attempts: 5));
+        Assert.That(await _service.CheckContactCodeAsync(_user, address, "123456"), Is.EqualTo(VerificationCodeCheck.TooManyAttempts));
+    }
+
     // ========== SendExistingAccountNoticeAsync ==========
 
     [Test]

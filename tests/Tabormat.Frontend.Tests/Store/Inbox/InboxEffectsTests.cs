@@ -3,6 +3,7 @@ using Tabormat.Frontend.Store.Auth;
 using Tabormat.Frontend.Store.Inbox;
 using Tabormat.Frontend.Tests.TestDoubles;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Frontend.Tests.Store.Inbox;
 
@@ -116,11 +117,13 @@ public class InboxEffectsTests
     [TestCase("Parent", true)]
     [TestCase(null, false)]
     [TestCase("Organizer", false)]
-    public async Task Requested_ForAnyoneButASignedInOrganizer_AsksNothing(string? role, bool hasOrganizerId)
+    [TestCase("Organizer", true, TeamRole.Leader)]
+    [TestCase("Organizer", true, TeamRole.Viewer)]
+    public async Task Requested_ForAnyoneButASignedInOwner_AsksNothing(string? role, bool hasOrganizerId, TeamRole? teamRole = null)
     {
         _auth.SetStateWithoutNotify(new AuthState
         {
-            IsAuthenticated = role is not null, Role = role, UserId = Guid.NewGuid(), OrganizerId = hasOrganizerId ? OrganizerId : null,
+            IsAuthenticated = role is not null, Role = role, TeamRole = teamRole, UserId = Guid.NewGuid(), OrganizerId = hasOrganizerId ? OrganizerId : null,
         });
 
         await _sut.HandleInboxUnreadCountRequestedAction(new InboxUnreadCountRequestedAction(Force: true), _dispatcher);

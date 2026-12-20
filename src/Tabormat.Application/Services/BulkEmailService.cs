@@ -17,6 +17,7 @@ namespace Tabormat.Application.Services;
 /// </summary>
 public partial class BulkEmailService : IBulkEmailService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly ICampRepository _campRepository;
     private readonly IInvoiceRepository _invoiceRepository;
@@ -46,8 +47,10 @@ public partial class BulkEmailService : IBulkEmailService
         IPrimaryGuardianRepository primaryGuardianRepository,
         ICampRequiredDocumentRepository requiredDocumentRepository,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _campRepository = campRepository;
         _invoiceRepository = invoiceRepository;
@@ -89,11 +92,15 @@ public partial class BulkEmailService : IBulkEmailService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
         }
+
+        var usesMissingItems = UsesMissingItems(request.Subject) || UsesMissingItems(request.Body);
+        if (_team?.Role is not null && (request.IsPaidFilter.HasValue || usesMissingItems))
+            return (null, ResourceAccess.AccessDenied, 403);
 
         List<CampApplication> recipients;
 
@@ -173,10 +180,13 @@ public partial class BulkEmailService : IBulkEmailService
         // A text without a variable is the same for everybody: it is rendered once. One with variables is rendered for each address.
         var perRecipient = ReplyVariables.Uses(request.Subject) || ReplyVariables.Uses(request.Body);
         var context = perRecipient
-            ? await LoadContextAsync(camp, recipientGroups.SelectMany(g => g).ToList(), UsesMissingItems(request.Subject) || UsesMissingItems(request.Body), cancellationToken)
+            ? await LoadContextAsync(camp, recipientGroups.SelectMany(g => g).ToList(), usesMissingItems, cancellationToken)
             : null;
         var (sharedSubject, sharedBody) = perRecipient ? (string.Empty, string.Empty) : await RenderMessageAsync(request.Subject, request.Body);
 
+        // Resolve verified delivery overrides only after grouping by account. Two families can share a contact mailbox.
+        var preferences = await _applicationRepository.GetParentMailPreferencesAsync(
+            [.. recipientGroups.Select(g => g.First().ParentId).Distinct()], cancellationToken);
         var messages = new List<ParentMessage>();
         foreach (var group in recipientGroups)
         {
@@ -184,7 +194,9 @@ public partial class BulkEmailService : IBulkEmailService
             var (bulkSubject, bulkBody) = context is null
                 ? (sharedSubject, sharedBody)
                 : await RenderForGroupAsync(camp, applications, context, request, RenderMessageAsync);
-            messages.Add(new ParentMessage(group.Key, applications, bulkSubject, bulkBody));
+            // Readiness can include payment information, which only the account holder may receive.
+            var preference = usesMissingItems ? null : preferences.GetValueOrDefault(applications[0].ParentId);
+            messages.Add(new ParentMessage(group.Key, applications, bulkSubject, bulkBody, preference));
         }
 
         var queuedCount = await QueueMessagesAsync(camp, userId, "bulk_email", messages, attachments, cancellationToken);
@@ -200,12 +212,12 @@ public partial class BulkEmailService : IBulkEmailService
     }
 
     /// <summary>One e-mail to the address of a parent: the applications it covers (siblings share an address) and its rendered subject and body.</summary>
-    private sealed record ParentMessage(string Address, List<CampApplication> Applications, string Subject, string Body);
+    private sealed record ParentMessage(string Address, List<CampApplication> Applications, string Subject, string Body, ParentMailPreference? Preference = null);
 
     /// <summary>
     /// Puts the messages in the outbox, one per parent address, in the name of the organizer, and writes every covered application an entry in its e-mail history (one message can cover several
     /// applications of a parent, so the replies go to the address of the event, without the token of any). Shared by the bulk e-mail and the urge of a missing document (D-142): one mechanism for
-    /// both, so the identity of the organizer, the outbox and the history are one place. Returns how many messages were queued.
+    /// both, so the identity of the organizer, the outbox and the history are one place. Returns the number of logical recipients, not the number of deliveries.
     /// </summary>
     private async Task<int> QueueMessagesAsync(
         Camp camp, Guid userId, string templateCode, IReadOnlyList<ParentMessage> messages, List<EmailAttachment>? attachments, CancellationToken cancellationToken)
@@ -214,11 +226,29 @@ public partial class BulkEmailService : IBulkEmailService
         var identity = await _mailIdentityService.GetAsync(camp, cancellationToken);
         foreach (var message in messages)
         {
+            var preference = message.Preference;
+            var contact = preference?.ContactEmail.Trim();
+            if (string.IsNullOrEmpty(contact) || string.Equals(message.Address, contact, StringComparison.OrdinalIgnoreCase))
+                contact = null;
+
+            var target = contact is null ? ParentMailTarget.Account : ParentMailTarget.Contact;
+            if (await QueueDeliveryAsync(message, contact ?? message.Address, target) is not { } originalId)
+                continue;
+            queuedCount++;
+
+            // Separate outbox rows and message ids: SMTP retries and delivery reports affect only the failed delivery.
+            if (contact is not null && preference!.CopyToAccount)
+                await QueueDeliveryAsync(message, message.Address, ParentMailTarget.AccountCopy, originalId);
+        }
+        return queuedCount;
+
+        async Task<Guid?> QueueDeliveryAsync(ParentMessage message, string address, ParentMailTarget target, Guid? threadKey = null)
+        {
             var emailMessage = new EmailMessage
             {
                 TemplateCode = templateCode,
-                To = message.Address,
-                ToName = message.Address,
+                To = address,
+                ToName = address,
                 Subject = message.Subject,
                 Body = message.Body,
                 ReplyTo = identity.ReplyTo,
@@ -229,18 +259,17 @@ public partial class BulkEmailService : IBulkEmailService
             };
 
             if (!await _emailQueueService.PublishEmailAsync(emailMessage, cancellationToken))
-                continue;
-            queuedCount++;
+                return null;
 
             foreach (var application in message.Applications)
             {
                 await _applicationEmailLogRepository.AddAsync(SentEmailLog.Create(
-                    application.Id, emailMessage, ApplicationEmailType.Custom, _timeProvider.GetUtcNow().UtcDateTime, userId), cancellationToken);
+                    application.Id, emailMessage, ApplicationEmailType.Custom, _timeProvider.GetUtcNow().UtcDateTime, userId,
+                    threadKey: threadKey, mailTarget: target), cancellationToken);
             }
             await _applicationEmailLogRepository.SaveChangesAsync(cancellationToken);
+            return emailMessage.MessageId;
         }
-
-        return queuedCount;
     }
 
     /// <summary>The entry of the send in the history of the e-mails of the event (<see cref="EmailSendLog"/>).</summary>
@@ -269,7 +298,7 @@ public partial class BulkEmailService : IBulkEmailService
         Dictionary<Guid, PrimaryGuardian> Guardians,
         IReadOnlyDictionary<Guid, IReadOnlyList<ReadinessItemResponse>> Items);
 
-    private static bool UsesMissingItems(string text) => text.Contains(ReplyVariables.MissingItems, StringComparison.Ordinal);
+    private static bool UsesMissingItems(string text) => ReplyVariables.Used(text).Contains(ReplyVariables.MissingItems);
 
     private async Task<ReplyContext> LoadContextAsync(Camp camp, List<CampApplication> applications, bool withItems, CancellationToken cancellationToken)
     {
@@ -312,11 +341,15 @@ public partial class BulkEmailService : IBulkEmailService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
         }
+
+        var usesMissingItems = UsesMissingItems(request.Subject) || UsesMissingItems(request.Body);
+        if (_team?.Role is not null && usesMissingItems)
+            return (null, ResourceAccess.AccessDenied, 403);
 
         var requested = request.ApplicationIds is { Count: > 0 } ? request.ApplicationIds.Append(request.ApplicationId).Distinct().ToList() : [request.ApplicationId];
         var selected = await _applicationRepository.GetByIdsAndCampIdAsync(requested, campId, cancellationToken);
@@ -332,7 +365,7 @@ public partial class BulkEmailService : IBulkEmailService
         var group = string.IsNullOrEmpty(address)
             ? [application]
             : selected.Where(a => a.Id == application.Id || string.Equals(a.Parent?.Email?.Trim(), address, StringComparison.OrdinalIgnoreCase)).ToList();
-        var context = await LoadContextAsync(camp, group, UsesMissingItems(request.Subject) || UsesMissingItems(request.Body), cancellationToken);
+        var context = await LoadContextAsync(camp, group, usesMissingItems, cancellationToken);
         var values = ValuesOf(camp, group, context);
         var recipients = group.Select(a => RecipientOf(a, context)).ToList();
         return (new BulkEmailPreviewResponse
@@ -357,7 +390,7 @@ public partial class BulkEmailService : IBulkEmailService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

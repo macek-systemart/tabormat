@@ -251,6 +251,51 @@
 
         @* B-085: the terms (cancellation, what to bring) decide whether to apply at all, so they are here, folded under
            the description, not first in the wizard's consents step. Only when the camp has terms. *@
+        @if (_camp.Media.Photos.Count > 1)
+        {
+            <section class="space-y-3" data-gallery>
+                <h2 class="text-xl font-bold text-text-primary">Fotogalerie</h2>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    @foreach (var photo in _camp.Media.Photos)
+                    {
+                        var number = _camp.Media.Photos.IndexOf(photo) + 1;
+                        <a href="@ApiUrl.ToAbsoluteUrl(photo.Url)" target="_blank" rel="noopener"
+                           aria-label="@($"{_camp.Name} – fotka {number} (otevřít na nové kartě)")" class="rounded-lg overflow-hidden focus-visible:ring-2 focus-visible:ring-primary">
+                            <img src="@ApiUrl.ToAbsoluteUrl(photo.Url)" alt="@($"{_camp.Name} – fotka {number}")"
+                                 loading="lazy" class="aspect-video w-full object-cover bg-bg-input" />
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+        @if (_camp.Media.CustomPosterUrl is { } poster)
+        {
+            <section class="space-y-3" data-public-poster>
+                <div class="flex flex-wrap items-center gap-x-5">
+                    <h2 class="text-xl font-bold text-text-primary">Plakát</h2>
+                    @if (_camp.Media.IsPdf)
+                    {
+                        <button type="button" class="min-h-11 font-semibold text-primary-strong underline" disabled="@_loadingPoster" @onclick="TogglePosterAsync">
+                            @(_posterPdf is not null ? "Skrýt náhled" : _loadingPoster ? "Načítám…" : "Zobrazit PDF")
+                        </button>
+                    }
+                    <a href="@ApiUrl.ToAbsoluteUrl(poster + "&download=true")" download class="inline-flex items-center min-h-11 font-semibold text-primary-strong underline">Stáhnout plakát</a>
+                </div>
+                @if (!_camp.Media.IsPdf)
+                {
+                    <img src="@ApiUrl.ToAbsoluteUrl(poster)" alt="@($"Plakát – {_camp.Name}")" class="max-w-full max-h-[85vh] object-contain" loading="lazy" />
+                }
+                else if (_posterPdf is not null)
+                {
+                    <PdfPreview DataUrl="@_posterPdf" Title="Náhled plakátu" />
+                }
+                @if (_posterError)
+                {
+                    <p role="alert" class="text-status-error-text">Náhled nelze načíst. Zkuste plakát stáhnout.</p>
+                }
+            </section>
+        }
+
         @if (_camp.TermsEnabled && !string.IsNullOrWhiteSpace(_camp.TermsText))
         {
             <details class="group bg-bg-card rounded-xl border border-border shadow-sm" data-camp-terms>
@@ -382,8 +427,42 @@
             : $"Už máte přihlášku pro {child} – {status}";
     }
 
+    private string? _posterPdf;
+    private bool _loadingPoster;
+    private bool _posterError;
+
+    private async Task TogglePosterAsync()
+    {
+        if (_posterPdf is not null)
+        {
+            _posterPdf = null;
+            return;
+        }
+        var campId = CampId;
+        _loadingPoster = true;
+        _posterError = false;
+        try
+        {
+            using var response = await ApiClient.GetCustomPosterAsync(campId);
+            using var stream = new MemoryStream();
+            await response.Stream.CopyToAsync(stream);
+            if (CampId == campId)
+                _posterPdf = $"data:application/pdf;base64,{Convert.ToBase64String(stream.ToArray())}";
+        }
+        catch (Exception)
+        {
+            _posterError = CampId == campId;
+        }
+        finally
+        {
+            _loadingPoster = false;
+        }
+    }
+
     private async Task LoadDataAsync()
     {
+        _posterPdf = null;
+        _posterError = false;
         _isLoading = true;
         _errorMessage = null;
         _isNetworkError = false;

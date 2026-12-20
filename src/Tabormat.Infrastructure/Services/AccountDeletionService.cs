@@ -147,6 +147,8 @@ public class AccountDeletionService : IAccountDeletionService
         List<string> files;
         await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken))
         {
+            // A profile save or contact verification must either precede this erasure or see an already deleted account.
+            await _db.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM \"Users\" WHERE \"Id\" = {userId} FOR UPDATE").ToListAsync(cancellationToken);
             // Lock the parent's applications for the rest of the transaction: a submit in another tab, an organizer's
             // status change or a new invoice waits until the account is gone (and then fails), or - if it came
             // first - is committed before the checks below read the applications.
@@ -190,6 +192,9 @@ public class AccountDeletionService : IAccountDeletionService
                 await EraseApplicationDataAsync(submittedIds, cancellationToken);
             }
 
+            await _db.ChildProfiles.Where(p => p.ParentId == userId).ExecuteDeleteAsync(cancellationToken);
+            await _db.ParentProfiles.Where(p => p.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+            await _db.EmailVerificationCodes.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
             await RevokeCredentialsAsync(userId, cancellationToken);
             Anonymize(user);
             await _db.SaveChangesAsync(cancellationToken);

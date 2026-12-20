@@ -43,7 +43,7 @@ public partial class BulkEmailService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), intent);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), intent);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

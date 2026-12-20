@@ -4,6 +4,8 @@ public class RefreshToken
 {
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
+    /// <summary>A concurrent rotation can commit after revocation. Only sessions predating stamp binding have no stamp.</summary>
+    public Guid? UserSecurityStamp { get; set; }
     public string TokenHash { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; }

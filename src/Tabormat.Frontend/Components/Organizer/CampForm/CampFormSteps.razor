@@ -52,17 +52,8 @@
                       Rows="6"
                       ErrorMessage="@GetValidationError("Description")" />
 
-            @* Photo Upload: the page keeps the chosen file (create sends it with the new camp, edit uploads it). A refused
-               upload is the field's error (aria-invalid: the wizard focuses the field and counts it in its summary), and
-               the field starts over (_photoFieldKey) so the refused photo's preview does not look as if it were kept. *@
-            <FileUpload @key="_photoFieldKey"
-                        Label="@($"Fotka {Label(CzechCase.Genitive)}")"
-                        AcceptedFileTypes="@(new[] { ".jpg", ".jpeg", ".png" })"
-                        MaxFileSizeMB="5"
-                        Multiple="false"
-                        ExistingFileUrl="@ExistingPhotoUrl"
-                        ErrorMessage="@PhotoError"
-                        OnFilesSelected="OnPhotosSelected" />
+            <CampMediaEditor Draft="Media" Label="@($"Fotky {Label(CzechCase.Genitive)}")" IsCreate="IsCreate"
+                             Changed="OnMediaChanged" Retry="OnRetryMedia" />
 
             @* Website URL *@
             <TextInput Label="URL webu"
@@ -333,27 +324,9 @@ else if (Form.CurrentStep == CampFormStep.Pricing)
     [Parameter]
     public DateOnly? MinStartDate { get; set; }
 
-    /// <summary>The current photo of the camp (absolute URL), shown in the photo field.</summary>
-    [Parameter]
-    public string? ExistingPhotoUrl { get; set; }
-
-    /// <summary>Why the chosen photo could not be uploaded, shown under the photo field (the page drops that photo).</summary>
-    [Parameter]
-    public string? PhotoError { get; set; }
-
-    [Parameter]
-    public EventCallback<IReadOnlyList<IBrowserFile>> OnPhotosSelected { get; set; }
-
-    private int _photoFieldKey;
-    private string? _lastPhotoError;
-
-    protected override void OnParametersSet()
-    {
-        // A new refusal resets the photo field: its preview showed the photo the page has just dropped.
-        if (!string.IsNullOrEmpty(PhotoError) && PhotoError != _lastPhotoError)
-            _photoFieldKey++;
-        _lastPhotoError = PhotoError;
-    }
+    [Parameter] public CampMediaDraft Media { get; set; } = new();
+    [Parameter] public EventCallback OnMediaChanged { get; set; }
+    [Parameter] public EventCallback<CampMediaDraft.Item> OnRetryMedia { get; set; }
 
     private bool IsCreate => Mode == CampFormMode.Create;
 

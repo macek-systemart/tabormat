@@ -50,7 +50,7 @@
 @code {
     private RenderFragment RenderInput() => __builder =>
     {
-    <input id="@_inputId"
+    <input id="@_inputId" @ref="_input"
            type="@RenderedType"
            class="@InputCssClass"
            placeholder="@Placeholder"
@@ -65,6 +65,9 @@
            aria-describedby="@AriaDescribedBy"
            aria-required="@(Required ? "true" : null)" />
     };
+
+    private ElementReference _input;
+    public ValueTask FocusAsync() => _input.FocusAsync();
 
     private string _inputId = $"input-{Guid.NewGuid():N}";
     private string _errorId = $"error-{Guid.NewGuid():N}";

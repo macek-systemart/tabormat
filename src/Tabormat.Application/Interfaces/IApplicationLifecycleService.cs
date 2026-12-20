@@ -14,7 +14,8 @@ public interface IApplicationLifecycleService
         Guid applicationId,
         Guid parentUserId,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? confirmedChildProfileId = null);
 
     Task<(UpdateApplicationStatusResponse? Response, string? Error, int StatusCode)> UpdateApplicationStatusAsync(
         Guid applicationId,

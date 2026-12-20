@@ -169,6 +169,8 @@ public class FirstRunSetupTests
 
         public Task<bool> ExistsByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => inner.ExistsByUserIdAsync(userId, cancellationToken);
 
+        public Task<OrganizerMember?> GetActiveMemberAsync(Guid userId, CancellationToken cancellationToken = default) => inner.GetActiveMemberAsync(userId, cancellationToken);
+
         public Task<Organizer?> GetInstanceOrganizerAsync(CancellationToken cancellationToken = default) => inner.GetInstanceOrganizerAsync(cancellationToken);
 
         public Task<Organizer?> GetOnlyAsync(CancellationToken cancellationToken = default) => inner.GetOnlyAsync(cancellationToken);

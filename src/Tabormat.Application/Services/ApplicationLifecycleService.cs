@@ -17,6 +17,7 @@ namespace Tabormat.Application.Services;
 /// </summary>
 public class ApplicationLifecycleService : IApplicationLifecycleService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly ICampRepository _campRepository;
     private readonly IEmailQueueService _emailQueueService;
@@ -31,6 +32,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
     private readonly IOrganizerMailIdentityService _mailIdentityService;
     private readonly IWaitlistService _waitlistService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IChildProfileService _profiles;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Kolik rozpracovaných (neodeslaných) přihlášek smí mít rodič na jeden tábor.</summary>
@@ -51,8 +53,11 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         IOrganizerMailIdentityService mailIdentityService,
         IWaitlistService waitlistService,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        IChildProfileService profiles,
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _campRepository = campRepository;
         _emailQueueService = emailQueueService;
@@ -67,6 +72,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         _mailIdentityService = mailIdentityService;
         _waitlistService = waitlistService;
         _unitOfWork = unitOfWork;
+        _profiles = profiles;
         _timeProvider = timeProvider;
     }
 
@@ -137,12 +143,14 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         Guid applicationId,
         Guid parentUserId,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default) =>
-        _unitOfWork.ExecuteInTransactionAsync(ct => SubmitApplicationCoreAsync(applicationId, new Caller(parentUserId, isAdmin), ct), cancellationToken);
+        CancellationToken cancellationToken = default,
+        Guid? confirmedChildProfileId = null) =>
+        _unitOfWork.ExecuteInTransactionAsync(ct => SubmitApplicationCoreAsync(applicationId, new Caller(parentUserId, isAdmin), confirmedChildProfileId, ct), cancellationToken);
 
     private async Task<(SubmitApplicationResponse? Response, string? Error, int StatusCode)> SubmitApplicationCoreAsync(
         Guid applicationId,
         Caller parent,
+        Guid? confirmedChildProfileId,
         CancellationToken cancellationToken = default)
     {
         var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
@@ -174,6 +182,12 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         if (!isResubmission && !camp.IsRegistrationOpen)
         {
             return (null, RegistrationClosedError(camp.EventType), 400);
+        }
+
+        if (!isResubmission)
+        {
+            var profile = await _profiles.CheckSubmissionAsync(application, confirmedChildProfileId, cancellationToken);
+            if (profile.IsDenied) return (null, profile.Error, profile.StatusCode);
         }
 
         // Validate all required consents
@@ -232,6 +246,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
                 // (computed from this time) is then the one the e-mail to the parent says, and no two parents are told the same one (D-133).
                 now = _timeProvider.GetUtcNow().UtcDateTime;
                 application.Status = waitlisted ? ApplicationStatus.Waitlisted : ApplicationStatus.New;
+                application.DraftProfileId = null;
                 application.SubmittedAt = now;
                 application.UpdatedAt = now;
                 await _applicationRepository.SaveChangesAsync(cancellationToken);
@@ -385,6 +400,10 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
     }
 
     private const string ApplicationCancelledInvoiceReason = "Přihláška byla zrušena.";
+    private const string OwnerMustChangeStatusError = "Tuto změnu může provést pouze majitel organizace.";
+
+    private static bool WouldCancelInvoice(Invoice invoice) =>
+        invoice.Status != InvoiceStatus.Cancelled && !InvoicePaymentState.HasPayment(invoice);
 
     /// <summary>
     /// Stornuje neuhrazené faktury přihlášek, které ruší pořadatel (jednotlivě i hromadně), aby je job nepřevedl po
@@ -401,7 +420,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
 
         var invoices = await _invoiceRepository.GetByApplicationIdsAsync(applicationIds, cancellationToken);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        foreach (var invoice in invoices.Where(i => i.Status != InvoiceStatus.Cancelled && !InvoicePaymentState.HasPayment(i)))
+        foreach (var invoice in invoices.Where(WouldCancelInvoice))
         {
             invoice.Status = InvoiceStatus.Cancelled;
             invoice.CancelledAt = now;
@@ -469,6 +488,12 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
             return (null, "Důvod zamítnutí je povinný při zamítnutí přihlášky.", 400);
         }
 
+        if (newStatus == ApplicationStatus.Cancelled)
+        {
+            // Serialize invoice creation with the authorization check and cancellation until this transaction commits.
+            await _applicationRepository.LockForInvoiceChangesAsync([applicationId], cancellationToken: cancellationToken);
+        }
+
         var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
         if (application is null)
         {
@@ -476,7 +501,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         }
 
         // Authorization: check that the camp belongs to the current organizer
-        var access = ResourceAccess.ForCamp(application.Camp, new Caller(organizerUserId, isAdmin), AccessIntent.Write, "Nemáte oprávnění změnit stav této přihlášky.");
+        var access = ResourceAccess.ForCampWork(application.Camp, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write, "Nemáte oprávnění změnit stav této přihlášky.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -526,7 +551,19 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         {
             if (newStatus == ApplicationStatus.Cancelled)
             {
-                await CancelUnpaidInvoicesAsync([application.Id], cancellationToken);
+                // A leader never mutates invoices, even if one appears after this check.
+                if (ResourceAccess.ForCamp(application.Camp, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write).IsDenied)
+                {
+                    var invoices = await _invoiceRepository.GetByApplicationIdsAsync([application.Id], cancellationToken);
+                    if (invoices.Any(WouldCancelInvoice))
+                    {
+                        return (null, OwnerMustChangeStatusError, 403);
+                    }
+                }
+                else
+                {
+                    await CancelUnpaidInvoicesAsync([application.Id], cancellationToken);
+                }
             }
 
             // A waiting application that leaves the list takes its open offer with it; a place freed (held by the application or by the offer) is told to the organizer.
@@ -769,15 +806,28 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
         }
 
+        if (newStatus == ApplicationStatus.Cancelled)
+        {
+            await _applicationRepository.LockForInvoiceChangesAsync(request.ApplicationIds, campId, cancellationToken);
+        }
+
         // Fetch all requested applications that belong to this camp
         var applications = await _applicationRepository.GetByIdsAndCampIdAsync(
             request.ApplicationIds, campId, cancellationToken);
+
+        var canCancelInvoices = !ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write).IsDenied;
+        var invoiceRestrictedApplications = new HashSet<Guid>();
+        if (newStatus == ApplicationStatus.Cancelled && !canCancelInvoices && applications.Count > 0)
+        {
+            var invoices = await _invoiceRepository.GetByApplicationIdsAsync(applications.Select(a => a.Id).ToList(), cancellationToken);
+            invoiceRestrictedApplications = invoices.Where(WouldCancelInvoice).Select(i => i.ApplicationId).ToHashSet();
+        }
 
         var foundIds = applications.Select(a => a.Id).ToHashSet();
         var results = new List<BulkStatusChangeItemResult>();
@@ -835,6 +885,10 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
                 {
                     itemError = MissingConsentsApprovalError;
                 }
+                else if (invoiceRestrictedApplications.Contains(application.Id))
+                {
+                    itemError = OwnerMustChangeStatusError;
+                }
                 else if (ReoccupiesPlace(application.Status, newStatus))
                 {
                     // Under the lock (a batch that reopens runs under it): the capacity of the moment of the lock, not of the event loaded before it (D-133).
@@ -880,7 +934,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
 
             if (results.Any(r => r.Success))
             {
-                if (newStatus == ApplicationStatus.Cancelled)
+                if (newStatus == ApplicationStatus.Cancelled && canCancelInvoices)
                 {
                     await CancelUnpaidInvoicesAsync(
                         results.Where(r => r.Success).Select(r => r.ApplicationId).ToList(), cancellationToken);

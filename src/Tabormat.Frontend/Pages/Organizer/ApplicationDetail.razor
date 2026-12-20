@@ -26,8 +26,11 @@
 <div class="space-y-6">
     @* Breadcrumb *@
     <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
-        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
-        <span class="text-text-muted text-sm font-medium">/</span>
+        @if (!TeamMember)
+        {
+            <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+            <span class="text-text-muted text-sm font-medium">/</span>
+        }
         <a href="/organizer/camps" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@EventTypeLabelService.GetPluralNameCapitalized(AuthState.Value.ContextEventType, CzechCase.Nominative)</a>
         <span class="text-text-muted text-sm font-medium">/</span>
         <a href="@($"/organizer/camps/{CampId}")" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">@CampCrumb</a>
@@ -54,7 +57,7 @@
     }
     else if (_application is not null)
     {
-        <ApplicationDetailHeader Application="@_application"
+        <ApplicationDetailHeader TeamMember="TeamMember" Application="@_application"
                                  ApplicationId="@ApplicationId"
                                  SelectedStatusAction="@_selectedStatusAction"
                                  IsChangingStatus="@_isChangingStatus"
@@ -64,7 +67,7 @@
         <ApplicationChangeRequestsCard @key="@($"change-requests-{ApplicationId}")" ApplicationId="@ApplicationId" OnDecided="LoadApplicationAsync" />
 
         @* Nine tabs: dense (no icons), so the row fits a 1366 px laptop and Historie změn is not hidden past its edge (UX review W2). *@
-        <Tabs Items="@_tabs" Dense="true" ActiveTab="@_activeTab" OnTabChanged="OnTabChanged" />
+        <Tabs Items="@VisibleTabs" Dense="true" ActiveTab="@_activeTab" OnTabChanged="OnTabChanged" />
 
         @* Tab content. The wrapper keeps the tabs' dialogs (fixed overlays next to the tab's content) out of this list's
            spacing, which would shift or shorten them; its key recreates the tab (and its data) for another application. *@
@@ -166,7 +169,10 @@
     private string _rejectionReason = string.Empty;
     private string _completionMessage = string.Empty;
 
-    private static readonly IReadOnlyList<Tabs.TabItem> _tabs = new List<Tabs.TabItem>
+    private bool TeamMember => AuthState.Value.TeamRole is not null;
+    private IReadOnlyList<Tabs.TabItem> VisibleTabs => TeamMember ? LeaderTabs : AllTabs;
+
+    private static readonly IReadOnlyList<Tabs.TabItem> AllTabs = new List<Tabs.TabItem>
     {
         new("Údaje o dítěti", "child", "child_care"),
         new("Zákonní zástupci", "guardians", "family_restroom"),
@@ -178,6 +184,8 @@
         new("E-maily", "emails", "mail"),
         new("Historie změn", "history", "history"),
     };
+
+    private static readonly IReadOnlyList<Tabs.TabItem> LeaderTabs = AllTabs.Where(t => t.Key is not ("invoice" or "emails")).ToList();
 
     // The status dialogs belong to a shown application (not while it loads or failed to load).
     private bool ShowsApplication => !_isLoading && string.IsNullOrEmpty(_errorMessage) && _application is not null;
@@ -194,7 +202,7 @@
         }
 
         _loadedApplicationId = ApplicationId;
-        _activeTab = _tabs.Any(t => t.Key == Tab) ? Tab! : "child";
+        _activeTab = VisibleTabs.Any(t => t.Key == Tab) ? Tab! : "child";
         _application = null;
         _isStatusDialogOpen = false;
         _isRejectionModalOpen = false;

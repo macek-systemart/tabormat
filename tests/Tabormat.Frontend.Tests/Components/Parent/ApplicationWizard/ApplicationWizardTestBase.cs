@@ -65,6 +65,10 @@ public abstract class ApplicationWizardTestBase
     [TearDown]
     public void TearDown()
     {
+        _apiClient.CreateGate?.TrySetCanceled();
+        _apiClient.ChildPutGate?.TrySetCanceled();
+        _apiClient.CustomFieldUploadGate?.TrySetCanceled();
+        _apiClient.SensitivePrefillGate?.TrySetCanceled();
         _apiClient.CampDetailGate?.TrySetCanceled();
         _apiClient.DocumentUploadGate?.TrySetCanceled();
         _apiClient.DeleteDocumentGate?.TrySetCanceled();

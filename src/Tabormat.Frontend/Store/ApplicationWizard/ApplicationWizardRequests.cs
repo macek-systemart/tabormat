@@ -12,6 +12,7 @@ public static class ApplicationWizardRequests
 {
     public static UpsertChildInfoRequest ChildInfo(ApplicationWizardState state, ApplicationFieldModes fields) => new()
     {
+        Profile = state.Profile,
         FirstName = state.FirstName.Trim(),
         LastName = state.LastName.Trim(),
         DateOfBirth = fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) ? null : state.DateOfBirth?.ToDateTime(TimeOnly.MinValue),
@@ -19,6 +20,7 @@ public static class ApplicationWizardRequests
         Nationality = ApplicationWizardFields.Nationality(state, fields),
         BirthNumber = fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) ? null : TextOrNull(state.BirthNumber),
         HealthInsuranceCompanyId = fields.IsHidden(ApplicationFieldCatalog.ChildInsurance) ? null : state.HealthInsuranceCompanyId,
+        HealthInsuranceCompanyOther = fields.IsHidden(ApplicationFieldCatalog.ChildInsurance) || state.HealthInsuranceCompanyId.HasValue ? null : TextOrNull(state.HealthInsuranceCompanyOther),
         HealthRestrictions = fields.IsHidden(ApplicationFieldCatalog.ChildHealthRestrictions) ? null : TextOrNull(state.HealthRestrictions)
     };
 

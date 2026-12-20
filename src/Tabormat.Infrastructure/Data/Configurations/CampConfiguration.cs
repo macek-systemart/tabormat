@@ -102,6 +102,8 @@ public class CampConfiguration : IEntityTypeConfiguration<Camp>
             .IsRequired()
             .HasDefaultValue(Tabormat.Shared.WaitlistRules.DefaultOfferDays);
 
+        builder.Property(c => c.CustomPosterPath).HasMaxLength(500);
+
         builder.Property(c => c.PhotoPath)
             .HasMaxLength(500);
 

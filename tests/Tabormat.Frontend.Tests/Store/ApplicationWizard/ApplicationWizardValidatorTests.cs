@@ -27,6 +27,16 @@ public class ApplicationWizardValidatorTests
     private static Dictionary<string, string> Guardians(ApplicationWizardState state, Dictionary<string, ApplicationFieldMode>? settings = null)
         => ApplicationWizardValidator.ValidateGuardians(state, ApplicationFieldModes.FromResponse(settings));
 
+    [Test]
+    public void Child_OtherInsuranceRequiresANameOfAtMost100Characters()
+    {
+        var state = CreateValidState(s => s with { HealthInsuranceCompanyId = null, HealthInsuranceCompanyOther = " " });
+        Assert.That(Child(state), Does.ContainKey("HealthInsuranceCompanyOther"));
+        Assert.That(Child(state), Does.Not.ContainKey("HealthInsuranceCompanyId"));
+        Assert.That(Child(state with { HealthInsuranceCompanyOther = new string('x', 101) }), Does.ContainKey("HealthInsuranceCompanyOther"));
+        Assert.That(Child(state with { HealthInsuranceCompanyOther = "Zahraniční pojišťovna" }), Is.Empty);
+    }
+
     // --- Údaje o dítěti ---------------------------------------------------------------------------------------------
 
     [Test]
@@ -40,7 +50,7 @@ public class ApplicationWizardValidatorTests
     {
         var errors = Child(CreateValidState(s => s with
         {
-            DateOfBirth = TestClock.Today
+            Nationality = "SK", BirthNumber = null, DateOfBirth = TestClock.Today
         }));
 
         Assert.That(errors, Is.Not.Empty);
@@ -52,7 +62,7 @@ public class ApplicationWizardValidatorTests
     {
         var errors = Child(CreateValidState(s => s with
         {
-            DateOfBirth = new DateOnly(2021, 12, 1)
+            Nationality = "SK", BirthNumber = null, DateOfBirth = new DateOnly(2021, 12, 1)
         }));
 
         Assert.That(errors, Is.Not.Empty);
@@ -64,7 +74,7 @@ public class ApplicationWizardValidatorTests
     {
         var errors = Child(CreateValidState(s => s with
         {
-            DateOfBirth = new DateOnly(2000, 1, 1)
+            Nationality = "SK", BirthNumber = null, DateOfBirth = new DateOnly(2000, 1, 1)
         }));
 
         Assert.That(errors, Is.Not.Empty);
@@ -79,6 +89,24 @@ public class ApplicationWizardValidatorTests
         Assert.That(Child(CreateValidState(s => s with { DateOfBirth = new DateOnly(2019, 7, 1), BirthNumber = null }), camp), Is.Empty);
         Assert.That(Child(CreateValidState(s => s with { DateOfBirth = new DateOnly(2019, 7, 2), BirthNumber = null }), camp)["DateOfBirth"],
             Does.Contain("minimální věk"));
+    }
+
+    [Test]
+    public void Child_ForeignBirthNumber_RespectsLengthWithoutCzechFormatRules()
+    {
+        var state = CreateValidState(s => s with { Nationality = "SK", BirthNumber = new string('x', 20), DateOfBirth = new DateOnly(2016, 1, 1) });
+        Assert.That(Child(state), Does.Not.ContainKey("BirthNumber"));
+        Assert.That(Child(state with { BirthNumber = new string('x', 21) })["BirthNumber"], Does.Contain("20 znaků"));
+    }
+
+    [Test]
+    public void Child_InvalidCzechBirthNumber_DoesNotCheckAgeFromStaleDate()
+    {
+        var camp = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ChildDateOfBirth, ApplicationFieldMode.Optional)));
+        var state = CreateValidState(s => s with { BirthNumber = "140510/1234", DateOfBirth = new DateOnly(2000, 1, 1) });
+        var errors = Child(state, camp);
+        Assert.That(errors, Does.ContainKey("BirthNumber"));
+        Assert.That(errors, Does.Not.ContainKey("DateOfBirth"));
     }
 
     [Test]
@@ -142,7 +170,7 @@ public class ApplicationWizardValidatorTests
     public void NextButton_PassesValidation_WhenBirthNumberUsesMonthPlus20Or70(string birthNumber)
     {
         // Regression (domain#23): valid birth numbers issued since 2004 with month +20/+70 were rejected
-        var errors = Child(CreateValidState(s => s with { BirthNumber = birthNumber }));
+        var errors = Child(CreateValidState(s => s with { BirthNumber = birthNumber }), CreateCamp(c => { c.MinAge = null; c.MaxAge = null; }));
 
         Assert.That(errors, Is.Empty);
     }
@@ -161,7 +189,7 @@ public class ApplicationWizardValidatorTests
     public void NextButton_PassesValidation_WhenFemaleBirthNumberWithMonth50Plus()
     {
         // Female: month 56 = June, 9556011003 % 11 == 0
-        var errors = Child(CreateValidState(s => s with { BirthNumber = "955601/1003" }));
+        var errors = Child(CreateValidState(s => s with { BirthNumber = "955601/1003" }), CreateCamp(c => { c.MinAge = null; c.MaxAge = null; }));
 
         Assert.That(errors, Is.Empty);
     }
@@ -187,6 +215,14 @@ public class ApplicationWizardValidatorTests
         Assert.That(errors.ContainsKey("BirthNumber"), Is.True);
         Assert.That(errors["BirthNumber"], Is.EqualTo("Rodné číslo je povinné pro české státní občanství"));
         Assert.That(errors["BirthNumber"], Does.Not.Contain("slovenskou"));
+    }
+
+    [Test]
+    public void Child_ForeignNumberDoesNotRequireACzechChecksum()
+    {
+        var state = CreateValidState(s => s with { Nationality = "SK", BirthNumber = "140510/1234", DateOfBirth = new DateOnly(2015, 1, 1) });
+        Assert.That(Child(state), Is.Empty);
+        Assert.That(Child(state with { Nationality = "CZ" }).Keys, Does.Contain("BirthNumber"));
     }
 
     [Test]
@@ -248,7 +284,7 @@ public class ApplicationWizardValidatorTests
         var camp = CreateCamp(c => c.FieldSettings = AllFields(ApplicationFieldMode.Optional));
 
         Assert.That(Child(OnlyTheName, camp), Is.Empty);
-        var errors = Child(OnlyTheName with { DateOfBirth = new DateOnly(2000, 1, 1), BirthNumber = "ABCD", HealthRestrictions = new string('a', 1001) }, camp);
+        var errors = Child(OnlyTheName with { Nationality = "SK", DateOfBirth = new DateOnly(2000, 1, 1), BirthNumber = new string('x', 21), HealthRestrictions = new string('a', 1001) }, camp);
         Assert.That(errors.Keys, Is.EquivalentTo(new[] { "DateOfBirth", "BirthNumber", "HealthRestrictions" }));
         Assert.That(errors["DateOfBirth"], Does.Contain("maximální věk"));
     }

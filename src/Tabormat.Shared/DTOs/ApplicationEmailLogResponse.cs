@@ -27,6 +27,8 @@ public class ApplicationEmailLogResponse
 
     public ApplicationEmailType EmailType { get; set; }
 
+    public ParentMailTarget MailTarget { get; set; }
+
     public DateTime SentAt { get; set; }
 
     public string? SentByUserName { get; set; }

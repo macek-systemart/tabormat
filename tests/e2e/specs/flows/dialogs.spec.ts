@@ -21,6 +21,27 @@ async function expectFocusTrapped(page: Page, dialog: Locator) {
   }
 }
 
+test('mobilní menu: obsah pod ním není přístupný tabulátorem, po zavření a rozšíření okna ano', async ({ page, problems, world }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await useSession(page, await world.session('parent'));
+  await page.goto('/parent/children');
+  await waitForAppReady(page);
+  const menu = page.getByRole('button', { name: 'Otevřít menu' });
+  const covered = page.locator('main[inert]');
+  await menu.click();
+  await expect(page.locator('[data-sidebar-close]')).toBeFocused();
+  await expect(covered).toHaveCount(1);
+  await expectFocusTrapped(page, page.locator('aside:has([data-sidebar-close])'));
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(covered).toHaveCount(0);
+  await menu.click();
+  await expect(covered).toHaveCount(1);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(covered).toHaveCount(0);
+  problems.assertClean();
+});
+
 test('dialog Modal: fokus uvnitř, Tab cyklí, Escape zavře a vrátí fokus na tlačítko', async ({ page, problems, world }) => {
   await useSession(page, await world.session('organizer'));
   await page.goto(`/organizer/camps/${world.camp.campId}?tab=invoices`);

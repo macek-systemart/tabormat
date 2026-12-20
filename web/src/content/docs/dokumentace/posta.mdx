@@ -15,6 +15,20 @@ jménem a heslem. Přihlášení přes OAuth neumí.
 Všechno nastavíte na stránce **Nastavení pošty**. Otevřete ji v menu v části **Profil** tlačítkem **Otevřít Nastavení pošty**. Jak s poštou pracovat každý den, popisuje
 [Pošta](/dokumentace/poradatel/posta/) v části Pořadatel.
 
+## Kam chodí zprávy rodičům
+
+Přihlašovací e-mail je i adresou prvního zákonného zástupce. Rodič si může ve [svém účtu](/dokumentace/ucet/#kam-chodí-e-maily) po ověření přístupu nastavit jinou kontaktní adresu a potvrdit ji kódem. To nemění vaši adresu pro odpovědi ani nastavení SMTP.
+
+| Co posíláte | Kam zpráva přijde |
+|---|---|
+| Běžná zpráva jednotlivci nebo skupině včetně příloh | Na ověřenou kontaktní adresu rodiče. Pokud si ji nenastavil, jen na přihlašovací e-mail. |
+| Výzva k doplnění, změna stavu přihlášky, nabídka místa, faktura nebo zpráva o zabezpečení | Vždy na přihlašovací e-mail, bez další kopie. |
+| Přímá odpověď ze schránky na zprávu rodiče | Na adresu pro odpovědi (`Reply-To`) v jeho zprávě, jinak odesílateli. Volba kopií se neuplatní. |
+
+Při jiné ověřené adrese může rodič zapnout **Posílat kopie i na přihlašovací e-mail**. Kopie běžné zprávy obsahuje i přílohy. Tabormat ji pošle a zaeviduje zvlášť, takže příjemci nevidí adresy ostatních. Když selže jen kopie, úspěšně odeslaný originál znovu neposílá.
+
+Týká-li se jedna hromadná zpráva více sourozenců na stejném účtu, přijde na každou zvolenou adresu jen jednou. Dva různé účty se stejnou kontaktní adresou zůstávají oddělené.
+
 ## Nastavte odesílání
 
 Server z průvodce prvním spuštěním patří celé instalaci a posílá i kódy a odkazy k účtům. Chcete-li, aby e-maily rodičům odcházely z jiné adresy, přidejte vlastní server:
@@ -108,8 +122,7 @@ nebo napište svou přes **Přidat vlastní odpověď**.
 
 - Tabormat každých 5 minut stáhne novou poštu, jen pro čtení. Po 10 selháních stahování vypne a dá vědět;
   zapnete ho znovu v Nastavení pošty.
-- Odpověď na e-mail z Tabormatu se sama přiřadí k přihlášce. Ostatní zprávy přiřadíte ručně, přílohu jde uložit jako
-  dokument přihlášky.
+- Tabormat přiřazuje odpovědi podle toho, na kterou zprávu rodič odpovídá, ne podle shody e-mailové adresy. Týkala-li se zpráva více sourozenců, [vyberte přihlášku ručně](/dokumentace/poradatel/posta/#přiřaďte-zprávu-k-přihlášce). Přílohu pak můžete uložit jako dokument konkrétní přihlášky.
 - SPF, DKIM a DMARC příchozí zprávy se kontrolují jen jako varování.
 
 ## Poskytovatelé pošty

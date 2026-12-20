@@ -1,6 +1,7 @@
 using Tabormat.Frontend.Store.ApplicationWizard;
 using Tabormat.Shared;
 using Tabormat.Shared.Enums;
+using Tabormat.Shared.DTOs;
 using static Tabormat.Frontend.Tests.TestDoubles.ApplicationWizardTestData;
 
 namespace Tabormat.Frontend.Tests.Store.ApplicationWizard;
@@ -9,6 +10,33 @@ namespace Tabormat.Frontend.Tests.Store.ApplicationWizard;
 [TestFixture]
 public class ApplicationWizardFieldsTests
 {
+    [Test]
+    public void ParentProfile_FillsOnlyBlankVisibleFirstGuardianFields_AndNeverRestoresOverADraft()
+    {
+        var fields = Fields((ApplicationFieldCatalog.PrimaryGuardianPhone, ApplicationFieldMode.Hidden));
+        var profile = new ParentProfileRequest
+        {
+            FirstName = "Jana", LastName = "Nová", Phone = "123456789", Address = "Lesní 1", Relationship = Relationship.Mother,
+        };
+        var state = new ApplicationWizardState
+        {
+            PrimaryGuardianLastName = "Jiná", PrimaryGuardianEmail = "ucet@example.test", SecondaryGuardianFirstName = "Petr",
+        };
+        ApplicationWizardState Apply(ApplicationWizardState current) =>
+            ApplicationWizardReducers.ReducePrefillPrimaryGuardianAction(current, new PrefillPrimaryGuardianAction(profile, fields));
+        Assert.That(Apply(state), Is.SameAs(state));
+        profile.PrefillGuardian = true;
+        var draft = state with { DraftApplicationId = Guid.NewGuid() };
+        Assert.That(Apply(draft), Is.SameAs(draft));
+        var updated = Apply(state);
+        Assert.That(updated, Is.EqualTo(state with
+        {
+            PrimaryGuardianFirstName = "Jana", PrimaryGuardianAddress = "Lesní 1", PrimaryGuardianRelationship = Relationship.Mother,
+        }));
+        Assert.That(ApplicationWizardReducers.ReducePrefillPrimaryGuardianAction(state,
+            new PrefillPrimaryGuardianAction(profile, Fields((ApplicationFieldCatalog.PrimaryGuardian, ApplicationFieldMode.Hidden)))), Is.SameAs(state));
+    }
+
     private static ApplicationFieldModes Fields(params (string, ApplicationFieldMode)[] modes) => ApplicationFieldModes.FromResponse(Modes(modes));
 
     [Test]

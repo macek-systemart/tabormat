@@ -29,7 +29,7 @@ public static class CatalogFilterQuery
     /// Returns the address it navigated to, or null when the address already had these filters.
     /// </summary>
     public static string? Reflect(NavigationManager navigation, string? search, int? minAge, int? maxAge,
-        DateTime? dateFrom, DateTime? dateTo, string? location, int page)
+        DateTime? dateFrom, DateTime? dateTo, string? location, int page, string? mine = null)
     {
         var uri = navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
@@ -39,7 +39,8 @@ public static class CatalogFilterQuery
             ["from"] = dateFrom?.ToString(DateFormat, CultureInfo.InvariantCulture),
             ["to"] = dateTo?.ToString(DateFormat, CultureInfo.InvariantCulture),
             ["location"] = string.IsNullOrWhiteSpace(location) ? null : location.Trim(),
-            ["page"] = page > 1 ? page : null
+            ["page"] = page > 1 ? page : null,
+            ["mine"] = mine
         });
 
         if (string.Equals(uri, navigation.Uri, StringComparison.Ordinal))

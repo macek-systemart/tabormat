@@ -68,6 +68,25 @@ public class ParentChangeRequestCardTests
     }
 
     [Test]
+    public void OtherInsurance_IsRequiredAndSentWithoutAnId()
+    {
+        var cut = Render();
+        cut.Find("[data-open-change-request]").Click();
+        FieldOf(cut, "Zdravotní pojišťovna").Change("other");
+        cut.Find("[data-send-change-request]").Click();
+        Assert.That(_apiClient.Sent, Is.Empty);
+        Assert.That(cut.Markup, Does.Contain("Vyplňte název jiné pojišťovny"));
+
+        FieldOf(cut, "Název jiné pojišťovny").Input("Zahraniční pojišťovna");
+        cut.Find("[data-send-change-request]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(_apiClient.Sent, Has.Count.EqualTo(1)));
+        var body = _apiClient.Sent.Single().Body;
+        Assert.That(body.HealthInsuranceCompanyId, Is.Null);
+        Assert.That(body.HealthInsuranceCompanyOther, Is.EqualTo("Zahraniční pojišťovna"));
+    }
+
+    [Test]
     public void WithoutRequests_OffersTheButton_AndTheFormOpensOnlyOnClick()
     {
         var cut = Render();
@@ -163,6 +182,7 @@ public class ParentChangeRequestCardTests
         var cut = Render();
         cut.Find("[data-open-change-request]").Click();
 
+        Assert.That(FieldOf(cut, "Rodné číslo").GetAttribute("maxlength"), Is.EqualTo("20"));
         FieldOf(cut, "Rodné číslo").Input("111111/1111");
         FieldOf(cut, "Zdravotní pojišťovna").Change(InsurerId.ToString());
         cut.Find("[data-send-change-request]").Click();

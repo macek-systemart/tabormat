@@ -49,7 +49,7 @@ public sealed class ApiKeyService(
             return null;
         }
 
-        if (row.DeletedAt is not null || row.Role != UserRole.Organizer)
+        if (row.DeletedAt is not null || row.Role != UserRole.Organizer || !await organizers.ExistsByUserIdAsync(row.UserId, cancellationToken))
         {
             // Revoked, not only refused: the role coming back must not bring the key back to life (a change that went around the save of the context ends here).
             await db.ApiKeys.Where(k => k.Id == row.Id && k.RevokedAt == null).ExecuteUpdateAsync(s => s.SetProperty(k => k.RevokedAt, now), cancellationToken);

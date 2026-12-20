@@ -56,7 +56,7 @@ public class EntityDefaultsAndSeedTests
             "application_confirmed", "application_approved", "application_rejected", "application_pending_completion",
             "application_cancelled", "invoice_sent", "invoice_reminder", "invoice_cancelled", "payment_confirmed",
             "payment_refunded", "document_received", "document_approved", "document_rejected", "document_missing_reminder",
-            "password-reset", "bulk_email",
+            "password-reset", "team-invitation", "bulk_email",
             // Registration (D-059).
             "email-verification", "registration-existing-account",
             // New e-mail in the mailbox of the organizer (E3a, D-098) and the download of his own mailbox switched off by the platform (B-265, D-103).
@@ -126,7 +126,7 @@ public class EntityDefaultsAndSeedTests
 
         Assert.Multiple(() =>
         {
-            foreach (var code in new[] { "password-reset", "email-verification", "registration-existing-account", "mcp_connection_created" })
+            foreach (var code in new[] { "password-reset", "team-invitation", "email-verification", "registration-existing-account", "mcp_connection_created" })
             {
                 var row = byCode[code];
                 Assert.That((string)row["Subject"]!, Does.StartWith("{{organizerName}} – "), code);
@@ -176,7 +176,7 @@ public class EntityDefaultsAndSeedTests
                 Assert.That((string)row["Subject"]! + row["Body"] + row["TextBody"], Does.Not.Contain("Tabormat"), code);
             }
 
-            foreach (var code in new[] { "password-reset", "email-verification", "registration-existing-account", "inbox_new_mail_organizer", "mailbox_download_disabled_organizer",
+            foreach (var code in new[] { "password-reset", "team-invitation", "email-verification", "registration-existing-account", "inbox_new_mail_organizer", "mailbox_download_disabled_organizer",
                 "mcp_connection_created", "mcp_proposal_created", "ai_auto_apply_enabled", "api_key_created" })
             {
                 var body = (string)seed.Single(row => (string)row["Code"]! == code)["Body"]!;
@@ -270,6 +270,8 @@ public class EntityDefaultsAndSeedTests
         [typeof(PaymentStatus)] = ["Unpaid", "Paid", "Refunded"],
         [typeof(Relationship)] = ["Mother", "Father", "Guardian", "Other"],
         [typeof(SenderVerificationStatus)] = ["Unknown", "Verified", "Unverified", "Failed"],
+        [typeof(TeamRole)] = ["Leader", "Viewer"],
+        [typeof(ParentMailTarget)] = ["Account", "Contact", "AccountCopy"],
         [typeof(UserRole)] = ["Organizer", "Parent", "Admin"],
         [typeof(WaitlistOfferStatus)] = ["Pending", "Accepted", "Declined", "Expired", "Cancelled"],
         [typeof(ChangeActor)] = ["Parent", "Organizer", "Correction"],

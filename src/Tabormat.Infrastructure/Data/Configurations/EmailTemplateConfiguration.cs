@@ -695,6 +695,26 @@ public class EmailTemplateConfiguration : IEntityTypeConfiguration<EmailTemplate
                 IsSystem = true,
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            // 26. team-invitation: only the body contains the single-use link.
+            new EmailTemplate
+            {
+                Id = new Guid("a0000000-0000-0000-0000-000000000019"),
+                Code = "team-invitation",
+                Name = "Pozvánka do týmu",
+                Subject = "{{organizerName}} – pozvánka do týmu",
+                Body = WrapInSystemHtmlLayout(
+                    "<p>Dobrý den,</p>" +
+                    "<p>Organizace <strong>{{organizerName}}</strong> vás zve do týmu. Vaše role: <strong>{{teamRole}}</strong>.</p>" +
+                    "<p>Pro přijetí pozvánky otevřete odkaz do 48 hodin. Platí jen jednou.</p>" +
+                    SystemLinkButton("invitationLink", "Přijmout pozvánku") +
+                    "<p>Odkaz nikomu nepřeposílejte. Pokud pozvánku nečekáte, e-mail ignorujte.</p>" +
+                    "<p>S pozdravem</p>"),
+                TextBody = "Dobrý den,\n\norganizace {{organizerName}} vás zve do týmu. Vaše role: {{teamRole}}.\n\nPro přijetí pozvánky otevřete odkaz do 48 hodin. Platí jen jednou.\n{{invitationLink}}\n\nOdkaz nikomu nepřeposílejte. Pokud pozvánku nečekáte, e-mail ignorujte.\n\nS pozdravem\n{{organizerName}}",
+                AvailableVariables = new[] { "organizerName", "teamRole", "invitationLink" },
+                IsSystem = true,
+                CreatedAt = now,
+                UpdatedAt = now
             }
         );
     }

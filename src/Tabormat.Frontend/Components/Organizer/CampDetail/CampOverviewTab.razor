@@ -133,21 +133,24 @@
         </dl>
     </div>
 
-    @* The mailbox of this camp: the e-mails that belong to its applications (E3b-1, D-101). *@
-    <a href="@($"/organizer/inbox?campId={CampId}")"
-       class="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-link hover:underline"
-       data-camp-inbox-link>
-        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
-        Pošta akce
-        @if (_unreadCount > 0)
-        {
-            @* The number is part of the link's name for a screen reader ("Pošta akce 3 nepřečtené zprávy"); what is drawn is the short form. *@
-            <span class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary text-on-primary text-xs font-bold tabular-nums"
-                  aria-hidden="true"
-                  data-camp-inbox-unread>@_unreadCount</span>
-            <span class="sr-only">@InboxLabels.Unread(_unreadCount)</span>
-        }
-    </a>
+    @if (AuthState.Value.TeamRole is null)
+    {
+        @* The mailbox of this camp: the e-mails that belong to its applications (E3b-1, D-101). *@
+        <a href="@($"/organizer/inbox?campId={CampId}")"
+           class="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-link hover:underline"
+           data-camp-inbox-link>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+            Pošta akce
+            @if (_unreadCount > 0)
+            {
+                @* The number is part of the link's name for a screen reader ("Pošta akce 3 nepřečtené zprávy"); what is drawn is the short form. *@
+                <span class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-primary text-on-primary text-xs font-bold tabular-nums"
+                      aria-hidden="true"
+                      data-camp-inbox-unread>@_unreadCount</span>
+                <span class="sr-only">@InboxLabels.Unread(_unreadCount)</span>
+            }
+        </a>
+    }
 </div>
 
 @code {
@@ -174,6 +177,7 @@
         // Once per camp. Only the organizer whose mailbox it is asks: the admin is refused every endpoint of the mailbox (D-098) and a parent has none.
         var auth = AuthState.Value;
         if (CampId == Guid.Empty
+            || auth.TeamRole is not null
             || _unreadAskedFor == CampId
             || !string.Equals(auth.Role, "Organizer", StringComparison.OrdinalIgnoreCase)
             || auth.OrganizerId is not { } organizerId

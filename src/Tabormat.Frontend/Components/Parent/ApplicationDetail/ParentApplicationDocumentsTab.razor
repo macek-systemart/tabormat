@@ -166,6 +166,7 @@
                     {
                         <div data-upload-required-document-id="@requiredDocument.Id">
                             <FileUpload Label="@(latestDocument is null ? "Nahrát dokument" : "Nahrát znovu")"
+                                        DocumentName="@requiredDocument.Name"
                                         AcceptedFileTypes="@acceptedFileTypes"
                                         MaxFileSizeMB="20"
                                         ErrorMessage="@GetDocumentUploadError(requiredDocument.Id)"
@@ -212,6 +213,7 @@
     [Parameter, EditorRequired]
     public Func<Task> OnUploaded { get; set; } = () => Task.CompletedTask;
 
+    private readonly SemaphoreSlim _documentTransferLock = new(1, 1);
     private readonly HashSet<Guid> _uploadingRequiredDocumentIds = [];
     private readonly HashSet<Guid> _reusingRequiredDocumentIds = [];
     private readonly Dictionary<Guid, string> _reuseErrors = [];
@@ -253,21 +255,30 @@
 
     private async Task HandleReuseAsync(Guid requiredDocumentId, ReusableDocumentResponse offer)
     {
+        var applicationId = ApplicationId;
+        var draftProfileId = Application.DraftProfileId;
+        var draftOnly = Application.SubmittedAt is null;
         _reuseErrors.Remove(requiredDocumentId);
         _reusingRequiredDocumentIds.Add(requiredDocumentId);
 
+        await _documentTransferLock.WaitAsync();
         try
         {
-            await ApiClient.ReuseDocumentAsync(ApplicationId, requiredDocumentId, new ReuseDocumentRequest { SourceDocumentId = offer.SourceDocumentId });
+            if (ApplicationId != applicationId) return;
+
+            await ApiClient.ReuseDocumentAsync(applicationId, requiredDocumentId, new ReuseDocumentRequest { SourceDocumentId = offer.SourceDocumentId, DraftProfileId = draftProfileId, DraftOnly = draftOnly });
+            if (ApplicationId != applicationId) return;
             await OnUploaded();
-            NotificationService.ShowSuccess("Dokument byl použit a čeká na kontrolu pořadatelem.");
+            if (ApplicationId == applicationId) NotificationService.ShowSuccess("Dokument byl použit a čeká na kontrolu pořadatelem.");
         }
         catch (Exception ex)
         {
-            _reuseErrors[requiredDocumentId] = ApiServerError.Describe(ex, "Dokument se nepodařilo použít.").Message;
+            if (ApplicationId == applicationId)
+                _reuseErrors[requiredDocumentId] = ApiServerError.Describe(ex, "Dokument se nepodařilo použít.").Message;
         }
         finally
         {
+            _documentTransferLock.Release();
             _reusingRequiredDocumentIds.Remove(requiredDocumentId);
         }
     }
@@ -279,12 +290,17 @@
             return;
         }
 
+        var applicationId = ApplicationId;
+        var draftProfileId = Application.DraftProfileId;
+        var draftOnly = Application.SubmittedAt is null;
+        var requiredDocument = RequiredDocuments.FirstOrDefault(document => document.Id == requiredDocumentId);
+        var issueDay = IssueDate(requiredDocumentId);
         _documentUploadErrors.Remove(requiredDocumentId);
         _uploadingRequiredDocumentIds.Add(requiredDocumentId);
 
+        var entered = false;
         try
         {
-            var requiredDocument = RequiredDocuments.FirstOrDefault(document => document.Id == requiredDocumentId);
             if (requiredDocument is null)
             {
                 _documentUploadErrors[requiredDocumentId] = "Požadovaný dokument nebyl nalezen.";
@@ -294,43 +310,49 @@
             DateTimeOffset? issuedOn = null;
             if (requiredDocument.RequiresIssueDate)
             {
-                if (!_issueDates.TryGetValue(requiredDocumentId, out var issueDay))
+                if (issueDay is null)
                 {
                     _documentUploadErrors[requiredDocumentId] = "Nejdřív zadejte datum vystavení dokumentu.";
                     return;
                 }
 
-                issuedOn = CalendarDate.ForQuery(issueDay);
+                issuedOn = CalendarDate.ForQuery(issueDay.Value);
             }
 
+            // InputFile can leave the DOM while a previous upload is still in flight.
             var selectedFile = files[0];
             using var stream = selectedFile.OpenReadStream(20 * 1024L * 1024L);
             using var fileParameter = new FileParameter(stream, selectedFile.Name, selectedFile.ContentType);
+            await _documentTransferLock.WaitAsync();
+            entered = true;
+            if (ApplicationId != applicationId) return;
 
-            await ApiClient.UploadDocumentAsync(ApplicationId, issuedOn: issuedOn, requiredDocumentId: requiredDocumentId, file: fileParameter);
+            await ApiClient.UploadDocumentAsync(applicationId, issuedOn: issuedOn, requiredDocumentId: requiredDocumentId, file: fileParameter, draftProfileId: draftProfileId, draftOnly: draftOnly);
+            if (ApplicationId != applicationId) return;
             _issueDates.Remove(requiredDocumentId);
             await OnUploaded();
-            NotificationService.ShowSuccess("Dokument byl úspěšně nahrán.");
+            if (ApplicationId == applicationId) NotificationService.ShowSuccess("Dokument byl úspěšně nahrán.");
         }
         catch (ApiException ex)
         {
             // A declared status brings ProblemDetails, any other the raw body (the 413 of the public demo): the server's reason either way.
-            _documentUploadErrors[requiredDocumentId] = ApiServerError.MessageOr(ex, "Nahrání dokumentu se nezdařilo.");
+            if (ApplicationId == applicationId) _documentUploadErrors[requiredDocumentId] = ApiServerError.MessageOr(ex, "Nahrání dokumentu se nezdařilo.");
         }
         catch (HttpRequestException)
         {
-            _documentUploadErrors[requiredDocumentId] = ApiServerError.ConnectionFailed;
+            if (ApplicationId == applicationId) _documentUploadErrors[requiredDocumentId] = ApiServerError.ConnectionFailed;
         }
         catch (IOException)
         {
-            _documentUploadErrors[requiredDocumentId] = "Soubor překračuje maximální povolenou velikost.";
+            if (ApplicationId == applicationId) _documentUploadErrors[requiredDocumentId] = "Soubor překračuje maximální povolenou velikost.";
         }
         catch (Exception)
         {
-            _documentUploadErrors[requiredDocumentId] = ApiServerError.Unexpected;
+            if (ApplicationId == applicationId) _documentUploadErrors[requiredDocumentId] = ApiServerError.Unexpected;
         }
         finally
         {
+            if (entered) _documentTransferLock.Release();
             _uploadingRequiredDocumentIds.Remove(requiredDocumentId);
         }
     }

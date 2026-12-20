@@ -81,7 +81,7 @@
         if (AuthState.Value.IsAuthenticated)
         {
             // Already signed in (the code was entered in another tab): nothing to verify here.
-            Navigation.NavigateTo(PostLoginRedirect.HomeFor(AuthState.Value.Role));
+            Navigation.NavigateTo(PostLoginRedirect.HomeFor(AuthState.Value.Role, AuthState.Value.TeamRole));
         }
     }
 
@@ -128,7 +128,7 @@
                 NotificationService.ShowSuccess("E-mail je ověřený a jste přihlášeni.");
             }
 
-            Navigation.NavigateTo(PostLoginRedirect.HomeFor(state.Role));
+            Navigation.NavigateTo(PostLoginRedirect.HomeFor(state.Role, state.TeamRole));
             return Task.CompletedTask;
         }
 

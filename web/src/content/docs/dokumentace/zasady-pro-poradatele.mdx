@@ -66,11 +66,17 @@ Rodič si texty přečte v [přihlášce](/dokumentace/rodic/prihlaska/) a potvr
 - **Klíč REST API s citlivými údaji** dá programu, který ho používá, rodná čísla, zdravotní údaje i soubory dětí. Zakládejte
   ho jen tehdy, když je program opravdu potřebuje, s omezenou platností, a v zásadách uveďte, kdo údaje zpracovává.
 
+## Kdo co vidí
+
+- **Profil rodiče a [profily dětí](/dokumentace/rodic/deti/)** slouží rodině k vyplnění další přihlášky. Členové týmu s přístupem k přihláškám vidí údaje z odeslané přihlášky, ne soukromé profily ani rozepsanou přihlášku. Profily ani [PDF pro rodiče](/dokumentace/rodic/moje-prihlasky/#vyplněná-přihláška) nejsou přístupné přes klíče REST API ani AI asistenta.
+- **Každá přihláška má vlastní kopii údajů.** Citlivé údaje dítěte se do profilu automaticky neukládají. Rodič je může převzít zvlášť ze své propojené přihlášky u téhož pořadatele, jen pokud se na ně nová akce ptá. Dokumenty vybírá samostatně a souhlasy dává znovu. Změna ani smazání profilu nezmění odeslané přihlášky.
+- **Fotky v galerii a plakát** na stránce akce jsou veřejné. **Pokyny pořadatelů** a jejich přílohy jsou společné všem rodinám, které mají na akci odeslanou přihlášku ve stavu **Nová**, **Čeká na doplnění** nebo **Schváleno**. Do pokynů proto nedávejte dokumenty jednotlivých dětí. Po zániku přístupu nefunguje ani přímý odkaz na přílohu, už stažené kopie ale rodině zůstanou.
+- **Běžné zprávy včetně příloh** mohou rodičům přijít na jinou ověřenou kontaktní adresu a v samostatné kopii i na přihlašovací e-mail. [Výzvy k doplnění, stav přihlášky a faktury](/dokumentace/posta/#kam-chodí-zprávy-rodičům) se nepřesměrují. Citlivé údaje dětí do e-mailu nepište.
+
 ## Práva rodičů a mazání dat
 
 - Rodič si [účet smaže sám](/dokumentace/ucet/#smažte-účet-rodiče) v aplikaci. Na jeho žádost ho smaže i pořadatel (**Ochrana údajů** → **Smazání účtu
-  rodiče**, viz [Výmaz údajů](/dokumentace/poradatel/vymaz-udaju/)); aktivní přihláška na akci, která ještě neskončila, smazání zablokuje. Odeslané přihlášky a faktury zůstávají
-  pořadateli.
+  rodiče**, viz [Výmaz údajů](/dokumentace/poradatel/vymaz-udaju/)); aktivní přihláška na akci, která ještě neskončila, smazání zablokuje. V obou případech se s účtem smažou profily rodiče a dětí, vazby na přihlášky a nastavení doručování. Odeslané přihlášky a faktury zůstávají pořadateli.
 - Tabormat sám maže staré technické záznamy: tokeny, záznamy o e-mailech a nezpracované zprávy po 90 dnech. Poštu ve
   schránce maže jen pořadatel.
 - Rodná čísla a zdravotní údaje se nikdy nezapisují do logů ani do adres stránek a AI asistenti je dostanou, jen když

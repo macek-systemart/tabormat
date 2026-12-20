@@ -41,6 +41,9 @@ public class OrganizerRepository : IOrganizerRepository
             .FirstOrDefaultAsync(o => o.UserId == userId, cancellationToken);
     }
 
+    public Task<OrganizerMember?> GetActiveMemberAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _context.OrganizerMembers.AsNoTracking().SingleOrDefaultAsync(m => m.UserId == userId && m.IsActive, cancellationToken);
+
     public async Task<bool> ExistsByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         return await _context.Organizers

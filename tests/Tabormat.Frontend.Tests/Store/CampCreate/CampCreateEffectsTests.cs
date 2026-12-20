@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Components.Forms;
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.CampCreate;
@@ -16,7 +15,6 @@ public class CampCreateEffectsTests
     private static readonly Guid NewCampId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 
     private FakeCampApi _api = null!;
-    private FakePhotoUpload _photos = null!;
     private FakeNotificationService _notifications = null!;
     private RecordingNavigationManager _navigation = null!;
     private FakeState<CampFormState> _state = null!;
@@ -28,7 +26,6 @@ public class CampCreateEffectsTests
     public void SetUp()
     {
         _api = new FakeCampApi();
-        _photos = new FakePhotoUpload();
         _notifications = new FakeNotificationService();
         _navigation = new RecordingNavigationManager();
         // The organizer is on the create page, which is creating (SubmitCampAction set IsSubmitting before the effect ran).
@@ -37,7 +34,7 @@ public class CampCreateEffectsTests
         _state = new FakeState<CampFormState>(Filled);
         _dispatcher = new RecordingDispatcher();
         _eventTypes = new FakeEventTypesRefresher();
-        _sut = new CampCreateEffects(_api, _notifications, _photos, _navigation, _state, _eventTypes);
+        _sut = new CampCreateEffects(_api, _notifications, _navigation, _state, _eventTypes);
     }
 
     private static readonly CampFormState Filled = new()
@@ -105,7 +102,7 @@ public class CampCreateEffectsTests
             Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new SubmitCampSuccessAction(NewCampId), new ResetCampFormAction() }));
             Assert.That(_notifications.SuccessMessages, Is.EqualTo(new[] { expectedToast }));
             Assert.That(_navigation.Navigations, Is.EqualTo(new[] { $"/organizer/camps/{NewCampId}" }));
-            Assert.That(_photos.Uploads, Is.Empty);
+            Assert.That(_api.Uploads, Is.Empty);
         });
     }
 
@@ -138,31 +135,38 @@ public class CampCreateEffectsTests
     {
         var photo = new BufferedFile([1, 2, 3], "tabor.jpg", "image/jpeg");
 
-        await _sut.HandleSubmitCampAction(new SubmitCampAction(photo), _dispatcher);
+        await _sut.HandleSubmitCampAction(new SubmitCampAction(Draft(photo)), _dispatcher);
 
         Assert.Multiple(() =>
         {
-            Assert.That(_photos.Uploads, Is.EqualTo(new[] { (NewCampId, "tabor.jpg", "image/jpeg", 3) }));
+            Assert.That(_api.Uploads, Is.EqualTo(new[] { (NewCampId, "tabor.jpg", "image/jpeg", 3) }));
             Assert.That(_notifications.WarningMessages, Is.Empty);
         });
     }
 
-    // The camp already exists: a failed photo upload is a warning, the camp still opens. The warning shows on the camp
-    // detail (no photo field there): it names the photo and where to add it, not only the server's reason.
-    [TestCase("Fotka je příliš velká.", "Fotku se nepodařilo nahrát. Fotka je příliš velká. Přidáte ji v úpravě tábora.")]
-    [TestCase(null, "Fotku se nepodařilo nahrát. Přidáte ji v úpravě tábora.")]
-    public async Task Submit_PhotoUploadFails_WarnsButStillOpensTheCamp(string? uploadError, string expectedWarning)
+    private static CampMediaDraft Draft(params BufferedFile[] files)
     {
-        _photos.Result = new FileUploadResult { Success = false, ErrorMessage = uploadError };
+        var media = new CampMediaDraft();
+        foreach (var file in files) media.Photos.Add(new CampMediaDraft.Item { File = file });
+        media.Cover = media.Photos[0];
+        return media;
+    }
 
-        await _sut.HandleSubmitCampAction(new SubmitCampAction(new BufferedFile([1], "tabor.jpg", "image/jpeg")), _dispatcher);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(_notifications.WarningMessages, Is.EqualTo(new[] { expectedWarning }));
-            Assert.That(_dispatcher.OfType<SubmitCampSuccessAction>().Single().CampId, Is.EqualTo(NewCampId));
-            Assert.That(_navigation.Navigations, Is.EqualTo(new[] { $"/organizer/camps/{NewCampId}" }));
-        });
+    [Test]
+    public async Task Submit_SecondPhotoFails_OnlyThatFileCanBeRetriedWithoutAnotherCreate()
+    {
+        var media = Draft(new BufferedFile([1], "one.jpg", "image/jpeg"), new BufferedFile([2], "two.jpg", "image/jpeg"));
+        _api.FailSecond = true;
+        await _sut.HandleSubmitCampAction(new SubmitCampAction(media), _dispatcher);
+        Assert.That(_notifications.WarningMessages, Has.Count.EqualTo(1));
+        Assert.That(_dispatcher.OfType<SubmitCampSuccessAction>().Single().CampId, Is.EqualTo(NewCampId));
+        Assert.That(_navigation.Navigations, Is.Empty);
+        Assert.That(media.CreatedCampId, Is.EqualTo(NewCampId));
+        Assert.That(media.Failed.Single().File!.FileName, Is.EqualTo("two.jpg"));
+        await media.SaveAsync(_api, NewCampId, media.Failed.Single());
+        Assert.That(media.Failed, Is.Empty);
+        Assert.That(_api.Uploads.Select(u => u.FileName), Is.EqualTo(new[] { "one.jpg", "two.jpg", "two.jpg" }));
+        Assert.That(_api.Creates, Is.EqualTo(1));
     }
 
     private static IEnumerable<TestCaseData> SubmitFailures()
@@ -184,13 +188,13 @@ public class CampCreateEffectsTests
         _state.Value = Filled with { EventType = eventType };
         _api.CreateException = failure;
 
-        await _sut.HandleSubmitCampAction(new SubmitCampAction(new BufferedFile([1], "tabor.jpg", "image/jpeg")), _dispatcher);
+        await _sut.HandleSubmitCampAction(new SubmitCampAction(Draft(new BufferedFile([1], "tabor.jpg", "image/jpeg"))), _dispatcher);
 
         Assert.Multiple(() =>
         {
             Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new SubmitCampFailureAction(expected) }));
             Assert.That(_navigation.Navigations, Is.Empty);
-            Assert.That(_photos.Uploads, Is.Empty);
+            Assert.That(_api.Uploads, Is.Empty);
         });
     }
 
@@ -242,7 +246,7 @@ public class CampCreateEffectsTests
     public async Task Submit_Success_AfterTheOrganizerLeft_OnlyConfirms(string whereHeWent, CampFormState formThere)
     {
         var api = new FakeCampApi { Gate = new TaskCompletionSource() };
-        var sut = new CampCreateEffects(api, _notifications, _photos, _navigation, _state, _eventTypes);
+        var sut = new CampCreateEffects(api, _notifications, _navigation, _state, _eventTypes);
 
         var submit = sut.HandleSubmitCampAction(new SubmitCampAction(), _dispatcher);
         _navigation.NavigateTo(whereHeWent);
@@ -268,27 +272,24 @@ public class CampCreateEffectsTests
 
         public override async Task<CreateCampResponse> CreateCampAsync(CreateCampRequest body, CancellationToken cancellationToken = default)
         {
+            Creates++;
             LastCreate = body;
             if (Gate is not null) await Gate.Task;
             if (CreateException is not null) throw CreateException;
             return new CreateCampResponse { CampId = NewCampId, Name = body.Name };
         }
-    }
 
-    private sealed class FakePhotoUpload : IFileUploadService
-    {
+        public int Creates { get; private set; }
+        public bool FailSecond { get; set; }
         public List<(Guid CampId, string FileName, string ContentType, int Bytes)> Uploads { get; } = new();
-        public FileUploadResult Result { get; set; } = new() { Success = true, Url = "/api/camps/photo" };
+        private readonly CampMediaResponse _media = new();
 
-        public Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, byte[] data, string fileName, string contentType)
+        public override Task<CampMediaResponse> AddGalleryPhotoAsync(Guid campId, FileParameter file = null!, CancellationToken cancellationToken = default)
         {
-            Uploads.Add((campId, fileName, contentType, data.Length));
-            return Task.FromResult(Result);
+            Uploads.Add((campId, file.FileName!, file.ContentType!, (int)file.Data.Length));
+            if (FailSecond && Uploads.Count == 2) throw ApiErrorResponses.ServiceError(400, "Fotka je příliš velká.");
+            _media.Photos.Add(new CampPhotoResponse { Id = Guid.NewGuid(), IsCover = _media.Photos.Count == 0 });
+            return Task.FromResult(_media);
         }
-
-        public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, IBrowserFile file) => throw new NotSupportedException();
-        public Task<FileUploadResult> UploadLogoAsync(Guid organizerId, byte[] data, string fileName, string contentType) => throw new NotSupportedException();
-        public Task<FileUploadResult> UploadCampPhotoAsync(Guid campId, IBrowserFile file) => throw new NotSupportedException();
-        public string? ValidateFile(IBrowserFile file, FileUploadType uploadType) => throw new NotSupportedException();
     }
 }

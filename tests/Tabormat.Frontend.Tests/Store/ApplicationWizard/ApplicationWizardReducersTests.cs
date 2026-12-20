@@ -14,6 +14,19 @@ public class ApplicationWizardReducersTests
 
     private static ApplicationWizardState WithErrors(int step) => new() { CurrentStep = step, ValidationErrors = Errors };
 
+    [Test]
+    public void InsuranceSelection_ClearsTheOtherVariant()
+    {
+        var id = Guid.NewGuid();
+        var other = R.ReduceSetChildHealthInsuranceCompanyOtherAction(new ApplicationWizardState { HealthInsuranceCompanyId = id }, new SetChildHealthInsuranceCompanyOtherAction("Jiná"));
+        Assert.That(other.HealthInsuranceCompanyId, Is.Null);
+        Assert.That(other.HealthInsuranceCompanyOther, Is.EqualTo("Jiná"));
+
+        var listed = R.ReduceSetChildHealthInsuranceCompanyAction(other, new SetChildHealthInsuranceCompanyAction(id));
+        Assert.That(listed.HealthInsuranceCompanyId, Is.EqualTo(id));
+        Assert.That(listed.HealthInsuranceCompanyOther, Is.Null);
+    }
+
     // ===== Step navigation =====
 
     [TestCase(-1, 0)]

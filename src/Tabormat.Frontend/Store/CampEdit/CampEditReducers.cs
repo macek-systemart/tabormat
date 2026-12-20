@@ -22,6 +22,7 @@ public static class CampEditReducers
                 LoadFailed = false,
                 CampId = action.Camp.Id,
                 PhotoUrl = action.Camp.PhotoUrl,
+                Media = action.Camp.Media,
                 ErrorMessage = null
             }).AsSaved();
 
@@ -33,7 +34,7 @@ public static class CampEditReducers
 
     [ReducerMethod]
     public static CampFormState ReduceSetEditCampPhotoUrlAction(CampFormState state, SetEditCampPhotoUrlAction action) =>
-        state with { PhotoUrl = action.PhotoUrl };
+        action.CampId.HasValue && state.CampId != action.CampId ? state : state with { PhotoUrl = action.PhotoUrl, Media = action.Media };
 
     // Update
     [ReducerMethod(typeof(UpdateCampAction))]

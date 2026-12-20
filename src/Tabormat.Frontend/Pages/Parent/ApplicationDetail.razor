@@ -58,6 +58,10 @@
                                           Readiness="@_readiness"
                                           OnOpenTab="OnTabChanged" />
         }
+        else if (_activeTab == "form" && _isParent)
+        {
+            <ParentApplicationFormTab @key="ApplicationId" ApplicationId="@ApplicationId" />
+        }
         else if (_activeTab == "documents")
         {
             <ParentApplicationDocumentsTab ApplicationId="@ApplicationId"
@@ -67,6 +71,10 @@
                                            IsLoading="@_isLoadingDocuments"
                                            LoadError="@_documentsLoadError"
                                            OnUploaded="HandleDocumentUploaded" />
+        }
+        else if (_activeTab == "parent-info" && _application.CanReadParentInfo && _application.Camp is { } camp)
+        {
+            <ParentApplicationEventInfo @key="camp.Id" CampId="@camp.Id" />
         }
         else if (_activeTab == "changes" && ShowsChangesTab)
         {
@@ -129,22 +137,28 @@
     // The tab lives in the URL (?tab=), so a link of the card "Co ještě chybí" (in an e-mail or on the list) opens the tab it names.
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
 
-    private static readonly IReadOnlyList<Tabs.TabItem> _baseTabs = new List<Tabs.TabItem>
-    {
-        new("Údaje", "overview", "description"),
-        new("Dokumenty", "documents", "upload_file"),
-        new("Faktura a platby", "invoice", "receipt_long")
-    };
-
-    private static readonly Tabs.TabItem _changesTab = new("Změny", "changes", "edit_note");
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+    private bool _isParent;
 
     // The tab of the changes is for an application that is sent and that the organizer has not rejected, nor the parent cancelled (D-143): a draft and a completion
     // are edited in the wizard.
     private bool ShowsChangesTab =>
         _application is { SubmittedAt: not null, Camp: not null, Status: ApplicationStatus.New or ApplicationStatus.Approved };
 
-    private IReadOnlyList<Tabs.TabItem> VisibleTabs =>
-        ShowsChangesTab ? [_baseTabs[0], _baseTabs[1], _changesTab, _baseTabs[2]] : _baseTabs;
+    private IReadOnlyList<Tabs.TabItem> VisibleTabs
+    {
+        get
+        {
+            var tabs = new List<Tabs.TabItem> { new("Údaje", "overview", "description") };
+            if (_isParent) tabs.Add(new("Vyplněná přihláška", "form", "article"));
+            tabs.Add(new("Dokumenty", "documents", "upload_file"));
+            if (ShowsChangesTab) tabs.Add(new("Změny", "changes", "edit_note"));
+            tabs.Add(new("Faktura a platby", "invoice", "receipt_long"));
+            if (_application is { CanReadParentInfo: true, Camp: not null })
+                tabs.Add(new("Pokyny pořadatelů", "parent-info", "info"));
+            return tabs;
+        }
+    }
 
     private ApplicationDetailResponse? _application;
     // What the application still lacks (D-124); null when it could not be loaded: the card is a help, never a reason for the page to fail.
@@ -171,6 +185,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _isParent = AuthenticationStateTask is not null && (await AuthenticationStateTask).User.IsInRole("Parent");
         await LoadDataAsync();
 
         // The tab lives in the URL; the tab of the changes exists only for an application that allows it, which the load tells.
@@ -440,6 +455,12 @@
             _cancelledAt = response.UpdatedAt;
             _activeTab = "overview";
             NotificationService.ShowSuccess("Přihláška byla zrušena.");
+            // A sibling may still qualify. Hide the tab until the server confirms access for the event again.
+            if (_application is { CanReadParentInfo: true })
+            {
+                _application.CanReadParentInfo = false;
+                await ReloadApplicationAsync();
+            }
         }
         catch (Exception ex)
         {

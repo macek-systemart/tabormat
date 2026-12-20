@@ -100,6 +100,10 @@ public class OrganizerParentErasureTests
     {
         var (organizer, parent, past, draft) = await SeedErasableParentAsync();
 
+        var saved = await parent.Client.PutAsJsonAsync("/api/account/profile", new ParentProfileRequest { FirstName = "Jana", PrefillGuardian = true });
+        Assert.That(saved.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var issued = await parent.Client.PostAsJsonAsync("/api/account/contact-email/code", new { email = Sessions.UniqueEmail("contact") });
+        Assert.That(issued.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
         var response = await Erase(organizer, parent.Email);
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent), await response.Content.ReadAsStringAsync());
@@ -108,6 +112,8 @@ public class OrganizerParentErasureTests
             var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == parent.UserId);
             Assert.That(user.Email, Is.EqualTo(AnonymizedAccount.EmailFor(parent.UserId)));
             Assert.That(user.DeletedAt, Is.Not.Null);
+            Assert.That(await db.ParentProfiles.AnyAsync(p => p.UserId == parent.UserId), Is.False);
+            Assert.That(await db.EmailVerificationCodes.AnyAsync(c => c.UserId == parent.UserId), Is.False);
             Assert.That(await db.RefreshTokens.CountAsync(t => t.UserId == parent.UserId), Is.Zero);
             Assert.That(await db.Applications.AnyAsync(a => a.Id == draft), Is.False, "the draft is the parent's own data and goes");
             Assert.That(await db.ChildInfos.AnyAsync(c => c.ApplicationId == draft), Is.False);

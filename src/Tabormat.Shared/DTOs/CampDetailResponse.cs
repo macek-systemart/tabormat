@@ -15,6 +15,7 @@ public class CampDetailResponse
     public string? Description { get; set; }
     public string? WebsiteUrl { get; set; }
     public string? PhotoUrl { get; set; }
+    public CampMediaResponse Media { get; set; } = new();
     public string? Location { get; set; }
     public int? MinAge { get; set; }
     public int? MaxAge { get; set; }

@@ -1,0 +1,53 @@
+---
+title: Tým
+description: Jak pozvat kolegu do organizace, vybrat mu roli, přijmout pozvánku a odebrat přístup.
+obrazovky:
+  - /organizer/team
+  - /auth/accept-invitation
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+Pořádáte akce společně? Nesdílejte heslo. Každý se do stejné organizace přihlásí vlastním účtem. V [historii změn](/dokumentace/poradatel/detail-prihlasky/#historie-změn) pak poznáte, kdo přihlášku upravil.
+
+## Vyberte roli
+
+| Role | Co může |
+|---|---|
+| **Majitel (správce)** | Má přístup ke všemu. Jen on spravuje tým, faktury a platby, hromadné exporty, schránku, výmaz údajů, přístupy API a AI, zálohy a nastavení organizace i instalace. |
+| **Vedoucí** | Spravuje akce včetně fotek, plakátu a pokynů. Vyřizuje odeslané přihlášky a dokumenty, nabízí místa náhradníkům a píše účastníkům. |
+| **Náhled** | Vidí akce a souhrnné počty bez osobních údajů. Nic nemění. |
+
+Role platí pro celou organizaci, ne jen pro jednu akci. Kdo potřebuje znát jen obsazenost, vystačí s **Náhledem**. Pokud by změna stavu přihlášky stornovala vystavenou fakturu, musí ji provést majitel.
+
+## Pozvěte kolegu
+
+Majitelem je ten, kdo založil organizaci při [prvním spuštění](/dokumentace/prvni-spusteni/). Dalšího majitele pozvat nejde.
+
+<Steps>
+
+1. V menu otevřete **Tým** a zadejte e-mail kolegy. Má-li u vás účet rodiče, použijte pro tým jinou adresu. Pozvánka nezmění roli ani heslo stávajícího účtu.
+
+2. Vyberte **Vedoucí** nebo **Náhled**, zkontrolujte adresu a klepněte na **Odeslat pozvánku**.
+
+   <DemoScreenshot name="poradatel-tym" alt="Tým organizace se zvýrazněnou pozvánkou pro vedoucího, která čeká na přijetí" />
+
+</Steps>
+
+Odkaz v e-mailu platí **48 hodin** a dá se použít jen jednou. Když lhůta uplyne, pošlete pozvánku znovu. Platí jen nejnovější odkaz. Při překlepu v adrese pozvánku hned zrušte a pošlete novou na správnou adresu.
+
+## Přijměte pozvánku
+
+1. Otevřete odkaz z nejnovějšího e-mailu s pozvánkou. Nikomu ho nepřeposílejte.
+2. Vyplňte jméno a příjmení, zadejte dvakrát nové heslo a přijměte pozvánku. Heslo vám e-mailem nepřijde.
+
+<DemoScreenshot name="poradatel-tym-prijeti" alt="Přijetí pozvánky do týmu: pole pro jméno a heslo a zvýrazněné tlačítko pro přijetí" />
+
+Příště se přihlaste e-mailem, na který přišla pozvánka, a svým heslem. Pokud odkaz už neplatí, požádejte majitele o novou pozvánku.
+
+## Změňte nebo odeberte přístup
+
+V **Týmu** změňte členovi roli, nebo ho odeberte. Změna ukončí jeho dosavadní přihlášení. Odebráním přestanou platit i staré pozvánky. Majitel sám sebe odebrat nemůže.
+
+Vrací se kolega po přestávce? Pošlete mu novou pozvánku. Při jejím přijetí prokáže, že mu patří původní účet. Samotné přihlášení ani obnova hesla přístup nevrátí.

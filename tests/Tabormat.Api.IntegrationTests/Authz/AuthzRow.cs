@@ -188,6 +188,12 @@ public sealed partial record AuthzRow
         {
             return Expectation.Exactly(401);
         }
+        if (actor is Actor.Leader or Actor.Viewer)
+        {
+            return AuthzMatrix.TeamMayUse(actor, Key)
+                ? Expectation.Passed(Verb, NotFoundIsBusinessAnswer)
+                : Expectation.Exactly(403);
+        }
         if (!GateAdmits(actor))
         {
             return Expectation.Exactly(403);

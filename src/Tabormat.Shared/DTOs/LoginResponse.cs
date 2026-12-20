@@ -11,6 +11,7 @@ public class LoginResponse
     public UserRole Role { get; set; }
     public Guid? OrganizerId { get; set; }
     public string? FullName { get; set; }
+    public TeamRole? TeamRole { get; set; }
 
     /// <summary>
     /// Types of the events of the user's context (D-092): an organizer's own events, every event of the platform for the

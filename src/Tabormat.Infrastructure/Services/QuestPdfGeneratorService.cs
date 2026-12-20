@@ -316,7 +316,39 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
         });
     }
 
-    public byte[] GeneratePrintFormPdf(PrintFormPdfData data)
+    public byte[] GeneratePrintFormPdf(PrintFormPdfData data) =>
+        GenerateFormPdf(header => ComposePrintFormHeader(header, data), content => ComposePrintFormContent(content, data));
+
+    public byte[] GenerateParentApplicationFormPdf(Tabormat.Shared.DTOs.ParentApplicationFormResponse data) =>
+        GenerateFormPdf(header => header.Column(column =>
+        {
+            column.Item().Text("Vyplněná přihláška").FontSize(20).Bold();
+            column.Item().PaddingTop(5).Text(data.CampName).FontSize(14).Bold();
+            column.Item().Text($"Termín: {FormatTerm(data.StartDate, data.EndDate)}   Pořadatel: {data.OrganizerName}");
+            column.Item().PaddingTop(5).Text("Aktuálně uložené údaje včetně změn po odeslání přihlášky.");
+        }), content => content.PaddingVertical(15).Column(column =>
+        {
+            foreach (var section in data.Sections)
+            {
+                ComposePrintFormSection(column, section.Title, col =>
+                {
+                    foreach (var field in section.Fields)
+                    {
+                        col.Item().Text(text =>
+                        {
+                            text.Span($"{field.Label}: ").Bold();
+                            text.Span(field.Value);
+                        });
+                    }
+                });
+            }
+            if (data.SubmittedAt is { } submittedAt)
+            {
+                column.Item().PaddingTop(15).Text($"Přihláška odeslána: {PragueTime.ToPragueTime(submittedAt):dd.MM.yyyy HH:mm}");
+            }
+        }));
+
+    private static byte[] GenerateFormPdf(Action<IContainer> header, Action<IContainer> content)
     {
         QuestPDF.Settings.License = LicenseType.Community;
 
@@ -329,8 +361,8 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
                 page.MarginVertical(30);
                 page.DefaultTextStyle(x => x.FontSize(10));
 
-                page.Header().Element(header => ComposePrintFormHeader(header, data));
-                page.Content().Element(content => ComposePrintFormContent(content, data));
+                page.Header().Element(header);
+                page.Content().Element(content);
                 page.Footer().Element(footer => ComposeFooter(footer));
             });
         });

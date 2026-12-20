@@ -1,0 +1,62 @@
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+@using Organizer = Tabormat.Frontend.Pages.Organizer
+@implements IDisposable
+@inject IState<AuthState> AuthState
+
+@* Gate the routed page before its layout is created. A layout can receive new cascading route data before
+   its old Body is replaced, briefly mounting a forbidden page when following the link back to the list. *@
+@if (_allowed is null)
+{
+    <div class="flex items-center justify-center min-h-screen" role="status" aria-live="polite">Ověřování…</div>
+}
+else if (!_allowed.Value)
+{
+    <LayoutView Layout="@typeof(MainLayout)">
+        <AccessDenied TeamMember="true" />
+    </LayoutView>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter, EditorRequired] public Type PageType { get; set; } = null!;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    private static readonly Type[] LeaderPages =
+    [
+        typeof(Organizer.CampDetail), typeof(Organizer.CampCreate), typeof(Organizer.CampEdit),
+        typeof(Organizer.CustomFieldBuilder), typeof(Organizer.ApplicationDetail)
+    ];
+
+    private bool? _allowed;
+
+    private bool? CanOpen()
+    {
+        if (!PageType.IsDefined(typeof(AuthorizeAttribute), inherit: true))
+            return true;
+        if (!AuthState.Value.IsStoreInitialized)
+            return null;
+
+        return AuthState.Value.TeamRole is not { } role
+            || PageType == typeof(Pages.Auth.ChangePassword)
+            || PageType == typeof(Organizer.CampList)
+            || (role == TeamRole.Leader && LeaderPages.Contains(PageType));
+    }
+
+    protected override void OnInitialized() => AuthState.StateChanged += OnAuthChanged;
+    protected override void OnParametersSet() => _allowed = CanOpen();
+
+    private void OnAuthChanged(object? sender, EventArgs e)
+    {
+        var allowed = CanOpen();
+        if (_allowed == allowed) return;
+
+        _allowed = allowed;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => AuthState.StateChanged -= OnAuthChanged;
+}

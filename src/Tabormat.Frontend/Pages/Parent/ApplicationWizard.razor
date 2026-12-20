@@ -209,6 +209,10 @@ else
                         <WizardRestoredDraft IsStartingOver="_isStartingOver" OnStartOver="OpenStartOverConfirmation" />
                     </div>
                 }
+                @if (!_wizard.IsCompletion)
+                {
+                    <WizardChildProfiles Wizard="_wizard" OnFieldChange="DispatchFieldChange" OnStartNew="ForgetRestoredDraftAsync" />
+                }
                 <WizardChildStep Wizard="_wizard" OnFieldChange="DispatchFieldChange" />
             }
             else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Guardians)
@@ -238,13 +242,14 @@ else
             }
             else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Logistics && _logisticsApplicationId is { } logisticsApplicationId)
             {
-                <WizardLogisticsStep @ref="_logisticsStep" ApplicationId="@logisticsApplicationId" CampId="@CampId" />
+                <WizardLogisticsStep @ref="_logisticsStep" ApplicationId="@logisticsApplicationId" CampId="@CampId" DraftProfileId="@WizardState.Value.Profile?.ChildProfileId" />
             }
             else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Review)
             {
                 <WizardReviewStep Wizard="_wizard"
                                   IsSubmitting="_isSubmitting"
                                   SubmitError="@_submitError"
+                                  OnProfileConfirmed="value => Dispatcher.Dispatch(new ConfirmChildProfileAction(value))"
                                   OnEditStep="NavigateToStep" />
             }
             else
@@ -324,7 +329,6 @@ else
 
     protected override void OnInitialized()
     {
-        _wizard = new ApplicationWizardContext(ApiClient, Dispatcher);
         _authListener = new StateChangeListener(AuthState, InvokeAsync, DispatchExceptionAsync, OnAuthStateChangedAsync);
         if (AuthState.Value.ErrorMessage is not null) Dispatcher.Dispatch(new ClearAuthErrorAction());
     }
@@ -335,14 +339,7 @@ else
         // A fresh store; a signed-in parent's unsent draft of the camp is then restored into it (LoadContextAsync, B-023).
         Dispatcher.Dispatch(new ResetApplicationWizardAction());
 
-        if (_isAuthenticatedParent)
-        {
-            await LoadContextAsync();
-        }
-        else
-        {
-            await _wizard.LoadCampAsync(CampId);
-        }
+        await LoadContextAsync();
     }
 
     private void CheckAuthState()
@@ -454,10 +451,21 @@ else
         ? "/parent/camps"
         : "/";
 
-    private Task RetryLoadAsync() => _isAuthenticatedParent ? LoadContextAsync() : _wizard.LoadCampAsync(CampId);
+    private Task RetryLoadAsync() => LoadContextAsync();
 
     private async Task LoadContextAsync()
     {
+        // Blazor can reuse the page for a different route before the previous requests finish.
+        _wizard?.ForgetDraftFiles();
+        _wizard = new ApplicationWizardContext(ApiClient, Dispatcher);
+        if (!_isAuthenticatedParent)
+        {
+            await _wizard.LoadCampAsync(CampId);
+            return;
+        }
+
+        var revision = _wizard.DraftRevision;
+        _isStartOverConfirmationOpen = false;
         _submitError = null;
         _submitResponse = null;
         _isSubmitting = false;
@@ -465,12 +473,14 @@ else
         _questionsChanged = false;
         _restoredDraftId = null;
         await _wizard.LoadAsync(CampId, () => AuthState.Value.Email);
+        if (revision != _wizard.DraftRevision) return;
 
         // B-056: complete the submitted application the organizer returned; whatever goes wrong is a load error, never an
         // empty wizard (that would send a second application of the same child).
         if (CompletionId is { } completionId)
         {
-            if (_wizard.LoadError is null && await _wizard.LoadCompletionAsync(CampId, completionId) is { } application)
+            if (_wizard.LoadError is null && await _wizard.LoadCompletionAsync(CampId, completionId) is { } application
+                && revision == _wizard.DraftRevision)
             {
                 Dispatcher.Dispatch(new RestoreApplicationWizardDraftAction(
                     ApplicationWizardDraft.Restore(WizardState.Value, application, _wizard.CustomFields)));
@@ -481,14 +491,36 @@ else
 
         // B-023: continue the parent's unsent draft of the camp instead of starting another one. Only where the wizard is
         // shown: a closed or full camp offers no form to fill in.
-        if (_wizard.LoadError is null && _wizard.Camp is { IsRegistrationOpen: true } openCamp
-            && !WaitlistRules.RefusesApplicationsWhenFull(openCamp.IsFull, openCamp.AllowWaitlist)
-            && await _wizard.LoadDraftAsync(CampId, DraftId) is { } draft)
+        if (_wizard.LoadError is not null || _wizard.Camp is not { IsRegistrationOpen: true } openCamp
+            || WaitlistRules.RefusesApplicationsWhenFull(openCamp.IsFull, openCamp.AllowWaitlist))
+            return;
+
+        var draft = await _wizard.LoadDraftAsync(CampId, DraftId);
+        if (revision != _wizard.DraftRevision) return;
+        if (draft is not null)
         {
             Dispatcher.Dispatch(new RestoreApplicationWizardDraftAction(
                 ApplicationWizardDraft.Restore(WizardState.Value, draft, _wizard.CustomFields)));
             _restoredDraftId = draft.ApplicationId;
         }
+        else if (DraftId is null && _wizard.LoadError is null)
+        {
+            await PrefillGuardianAsync();
+        }
+    }
+
+    private async Task PrefillGuardianAsync()
+    {
+        if (!_wizard.Fields.HasPrimaryGuardian || _parentUserId is not { } userId) return;
+        var revision = _wizard.DraftRevision;
+        ParentProfileResponse account;
+        try { account = await ApiClient.GetParentProfileAsync(); }
+        catch (Exception) { return; } // Optional defaults must not block a new application.
+
+        // The Fluxor store outlives the page. A late response must not fill a new wizard or another account.
+        if (revision == _wizard.DraftRevision && _isAuthenticatedParent && AuthState.Value.UserId == userId
+            && CompletionId is null && _restoredDraftId is null && account.Profile.PrefillGuardian)
+            Dispatcher.Dispatch(new PrefillPrimaryGuardianAction(account.Profile, _wizard.Fields));
     }
 
     private void OpenStartOverConfirmation() => _isStartOverConfirmationOpen = true;
@@ -508,15 +540,16 @@ else
         }
 
         _isStartingOver = true;
+        var revision = _wizard.DraftRevision;
         try
         {
             await ApiClient.DeleteDraftAsync(draftId);
-            ForgetRestoredDraft();
+            if (revision == _wizard.DraftRevision) await ForgetRestoredDraftAsync();
         }
         catch (ApiException ex) when (ex.StatusCode == 404)
         {
             // The draft is already gone (deleted or sent from another tab): there is nothing to delete, start over.
-            ForgetRestoredDraft();
+            if (revision == _wizard.DraftRevision) await ForgetRestoredDraftAsync();
         }
         catch (Exception ex)
         {
@@ -528,14 +561,22 @@ else
         }
     }
 
-    private void ForgetRestoredDraft()
+    private async Task ForgetRestoredDraftAsync()
     {
         _restoredDraftId = null;
+        _logisticsApplicationId = null;
+        _submitError = null;
         _wizard.ForgetDraftFiles();
         Dispatcher.Dispatch(new StartApplicationWizardOverAction());
+        await PrefillGuardianAsync();
     }
 
-    public void Dispose() => _authListener?.Dispose();
+    public void Dispose()
+    {
+        _wizard.ForgetDraftFiles();
+        _authListener?.Dispose();
+        _authListener = null;
+    }
 
     private Task HandleCustomFieldFilesSelectedAsync((CustomFieldResponse CustomField, IReadOnlyList<IBrowserFile> Files) selection)
         => _wizard.BufferCustomFieldFileAsync(selection.CustomField, selection.Files, DispatchFieldChange);
@@ -547,7 +588,7 @@ else
             // B-147: no toast — it outlived the step into "Kontrola" and the success screen. The card says "Nahráno: …"
             // and the step's status region announces it.
             _wizard.AnnounceUploadedDocument(selection.RequiredDocumentId, document.FileName);
-        });
+        }, WizardState.Value.Profile?.ChildProfileId);
 
     // D-140: the documents of the parent's earlier applications that fit this event, asked when the documents step is shown.
     private Task LoadReusableOffersAsync()
@@ -570,11 +611,24 @@ else
             return Task.CompletedTask;
         }
 
-        return _wizard.RemoveDocumentAsync(requiredDocumentId, applicationId, uploaded.DocumentId,
+        return _wizard.RemoveDocumentAsync(requiredDocumentId, applicationId, uploaded.DocumentId, EnsureDraftApplicationIdAsync,
             () => DispatchFieldChange(new RemoveApplicationWizardUploadedDocumentAction(requiredDocumentId)));
     }
 
-    private async Task<Guid?> EnsureDraftApplicationIdAsync()
+    private Task<Guid?>? _draftPreparation;
+    private Guid _draftPreparationRevision;
+
+    private Task<Guid?> EnsureDraftApplicationIdAsync()
+    {
+        var revision = _wizard.DraftRevision;
+        if (_draftPreparation is { IsCompleted: false } && _draftPreparationRevision == revision)
+            return _draftPreparation;
+
+        _draftPreparationRevision = revision;
+        return _draftPreparation = PrepareDraftApplicationIdAsync(revision);
+    }
+
+    private async Task<Guid?> PrepareDraftApplicationIdAsync(Guid revision)
     {
         // Completing a submitted application, a document goes into that application, never into a new draft (B-056).
         if (_wizard.Completion is { } completion)
@@ -582,19 +636,22 @@ else
             return completion.ApplicationId;
         }
 
-        if (WizardState.Value.DraftApplicationId.HasValue)
-        {
-            return WizardState.Value.DraftApplicationId.Value;
-        }
-
         try
         {
-            var response = await ApiClient.CreateApplicationAsync(CampId);
-            Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(response.ApplicationId));
-            return response.ApplicationId;
+            var state = WizardState.Value;
+            var id = state.DraftApplicationId ?? (await ApiClient.CreateApplicationAsync(CampId)).ApplicationId;
+            if (revision != _wizard.DraftRevision) return null;
+            if (state.DraftApplicationId is null) Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(id));
+            // Bind a chosen profile before storing files. A re-opened draft must not offer them to another child.
+            if (state.Profile is not null && !state.HasSavedChild)
+            {
+                await ApiClient.UpsertChildInfoAsync(id, ApplicationWizardRequests.ChildInfo(state, _wizard.Fields));
+            }
+            return revision == _wizard.DraftRevision ? id : null;
         }
         catch (Exception ex)
         {
+            if (revision != _wizard.DraftRevision) return null;
             NotificationService.ShowError(ApplicationWizardContext.FailureMessage(ex, "Nepodařilo se vytvořit koncept přihlášky."));
         }
 
@@ -613,6 +670,7 @@ else
     /// <summary>A field of the current step changed: drop the errors it no longer has (<see cref="ApplicationWizardStepErrors"/>).</summary>
     private void DispatchFieldChange(object action)
     {
+        if (WizardState.Value.ProfileConfirmed) Dispatcher.Dispatch(new ConfirmChildProfileAction(false));
         Dispatcher.Dispatch(action);
         var updated = _stepErrors.Refresh(WizardState.Value.ValidationErrors, () => ValidateStep(WizardState.Value.CurrentStep));
         if (updated is not null)
@@ -627,7 +685,7 @@ else
 
     private async Task HandleNext()
     {
-        if (_isSubmitting) return;
+        if (IsNextDisabled) return;
 
         var currentStep = WizardState.Value.CurrentStep;
         if (currentStep == ApplicationWizardSteps.Review)
@@ -644,19 +702,19 @@ else
             return;
         }
 
+        var revision = _wizard.DraftRevision;
         if (currentStep == ApplicationWizardSteps.Logistics && _logisticsStep is not null && !await _logisticsStep.SaveAsync())
         {
             return;
         }
+        if (revision != _wizard.DraftRevision) return;
 
         var nextStep = _wizard.Steps.Next(currentStep);
         if (nextStep == ApplicationWizardSteps.Logistics)
         {
-            _logisticsApplicationId = await EnsureDraftApplicationIdAsync();
-            if (_logisticsApplicationId is null)
-            {
-                return;
-            }
+            var applicationId = await EnsureDraftApplicationIdAsync();
+            if (applicationId is null || revision != _wizard.DraftRevision) return;
+            _logisticsApplicationId = applicationId;
         }
 
         Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
@@ -697,9 +755,9 @@ else
 
     private bool IsNextDisabled =>
         // Missing consents do not disable "Další": like the other steps it validates on click and says what is missing.
-        (WizardState.Value.CurrentStep == ApplicationWizardSteps.Documents
-            && (_wizard.UploadingDocumentIds.Count > 0 || _wizard.RemovingDocumentIds.Count > 0))
+        (WizardState.Value.CurrentStep == ApplicationWizardSteps.Documents && _wizard.IsWritingDocument)
         || (WizardState.Value.CurrentStep == ApplicationWizardSteps.CustomFields && _wizard.UploadingCustomFieldIds.Count > 0)
+        || (WizardState.Value.CurrentStep == ApplicationWizardSteps.Review && WizardState.Value.NeedsProfileConfirmation)
         || _isSubmitting;
 
     private void OnSubmitConfirmationChanged(bool isOpen) => _isSubmitConfirmationOpen = isOpen;
@@ -708,10 +766,11 @@ else
 
     private async Task SubmitApplicationAsync()
     {
-        if (_isSubmitting) return;
+        if (_isSubmitting || WizardState.Value.NeedsProfileConfirmation) return;
 
         _submitError = null;
         _isSubmitting = true;
+        var revision = _wizard.DraftRevision;
 
         try
         {
@@ -728,23 +787,31 @@ else
             else
             {
                 var createResponse = await ApiClient.CreateApplicationAsync(CampId);
+                if (revision != _wizard.DraftRevision) return;
                 applicationId = createResponse.ApplicationId;
                 Dispatcher.Dispatch(new SetApplicationWizardDraftApplicationIdAction(applicationId));
             }
 
             var child = await ApiClient.UpsertChildInfoAsync(applicationId, ApplicationWizardRequests.ChildInfo(WizardState.Value, _wizard.Fields));
+            if (revision != _wizard.DraftRevision) return;
             Dispatcher.Dispatch(new SetChildSavedNationalityAction(child.Nationality));
             await ApiClient.UpsertGuardiansAsync(applicationId, ApplicationWizardRequests.Guardians(WizardState.Value, _wizard.Fields));
+            if (revision != _wizard.DraftRevision) return;
             await ApiClient.UpsertConsentsAsync(applicationId, ApplicationWizardRequests.Consents(WizardState.Value, _wizard.Camp));
+            if (revision != _wizard.DraftRevision) return;
 
-            await _wizard.UploadCustomFieldFilesAsync(applicationId);
+            await _wizard.UploadCustomFieldFilesAsync(applicationId, WizardState.Value.Profile?.ChildProfileId);
+            if (revision != _wizard.DraftRevision) return;
             await ApiClient.UpdateCustomFieldValuesAsync(applicationId,
                 ApplicationWizardRequests.CustomFieldValues(WizardState.Value, _wizard.CustomFields));
+            if (revision != _wizard.DraftRevision) return;
 
-            _submitResponse = await ApiClient.SubmitApplicationAsync(applicationId);
+            var response = await ApiClient.SubmitApplicationAsync(applicationId, WizardState.Value.ProfileConfirmed ? WizardState.Value.Profile?.ChildProfileId : null);
+            if (revision == _wizard.DraftRevision) _submitResponse = response;
         }
         catch (Exception ex)
         {
+            if (revision != _wizard.DraftRevision) return;
             _submitError = ex switch
             {
                 ApiException => _wizard.SubmitErrorMessage(ApiServerError.TryGetMessage(ex)),
@@ -760,7 +827,7 @@ else
         }
         finally
         {
-            _isSubmitting = false;
+            if (revision == _wizard.DraftRevision) _isSubmitting = false;
         }
     }
 
@@ -771,7 +838,9 @@ else
     /// </summary>
     private async Task<bool> ReturnToChangedQuestionsAsync()
     {
+        var revision = _wizard.DraftRevision;
         await _wizard.RefreshQuestionsAsync(CampId);
+        if (revision != _wizard.DraftRevision) return true;
 
         for (var step = ApplicationWizardSteps.ChildInfo; step < ApplicationWizardSteps.Review; step++)
         {

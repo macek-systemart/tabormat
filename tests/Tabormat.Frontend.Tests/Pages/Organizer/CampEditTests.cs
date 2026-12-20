@@ -30,8 +30,9 @@ public class CampEditTests
     private FakeState<CampFormState> _campEditState = null!;
     private RecordingDispatcher _dispatcher = null!;
     private FakeNotificationService _notificationService = null!;
-    private FakeFileUploadService _fileUploadService = null!;
+    private NoCustomFieldsApi _api = null!;
     private static readonly Guid TestCampId = Guid.NewGuid();
+    private static readonly Guid ExistingPhotoId = Guid.NewGuid();
     private static readonly Guid TestOrganizerId = Guid.NewGuid();
 
     [SetUp]
@@ -41,18 +42,18 @@ public class CampEditTests
         _campEditState = new FakeState<CampFormState>(new());
         _dispatcher = new RecordingDispatcher();
         _notificationService = new FakeNotificationService();
-        _fileUploadService = new FakeFileUploadService();
+        _api = new NoCustomFieldsApi();
 
         // The page makes no API request of its own (no HttpClient registered): the exemption comes with AuthState. Only the
         // saved questions on the step „Přihláška“ load themselves.
-        _ctx.Services.AddSingleton<ITabormatApiClient>(new NoCustomFieldsApi());
+        _ctx.Services.AddSingleton<ITabormatApiClient>(_api);
         _ctx.Services.AddSingleton<IApiErrorHandler>(new ApiErrorHandler(_notificationService));
         _ctx.Services.AddSingleton<IState<CampFormState>>(_campEditState);
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
-        _ctx.Services.AddSingleton<IFileUploadService>(_fileUploadService);
         _ctx.Services.AddSingleton<IActionSubscriber>(new FakeActionSubscriber());
         _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
+        _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
         // The registration schedule is checked against now (B-014).
         _ctx.Services.AddSingleton<TimeProvider>(TestClock.InPrague());
 
@@ -87,6 +88,7 @@ public class CampEditTests
             Description = "Popis tábora",
             WebsiteUrl = "https://tabor.cz",
             PhotoUrl = "https://tabor.cz/photo.jpg",
+            Media = new CampMediaResponse { Photos = [new CampPhotoResponse { Id = ExistingPhotoId, Url = "https://tabor.cz/photo.jpg", IsCover = true }] },
             StartDate = new DateOnly(2025, 7, 1),
             EndDate = new DateOnly(2025, 7, 14),
             Location = "Sázava",
@@ -236,22 +238,32 @@ public class CampEditTests
     // ============================================================
 
     [Test]
+    public async Task Gallery_UsesLoadedPhotosEvenWhenTheResetFormRenderedFirst()
+    {
+        _campEditState.SetState(new CampFormState());
+        var cut = Render();
+        await cut.InvokeAsync(() => _campEditState.SetState(new CampFormState { CampId = TestCampId, IsLoading = true }));
+        await cut.InvokeAsync(() => _campEditState.SetState(LoadedState()));
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-gallery-photo]"), Has.Count.EqualTo(1)));
+    }
+
+    [Test]
     public void Step1_PhotoUpload_ShowsExistingPhoto()
     {
         _campEditState.SetState(LoadedState());
         var cut = Render();
 
-        Assert.That(cut.Markup, Does.Contain("Fotka tábora"));
+        Assert.That(cut.Markup, Does.Contain("Fotky tábora"));
         Assert.That(cut.Markup, Does.Contain("https://tabor.cz/photo.jpg"));
     }
 
     [Test]
     public void Step1_PhotoUpload_NoExistingPhoto_WhenPhotoUrlNull()
     {
-        _campEditState.SetState(LoadedState() with { PhotoUrl = null });
+        _campEditState.SetState(LoadedState() with { PhotoUrl = null, Media = null });
         var cut = Render();
 
-        Assert.That(cut.Markup, Does.Not.Contain("Existující soubor"));
+        Assert.That(cut.Markup, Does.Not.Contain("data-gallery-photo"));
     }
 
     // ============================================================
@@ -385,7 +397,7 @@ public class CampEditTests
     public void Step1_RefusedPhoto_IsTheFieldsError_AndTheNextNextGoesOnWithoutSendingItAgain()
     {
         const string refusal = "Obrázek je příliš velký (16320 × 12240 px). Nahrajte obrázek nejvýš 12 000 px na delší straně a nejvýš 50 Mpx.";
-        _fileUploadService.UploadCampPhotoResult = new FileUploadResult { Success = false, ErrorMessage = refusal };
+        _api.Refusal = refusal;
         _campEditState.SetState(LoadedState());
         var cut = Render();
         BrowserFiles.SelectInto(cut, "input[type='file']", new FakeBrowserFile("IMG_0001.jpg", "image/jpeg", 3));
@@ -404,22 +416,24 @@ public class CampEditTests
         cut.WaitForAssertion(() => Assert.That(_dispatcher.DispatchedActions, Has.Some.TypeOf<CampFormNextStepAction>()));
         Assert.Multiple(() =>
         {
-            Assert.That(_fileUploadService.UploadCampPhotoCount, Is.EqualTo(1), "the refused photo is not sent again");
+            Assert.That(_api.Uploads, Is.EqualTo(1), "the refused photo is not sent again");
             Assert.That(cut.FindAll("[data-upload-error]"), Is.Empty, "the step was left: its error is gone");
         });
     }
 
     [Test]
-    public void Step1_PickingAnotherPhotoAfterARefusal_ClearsTheError()
+    public void Step1_ExplicitRetryAfterARefusal_UploadsOnlyTheFailedPhoto()
     {
-        _fileUploadService.UploadCampPhotoResult = new FileUploadResult { Success = false, ErrorMessage = "Obrázek se nepodařilo načíst." };
+        _api.Refusal = "Obrázek se nepodařilo načíst.";
         _campEditState.SetState(LoadedState());
         var cut = Render();
         BrowserFiles.SelectInto(cut, "input[type='file']", new FakeBrowserFile("rozbita.jpg", "image/jpeg", 3));
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Další").Click();
         cut.WaitForElement("[data-upload-error]");
 
-        BrowserFiles.SelectInto(cut, "input[type='file']", new FakeBrowserFile("jina.jpg", "image/jpeg", 3));
+        _api.Refusal = null;
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Zkusit znovu").Click();
+        Assert.That(_api.Uploads, Is.EqualTo(2));
 
         Assert.That(cut.FindAll("[data-upload-error]"), Is.Empty);
     }
@@ -1191,6 +1205,18 @@ public class CampEditTests
 
     private sealed class NoCustomFieldsApi : FakeTabormatApiClientBase
     {
+        public int Uploads { get; private set; }
+        public string? Refusal { get; set; }
+        public override Task<CampMediaResponse> AddGalleryPhotoAsync(Guid campId, FileParameter file = null!, CancellationToken cancellationToken = default)
+        {
+            Uploads++;
+            if (Refusal is not null) throw ApiErrorResponses.ServiceError(400, Refusal);
+            return Task.FromResult(new CampMediaResponse
+            {
+                Photos = [new CampPhotoResponse { Id = ExistingPhotoId, IsCover = true }, new CampPhotoResponse { Id = Guid.NewGuid(), Url = "/new" }]
+            });
+        }
+
         public override Task<ICollection<CustomFieldResponse>> GetCustomFieldsAsync(Guid campId, CancellationToken ct = default) =>
             Task.FromResult<ICollection<CustomFieldResponse>>([]);
     }

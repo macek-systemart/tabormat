@@ -7,6 +7,7 @@ namespace Tabormat.Application.Services;
 
 public class CampRequiredDocumentService : ICampRequiredDocumentService
 {
+    private readonly TeamAccess? _team;
     private readonly ICampRequiredDocumentRepository _documentRepository;
     private readonly ICampRepository _campRepository;
     private readonly IApplicationRepository _applicationRepository;
@@ -16,8 +17,10 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
         ICampRequiredDocumentRepository documentRepository,
         ICampRepository campRepository,
         IApplicationRepository applicationRepository,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _documentRepository = documentRepository;
         _campRepository = campRepository;
         _applicationRepository = applicationRepository;
@@ -37,7 +40,7 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -79,7 +82,7 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
         CancellationToken cancellationToken = default)
     {
         var camp = await _campRepository.GetByIdWithOrganizerAsync(campId, cancellationToken);
-        if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, new Caller(userId, isAdmin), _applicationRepository, cancellationToken))
+        if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, new Caller(userId, isAdmin, _team), _applicationRepository, cancellationToken))
         {
             return (null, "Akce nenalezena.", 404);
         }
@@ -103,7 +106,7 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -148,7 +151,7 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -170,7 +173,7 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -199,7 +202,7 @@ public class CampRequiredDocumentService : ICampRequiredDocumentService
             return ("Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (access.Error, access.StatusCode);

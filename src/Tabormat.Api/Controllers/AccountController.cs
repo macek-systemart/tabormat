@@ -1,6 +1,7 @@
 using Tabormat.Shared;
 using Tabormat.Api.Demo;
 using Tabormat.Api.RateLimiting;
+using Tabormat.Application.Authorization;
 using Tabormat.Application.Demo;
 using Tabormat.Application.Interfaces;
 using Tabormat.Shared.DTOs;
@@ -22,10 +23,11 @@ public class AccountController : ControllerBase
     private readonly IAuthService _authService;
     private readonly IPasskeyService _passkeys;
     private readonly IDemoMode _demo;
+    private readonly IParentProfileService _profile;
 
     public AccountController(
         IAccountDeletionService accountDeletionService, ICurrentUserService currentUserService, IGoogleSignInService google, IAuthService authService,
-        IPasskeyService passkeys, IDemoMode demo)
+        IPasskeyService passkeys, IDemoMode demo, IParentProfileService profile)
     {
         _accountDeletionService = accountDeletionService;
         _currentUserService = currentUserService;
@@ -33,6 +35,78 @@ public class AccountController : ControllerBase
         _authService = authService;
         _passkeys = passkeys;
         _demo = demo;
+        _profile = profile;
+    }
+
+    /// <summary>Vlastní profil rodiče a ověřené doručování běžných zpráv.</summary>
+    [HttpGet("profile")]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [ProducesResponseType(typeof(ParentProfileResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetParentProfile(CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is not { } userId)
+            return Unauthorized(new { Error = "Uživatel není přihlášen." });
+        var (profile, error, status) = await _profile.GetAsync(userId, cancellationToken);
+        return profile is null ? this.ServiceError(error, status) : Ok(profile);
+    }
+
+    /// <summary>Uloží volitelné údaje pro nové přihlášky. Nemění doručování ani stávající přihlášky.</summary>
+    [HttpPut("profile")]
+    [DemoBlocked(DemoTexts.Accounts)]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> UpdateParentProfile([FromBody] ParentProfileRequest request, CancellationToken cancellationToken) =>
+        ChangeProfileAsync(id => _profile.UpdateAsync(id, request, cancellationToken));
+
+    /// <summary>Pošle ověřovací kód na jinou adresu. Nemění doručování.</summary>
+    [HttpPost("contact-email/code")]
+    [DemoBlocked(DemoTexts.Accounts)]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public Task<IActionResult> SendParentContactCode([FromBody] ParentContactCodeRequest request, CancellationToken cancellationToken) =>
+        ChangeProfileAsync(id => _profile.SendCodeAsync(id, _currentUserService.AuthenticatedAt, request.Email, cancellationToken));
+
+    /// <summary>Ověří novou adresu kódem nebo upraví volbu kopií u již ověřené adresy.</summary>
+    [HttpPut("contact-email")]
+    [DemoBlocked(DemoTexts.Accounts)]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public Task<IActionResult> SetParentContactEmail([FromBody] ParentContactRequest request, CancellationToken cancellationToken) =>
+        ChangeProfileAsync(id => _profile.SetContactAsync(id, _currentUserService.AuthenticatedAt, request, cancellationToken));
+
+    /// <summary>Obnoví doručování jen na přihlašovací adresu a zneplatní rozeslané kódy.</summary>
+    [HttpDelete("contact-email")]
+    [DemoBlocked(DemoTexts.Accounts)]
+    [Authorize(Policy = PolicyNames.RequireParent)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> RemoveParentContactEmail(CancellationToken cancellationToken) =>
+        ChangeProfileAsync(id => _profile.RemoveContactAsync(id, _currentUserService.AuthenticatedAt, cancellationToken));
+
+    private async Task<IActionResult> ChangeProfileAsync(Func<Guid, Task<(string? Error, int StatusCode)>> change)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+        if (_currentUserService.UserId is not { } userId)
+            return Unauthorized(new { Error = "Uživatel není přihlášen." });
+        var (error, status) = await change(userId);
+        return status == StatusCodes.Status204NoContent ? NoContent() : this.ServiceError(error, status);
     }
 
     /// <summary>

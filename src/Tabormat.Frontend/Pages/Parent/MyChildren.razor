@@ -1,17 +1,8 @@
 @page "/parent/children"
 @layout AppShell
-@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Parent,Admin")]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Parent")]
 
 @using System.Globalization
-@using Tabormat.Frontend.ApiClient
-@using Tabormat.Frontend.Components.Data
-@using Tabormat.Frontend.Components.Feedback
-@using Tabormat.Frontend.Components.Layout
-@using Tabormat.Frontend.Components.Special
-@using Tabormat.Frontend.Services
-@using Tabormat.Shared
-@using Tabormat.Shared.DTOs
-@using Tabormat.Shared.Enums
 @using Fluxor
 @using Tabormat.Frontend.Store.Catalog
 
@@ -21,153 +12,263 @@
 <AppPageTitle Text="Moje děti" />
 
 <div class="space-y-6">
-    <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Moje děti</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Moje děti</h1>
+        <button type="button" class="@PrimaryButton" disabled="@_busy" @ref="_addButton" @onclick="() => Edit(new ChildProfileDto())">Přidat dítě</button>
+    </div>
+    <p class="text-text-secondary">Z profilu vyplníte další přihlášku. Změny ani smazání profilu neovlivní vaše přihlášky.</p>
 
-    @if (!string.IsNullOrEmpty(_errorMessage))
+    @if (_editor is { } editor)
+    {
+        <section class="bg-bg-card rounded-xl border border-border p-5 space-y-4" data-child-editor>
+            <h2 class="text-xl font-bold text-text-primary" tabindex="-1" @ref="_editorHeading">@(editor.Id == Guid.Empty ? "Nový profil dítěte" : "Upravit profil dítěte")</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextInput Label="Jméno" @ref="_firstName" @bind-Value="editor.FirstName" ErrorMessage="@NameError(editor.FirstName)" MaxLength="50" Required="true" />
+                <TextInput Label="Příjmení" @ref="_lastName" @bind-Value="editor.LastName" ErrorMessage="@NameError(editor.LastName)" MaxLength="50" Required="true" />
+                <DatePicker Label="Datum narození" Value="_birth" ValueChanged="value => _birth = value" />
+                <Select Label="Pohlaví" Options="GenderOptions" Value="@editor.Gender?.ToString()"
+                        ValueChanged="value => editor.Gender = Enum.TryParse<Gender>(value, out var gender) ? gender : null" />
+                <Select Label="Státní občanství" Options="NationalityOptions" @bind-Value="editor.Nationality" />
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <button type="button" class="@PrimaryButton" disabled="@_busy" @onclick="() => SaveAsync(editor)">Uložit profil</button>
+                <button type="button" class="@SecondaryButton" disabled="@_busy" @onclick="CancelEdit">Zrušit</button>
+            </div>
+        </section>
+    }
+    @if (_actionError is not null)
+    {
+        <Alert Variant="Alert.AlertVariant.Error" Message="@_actionError" />
+    }
+    @if (_errorMessage is not null)
     {
         <ErrorState Message="@_errorMessage" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
     }
     else if (_isLoading)
     {
-        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6">
-            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
-        </div>
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
     }
     else if (_children.Count == 0)
     {
         <div class="bg-bg-card rounded-xl border border-border shadow-sm">
             <EmptyState TitleLevel="2" Icon="child_care"
                         Title="Zatím tu nejsou žádné děti."
-                        Description="Děti se tu zobrazí, jakmile pro ně podáte přihlášku."
+                        Description="Přidejte dítě nebo uložte jeho profil z odeslané přihlášky."
                         ActionText="@($"Procházet {EventTypeLabelService.GetPluralName(CatalogState.Value.CatalogEventType, CzechCase.Accusative)}")"
                         ActionHref="/parent/camps" />
         </div>
     }
     else
     {
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            @foreach (var child in _children)
+        @foreach (var section in _children.GroupBy(c => c.Profile is null))
+        {
+            @if (section.Key)
             {
-                <article class="bg-bg-card rounded-xl border border-border shadow-sm p-5 space-y-3" data-child-card>
-                    <div class="flex items-center gap-3">
-                        <div class="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary-strong shrink-0" aria-hidden="true">
-                            @child.Initials
-                        </div>
-                        <div class="min-w-0">
-                            <h2 class="text-lg font-bold text-text-primary break-words">@child.FullName</h2>
-                            <p class="text-sm text-text-muted" data-application-count>@FormatApplicationCount(child.Applications.Count)</p>
-                        </div>
-                    </div>
-                    <ul class="divide-y divide-border">
-                        @foreach (var application in child.Applications)
-                        {
-                            @* The pill keeps its place on the right whatever the camp name's length (it wrapped under long
-                               names and floated beside short ones). *@
-                            <li class="py-3 flex items-start justify-between gap-3"
-                                data-child-application
-                                data-application-id="@application.ApplicationId">
-                                <div class="min-w-0 flex-1">
-                                    @* The link opens the application, not the camp: its name says so. *@
-                                    <a href="@($"/parent/applications/{application.ApplicationId}")"
-                                       class="inline-flex items-center min-h-11 font-medium text-link hover:underline break-words"
-                                       aria-label="@($"Přihláška: {application.CampName}")">@application.CampName</a>
-                                    <p class="text-sm text-text-secondary" data-camp-term>@FormatTerm(application)</p>
-                                </div>
-                                <div class="shrink-0 pt-3" data-application-status>
-                                    <StatusPill ApplicationStatus="@application.Status" IsDraft="@application.IsDraft" DotIndicator="true" />
-                                </div>
-                            </li>
-                        }
-                    </ul>
-                </article>
+                <p class="font-semibold text-text-secondary">Přihlášky bez profilu</p>
             }
-        </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                @foreach (var child in section)
+                {
+                    <article class="bg-bg-card rounded-xl border border-border shadow-sm p-5 space-y-3" data-child-card>
+                        <div class="flex items-center gap-3">
+                            <div class="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary-strong shrink-0" aria-hidden="true">
+                                @child.Initials
+                            </div>
+                            <div class="min-w-0">
+                                <h2 class="text-lg font-bold text-text-primary break-words">@child.FullName</h2>
+                                @if (child.Profile?.DateOfBirth is { } date)
+                                {
+                                    <p class="text-sm text-text-secondary">Datum narození: @date.ToString("dd.MM.yyyy")</p>
+                                }
+                                <p class="text-sm text-text-muted" data-application-count>@FormatApplicationCount(child.Applications.Count)</p>
+                            </div>
+                        </div>
+                        @if (child.Profile is { } profile)
+                        {
+                            <div class="flex flex-wrap gap-3">
+                                <button type="button" class="@SecondaryButton" disabled="@_busy" @ref="_editButtons[profile.Id]" @onclick="() => Edit(profile)">Upravit profil</button>
+                                <button type="button" class="min-h-11 px-2 text-sm font-semibold text-status-error-text hover:underline" disabled="@_busy" @onclick="() => _delete = profile">Smazat profil</button>
+                            </div>
+                        }
+                        <ul class="divide-y divide-border">
+                            @foreach (var application in child.Applications)
+                            {
+                                <li class="py-3 flex items-start justify-between gap-3" data-child-application data-application-id="@application.ApplicationId">
+                                    <div class="min-w-0 flex-1">
+                                        <a href="@($"/parent/applications/{application.ApplicationId}")"
+                                           class="inline-flex items-center min-h-11 font-medium text-link hover:underline break-words"
+                                           aria-label="@($"Přihláška: {application.CampName}")">@application.CampName</a>
+                                        <p class="text-sm text-text-secondary" data-camp-term>@FormatTerm(application)</p>
+                                    </div>
+                                    <div class="shrink-0 pt-3" data-application-status>
+                                        <StatusPill ApplicationStatus="@application.Status" IsDraft="@application.IsDraft" DotIndicator="true" />
+                                    </div>
+                                </li>
+                                @if (child.Profile is null && !application.IsDraft)
+                                {
+                                    <li><button type="button" class="@SecondaryButton" disabled="@_busy" @onclick="() => OpenLink(application)">Uložit dítě z této přihlášky</button></li>
+                                }
+                            }
+                        </ul>
+                    </article>
+                }
+            </div>
+        }
     }
 </div>
 
-@code {
-    private static readonly CultureInfo Czech = CultureInfo.GetCultureInfo("cs-CZ");
+<ConfirmDialog IsOpen="@(_delete is not null)" Title="Smazat profil dítěte?" Danger="true" ConfirmText="Smazat profil"
+               Message="@($"Profil {_delete?.FirstName} {_delete?.LastName} a jeho propojení zmizí. Přihlášky zůstanou beze změny.")"
+               OnConfirm="DeleteAsync" OnCancel="() => _delete = null" />
+<ConfirmDialog IsOpen="@(_link is not null)" Title="Uložit dítě z této přihlášky" ConfirmText="@(_linkId is null ? "Vytvořit profil" : "Propojit přihlášku")"
+               OnConfirm="LinkAsync" OnCancel="() => _link = null">
+    <p>@_link?.FirstName @_link?.LastName – @_link?.CampName</p>
+    <p class="text-sm text-text-secondary">Do nového profilu se uloží jen jméno, datum narození, pohlaví a občanství. Z propojené přihlášky budete moci převzít další údaje u stejného pořadatele.</p>
+    @if (_profiles.Count > 0)
+    {
+        <Select Label="Profil dítěte" Options="LinkOptions" Value="@_linkId?.ToString()" ValueChanged="value => _linkId = Guid.TryParse(value, out var id) ? id : null" />
+    }
+</ConfirmDialog>
 
+@code {
+    private const string PrimaryButton = "min-h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:brightness-90 disabled:opacity-50";
+    private const string SecondaryButton = "min-h-11 px-4 rounded-lg border border-border text-text-primary text-sm font-semibold hover:bg-bg-input disabled:opacity-50";
+    private static readonly List<Select.SelectOption> GenderOptions = [new("", "Neuvedeno"), .. Enum.GetValues<Gender>().Select(g => new Select.SelectOption(g.ToString(), CzechLabels.ForGender(g)!))];
+    private static readonly List<Select.SelectOption> NationalityOptions = [new("", "Neuvedeno"), .. Countries.All.Select(c => new Select.SelectOption(c.Code, c.Name))];
+    private List<Select.SelectOption> LinkOptions => [new("", "Vytvořit nový profil"), .. _profiles.Select(p => new Select.SelectOption(p.Id.ToString(), $"{p.FirstName} {p.LastName} {p.DateOfBirth:dd.MM.yyyy}"))];
     private bool _isLoading = true;
     private string? _errorMessage;
     private bool _isNetworkError;
-    private List<ChildGroup> _children = new();
+    private bool _busy;
+    private string? _actionError;
+    private ChildProfileDto? _editor, _delete;
+    private DateOnly? _birth;
+    private ElementReference _addButton, _editorHeading;
+    private readonly Dictionary<Guid, ElementReference> _editButtons = [];
+    private Guid? _focusProfile;
+    private bool _focusEditor;
 
-    private sealed record ChildApplication(
-        Guid ApplicationId, string CampName, DateTime StartDate, DateTime EndDate, int? Age,
-        ApplicationStatus Status, bool IsDraft);
-
-    private sealed record ChildGroup(string FullName, string Initials, List<ChildApplication> Applications);
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await LoadAsync();
+        if (_focusEditor)
+        {
+            _focusEditor = false;
+            await _editorHeading.FocusAsync();
+        }
+        else if (_focusProfile is { } id && !_busy)
+        {
+            _focusProfile = null;
+            await _editButtons.GetValueOrDefault(id, _addButton).FocusAsync();
+        }
     }
+
+    private void CancelEdit()
+    {
+        _focusProfile = _editor?.Id;
+        _editor = null;
+        _actionError = null;
+    }
+    private ChildApplicationSummary? _link;
+    private Guid? _linkId;
+    private List<ChildProfileDto> _profiles = [];
+    private List<ChildGroup> _children = [];
+
+    private sealed record ChildGroup(ChildProfileDto? Profile, string First, string Last, List<ChildApplicationSummary> Applications)
+    {
+        public string FullName => $"{First.Trim()} {Last.Trim()}".Trim();
+        public string Initials => string.Concat(new[] { First, Last }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => char.ToUpper(p.Trim()[0], CultureInfo.GetCultureInfo("cs-CZ"))));
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         _isLoading = true;
         _errorMessage = null;
-        _isNetworkError = false;
-
         try
         {
-            // Children have no endpoint of their own: they come from the child data of each application.
-            var applications = await ApiClient.GetAllParentApplicationsAsync();
-            var details = await Task.WhenAll(applications.Select(a => ApiClient.GetApplicationDetailAsync(a.ApplicationId)));
-            _children = GroupByChild(details);
+            var data = await ApiClient.GetMyChildrenAsync();
+            _profiles = data.Profiles;
+            var applications = data.Applications.OrderByDescending(a => a.StartDate).ToLookup(a => a.ChildProfileId);
+            _children = [.. _profiles.Select(p => new ChildGroup(p, p.FirstName, p.LastName, applications[p.Id].ToList())),
+                .. applications[null].Select(a => new ChildGroup(null, a.FirstName, a.LastName, [a]))];
         }
         catch (Exception ex)
         {
             (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst děti.");
         }
-        finally
-        {
-            _isLoading = false;
-        }
+        finally { _isLoading = false; }
     }
 
-    // One card per child (same first and last name, ignoring case); an application without child data yet is skipped.
-    private static List<ChildGroup> GroupByChild(IEnumerable<ApplicationDetailResponse> details)
+    private void Edit(ChildProfileDto child)
     {
-        var nameComparer = StringComparer.Create(Czech, ignoreCase: true);
-
-        return details
-            .Where(d => d.ChildSummary is not null && !string.IsNullOrWhiteSpace(FullName(d.ChildSummary)))
-            .GroupBy(d => FullName(d.ChildSummary!), nameComparer)
-            .Select(g =>
-            {
-                var applications = g
-                    .Select(d => new ChildApplication(
-                        d.ApplicationId,
-                        d.Camp?.Name ?? string.Empty,
-                        d.Camp?.StartDate ?? default,
-                        d.Camp?.EndDate ?? default,
-                        d.ChildSummary!.Age,
-                        d.Status,
-                        d.SubmittedAt is null))
-                    .OrderByDescending(a => a.StartDate)
-                    .ToList();
-                // The name as written in the newest application.
-                var latest = g.OrderByDescending(d => d.Camp?.StartDate ?? default).First().ChildSummary!;
-                return new ChildGroup(FullName(latest), Initials(latest), applications);
-            })
-            .OrderBy(c => c.FullName, nameComparer)
-            .ToList();
+        _actionError = null;
+        _editor = new ChildProfileDto { Id = child.Id, FirstName = child.FirstName, LastName = child.LastName, Gender = child.Gender, Nationality = child.Nationality };
+        _birth = child.DateOfBirth is { } date ? DateOnly.FromDateTime(date) : null;
+        _validateNames = false;
+        _focusEditor = true;
     }
 
-    private static string FullName(ApplicationDetailChildSummary child) =>
-        string.Join(" ", new[] { child.FirstName?.Trim(), child.LastName?.Trim() }.Where(p => !string.IsNullOrEmpty(p)));
+    private TextInput? _firstName, _lastName;
+    private bool _validateNames;
 
-    private static string Initials(ApplicationDetailChildSummary child) =>
-        string.Concat(new[] { child.FirstName?.Trim(), child.LastName?.Trim() }
-            .Where(p => !string.IsNullOrEmpty(p))
-            .Select(p => char.ToUpper(p![0], Czech)));
+    private string? NameError(string? value) => _validateNames && value?.Trim().Length is not (>= 2 and <= 50)
+        ? "Vyplňte 2 až 50 znaků." : null;
 
-    private static string FormatTerm(ChildApplication application) =>
+    private async Task SaveAsync(ChildProfileDto child)
+    {
+        _validateNames = true;
+        var invalid = NameError(child.FirstName) is not null ? _firstName : NameError(child.LastName) is not null ? _lastName : null;
+        if (invalid is not null)
+        {
+            await invalid.FocusAsync();
+            return;
+        }
+
+        child.DateOfBirth = _birth?.ToDateTime(TimeOnly.MinValue);
+        await ChangeAsync(async () => (child.Id == Guid.Empty ? await ApiClient.CreateChildProfileAsync(child) : await ApiClient.UpdateChildProfileAsync(child.Id, child)).Id);
+    }
+
+    private void OpenLink(ChildApplicationSummary application) => (_link, _linkId) = (application, null);
+
+    private Task LinkAsync()
+    {
+        var id = _link!.ApplicationId;
+        _link = null;
+        return ChangeAsync(async () => (await ApiClient.LinkChildApplicationAsync(id, new LinkChildApplicationRequest { ChildProfileId = _linkId })).Id);
+    }
+
+    private Task DeleteAsync()
+    {
+        var id = _delete!.Id;
+        _delete = null;
+        return ChangeAsync(async () =>
+        {
+            await ApiClient.DeleteChildProfileAsync(id);
+            _editButtons.Remove(id);
+            return Guid.Empty;
+        });
+    }
+
+    private async Task ChangeAsync(Func<Task<Guid>> change)
+    {
+        if (_busy) return;
+        _busy = true;
+        _actionError = null;
+        try
+        {
+            var id = await change();
+            _editor = null;
+            await LoadAsync();
+            _focusProfile = id;
+        }
+        catch (Exception ex) { (_actionError, _) = ApiServerError.Describe(ex, "Změnu profilu se nepodařilo uložit."); }
+        finally { _busy = false; }
+    }
+
+    private static string FormatTerm(ChildApplicationSummary application) =>
         CzechFormat.Term(application.StartDate, application.EndDate)
         + (application.Age is { } age ? $" · věk na začátku akce {CzechPlural.Format(age, "rok", "roky", "let")}" : string.Empty);
 
-    private static string FormatApplicationCount(int count) =>
-        CzechPlural.Format(count, "přihláška", "přihlášky", "přihlášek");
+    private static string FormatApplicationCount(int count) => CzechPlural.Format(count, "přihláška", "přihlášky", "přihlášek");
 }

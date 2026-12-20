@@ -1,0 +1,137 @@
+@page "/auth/accept-invitation"
+@layout PublicLayout
+@implements IDisposable
+@inject ITabormatApiClient ApiClient
+@inject IInstanceFeatures Features
+@inject NavigationManager Navigation
+@inject INotificationService Notifications
+
+<AppPageTitle Text="Pozvánka do týmu" />
+
+<div class="space-y-5" data-team-accept>
+    <h1 class="text-xl font-bold text-text-primary text-center">Pozvánka do týmu</h1>
+    @if (_checking)
+    {
+        <p role="status" class="text-sm text-text-secondary">Ověřuji pozvánku…</p>
+    }
+    else if (_demo)
+    {
+        <Alert Variant="Alert.AlertVariant.Info" Message="@DemoTexts.Team" Note="true" />
+    }
+    else if (_status is null && _error is not null)
+    {
+        <ErrorState Title="Pozvánku se nepodařilo ověřit" Message="@_error" OnRetry="CheckAsync" />
+    }
+    else if (_status is not { IsValid: true })
+    {
+        <Alert Variant="Alert.AlertVariant.Warning" Title="Pozvánka není platná" Message="Otevřete poslední odkaz z e-mailu nebo požádejte majitele organizace o novou pozvánku." />
+    }
+    else
+    {
+        <div class="text-center text-sm text-text-secondary space-y-1">
+            <p class="font-bold text-base text-text-primary wrap-anywhere">@_status.OrganizationName</p>
+            <p>Vaše role: <strong>@(_status.Role == TeamRole.Leader ? "Vedoucí" : "Náhled")</strong></p>
+            <p>@(_status.IsReturning ? "Pro návrat do týmu zadejte heslo svého původního účtu." : "Přihlašovat se budete e-mailem, na který přišla pozvánka.")</p>
+        </div>
+        <form class="space-y-4" @onsubmit="AcceptAsync" @onsubmit:preventDefault novalidate @key="_token">
+            @if (_status.IsReturning)
+            {
+                <TextInput Label="Heslo původního účtu" Type="password" Autocomplete="current-password" @bind-Value="_password" Required="true" Disabled="_busy" />
+                <a href="/auth/forgot-password" class="inline-flex items-center min-h-11 text-sm text-link hover:underline">Zapomenuté heslo</a>
+            }
+            else
+            {
+                <TextInput Label="Jméno a příjmení" Autocomplete="name" MaxLength="150" @bind-Value="_name" Required="true" Disabled="_busy" />
+                <TextInput Label="Nové heslo" Type="password" Autocomplete="new-password" HelperText="Alespoň 8 znaků." @bind-Value="_password" Required="true" Disabled="_busy" />
+                <TextInput Label="Potvrzení hesla" Type="password" Autocomplete="new-password" @bind-Value="_confirm" Required="true" Disabled="_busy" />
+            }
+            @if (_error is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+            }
+            <button type="submit" disabled="@_busy" class="w-full min-h-11 px-5 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 disabled:opacity-50">Přijmout pozvánku</button>
+        </form>
+    }
+    <div class="text-center">
+        <a href="/auth/login" class="inline-flex items-center min-h-11 text-sm text-link font-semibold hover:underline">Přihlásit se</a>
+    </div>
+</div>
+
+@code {
+    private const string Path = "/auth/accept-invitation";
+    private TeamInvitationStatusResponse? _status;
+    private string? _token, _name, _password, _confirm, _error;
+    private bool _demo, _checking = true, _busy;
+
+    protected override Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        return TakeLinkAsync(new Uri(Navigation.Uri));
+    }
+
+    // Opening a second e-mail over the same page changes only the fragment, not the route.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var uri = new Uri(e.Location);
+        if (uri.AbsolutePath == Path && uri.Fragment.Length > 1)
+            _ = InvokeAsync(async () => { await TakeLinkAsync(uri); StateHasChanged(); });
+    }
+
+    private async Task TakeLinkAsync(Uri uri)
+    {
+        _name = _password = _confirm = null;
+        _busy = false;
+        _token = uri.Fragment.StartsWith("#token=", StringComparison.Ordinal) ? uri.Fragment[7..] : null;
+        if (uri.Fragment.Length > 0) Navigation.NavigateTo(Path, replace: true);
+        await CheckAsync();
+    }
+
+    private async Task CheckAsync()
+    {
+        _checking = true;
+        _status = null;
+        _error = null;
+        var token = _token;
+        try
+        {
+            _demo = (await Features.GetAsync()).Demo is not null;
+            if (_demo || string.IsNullOrWhiteSpace(token) || token.Length > 128) return;
+            var status = await ApiClient.ValidateTeamInvitationAsync(new() { Token = token });
+            if (_token == token) _status = status;
+        }
+        catch (Exception ex)
+        {
+            if (_token == token) _error = ErrorText(ex);
+        }
+        finally { if (_token == token) _checking = false; }
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (_busy || _token is not { } token || _status is not { IsValid: true }) return;
+        _error = !_status.IsReturning && string.IsNullOrWhiteSpace(_name) ? "Vyplňte jméno a příjmení."
+            : string.IsNullOrWhiteSpace(_password) || _password.Length < 8 ? "Heslo musí mít alespoň 8 znaků."
+            : !_status.IsReturning && _password != _confirm ? "Hesla se neshodují." : null;
+        if (_error is not null) return;
+
+        _busy = true;
+        try
+        {
+            await ApiClient.AcceptTeamInvitationAsync(new() { Token = token, FullName = _name?.Trim(), Password = _password! });
+            if (_token != token) return;
+            _password = _confirm = _token = null;
+            Notifications.ShowSuccess("Pozvánka přijata. Přihlaste se do týmu.");
+            Navigation.NavigateTo("/auth/login", replace: true);
+        }
+        catch (Exception ex)
+        {
+            if (_token == token) _error = ErrorText(ex);
+        }
+        finally { if (_token == token) _busy = false; }
+    }
+
+    private static string ErrorText(Exception ex) => ApiServerError.Describe(ex,
+        ex is ApiException { StatusCode: 429 } ? ApiServerError.AuthRateLimited : "Zkuste to prosím znovu.").Message;
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

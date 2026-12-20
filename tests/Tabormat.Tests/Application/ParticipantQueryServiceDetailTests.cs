@@ -663,6 +663,25 @@ public class ParticipantQueryServiceDetailTests
         Assert.That(response, Is.Null);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CancelledApplication_OffersParentInfoOnlyWithAnotherLiveSubmissionOfTheParent(bool hasSibling)
+    {
+        var application = new CampApplication
+        {
+            Id = Guid.NewGuid(), CampId = _campId, ParentId = _parentUserId, Status = ApplicationStatus.Cancelled,
+            SubmittedAt = Now, Camp = TestEntities.CampWithOrganizer(_campId, _organizerUserId)
+        };
+        _applicationRepositoryMock.Setup(x => x.GetByIdWithCampAndOrganizerAsync(application.Id, It.IsAny<CancellationToken>())).ReturnsAsync(application);
+        _applicationRepositoryMock.Setup(x => x.ExistsLiveSubmittedForParentAsync(_campId, _parentUserId, It.IsAny<CancellationToken>())).ReturnsAsync(hasSibling);
+        _invoiceRepositoryMock.Setup(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        var (response, _, status) = await _applicationService.GetApplicationDetailAsync(application.Id, _parentUserId, false);
+
+        Assert.That(status, Is.EqualTo(200));
+        Assert.That(response!.CanReadParentInfo, Is.EqualTo(hasSibling));
+    }
+
     [Test]
     public async Task GetApplicationDetailAsync_NoChildInfo_ReturnsNullChildSummary()
     {
@@ -1050,6 +1069,33 @@ public class ParticipantQueryServiceDetailTests
         Assert.That(organizerResponse, Is.Null);
         Assert.That(organizerStatus, Is.EqualTo(404));
         Assert.That(parentStatus, Is.EqualTo(200));
+    }
+
+    [Test]
+    public async Task GetApplicationDetailAsync_DraftProfile_IsOnlyReturnedToTheParentOfADraft()
+    {
+        var organizer = Guid.NewGuid();
+        var profile = Guid.NewGuid();
+        var draft = CreateOrganizerApplication(organizer, ApplicationStatus.New, submittedAt: null);
+        draft.DraftProfileId = profile;
+        _applicationRepositoryMock.Setup(x => x.GetByIdWithCampAndOrganizerAsync(draft.Id, It.IsAny<CancellationToken>())).ReturnsAsync(draft);
+
+        var (parent, _, parentStatus) = await _applicationService.GetApplicationDetailAsync(draft.Id, _parentUserId, false);
+        var (admin, _, adminStatus) = await _applicationService.GetApplicationDetailAsync(draft.Id, Guid.NewGuid(), true);
+        Assert.That(parentStatus, Is.EqualTo(200));
+        Assert.That(adminStatus, Is.EqualTo(200));
+        Assert.That(parent!.DraftProfileId, Is.EqualTo(profile));
+        Assert.That(admin!.DraftProfileId, Is.Null);
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(admin), Does.Not.Contain("DraftProfileId"));
+
+        draft.SubmittedAt = Now;
+        var (submitted, _, submittedStatus) = await _applicationService.GetApplicationDetailAsync(draft.Id, _parentUserId, false);
+        var (organizerDetail, _, organizerStatus) = await _applicationService.GetApplicationDetailAsync(draft.Id, organizer, false);
+        Assert.That(submittedStatus, Is.EqualTo(200));
+        Assert.That(organizerStatus, Is.EqualTo(200));
+        Assert.That(submitted!.DraftProfileId, Is.Null);
+        Assert.That(organizerDetail!.DraftProfileId, Is.Null);
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(organizerDetail), Does.Not.Contain("DraftProfileId"));
     }
 
     // ===== GetApplicationEmailLogsAsync =====

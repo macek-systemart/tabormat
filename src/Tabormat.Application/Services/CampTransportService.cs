@@ -11,7 +11,8 @@ public class CampTransportService(
     ICampRepository camps,
     IApplicationRepository applications,
     ITextFieldValidator textValidator,
-    TimeProvider time) : ICampTransportService
+    TimeProvider time,
+    TeamAccess? team = null) : ICampTransportService
 {
     public const string OptionNotFound = "Možnost dopravy nenalezena.";
     public const string ChosenError = "Tuto možnost dopravy už si někdo zvolil, proto ji nelze smazat. Můžete ji upravit; rodiče, kteří ji zvolili, pak upozorněte hromadným e-mailem.";
@@ -20,7 +21,7 @@ public class CampTransportService(
         Guid campId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default)
     {
         var camp = await camps.GetByIdWithOrganizerAsync(campId, cancellationToken);
-        var caller = new Caller(userId, isAdmin);
+        var caller = new Caller(userId, isAdmin, team);
         if (camp is null || !await ResourceAccess.CanReadCampDefinitionsAsync(camp, caller, applications, cancellationToken))
         {
             return (null, ApplicationEditService.CampNotFound, 404);
@@ -28,7 +29,7 @@ public class CampTransportService(
 
         var options = await logistics.GetOptionsByCampIdAsync(campId, cancellationToken);
         // How many applications chose an option is for the organizer who plans the buses, not for the parents.
-        var counts = ResourceAccess.ForCamp(camp, caller, AccessIntent.Read).IsDenied
+        var counts = ResourceAccess.ForCampWork(camp, caller, AccessIntent.Read).IsDenied
             ? null
             : await logistics.CountChosenByOptionAsync(campId, cancellationToken);
         return (options.Select(o => Map(o, counts)).ToList(), null, 200);
@@ -43,7 +44,7 @@ public class CampTransportService(
             return (null, ApplicationEditService.CampNotFound, 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -134,7 +135,7 @@ public class CampTransportService(
             return (null, ApplicationEditService.CampNotFound, 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

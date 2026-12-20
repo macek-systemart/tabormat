@@ -200,9 +200,11 @@ public class ApplicationSubmitTests
 public static class DocumentUploads
 {
     /// <summary>Uploads a small PDF; <paramref name="issuedOn"/> is the day written on the document (D-138), sent as the query parameter the endpoint takes, e.g. "2026-01-15T00:00:00".</summary>
-    public static Task<HttpResponseMessage> UploadDocumentAsync(this ApiSession parent, Guid applicationId, Guid requiredDocumentId, string? issuedOn = null)
+    public static Task<HttpResponseMessage> UploadDocumentAsync(this ApiSession parent, Guid applicationId, Guid requiredDocumentId, string? issuedOn = null, Guid? draftProfileId = null, bool draftOnly = false)
     {
         var content = new MultipartFormDataContent();
+        if (draftOnly) content.Add(new StringContent("true"), "draftOnly");
+        if (draftProfileId is { } id) content.Add(new StringContent(id.ToString()), "draftProfileId");
         content.Add(new StringContent(requiredDocumentId.ToString()), "requiredDocumentId");
         var file = new ByteArrayContent("%PDF-1.4 test"u8.ToArray());
         file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");

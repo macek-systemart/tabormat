@@ -23,23 +23,29 @@
 <AppPageTitle Text="@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)" />
 
 <div class="space-y-6">
-    @* Breadcrumb *@
-    <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
-        <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
-        <span class="text-text-muted text-sm font-medium">/</span>
-        <span class="text-text-primary text-sm font-medium">@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)</span>
-    </div>
+    @if (AuthState.Value.TeamRole is null)
+    {
+        @* Breadcrumb *@
+        <div class="flex flex-wrap items-center gap-x-2 sm:gap-y-2">
+            <a href="/organizer/dashboard" class="inline-flex items-center min-h-11 sm:min-h-0 text-link text-sm font-medium hover:underline">Přehled</a>
+            <span class="text-text-muted text-sm font-medium">/</span>
+            <span class="text-text-primary text-sm font-medium">@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)</span>
+        </div>
 
-    <McpProposals Compact="true" Kind="camp_create" Title="Návrh AI asistenta: nová akce" OnApplied="OnProposalApplied" />
+        <McpProposals Compact="true" Kind="camp_create" Title="Návrh AI asistenta: nová akce" OnApplied="OnProposalApplied" />
+    }
 
     @* Page heading + Create button *@
     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">@EventTypeLabelService.GetPluralNameCapitalized(_et, CzechCase.Nominative)</h1>
-        <a href="/organizer/camps/create"
-           class="flex items-center justify-center rounded-lg h-10 px-5 bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all shadow-sm w-full sm:w-auto">
-            <span class="material-symbols-outlined mr-2 text-[20px]" aria-hidden="true">add</span>
-            <span>Vytvořit @EventTypeLabelService.GetAdjective("nov", _et, CzechCase.Accusative) @EventTypeLabelService.GetName(_et, CzechCase.Accusative)</span>
-        </a>
+        @if (!IsViewer)
+        {
+            <a href="/organizer/camps/create"
+               class="flex items-center justify-center rounded-lg h-10 px-5 bg-primary text-on-primary text-sm font-bold hover:brightness-90 transition-all shadow-sm w-full sm:w-auto">
+                <span class="material-symbols-outlined mr-2 text-[20px]" aria-hidden="true">add</span>
+                <span>Vytvořit @EventTypeLabelService.GetAdjective("nov", _et, CzechCase.Accusative) @EventTypeLabelService.GetName(_et, CzechCase.Accusative)</span>
+            </a>
+        }
     </div>
 
     @* Error alert *@
@@ -113,9 +119,9 @@
         <div class="bg-bg-card rounded-xl border border-border shadow-sm">
             <EmptyState Icon="camping"
                         Title="@(EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative)))"
-                        Description="@(_allCamps.Count == 0 ? $"Zatím nemáte {EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Accusative)}. Vytvořte {EventTypeLabelService.GetPossessive(EventTypeLabelService.Possessive.Own, _et, CzechCase.Accusative)} první {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}." : $"{EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative))} neodpovídají zadaným filtrům.")"
-                        ActionText="@(_allCamps.Count == 0 ? $"Vytvořit {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}" : null)"
-                        ActionHref="@(_allCamps.Count == 0 ? "/organizer/camps/create" : null)" />
+                        Description="@EmptyDescription"
+                        ActionText="@(!IsViewer && _allCamps.Count == 0 ? $"Vytvořit {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}" : null)"
+                        ActionHref="@(!IsViewer && _allCamps.Count == 0 ? "/organizer/camps/create" : null)" />
         </div>
     }
     else
@@ -135,7 +141,7 @@
                     <tbody class="divide-y divide-border text-sm">
                         <Virtualize Items="@PagedCamps" Context="camp" OverscanCount="5">
                             <tr class="hover:bg-bg-page dark:hover:bg-white/5 transition-colors cursor-pointer"
-                                @onclick="() => NavigateToCamp(camp.Id)">
+                                @onclick="() => Navigation.NavigateTo(CampUrl(camp.Id))">
                                 @* max-w-0 + w-full: the name column takes the remaining width and truncates a long name
                                    instead of pushing the other columns out of the card. *@
                                 <td class="px-4 sm:px-6 py-4 max-w-0 w-full" data-camp-name-cell>
@@ -144,7 +150,7 @@
                                             <span class="material-symbols-outlined text-text-muted" aria-hidden="true">camping</span>
                                         </div>
                                         <div class="min-w-0">
-                                            <div class="font-bold text-text-primary truncate"><a href="@($"/organizer/camps/{camp.Id}")" class="hover:underline focus-visible:underline" title="@camp.Name" data-row-link @onclick:stopPropagation="true">@camp.Name</a></div>
+                                            <div class="font-bold text-text-primary truncate"><a href="@CampUrl(camp.Id)" class="hover:underline focus-visible:underline" title="@camp.Name" data-row-link @onclick:stopPropagation="true">@camp.Name</a></div>
                                             @if (!string.IsNullOrEmpty(camp.Location))
                                             {
                                                 <div class="text-xs text-text-muted truncate">@camp.Location</div>
@@ -411,10 +417,14 @@
         _currentPage = page;
     }
 
-    private void NavigateToCamp(Guid campId)
-    {
-        Navigation.NavigateTo($"/organizer/camps/{campId}");
-    }
+    private bool IsViewer => AuthState.Value.TeamRole is not (null or TeamRole.Leader);
+
+    private string? EmptyDescription => _allCamps.Count > 0
+        ? $"{EventTypeLabelService.Capitalize(EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Nominative))} neodpovídají zadaným filtrům."
+        : IsViewer ? null
+        : $"Zatím nemáte {EventTypeLabelService.GetPluralNoneName(_et, CzechCase.Accusative)}. Vytvořte {EventTypeLabelService.GetPossessive(EventTypeLabelService.Possessive.Own, _et, CzechCase.Accusative)} první {EventTypeLabelService.GetName(_et, CzechCase.Accusative)}.";
+
+    private string CampUrl(Guid campId) => IsViewer ? $"/parent/camps/{campId}" : $"/organizer/camps/{campId}";
 
     private static string GetCapacityBarColor(int value, int max)
     {

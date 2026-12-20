@@ -28,6 +28,7 @@ public class CampCustomFieldsController : ControllerBase
         _currentUserService = currentUserService;
     }
 
+    [AllowTeam]
     [HttpPost("{campId}/custom-fields")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Přidat vlastní otázku do přihlášky")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -64,6 +65,7 @@ public class CampCustomFieldsController : ControllerBase
         return StatusCode(statusCode, response);
     }
 
+    [AllowTeam]
     [HttpGet("{campId}/custom-fields")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Vlastní otázky akce")]
     [Authorize]
@@ -88,6 +90,7 @@ public class CampCustomFieldsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpGet("{campId}/custom-fields/{fieldId}")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Detail vlastní otázky")]
     [Authorize]
@@ -112,6 +115,7 @@ public class CampCustomFieldsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpPut("{campId}/custom-fields/{fieldId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit vlastní otázku")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -157,6 +161,7 @@ public class CampCustomFieldsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpDelete("{campId}/custom-fields/{fieldId}")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Smazat vlastní otázku")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

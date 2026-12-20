@@ -1,0 +1,244 @@
+@using Tabormat.Frontend.Components.Parent.ApplicationWizard
+@inject ITabormatApiClient ApiClient
+@inject INotificationService Notifications
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<section class="bg-bg-card rounded-xl border border-border p-6 md:p-8 space-y-5" aria-labelledby="profile-title" data-parent-profile>
+    <div class="space-y-1">
+        <h2 class="text-xl font-bold text-text-primary" id="profile-title" tabindex="-1" @ref="_profileTitle">Profil rodiče</h2>
+        <p class="text-sm text-text-secondary">Všechny údaje jsou volitelné. Změny neovlivní rozpracované ani odeslané přihlášky.</p>
+    </div>
+    @if (IsDemo)
+    {
+        <p class="text-sm text-text-secondary">V ukázce profil ani doručování zpráv neměníte. Nezadávejte skutečné údaje.</p>
+    }
+    else if (_account is null)
+    {
+        @if (_loadFailed)
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="Profil rodiče se nepodařilo načíst." />
+            <button type="button" class="@Secondary" @onclick="LoadAsync">Načíst znovu</button>
+        }
+        else
+        {
+            <p role="status">Načítání profilu…</p>
+        }
+    }
+    else
+    {
+        var profile = _account.Profile;
+        <EditForm novalidate Model="profile" FormName="parentProfile" OnValidSubmit="SaveProfileAsync">
+            <DataAnnotationsValidator />
+            <fieldset disabled="@_busy" class="min-w-0 space-y-4">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <TextInput Label="Jméno" @bind-Value="profile.FirstName" Autocomplete="given-name" MaxLength="50" />
+                    <TextInput Label="Příjmení" @bind-Value="profile.LastName" Autocomplete="family-name" MaxLength="50" />
+                </div>
+                <TextInput Label="Telefon" @bind-Value="profile.Phone" Type="tel" Autocomplete="tel" MaxLength="20" />
+                <TextInput Label="Adresa" @bind-Value="profile.Address" Autocomplete="street-address" MaxLength="200" />
+                <Select Label="Vztah k dítěti" Value="@profile.Relationship?.ToString()" Options="Relationships"
+                        ValueChanged="value => profile.Relationship = Enum.TryParse<Relationship>(value, out var r) ? r : null" />
+                <Checkbox Label="Automaticky vyplnit jako zákonného zástupce" @bind-Checked="profile.PrefillGuardian" />
+                <p class="text-sm text-text-secondary">V nové přihlášce předvyplníme prázdná pole prvního zástupce. Před odesláním je můžete upravit.</p>
+                <div class="text-sm text-status-error-text" role="alert"><ValidationSummary /></div>
+                @if (_profileError is not null)
+                {
+                    <Alert Variant="Alert.AlertVariant.Error" Message="@_profileError" />
+                }
+                <button type="submit" @ref="_saveButton" class="@Primary" data-save-profile>Uložit profil</button>
+            </fieldset>
+        </EditForm>
+    }
+</section>
+
+@if (!IsDemo && _account is { } account)
+{
+    <section class="mt-6 bg-bg-card rounded-xl border border-border p-6 md:p-8 space-y-4" aria-labelledby="mail-title" data-parent-mail>
+        <h2 class="text-xl font-bold text-text-primary" id="mail-title">Zprávy od pořadatele</h2>
+        <p class="text-sm text-text-secondary">Běžné zprávy chodí na <strong class="break-all text-text-primary">@(account.ContactEmail ?? account.AccountEmail)</strong>.</p>
+        <p class="text-sm text-text-secondary">Pro přihlášení i prvního zástupce platí <strong class="break-all">@account.AccountEmail</strong>. Na tuto adresu vždy dostanete výzvy k doplnění, změny stavu přihlášky, nabídky míst, faktury a zprávy o zabezpečení.</p>
+        <p class="text-sm text-text-secondary">Při nastavení nebo obnově hesla posíláme jen kód nebo odkaz, nikdy heslo.</p>
+        @if (account.ContactEmail is not null)
+        {
+            <Checkbox Label="Posílat kopie i na přihlašovací e-mail" Checked="account.CopyToAccount" CheckedChanged="ChangeCopyAsync" Disabled="@(_busy || !CanChange)" />
+            <p class="text-sm text-text-secondary">Odpověď přímo ze schránky odejde na adresu pro odpovědi (Reply-To), ne automaticky v kopii na váš účet.</p>
+        }
+        @if (_mailError is not null)
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="@_mailError" />
+        }
+        @if (!CanChange)
+        {
+            <p class="text-sm text-text-secondary">Pro změnu doručování se odhlaste a znovu přihlaste. Změnu dokončete do 15 minut po přihlášení.</p>
+        }
+        else if (!_editing)
+        {
+            <div class="flex flex-wrap gap-3">
+                <button type="button" class="@Secondary" disabled="@_busy" @ref="_changeButton" @onclick="() => _focusContact = _editing = true" data-change-contact>Nastavit jinou adresu</button>
+                @if (account.ContactEmail is not null)
+                {
+                    <button type="button" class="@Secondary" disabled="@_busy" @onclick="RemoveAsync" data-remove-contact>Používat jen přihlašovací e-mail</button>
+                }
+            </div>
+        }
+        else
+        {
+            <form novalidate @onsubmit="SubmitContactAsync" @onsubmit:preventDefault>
+                <fieldset disabled="@_busy" class="min-w-0 space-y-4">
+                    <TextInput @ref="_addressInput" Label="Nový kontaktní e-mail" Type="email" Autocomplete="off" MaxLength="254" Required="true" Disabled="@_sent" @bind-Value="_email" />
+                    @if (_sent)
+                    {
+                        <p role="status" class="text-sm text-text-secondary">Na novou adresu jsme poslali kód. Do ověření se doručování nemění.</p>
+                        <TextInput @ref="_codeInput" Label="Ověřovací kód" Autocomplete="one-time-code" InputMode="numeric" MaxLength="12" Required="true" @bind-Value="_code" />
+                    }
+                    <div class="flex flex-wrap gap-3">
+                        <button type="submit" class="@Primary">@(_sent ? "Ověřit a nastavit adresu" : "Poslat ověřovací kód")</button>
+                        @if (_sent)
+                        {
+                            <button type="button" class="@Secondary" @onclick="SendCodeAsync">Poslat nový kód</button>
+                        }
+                        <button type="button" class="@Secondary" @onclick="Close">Zrušit</button>
+                    </div>
+                </fieldset>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public bool RecentSignIn { get; set; }
+    [Parameter] public bool IsDemo { get; set; }
+
+    private const string Button = "inline-flex items-center justify-center min-h-11 px-4 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-50 ";
+    private const string Primary = Button + "bg-primary text-on-primary hover:bg-primary/90";
+    private const string Secondary = Button + "border border-border text-text-primary hover:bg-gray-50 dark:hover:bg-white/5";
+    private static readonly List<Select.SelectOption> Relationships = OptionalSelect.Options(false,
+        [.. Enum.GetValues<Relationship>().Select(r => new Select.SelectOption(r.ToString(), CzechLabels.ForRelationship(r)!))]);
+
+    private ParentProfileResponse? _account;
+    private bool _loadFailed, _busy, _editing, _sent, _expired;
+    private string? _profileError, _mailError, _email, _code;
+    private bool CanChange => RecentSignIn && !_expired;
+
+    private ElementReference _profileTitle, _changeButton, _saveButton;
+    private bool _focusSave;
+    private TextInput? _addressInput, _codeInput;
+    private bool _focusContact, _revealProfile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsDemo) await LoadAsync();
+        _revealProfile = new Uri(Navigation.Uri).Fragment == "#profile-title";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_revealProfile)
+        {
+            _revealProfile = false;
+            await _profileTitle.FocusAsync(preventScroll: true);
+            await JS.InvokeVoidAsync("Tabormat.revealStart", _profileTitle);
+        }
+        if (_focusSave)
+        {
+            _focusSave = false;
+            await JS.InvokeVoidAsync("Tabormat.focusIfLost", _saveButton);
+        }
+        if (_focusContact && !_busy && CanChange)
+        {
+            _focusContact = false;
+            if (!_editing) await _changeButton.FocusAsync();
+            else if ((_sent ? _codeInput : _addressInput) is { } field) await field.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadFailed = false;
+        try { _account = await ApiClient.GetParentProfileAsync(); }
+        catch (Exception) { _loadFailed = true; }
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (_busy || IsDemo || _account is null) return;
+        _busy = true;
+        _profileError = null;
+        try
+        {
+            await ApiClient.UpdateParentProfileAsync(_account.Profile);
+            Notifications.ShowSuccess("Profil rodiče je uložený.");
+        }
+        catch (Exception ex) { _profileError = ApiServerError.MessageWithValidationOr(ex, "Profil se nepodařilo uložit."); }
+        finally
+        {
+            _busy = false;
+            _focusSave = true;
+        }
+    }
+
+    private Task SubmitContactAsync() => _sent ? VerifyAsync() : SendCodeAsync();
+
+    private Task SendCodeAsync() => MailAsync(async () =>
+    {
+        var email = _email?.Trim() ?? string.Empty;
+        if (!ContactRules.IsValidEmail(email))
+        {
+            _mailError = "Zadejte platnou e-mailovou adresu.";
+            return;
+        }
+        if (email.Equals(_account!.AccountEmail, StringComparison.OrdinalIgnoreCase) || email.Equals(_account.ContactEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            _mailError = "Zadejte jinou adresu než přihlašovací nebo současnou kontaktní adresu.";
+            return;
+        }
+        await ApiClient.SendParentContactCodeAsync(new ParentContactCodeRequest { Email = email });
+        _email = email.ToLowerInvariant();
+        _code = null;
+        _focusContact = _sent = true;
+    });
+
+    private Task VerifyAsync() => MailAsync(async () =>
+    {
+        await ApiClient.SetParentContactEmailAsync(new ParentContactRequest { Email = _email!, Code = _code });
+        _account!.ContactEmail = _email;
+        _account.CopyToAccount = false;
+        Close();
+        Notifications.ShowSuccess("Kontaktní e-mail je ověřený a nastavený.");
+    });
+
+    private Task ChangeCopyAsync(bool copy) => MailAsync(async () =>
+    {
+        await ApiClient.SetParentContactEmailAsync(new ParentContactRequest { Email = _account!.ContactEmail!, CopyToAccount = copy });
+        _account.CopyToAccount = copy;
+        Notifications.ShowSuccess(copy ? "Kopie jsou zapnuté." : "Kopie jsou vypnuté.");
+    });
+
+    private Task RemoveAsync() => MailAsync(async () =>
+    {
+        await ApiClient.RemoveParentContactEmailAsync();
+        _account!.ContactEmail = null;
+        _account.CopyToAccount = false;
+        _focusContact = true;
+        Notifications.ShowSuccess("Zprávy budou chodit jen na přihlašovací e-mail.");
+    });
+
+    private async Task MailAsync(Func<Task> action)
+    {
+        if (_busy || !CanChange || IsDemo) return;
+        _busy = true;
+        _mailError = null;
+        try { await action(); }
+        catch (ApiException ex) when (ex.StatusCode == 403) { _expired = true; }
+        catch (Exception ex) { _mailError = ApiServerError.MessageWithValidationOr(ex, "Doručování se nepodařilo změnit. Zkuste to znovu."); }
+        finally { _busy = false; }
+    }
+
+    private void Close()
+    {
+        _focusContact = true;
+        _editing = _sent = false;
+        _email = _code = _mailError = null;
+    }
+}

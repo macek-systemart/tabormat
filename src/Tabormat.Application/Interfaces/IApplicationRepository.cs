@@ -5,11 +5,20 @@ using CampApplication = Tabormat.Domain.Entities.Application;
 
 namespace Tabormat.Application.Interfaces;
 
+public sealed record ParentMailPreference(string ContactEmail, bool CopyToAccount);
+
 public interface IApplicationRepository
 {
+    /// <summary>Verified overrides for ordinary organizer messages only. Never used to group or identify parents.</summary>
+    Task<Dictionary<Guid, ParentMailPreference>> GetParentMailPreferencesAsync(List<Guid> parentIds, CancellationToken cancellationToken);
+
     Task<CampApplication?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<CampApplication?> GetByIdWithCampAsync(Guid id, CancellationToken cancellationToken = default);
     Task<CampApplication?> GetByIdWithCampAndOrganizerAsync(Guid id, CancellationToken cancellationToken = default);
+    /// <summary>Locks applications in a stable order until the current transaction ends.</summary>
+    Task LockForInvoiceChangesAsync(IReadOnlyCollection<Guid> ids, Guid? campId = null, CancellationToken cancellationToken = default);
+    /// <summary>Reads the current status without reusing a tracked application.</summary>
+    Task<ApplicationStatus?> GetCurrentStatusAsync(Guid id, CancellationToken cancellationToken = default);
     /// <summary>Počet rozpracovaných (neodeslaných, nezrušených) přihlášek rodiče na tábor.</summary>
     Task<int> CountOpenDraftsAsync(Guid campId, Guid parentId, CancellationToken cancellationToken = default);
     /// <summary>Whether the parent has any application for the camp, a draft included (who may read the definitions of the camp's fields and documents, A11).</summary>

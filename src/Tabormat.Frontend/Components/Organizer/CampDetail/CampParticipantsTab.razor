@@ -22,11 +22,14 @@
     @* Header with Export dropdown *@
     <div class="flex flex-wrap justify-between items-center gap-4">
         <h2 class="text-lg font-bold text-text-primary">Účastníci</h2>
-        <ParticipantExportMenu CampId="@CampId"
-                               StatusFilter="@_selectedStatus"
-                               Participants="@_allParticipants"
-                               HasTransportOptions="@HasTransportOptions"
-                               @bind-IsExporting="_isExporting" />
+        @if (!TeamMember)
+        {
+            <ParticipantExportMenu CampId="@CampId"
+                                   StatusFilter="@_selectedStatus"
+                                   Participants="@_allParticipants"
+                                   HasTransportOptions="@HasTransportOptions"
+                                   @bind-IsExporting="_isExporting" />
+        }
     </div>
 
     @* Error state *@
@@ -63,7 +66,7 @@
                     <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard_arrow_down</span>
                 </div>
             </div>
-            @if (!IsFreeEvent)
+            @if (!TeamMember && !IsFreeEvent)
             {
             <div class="relative">
                 @* Without the invoices the payment of a row is not known: the filter would filter by nothing (B-133). *@
@@ -121,7 +124,7 @@
     </div>
 
     @* The invoices did not load: the rows say "Nenačteno" instead of a payment state that is not known (B-133). *@
-    @if (_invoicesLoadError is not null && !IsFreeEvent)
+    @if (!TeamMember && _invoicesLoadError is not null && !IsFreeEvent)
     {
         <div class="rounded-xl bg-status-warning-bg text-status-warning-text p-4 flex flex-col sm:flex-row sm:items-center gap-3 text-sm" role="alert" data-invoices-load-error>
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">warning</span>
@@ -215,8 +218,11 @@
                                 <th class="hidden md:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Pohlaví</th>
                             }
                             <SortableHeader Title="Stav" Key="status" Sort="_sort" OnSort="OnSort" />
-                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Platba</th>
-                            <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Faktura</th>
+                            @if (!TeamMember)
+                            {
+                                <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Platba</th>
+                                <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Faktura</th>
+                            }
                             @if (HasTransportOptions)
                             {
                                 <th class="hidden lg:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider text-text-muted" scope="col">Doprava</th>
@@ -271,31 +277,34 @@
                                 <td class="px-4 py-4">
                                     <StatusPill ApplicationStatus="@p.Status" WaitlistPosition="@p.WaitlistPosition" DotIndicator="true" />
                                 </td>
-                                <td class="px-4 py-4" data-payment-status="true">
-                                    @if (GetPaymentDisplay(p) is { } paymentDisplay)
-                                    {
-                                        <Badge Text="@paymentDisplay.Label" Variant="@paymentDisplay.Variant" DotIndicator="true" />
-                                    }
-                                    else
-                                    {
-                                        <span class="text-text-secondary">—</span>
-                                    }
-                                </td>
-                                <td class="px-4 py-4" data-invoice-status="true">
-                                    @{ var invoiceStatus = GetInvoiceStatus(p.ApplicationId); }
-                                    @if (_invoicesLoadError is not null && !IsFreeEvent)
-                                    {
-                                        <span class="text-text-secondary">Nenačteno</span>
-                                    }
-                                    else if (invoiceStatus.HasValue)
-                                    {
-                                        <StatusPill InvoiceStatus="@invoiceStatus.Value" DotIndicator="true" />
-                                    }
-                                    else
-                                    {
-                                        <span class="text-text-secondary">—</span>
-                                    }
-                                </td>
+                                @if (!TeamMember)
+                                {
+                                    <td class="px-4 py-4" data-payment-status="true">
+                                        @if (GetPaymentDisplay(p) is { } paymentDisplay)
+                                        {
+                                            <Badge Text="@paymentDisplay.Label" Variant="@paymentDisplay.Variant" DotIndicator="true" />
+                                        }
+                                        else
+                                        {
+                                            <span class="text-text-secondary">—</span>
+                                        }
+                                    </td>
+                                    <td class="px-4 py-4" data-invoice-status="true">
+                                        @{ var invoiceStatus = GetInvoiceStatus(p.ApplicationId); }
+                                        @if (_invoicesLoadError is not null && !IsFreeEvent)
+                                        {
+                                            <span class="text-text-secondary">Nenačteno</span>
+                                        }
+                                        else if (invoiceStatus.HasValue)
+                                        {
+                                            <StatusPill InvoiceStatus="@invoiceStatus.Value" DotIndicator="true" />
+                                        }
+                                        else
+                                        {
+                                            <span class="text-text-secondary">—</span>
+                                        }
+                                    </td>
+                                }
                                 @if (HasTransportOptions)
                                 {
                                     <td class="hidden lg:table-cell px-4 py-4 text-text-secondary whitespace-normal" data-transport-cell>
@@ -355,14 +364,14 @@
 
 @if (_bulkEmailModalOpen)
 {
-    <BulkEmailModal CampId="@CampId"
+    <BulkEmailModal TeamMember="TeamMember" CampId="@CampId"
                     OrganizerId="@OrganizerId"
                     SelectedIds="@_selectedItems"
                     OnClose="() => _bulkEmailModalOpen = false"
                     OnSent="OnBulkEmailSent" />
 }
 
-@if (_bulkInvoiceModalOpen)
+@if (!TeamMember && _bulkInvoiceModalOpen)
 {
     <BulkInvoiceModal CampId="@CampId"
                       SelectedIds="@_selectedItems"
@@ -388,7 +397,7 @@
             Odeslat e-mail
         </button>
         @* Without the invoices the dialog could not say who gets one (B-133): the warning above offers "Zkusit znovu". *@
-        @if (!IsFreeEvent && _invoicesLoadError is null)
+        @if (!TeamMember && !IsFreeEvent && _invoicesLoadError is null)
         {
             <button type="button"
                     class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium hover:bg-white/10 dark:hover:bg-white/20 transition-colors"
@@ -397,11 +406,17 @@
                 Vygenerovat faktury
             </button>
         }
-        <BulkExportMenu CampId="@CampId" SelectedIds="@_selectedItems" @bind-IsExporting="_isExporting" />
+        @if (!TeamMember)
+        {
+            <BulkExportMenu CampId="@CampId" SelectedIds="@_selectedItems" @bind-IsExporting="_isExporting" />
+        }
     </Actions>
 </FloatingActionBar>
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     [Parameter]
     public Guid CampId { get; set; }
 
@@ -595,7 +610,8 @@
             _dataLoaded = true;
 
             // Load invoices for the camp and build a lookup by ApplicationId
-            await LoadInvoiceStatusMapAsync();
+            if (!TeamMember)
+                await LoadInvoiceStatusMapAsync();
         }
         catch (Exception ex)
         {

@@ -12,6 +12,7 @@ namespace Tabormat.Application.Services;
 
 public class GuardianService : IGuardianService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly IPrimaryGuardianRepository _primaryGuardianRepository;
     private readonly ISecondaryGuardianRepository _secondaryGuardianRepository;
@@ -27,8 +28,10 @@ public class GuardianService : IGuardianService
         ITextFieldValidator textFieldValidator,
         IContactValidator contactValidator,
         IApplicationChangeLogService changeLog,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _primaryGuardianRepository = primaryGuardianRepository;
         _secondaryGuardianRepository = secondaryGuardianRepository;
@@ -316,7 +319,7 @@ public class GuardianService : IGuardianService
 
         // Authorization check: parent owner, organizer owner, or admin
         // Neodeslaný draft vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin), "Nemáte oprávnění zobrazit tuto přihlášku.");
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team), "Nemáte oprávnění zobrazit tuto přihlášku.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

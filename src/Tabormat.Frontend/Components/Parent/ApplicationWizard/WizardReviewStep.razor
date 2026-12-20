@@ -43,7 +43,7 @@
             {
                 <div class="space-y-1">
                     <dt class="text-text-muted">Datum narození</dt>
-                    <dd class="font-medium text-text-primary">@FormatDateOnly(WizardState.Value.DateOfBirth)</dd>
+                    <dd class="font-medium text-text-primary">@FormatDateOnly(ApplicationWizardFields.DateOfBirth(WizardState.Value, Wizard.Fields))</dd>
                 </div>
             }
             @if (Shows(ApplicationFieldCatalog.ChildGender))
@@ -177,6 +177,10 @@
                     <div class="rounded-lg border border-border px-4 py-3 flex flex-wrap items-center justify-between gap-2"
                          data-review-custom-field="@customField.Id">
                         <p class="text-sm font-semibold text-text-primary">@customField.Label</p>
+                        @if (WizardState.Value.ImportedAnswers.Contains(customField.Id))
+                        {
+                            <p class="text-sm text-status-info-text">Převzato z propojené přihlášky</p>
+                        }
                         <p class="text-sm text-text-secondary">@GetCustomFieldReviewValue(customField)</p>
                     </div>
                 }
@@ -264,9 +268,22 @@
             </div>
         </article>
     }
+    @if (WizardState.Value.Profile is not null)
+    {
+        <div class="rounded-xl bg-status-info-bg p-4 space-y-3" data-profile-confirmation>
+            @if (WizardState.Value.ImportedFields.Count > 0)
+            {
+                <p class="text-sm text-status-info-text">Převzaté údaje: @string.Join(", ", WizardState.Value.ImportedFields.Where(Shows).Select(k => ApplicationFieldCatalog.Find(k)?.Label)).</p>
+            }
+            <Checkbox Checked="WizardState.Value.ProfileConfirmed" CheckedChanged="OnProfileConfirmed" Required="true" Multiline="true" Disabled="IsSubmitting"
+                      Label="Potvrzuji, že jsem zkontroloval(a) převzaté údaje a jsou správné." />
+        </div>
+    }
 </section>
 
 @code {
+    [Parameter] public EventCallback<bool> OnProfileConfirmed { get; set; }
+
     /// <summary>The camp and what the wizard loaded for it; a reference type, so the step re-renders with the page.</summary>
     [Parameter, EditorRequired]
     public ApplicationWizardContext Wizard { get; set; } = null!;
@@ -310,7 +327,7 @@
         var selectedInsuranceId = WizardState.Value.HealthInsuranceCompanyId?.ToString();
         if (string.IsNullOrWhiteSpace(selectedInsuranceId))
         {
-            return "—";
+            return GetValueOrDash(WizardState.Value.HealthInsuranceCompanyOther);
         }
 
         return Wizard.HealthInsuranceOptions

@@ -5,11 +5,9 @@ import { expect, test } from '../../support/fixtures';
 import { expectNoHorizontalOverflow, seriousA11yViolations } from '../../support/quality';
 import { waitForAppReady } from '../../support/ready';
 import { allowSandboxFrameNotice } from '../../support/sandboxFrame';
-import { toast } from '../../support/ui';
+import { captureDownload, toast } from '../../support/ui';
 
-// Informace pro rodiče u akce (D-123, W7): pořadatel je napíše na záložce „Informace pro rodiče“ detailu akce, uloží je a rodič s odeslanou přihláškou je čte v sekci „Informace k akci“
-// na detailu své přihlášky. Cizí rodič (bez přihlášky na tuto akci) a anonym je nečtou, rodič koncept neodeslané přihlášky taky ne. Text je HTML editoru; rodič ho vidí v rámu se sandboxem
-// bez skriptů. Každý test má vlastního pořadatele, akci a přihlášky (seed přes API).
+// The parent reads the event's private instructions on a separate tab. One live submission grants access across siblings.
 
 const tab = (page: Page) => page.locator('[data-tab="parent-info"]');
 const editor = (page: Page) => tab(page).getByRole('textbox', { name: 'Informace pro rodiče', exact: true });
@@ -43,12 +41,14 @@ test.describe('informace pro rodiče u akce', () => {
       await expect(tab(page).locator('[data-parent-info-unsaved]')).toHaveText('');
     });
 
-    await test.step('rodič s odeslanou přihláškou text vidí v sekci „Informace k akci“', async () => {
+    await test.step('rodič s odeslanou přihláškou čte text jen v záložce „Pokyny pořadatelů“', async () => {
       await useSession(page, application.parent);
       await page.goto(`/parent/applications/${application.applicationId}`);
       await waitForAppReady(page);
       const section = page.locator('[data-event-info]');
-      await expect(section.getByRole('heading', { level: 2, name: 'Informace k akci' })).toBeVisible();
+      await expect(section).toHaveCount(0);
+      await page.getByRole('tab', { name: 'Pokyny pořadatelů' }).click();
+      await expect(section.getByRole('heading', { level: 2, name: 'Pokyny pořadatelů' })).toBeVisible();
       await expect(section.frameLocator('[data-event-info-frame]').locator('body')).toContainText(text);
       await expect(section.locator('[data-event-info-frame]'), 'text je v rámu bez skriptů').not.toHaveAttribute('sandbox', /allow-scripts/);
       expect(await seriousA11yViolations(page), 'axe-core: detail přihlášky s informacemi k akci').toEqual([]);
@@ -62,6 +62,63 @@ test.describe('informace pro rodiče u akce', () => {
       const publicCamp = await (await api.call(request, 'GET', `/api/Camps/${camp.campId}`)).text();
       expect(publicCamp, 'text není součástí veřejného detailu akce').not.toContain(text);
     });
+    problems.assertClean();
+  });
+
+  test('příloha bez textu: přístup zůstane přes sourozence, po zrušení poslední přihlášky končí', async ({ page, request, problems }) => {
+    const org = await api.seedOrganizerReadyToOpen(request);
+    const camp = await api.seedOpenCamp(request, org);
+    const first = await api.seedSubmittedApplication(request, camp);
+    const sibling = await api.seedSubmittedApplication(request, camp, first.parent);
+    const info = `/api/Camps/${camp.campId}/parent-info`;
+    const file = { name: 'sraz.pdf', mimeType: 'application/pdf', buffer: api.minimalPdf('Sraz u skoly') };
+    const instructions = page.getByRole('tab', { name: 'Pokyny pořadatelů' });
+    const openOrganizer = async () => {
+      await useSession(page, org);
+      await page.goto(`/organizer/camps/${camp.campId}?tab=parent-info`);
+      await waitForAppReady(page);
+    };
+
+    await openOrganizer();
+    await tab(page).locator('input[type="file"]').setInputFiles(file);
+    await tab(page).locator('[data-parent-info-add]').click();
+    await expect(tab(page).locator('[data-parent-info-files]')).toContainText(file.name);
+    const { attachments } = (await (await api.call(request, 'GET', info, { session: org })).json()) as { attachments: { id: string }[] };
+    expect(attachments).toHaveLength(1);
+    const url = `${info}/attachments/${attachments[0].id}`;
+    await api.call(request, 'GET', url, { expectStatus: 401 });
+    await api.call(request, 'GET', url, { session: await api.registerParent(request), expectStatus: 404 });
+    expect(await (await api.call(request, 'GET', `/api/Camps/${camp.campId}`)).text()).not.toContain(file.name);
+
+    await useSession(page, first.parent);
+    await page.goto(`/parent/applications/${first.applicationId}?tab=parent-info`);
+    await waitForAppReady(page);
+    await expect(instructions).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[data-parent-info-files]')).toContainText(file.name);
+    await expect(page.locator('[data-event-info-frame], [data-parent-info-remove]')).toHaveCount(0);
+    await page.locator('[data-cancel-application]').click();
+    await page.getByRole('dialog', { name: 'Zrušení přihlášky' }).getByRole('button', { name: 'Ano, zrušit' }).click();
+    await expect(toast(page, 'Přihláška byla zrušena.')).toBeVisible();
+    await instructions.click();
+    const downloaded = await captureDownload(page, '/parent-info/attachments/', () => page.locator('[data-parent-info-download]').click());
+    expect(downloaded.body.equals(file.buffer)).toBe(true);
+    await expectNoHorizontalOverflow(page, 'pokyny s přílohou');
+    expect(await seriousA11yViolations(page), 'axe-core: pokyny s přílohou').toEqual([]);
+
+    await api.call(request, 'POST', `/api/applications/${sibling.applicationId}/cancel`, { session: first.parent });
+    await api.call(request, 'GET', info, { session: first.parent, expectStatus: 404 });
+    await api.call(request, 'GET', url, { session: first.parent, expectStatus: 404 });
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(page.locator('[data-application-header]')).toBeVisible();
+    await expect(instructions).toHaveCount(0);
+    await expect(page.locator('[data-parent-info-files]')).toHaveCount(0);
+
+    await openOrganizer();
+    await tab(page).locator('[data-parent-info-remove]').click();
+    await page.getByRole('dialog', { name: 'Odebrat přílohu' }).locator('[data-confirm]').click();
+    await expect(tab(page).locator('[data-parent-info-files]')).toHaveCount(0);
+    await api.call(request, 'GET', url, { session: org, expectStatus: 404 });
     problems.assertClean();
   });
 
@@ -95,9 +152,11 @@ test.describe('informace pro rodiče u akce', () => {
     await api.call(request, 'PUT', `/api/Camps/${camp.campId}/parent-info`, { session: org, data: { html: `<p>${text}</p>` } });
 
     await useSession(page, parent);
-    await page.goto(`/parent/applications/${draftId}`);
+    await page.goto(`/parent/applications/${draftId}?tab=parent-info`);
     await waitForAppReady(page);
 
+    await expect(page.locator('[data-application-header]')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Pokyny pořadatelů' })).toHaveCount(0);
     await expect(page.locator('[data-event-info]'), 'koncept přihlášky informace k akci nečte').toHaveCount(0);
     expect(await page.content()).not.toContain(text);
     problems.assertClean();

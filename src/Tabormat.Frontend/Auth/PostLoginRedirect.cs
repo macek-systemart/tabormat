@@ -1,3 +1,5 @@
+using Tabormat.Shared.Enums;
+
 namespace Tabormat.Frontend.Auth;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace Tabormat.Frontend.Auth;
 public static class PostLoginRedirect
 {
     private static readonly string[] VisitorPages =
-        ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email", "/auth/google"];
+        ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/accept-invitation", "/auth/verify-email", "/auth/google"];
 
     /// <summary>The safe local return URL, or null when there is none or it points at a visitor-only page.</summary>
     public static string? ReturnTarget(string? returnUrl)
@@ -23,13 +25,17 @@ public static class PostLoginRedirect
         return VisitorPages.Contains(path, StringComparer.OrdinalIgnoreCase) ? null : url;
     }
 
-    public static string HomeFor(string? role) => role switch
+    public const string TeamHome = "/organizer/camps";
+
+    public static string HomeFor(string? role, TeamRole? teamRole = null) => role switch
     {
-        "Organizer" => "/organizer/dashboard",
+        "Organizer" => teamRole is null ? "/organizer/dashboard" : TeamHome,
         "Parent" => "/parent/camps",
         "Admin" => "/ai-asistent",
         _ => "/auth/login"
     };
 
-    public static string TargetFor(string? role, string? returnUrl) => ReturnTarget(returnUrl) ?? HomeFor(role);
+    // A team member may be coming from an owner-only link. Always start in the shared list.
+    public static string TargetFor(string? role, string? returnUrl, TeamRole? teamRole = null) =>
+        teamRole is not null ? TeamHome : ReturnTarget(returnUrl) ?? HomeFor(role);
 }

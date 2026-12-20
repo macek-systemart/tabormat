@@ -237,6 +237,8 @@
     [Parameter, EditorRequired]
     public Guid ApplicationId { get; set; }
 
+    [Parameter] public Guid? DraftProfileId { get; set; }
+
     [Parameter, EditorRequired]
     public Guid CampId { get; set; }
 
@@ -386,6 +388,7 @@
 
     private UpdateApplicationLogisticsRequest BuildRequest() => new()
     {
+        DraftProfileId = DraftProfileId,
         OutboundOptionId = Guid.TryParse(_outbound, out var outboundId) ? outboundId : null,
         OutboundOwnTransport = _outbound == OwnValue,
         ReturnOptionId = Guid.TryParse(_return, out var returnId) ? returnId : null,

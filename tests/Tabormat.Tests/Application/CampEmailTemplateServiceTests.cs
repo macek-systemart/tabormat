@@ -846,6 +846,7 @@ public class CampEmailTemplateServiceTests
     private const string NotEditable = "Tato šablona není dostupná pro úpravy.";
 
     [TestCase("password-reset")]
+    [TestCase("team-invitation")]
     [TestCase("email-verification")]
     [TestCase("registration-existing-account")]
     [TestCase("inbox_new_mail_organizer")]
@@ -863,6 +864,7 @@ public class CampEmailTemplateServiceTests
     }
 
     [TestCase("password-reset")]
+    [TestCase("team-invitation")]
     [TestCase("email-verification")]
     [TestCase("registration-existing-account")]
     [TestCase("inbox_new_mail_organizer")]

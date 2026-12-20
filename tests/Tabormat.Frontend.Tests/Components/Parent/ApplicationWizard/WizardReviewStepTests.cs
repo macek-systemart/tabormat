@@ -24,6 +24,15 @@ namespace Tabormat.Frontend.Tests.Components.Parent.ApplicationWizard;
 public class WizardReviewStepTests : ApplicationWizardTestBase
 {
     [Test]
+    public void ReviewStep_ShowsDerivedDateInsteadOfStaleManualDate()
+    {
+        _wizardState.SetState(CreateReviewReadyState(s => s with { Nationality = "CZ", BirthNumber = "140510/1005", DateOfBirth = new DateOnly(2016, 1, 1) }));
+        var child = Render().Find("[data-review-section='child-info']");
+        Assert.That(child.TextContent, Does.Contain("10.05.2014"));
+        Assert.That(child.TextContent, Does.Not.Contain("01.01.2016"));
+    }
+
+    [Test]
     public void Step4_ReviewStep_HidesCampTerms_WhenTermsDisabled()
     {
         _wizardState.SetState(CreateValidState(s => s with { CurrentStep = ApplicationWizardSteps.Review }));

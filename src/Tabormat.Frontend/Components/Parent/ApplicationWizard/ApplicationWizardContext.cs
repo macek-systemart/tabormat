@@ -36,6 +36,8 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
 
     public List<Select.SelectOption> HealthInsuranceOptions { get; } = new();
     public List<RequiredDocumentResponse> RequiredDocuments { get; } = new();
+    public MyChildrenResponse Children { get; private set; } = new();
+
     public List<CustomFieldResponse> CustomFields { get; } = new();
     public bool IsRequiredDocumentsLoading { get; private set; }
     public bool IsCustomFieldsLoading { get; private set; }
@@ -67,6 +69,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     // The load error is the role of the signed-in user (RefuseRole): another account helps.
     public bool IsRoleRefused { get; private set; }
 
+    public bool IsWritingDocument => UploadingDocumentIds.Count > 0 || RemovingDocumentIds.Count > 0 || ReusingDocumentIds.Count > 0;
     public HashSet<Guid> UploadingDocumentIds { get; } = new();
     /// <summary>Required documents whose uploaded file is being removed from the draft (B-066).</summary>
     public HashSet<Guid> RemovingDocumentIds { get; } = new();
@@ -169,21 +172,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         IsLoading = true;
         ResetLoadError();
         Camp = null;
-        Completion = null;
-        _applicationListsLoaded = false;
-        HealthInsuranceOptions.Clear();
-        RequiredDocuments.Clear();
-        CustomFields.Clear();
-        UploadingDocumentIds.Clear();
-        RemovingDocumentIds.Clear();
-        UploadingCustomFieldIds.Clear();
-        DocumentUploadErrors.Clear();
-        DocumentIssueDates.Clear();
-        ReusableDocuments.Clear();
-        ReusingDocumentIds.Clear();
-        ReuseErrors.Clear();
-        CustomFieldUploadErrors.Clear();
-        SelectedCustomFieldFiles.Clear();
+        var revision = DraftRevision;
         RequiredDocumentsLoadError = null;
         CustomFieldsLoadError = null;
         LegalTextsLoadError = null;
@@ -194,6 +183,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             var insuranceTask = apiClient.GetHealthInsuranceCompaniesAsync(includeInactive: false);
 
             await Task.WhenAll(campTask, insuranceTask);
+            if (revision != DraftRevision) return;
 
             Camp = campTask.Result;
             var companies = insuranceTask.Result?
@@ -228,6 +218,17 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     /// <param name="preferredDraftId">The draft the parent opened from its application detail, if any.</param>
     public async Task<ApplicationWizardDraft.Saved?> LoadDraftAsync(Guid campId, Guid? preferredDraftId)
     {
+        Exception? profilesError = null;
+        try
+        {
+            Children = await apiClient.GetMyChildrenAsync();
+        }
+        catch (Exception ex)
+        {
+            // A new application can start without profiles, but only this response identifies a linked draft.
+            profilesError = ex;
+            Children = new();
+        }
         try
         {
             var mine = await apiClient.GetMyApplicationsAsync(campId: campId, page: 1, pageSize: 100, sortBy: "createdAt");
@@ -236,7 +237,16 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
                 return null;
             }
 
-            return await LoadSavedAsync(draft.ApplicationId);
+            if (profilesError is not null)
+            {
+                SetLoadError(profilesError, "Nepodařilo se ověřit, které dítě patří k rozpracované přihlášce.");
+                return null;
+            }
+            var saved = (await LoadSavedAsync(draft.ApplicationId)) with { DraftVersion = draft.DraftVersion };
+            var linked = Children.Applications.FirstOrDefault(a => a.ApplicationId == draft.ApplicationId);
+            return (linked?.DraftProfileId ?? linked?.ChildProfileId) is { } id
+                ? saved with { Profile = new ChildProfileSelection { ChildProfileId = id, SourceApplicationId = linked?.SourceApplicationId } }
+                : saved;
         }
         catch (Exception)
         {
@@ -305,9 +315,24 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             documents.Result?.ToList() ?? new List<ApplicationDocumentListItemResponse>());
     }
 
+    // A transfer can finish after the parent has started a different application in this wizard.
+    public Guid DraftRevision { get; private set; } = Guid.NewGuid();
+
+    // Different documents still share the draft's concurrency token. A new draft must not wait for the old one's uploads.
+    private SemaphoreSlim _documentWrites = new(1, 1);
+
     /// <summary>"Začít znovu": forget the files picked for the discarded draft and their errors.</summary>
     public void ForgetDraftFiles()
     {
+        DraftRevision = Guid.NewGuid();
+        _documentWrites = new(1, 1);
+        UploadingDocumentIds.Clear();
+        RemovingDocumentIds.Clear();
+        ReusingDocumentIds.Clear();
+        UploadingCustomFieldIds.Clear();
+        ReusableDocuments.Clear();
+        DocumentIssueDates.Clear();
+        DocumentUploadAnnouncement = null;
         DocumentUploadErrors.Clear();
         ReuseErrors.Clear();
         CustomFieldUploadErrors.Clear();
@@ -358,8 +383,9 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         // Fallback: fetch from /me endpoint if AuthState email is not yet available.
         try
         {
+            var revision = DraftRevision;
             var currentUser = await apiClient.GetCurrentUserAsync();
-            if (!string.IsNullOrWhiteSpace(currentUser.Email))
+            if (revision == DraftRevision && !string.IsNullOrWhiteSpace(currentUser.Email))
             {
                 dispatcher.Dispatch(new SetPrimaryGuardianEmailAction(currentUser.Email.Trim()));
             }
@@ -372,9 +398,11 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
 
     private async Task LoadOrganizerPrivacyPolicyAsync(Guid campId)
     {
+        var revision = DraftRevision;
         try
         {
             var response = await apiClient.GetCampPrivacyPolicyAsync(campId);
+            if (revision != DraftRevision) return;
             if (!string.IsNullOrWhiteSpace(response.OrganizerPrivacyPolicyContent))
             {
                 dispatcher.Dispatch(new SetOrganizerPrivacyPolicyContentAction(
@@ -390,7 +418,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         catch (ApiException ex) when (ex.StatusCode == 404)
         {
             // The organizer has no privacy policy (and so no consent texts) yet: the consents step says so.
-            dispatcher.Dispatch(new SetOrganizerConsentTextsAction(null, 0, null, 0));
+            if (revision == DraftRevision) dispatcher.Dispatch(new SetOrganizerConsentTextsAction(null, 0, null, 0));
         }
         catch (Exception)
         {
@@ -488,7 +516,8 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         Guid requiredDocumentId,
         IReadOnlyList<IBrowserFile> files,
         Func<Task<Guid?>> ensureDraftApplicationId,
-        Action<ApplicationWizardUploadedDocument> onUploaded)
+        Action<ApplicationWizardUploadedDocument> onUploaded,
+        Guid? draftProfileId = null)
     {
         if (files.Count == 0)
         {
@@ -496,8 +525,10 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         }
 
         DocumentUploadErrors.Remove(requiredDocumentId);
+        var revision = DraftRevision;
         UploadingDocumentIds.Add(requiredDocumentId);
-
+        var writes = _documentWrites;
+        var entered = false;
         try
         {
             var requiredDocument = RequiredDocuments.FirstOrDefault(d => d.Id == requiredDocumentId);
@@ -520,22 +551,28 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
                 issuedOn = CalendarDate.ForQuery(issueDay);
             }
 
+            // The step's InputFile may disappear before the queued write can start.
+            var selectedFile = files[0];
+            using var stream = selectedFile.OpenReadStream(20 * 1024L * 1024L);
+            using var fileParameter = new FileParameter(stream, selectedFile.Name, selectedFile.ContentType);
+            await writes.WaitAsync();
+            entered = true;
+            if (revision != DraftRevision) return;
+
             var applicationId = await ensureDraftApplicationId();
+            if (revision != DraftRevision) return;
             if (!applicationId.HasValue)
             {
                 DocumentUploadErrors[requiredDocumentId] = "Nepodařilo se připravit přihlášku pro nahrání dokumentu.";
                 return;
             }
 
-            var selectedFile = files[0];
-            using var stream = selectedFile.OpenReadStream(20 * 1024L * 1024L);
-            using var fileParameter = new FileParameter(stream, selectedFile.Name, selectedFile.ContentType);
-
             var response = await apiClient.UploadDocumentAsync(
                 applicationId.Value,
                 issuedOn: issuedOn,
                 requiredDocumentId: requiredDocumentId,
-                file: fileParameter);
+                file: fileParameter, draftProfileId: draftProfileId, draftOnly: !IsCompletion);
+            if (revision != DraftRevision) return;
             DocumentIssueDates.Remove(requiredDocumentId);
 
             onUploaded(new ApplicationWizardUploadedDocument(
@@ -549,12 +586,14 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         }
         catch (Exception ex)
         {
+            if (revision != DraftRevision) return;
             DocumentUploadErrors[requiredDocumentId] = FailureMessage(ex,
                 "Nahrání dokumentu se nezdařilo.", tooLarge: "Soubor překračuje maximální povolenou velikost.");
         }
         finally
         {
-            UploadingDocumentIds.Remove(requiredDocumentId);
+            if (entered) writes.Release();
+            if (revision == DraftRevision) UploadingDocumentIds.Remove(requiredDocumentId);
         }
     }
 
@@ -564,6 +603,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     /// </summary>
     public async Task LoadReusableDocumentsAsync(Guid campId, Guid? applicationId, ApplicationWizardState state)
     {
+        var revision = DraftRevision;
         ReusableDocuments.Clear();
         if (RequiredDocuments.Count == 0
             || Fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth)
@@ -584,11 +624,11 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
                 ChildLastName = state.LastName.Trim(),
                 ChildDateOfBirth = dateOfBirth.ToDateTime(TimeOnly.MinValue)
             });
-            ReusableDocuments.AddRange(offers ?? Array.Empty<ReusableDocumentResponse>());
+            if (revision == DraftRevision) ReusableDocuments.AddRange(offers ?? Array.Empty<ReusableDocumentResponse>());
         }
         catch (Exception)
         {
-            ReusableDocuments.Clear();
+            if (revision == DraftRevision) ReusableDocuments.Clear();
         }
     }
 
@@ -604,11 +644,15 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         Action<ApplicationWizardUploadedDocument> onUploaded)
     {
         ReuseErrors.Remove(requiredDocumentId);
+        var revision = DraftRevision;
         ReusingDocumentIds.Add(requiredDocumentId);
-
+        var writes = _documentWrites;
+        await writes.WaitAsync();
         try
         {
+            if (revision != DraftRevision) return;
             var applicationId = await ensureDraftApplicationId();
+            if (revision != DraftRevision) return;
             if (!applicationId.HasValue)
             {
                 ReuseErrors[requiredDocumentId] = "Nepodařilo se připravit přihlášku pro použití dokumentu.";
@@ -619,9 +663,16 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             if (!IsCompletion)
             {
                 await apiClient.UpsertChildInfoAsync(applicationId.Value, ApplicationWizardRequests.ChildInfo(state, Fields));
+                if (revision != DraftRevision) return;
             }
 
-            var response = await apiClient.ReuseDocumentAsync(applicationId.Value, requiredDocumentId, new ReuseDocumentRequest { SourceDocumentId = offer.SourceDocumentId });
+            var response = await apiClient.ReuseDocumentAsync(applicationId.Value, requiredDocumentId, new ReuseDocumentRequest
+            {
+                SourceDocumentId = offer.SourceDocumentId,
+                DraftProfileId = state.Profile?.ChildProfileId,
+                DraftOnly = !IsCompletion
+            });
+            if (revision != DraftRevision) return;
             ReusableDocuments.RemoveAll(o => o.RequiredDocumentId == requiredDocumentId);
 
             onUploaded(new ApplicationWizardUploadedDocument(
@@ -635,11 +686,13 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         }
         catch (Exception ex)
         {
+            if (revision != DraftRevision) return;
             ReuseErrors[requiredDocumentId] = FailureMessage(ex, "Dokument se nepodařilo použít.");
         }
         finally
         {
-            ReusingDocumentIds.Remove(requiredDocumentId);
+            writes.Release();
+            if (revision == DraftRevision) ReusingDocumentIds.Remove(requiredDocumentId);
         }
     }
 
@@ -647,23 +700,32 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     /// Removes the uploaded document of a requirement from the unsent draft (B-066), row and file on the server, and calls
     /// <paramref name="onRemoved"/>; a failure leaves its reason in <see cref="DocumentUploadErrors"/> and the document stays.
     /// </summary>
-    public async Task RemoveDocumentAsync(Guid requiredDocumentId, Guid applicationId, Guid documentId, Action onRemoved)
+    public async Task RemoveDocumentAsync(Guid requiredDocumentId, Guid applicationId, Guid documentId,
+        Func<Task<Guid?>> ensureDraftApplicationId, Action onRemoved)
     {
         DocumentUploadErrors.Remove(requiredDocumentId);
+        var revision = DraftRevision;
         RemovingDocumentIds.Add(requiredDocumentId);
-
+        var writes = _documentWrites;
+        await writes.WaitAsync();
         try
         {
+            if (revision != DraftRevision) return;
+            // Removing a file changes the version the parent confirmed when linking the child.
+            if (await ensureDraftApplicationId() != applicationId || revision != DraftRevision) return;
             await apiClient.DeleteDocumentAsync(applicationId, documentId);
+            if (revision != DraftRevision) return;
             onRemoved();
         }
         catch (Exception ex)
         {
+            if (revision != DraftRevision) return;
             DocumentUploadErrors[requiredDocumentId] = FailureMessage(ex, "Dokument se nepodařilo odebrat.");
         }
         finally
         {
-            RemovingDocumentIds.Remove(requiredDocumentId);
+            writes.Release();
+            if (revision == DraftRevision) RemovingDocumentIds.Remove(requiredDocumentId);
         }
     }
 
@@ -686,6 +748,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             return;
         }
 
+        var revision = DraftRevision;
         UploadingCustomFieldIds.Add(customField.Id);
 
         try
@@ -697,6 +760,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             await using var stream = selectedFile.OpenReadStream(maxFileSizeBytes);
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
+            if (revision != DraftRevision) return;
             SelectedCustomFieldFiles[customField.Id] = new BufferedFile(buffer.ToArray(), selectedFile.Name, selectedFile.ContentType);
 
             dispatchFieldChange(new SetApplicationWizardCustomFieldValueAction(new ApplicationWizardCustomFieldValue(
@@ -707,23 +771,26 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         }
         catch (IOException)
         {
+            if (revision != DraftRevision) return;
             SelectedCustomFieldFiles.Remove(customField.Id);
             CustomFieldUploadErrors[customField.Id] = "Soubor překračuje maximální povolenou velikost.";
         }
         catch (Exception)
         {
+            if (revision != DraftRevision) return;
             SelectedCustomFieldFiles.Remove(customField.Id);
             CustomFieldUploadErrors[customField.Id] = ApiServerError.Unexpected;
         }
         finally
         {
-            UploadingCustomFieldIds.Remove(customField.Id);
+            if (revision == DraftRevision) UploadingCustomFieldIds.Remove(customField.Id);
         }
     }
 
     /// <summary>Uploads the files buffered for File custom fields into the application (on submit).</summary>
-    public async Task UploadCustomFieldFilesAsync(Guid applicationId)
+    public async Task UploadCustomFieldFilesAsync(Guid applicationId, Guid? draftProfileId = null)
     {
+        var revision = DraftRevision;
         foreach (var customField in CustomFields.Where(field => field.FieldType == CustomFieldType.File))
         {
             if (!SelectedCustomFieldFiles.TryGetValue(customField.Id, out var selectedFile))
@@ -732,7 +799,8 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
             }
 
             using var fileParameter = new FileParameter(new MemoryStream(selectedFile.Data), selectedFile.FileName, selectedFile.ContentType);
-            await apiClient.UploadCustomFieldFileAsync(applicationId, customField.Id, fileParameter);
+            await apiClient.UploadCustomFieldFileAsync(applicationId, customField.Id, file: fileParameter, draftProfileId: draftProfileId, draftOnly: !IsCompletion);
+            if (revision != DraftRevision) return;
         }
     }
 

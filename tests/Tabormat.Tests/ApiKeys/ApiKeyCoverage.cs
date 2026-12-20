@@ -8,6 +8,7 @@ namespace Tabormat.Tests.ApiKeys;
 public static class ApiKeyCoverage
 {
     private const string SignIn = "Sign-in, registration, passwords and sessions belong to the person in the application; a key must not get its owner's account.";
+    private const string Team = "Only the owner manages team accounts and invitations in the application, never a program with a key.";
     private const string Keys = "A key must not make, list or revoke keys: a leaked one would give itself successors with more access.";
     private const string Backups = "A backup holds every personal datum and the keys of the instance; it is downloaded by the owner after giving the password again.";
     private const string Ai = "Connecting AI applications, their settings and their proposals are decisions of a person in the application.";
@@ -22,6 +23,13 @@ public static class ApiKeyCoverage
     /// <summary>Action name → why no key reaches it.</summary>
     public static readonly IReadOnlyDictionary<string, string> Closed = new Dictionary<string, string>
     {
+        ["GetTeam"] = Team,
+        ["InviteTeamMember"] = Team,
+        ["CancelTeamInvitation"] = Team,
+        ["ChangeTeamRole"] = Team,
+        ["RemoveTeamMember"] = Team,
+        ["ValidateTeamInvitation"] = SignIn,
+        ["AcceptTeamInvitation"] = SignIn,
         ["AcceptWaitlistOffer"] = Parent,
         ["ApplyMcpProposal"] = Ai,
         ["ApproveOAuthConnection"] = Ai,
@@ -31,6 +39,11 @@ public static class ApiKeyCoverage
         ["StartGoogleSignIn"] = SignIn,
         ["StartGoogleLink"] = SignIn,
         ["SetPassword"] = SignIn,
+        ["GetParentProfile"] = SignIn,
+        ["UpdateParentProfile"] = SignIn,
+        ["SendParentContactCode"] = SignIn,
+        ["SetParentContactEmail"] = SignIn,
+        ["RemoveParentContactEmail"] = SignIn,
         ["GetSignInMethods"] = SignIn,
         ["CompleteGoogleSignIn"] = SignIn,
         ["CompleteGoogleLink"] = SignIn,
@@ -64,8 +77,17 @@ public static class ApiKeyCoverage
         ["GetManifest"] = Browser,
         ["GetMcpProposal"] = Ai,
         ["GetMcpSettings"] = Ai,
+        ["GetMyChildren"] = Parent,
+        ["CreateChildProfile"] = Parent,
+        ["UpdateChildProfile"] = Parent,
+        ["DeleteChildProfile"] = Parent,
+        ["LinkChildApplication"] = Parent,
+        ["GetChildPrefill"] = Parent,
         ["GetMyApplications"] = Parent,
+        ["GetMyCatalogCamps"] = Parent,
         ["GetOAuthRequest"] = Ai,
+        ["GetParentApplicationForm"] = Parent,
+        ["GetParentApplicationFormPdf"] = Parent,
         ["GetReusableDocumentsOfApplication"] = Parent,
         ["GetSetupStatus"] = Setup,
         ["GetSignInSettings"] = ParentSignIn,

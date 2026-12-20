@@ -175,6 +175,7 @@
                     @if (CanUpload(uploaded) && (!requiredDocument.RequiresIssueDate || IssueDate(requiredDocument.Id) is not null))
                     {
                         <FileUpload Label="@UploadLabel(uploaded)"
+                                    DocumentName="@requiredDocument.Name"
                                     AcceptedFileTypes="@GetAcceptedFileTypes(requiredDocument)"
                                     MaxFileSizeMB="20"
                                     Multiple="false"
@@ -195,6 +196,7 @@
             <button type="button"
                     class="h-11 px-4 rounded-lg border border-border text-text-primary text-sm font-medium hover:bg-bg-input transition-colors"
                     data-skip-documents
+                    disabled="@Wizard.IsWritingDocument"
                     @onclick="OnSkip">
                 Nahrát později
             </button>

@@ -7,6 +7,9 @@ namespace Tabormat.Application.Interfaces;
 
 public interface ICampRepository
 {
+    Task LoadPhotosAsync(Camp camp, CancellationToken cancellationToken);
+    Task ExecuteWithMediaLockAsync(Guid campId, Func<Camp?, Task> action, CancellationToken cancellationToken);
+
     Task<Camp?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Camp?> GetByIdWithOrganizerAsync(Guid id, CancellationToken cancellationToken = default);
     Task<(List<Camp> Items, int TotalCount)> GetByOrganizerIdAsync(Guid organizerId, int page, int pageSize, string sortBy, CancellationToken cancellationToken = default);
@@ -46,6 +49,9 @@ public interface ICampRepository
     Task<(List<Camp> Items, int TotalCount)> GetPublicCampsAsync(
         string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
         int page, int pageSize, string sortBy, Guid? organizerId, CancellationToken cancellationToken = default);
+    Task<(List<Camp> Items, int TotalCount)> GetParentCampsAsync(
+        Guid parentId, bool reserved, string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo, string? location,
+        int page, int pageSize, string sortBy, CancellationToken cancellationToken = default);
     /// <summary>
     /// The one event of the single event mode: among the non-deleted events of the organizer that do not end before <paramref name="today"/> (the current Prague
     /// calendar day at 00:00 labelled UTC, the shape the dates of an event are stored in), whatever the state of their registration and whether they have
@@ -60,6 +66,11 @@ public interface ICampRepository
     Task<List<EventType>> GetEventTypesAsync(Guid? organizerId, CancellationToken cancellationToken = default);
     /// <summary>Distinct types of the events the public catalog offers (of one organizer, or of every organizer when <paramref name="organizerId"/> is null): non-deleted, registration open (D-092).</summary>
     Task<List<EventType>> GetPublicEventTypesAsync(Guid? organizerId, CancellationToken cancellationToken = default);
+    Task<List<CampParentInfoAttachment>> GetParentInfoAttachmentsAsync(Guid campId, CancellationToken cancellationToken = default);
+    Task<CampParentInfoAttachment?> GetParentInfoAttachmentAsync(Guid campId, Guid attachmentId, CancellationToken cancellationToken = default);
+    void AddParentInfoAttachment(CampParentInfoAttachment attachment);
+    void RemoveParentInfoAttachment(CampParentInfoAttachment attachment);
+
     Task<Camp> AddAsync(Camp camp, CancellationToken cancellationToken = default);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

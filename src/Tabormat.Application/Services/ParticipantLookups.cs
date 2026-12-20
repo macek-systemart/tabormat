@@ -10,7 +10,7 @@ namespace Tabormat.Application.Services;
 /// (<see cref="ParticipantExportService"/>) a filtrem hromadného e-mailu (<see cref="BulkEmailService"/>): dávkové
 /// načtení dítěte a zástupce, věk k začátku tábora a stav úhrady podle aktuální faktury.
 /// </summary>
-internal static class ParticipantLookups
+public static class ParticipantLookups
 {
     public static async Task<Dictionary<Guid, ChildInfo>> LoadChildInfosAsync(
         IChildInfoRepository childInfoRepository, List<Guid> applicationIds, CancellationToken cancellationToken)
@@ -112,11 +112,6 @@ internal static class ParticipantLookups
             return null;
         }
 
-        var age = referenceDate.Year - dateOfBirth.Year;
-        if (dateOfBirth.Date > referenceDate.AddYears(-age))
-        {
-            age--;
-        }
-        return age;
+        return Age.At(DateOnly.FromDateTime(dateOfBirth), DateOnly.FromDateTime(referenceDate));
     }
 }

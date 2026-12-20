@@ -51,6 +51,8 @@ internal static partial class AuthzMatrix
         ("POST api/auth/resend-code", "a new registration code; rate limited, the same 202 for every e-mail, 5 codes an hour (D-059)"),
         ("POST api/auth/login", "login; rate limited and locked out after failures"),
         ("POST api/auth/forgot-password", "password reset request; answers the same for known and unknown e-mails"),
+        ("POST api/team/invitations/validate", "rate-limited check of an invitation received by e-mail, token in the body only"),
+        ("POST api/team/invitations/accept", "rate-limited single-use invitation; returning members also prove their password"),
         ("POST api/auth/reset-password", "password reset with the e-mailed token"),
         ("POST api/auth/reset-password/validate", "check of the e-mailed reset link when the page opens, the token in the body (B-155); rate limited, valid/invalid only (B-030)"),
         ("POST api/auth/refresh", "token refresh with a refresh token instead of a bearer token"),
@@ -62,6 +64,8 @@ internal static partial class AuthzMatrix
         ("GET api/camps", "public catalogue of open camps"),
         ("GET api/camps/{}", "public camp detail"),
         ("GET api/camps/{}/photo", "public camp photo"),
+        ("GET api/camps/{}/photos/{}", "public gallery photo"),
+        ("GET api/camps/{}/custom-poster", "public custom poster"),
         ("GET api/camps/{}/privacy-policy", "public privacy information a parent reads before applying"),
         ("GET api/legal/privacy-policy", "the privacy policy the organization of the instance (the controller of the personal data) saved, a public legal text; 404 while it has saved none (Tabormat ships no wording)"),
         ("GET api/organizers/{}/logo", "public organizer logo shown on the camp page"),
@@ -133,6 +137,19 @@ internal static partial class AuthzMatrix
         },
         OrgInstance("DELETE api/instance/sign-in") with { AdminRefusal = Tabormat.Infrastructure.GoogleSignIn.SignInSettingsService.NoOrganizerText },
 
+        // Team management is always scoped to the caller's own organization. Even an admin cannot grant access.
+        OrgInstance("GET api/team") with { AdminRefusal = Tabormat.Infrastructure.Services.TeamService.OwnerOnly },
+        OrgInstance("POST api/team/invitations", Json(new InviteTeamMemberRequest { Email = "matrix@example.invalid", Role = TeamRole.Viewer })) with
+        {
+            AdminRefusal = Tabormat.Infrastructure.Services.TeamService.OwnerOnly,
+        },
+        Org("DELETE api/team/invitations/{teamInvitation!}") with { Denial = Denial.NotFound, AdminRefusal = Tabormat.Infrastructure.Services.TeamService.OwnerOnly },
+        Org("PUT api/team/members/{teamMember!}", Json(new ChangeTeamRoleRequest { Role = TeamRole.Leader })) with
+        {
+            Denial = Denial.NotFound, AdminRefusal = Tabormat.Infrastructure.Services.TeamService.OwnerOnly,
+        },
+        Org("DELETE api/team/members/{teamMember!}") with { Denial = Denial.NotFound, AdminRefusal = Tabormat.Infrastructure.Services.TeamService.OwnerOnly },
+
         // ---- The keys of the REST API -------------------------------------------------------------------------------
         // A key is its organizer's own: the list shows only the own ones and the revocation of somebody else's is a 404 (the attack rows of NestedIdRows). The admin passes the policy and the
         // service refuses him. The row of the new key sends no password, so it makes none (ApiKeyTests do).
@@ -176,6 +193,12 @@ internal static partial class AuthzMatrix
         Org("POST api/invoices/{invoice!}/send-reminder"),
         Org("POST api/invoices/{invoice!}/cancel", Json(new CancelInvoiceRequest { CancelReason = "matice" })),
         Org("POST api/invoices/{invoice!}/refund", Json(new RefundPaymentRequest { RefundReason = "matice" })),
+
+        Par("GET api/camps/mine?reserved=true") with
+        {
+            Allowed = [ParentA, ParentB, Admin],
+            Note = "The private catalog uses only the authenticated caller's applications.",
+        },
 
         // ---- Applications -------------------------------------------------------------------------------------
         Par("POST api/applications/{draft!}/submit"),
@@ -338,6 +361,8 @@ internal static partial class AuthzMatrix
         {
             Note = "with the mail of the parent, which is the organizer's alone (D-098): the admin reads the history of the sent e-mails, not the conversations",
         },
+        Par("GET api/applications/{application}/parent-form"),
+        Par("GET api/applications/{application}/parent-form/pdf"),
         OrgRead("GET api/applications/{application}/print-form"),
         Any("GET api/applications/{application}", [OrganizerA, ParentA, Admin]),
 
@@ -362,6 +387,12 @@ internal static partial class AuthzMatrix
         OrgRead("GET api/camps/{camp}/registration-readiness") with { Note = "reads the opening conditions (B-027)" },
         Org("POST api/camps/{camp!}/photo", Multipart("foto.png", "image/png", Png)),
         OrgRead("GET api/camps/{camp}/poster"),
+        Org("POST api/camps/{camp!}/photos", Multipart("foto.png", "image/png", Png)),
+        Org("PUT api/camps/{camp!}/photos/{photo!}", Multipart("foto.png", "image/png", Png)),
+        Org("PUT api/camps/{camp!}/photos/{photo!}/cover"),
+        Org("DELETE api/camps/{camp!}/photos/{photo!}"),
+        Org("PUT api/camps/{camp!}/custom-poster", Multipart("plakat.pdf", "application/pdf", AuthzScenario.Pdf)),
+        Org("DELETE api/camps/{campWithPoster!}/custom-poster"),
         Org("DELETE api/camps/{camp!}"),
         OrgRead("GET api/camps/{camp}/participants"),
         OrgRead("GET api/camps/{camp}/waitlist") with { Note = "D-128: the waiting applications of the event in the order of the line; the admin reads like the participants" },
@@ -381,7 +412,7 @@ internal static partial class AuthzMatrix
         {
             ApplicationId = await c.IdAsync("application"),
             Subject = "Matice {{childName}}",
-            Body = "Zpráva {{missingItems}}",
+            Body = "Zpráva {{campName}}",
         })) with { Note = "D-125: what one application would get of a text with variables; sends nothing" },
         OrgRead("POST api/camps/{camp}/participants/bulk-email/recipients", JsonWith(async c => new BulkEmailRecipientsRequest
         {
@@ -407,6 +438,9 @@ internal static partial class AuthzMatrix
             Note = "the information for parents (D-123): its organizer, the admin and a parent with a live submitted application of the event; everybody else gets the 404 of an event that does not exist",
         },
         Org("PUT api/camps/{camp}/parent-info", Json(new UpdateCampParentInfoRequest { Html = "<p>Co s sebou: pláštěnku.</p>" })),
+        Any("GET api/camps/{camp}/parent-info/attachments/{parentInfoAttachment}", [OrganizerA, ParentA, Admin]) with { Denial = Denial.NotFound },
+        Org("POST api/camps/{camp!}/parent-info/attachments", Multipart("pokyny.pdf", "application/pdf", AuthzScenario.Pdf)),
+        Org("DELETE api/camps/{camp}/parent-info/attachments/{parentInfoAttachment!}"),
         OrgRead("GET api/camps/{camp}/parent-edit-deadline") with { Note = "D-143: the day until which parents change sent applications" },
         Org("PUT api/camps/{camp}/parent-edit-deadline", Json(new UpdateParentEditDeadlineRequest { Deadline = null })) with
         {
@@ -628,6 +662,12 @@ internal static partial class AuthzMatrix
         },
 
         // ---- Parent, health insurance, own account, authentication --------------------------------------------
+        Par("GET api/parents/me/children") with { Allowed = [ParentA, ParentB], Note = "Each parent sees only their own private address book." },
+        Par("POST api/parents/me/children", Json(new ChildProfileDto { FirstName = "Jana", LastName = "Testová" })) with { Allowed = [ParentA, ParentB], Note = "Creates a profile only for the caller." },
+        Par("PUT api/parents/me/children/{childProfile!}", Json(new ChildProfileDto { FirstName = "Jana", LastName = "Testová" })),
+        Par("DELETE api/parents/me/children/{childProfile!}"),
+        Par("POST api/parents/me/children/from-application/{application!}", Json(new LinkChildApplicationRequest())),
+        Par("POST api/parents/me/children/{childProfile!}/prefill", JsonWith(async c => new ChildPrefillRequest { CampId = await c.IdAsync("camp") })),
         Par("GET api/parents/me/applications") with { Allowed = [ParentA, ParentB, Admin], Note = "a list of the caller's own applications, no tenant parameter" },
         Any("GET api/health-insurance-companies", Everyone),
         Any("DELETE api/account", Everyone, Json(new { })) with
@@ -640,6 +680,11 @@ internal static partial class AuthzMatrix
             Note = "acts on the caller's own credentials; the empty body is rejected with 400 before any password check",
         },
         Any("POST api/auth/revoke", Everyone, Json(new { })) with { Note = "acts on a token the caller sends; the empty body is rejected with 400" },
+        OwnProfile("GET api/account/profile"),
+        OwnProfile("PUT api/account/profile", Json(new ParentProfileRequest())),
+        OwnProfile("POST api/account/contact-email/code", Json(new ParentContactCodeRequest { Email = "invalid" })),
+        OwnProfile("PUT api/account/contact-email", Json(new ParentContactRequest { Email = "kontakt@tabormat.test" })),
+        OwnProfile("DELETE api/account/contact-email"),
         Any("GET api/account/sign-in-methods", Everyone) with { Note = "how the caller signs in: his own password, Google link and passkeys" },
         Any("POST api/account/password", Everyone, Json(new { })) with
         {
@@ -696,6 +741,21 @@ internal static partial class AuthzMatrix
     // The single-item rows need no control row: the owner's call of the same endpoint with the same body is in Rows.
     public static readonly IReadOnlyList<AuthzNestedRow> NestedIdRows =
     [
+        Attack(Leader, "GET organizers/{organizerB}/camps", Expectation.Refusal(403)),
+        Attack(Viewer, "GET organizers/{organizerB}/camps", Expectation.Refusal(403)),
+        Attack(Leader, "GET camps/{campB}/participants", Expectation.Refusal(403)),
+        Attack(Leader, "GET applications/{applicationB}/child", Expectation.Refusal(403)),
+        Attack(Leader, "GET applications/{draft!}", Expectation.Refusal(404)),
+        Attack(Leader, "GET camps/{camp}/participants?isPaid=false", Expectation.Refusal(403)),
+        Attack(Leader, "GET applications/{applicationB}/documents/{document}/file", Expectation.Refusal(404)),
+        Attack(Leader, "POST camps/{camp}/participants/bulk-email/preview", Expectation.Refusal(403), JsonWith(async c => new BulkEmailPreviewRequest
+        {
+            ApplicationId = await c.IdAsync("application"), Subject = "Připomenutí", Body = "{{missingItems}}"
+        })),
+        Attack(ParentB, "POST parents/me/children/from-application/{applicationB}", Expectation.Refusal(403),
+            JsonWith(async c => new LinkChildApplicationRequest { ChildProfileId = await c.IdAsync("childProfile!") })),
+        Attack(ParentA, "POST parents/me/children/{childProfile!}/prefill", Expectation.Refusal(403),
+            JsonWith(async c => new ChildPrefillRequest { CampId = await c.IdAsync("camp"), IncludeSensitiveFromApplicationId = await c.IdAsync("applicationB") })),
         // Bulk endpoints: the camp is B's, the applications and invoices are A's.
         Attack(OrganizerB, "POST camps/{campB}/participants/bulk-status", Expectation.For(Denial.BulkItemsRejected), JsonWith(BulkReject)),
         Control(OrganizerA, "POST camps/{camp}/participants/bulk-status", Expectation.BulkProcessed(), JsonWith(BulkReject)),
@@ -712,6 +772,10 @@ internal static partial class AuthzMatrix
         Control(OrganizerA, "POST camps/{camp}/participants/export-print-forms", Expectation.Exactly(200), JsonWith(SelectedApplication)),
 
         // Items of A's camp and applications under B's camp and application.
+        Attack(OrganizerB, "GET camps/{campB}/photos/{photo}", Expectation.Refusal(404)),
+        Attack(OrganizerB, "PUT camps/{campB}/photos/{photo}", Expectation.Refusal(404), Multipart("foto.png", "image/png", Png)),
+        Attack(OrganizerB, "PUT camps/{campB}/photos/{photo}/cover", Expectation.Refusal(404)),
+        Attack(OrganizerB, "DELETE camps/{campB}/photos/{photo}", Expectation.Refusal(404)),
         Attack(OrganizerB, "GET camps/{campB}/custom-fields/{customField}", Expectation.Refusal(404)),
         Attack(OrganizerB, "PUT camps/{campB}/custom-fields/{customField}", Expectation.Refusal(404), Json(new UpdateCustomFieldRequest { Label = "cizí pole" })),
         Attack(OrganizerB, "DELETE camps/{campB}/custom-fields/{customField}", Expectation.Refusal(404)),
@@ -779,6 +843,8 @@ internal static partial class AuthzMatrix
             {
                 ApplicationId = await c.IdAsync("application!"), RequiredDocumentId = await c.IdAsync("requiredDocument"),
             })),
+        Attack(ParentB, "GET camps/{campB}/parent-info/attachments/{parentInfoAttachment}", Expectation.Refusal(404)),
+        Attack(OrganizerB, "DELETE camps/{campB}/parent-info/attachments/{parentInfoAttachment}", Expectation.Refusal(404)),
         Attack(ParentB, "GET applications/{applicationB}/files/{applicationFile}/file", Expectation.Refusal(404)),
         Attack(OrganizerB, "DELETE applications/{applicationB}/files/{applicationFile}", Expectation.Refusal(404)),
 
@@ -912,6 +978,13 @@ internal static partial class AuthzMatrix
 
     /// <summary>RequireParent, a write: the owning parent only; the service compares the application's parent with the caller and refuses the admin (D-050).</summary>
     private static AuthzRow Par(string endpoint, Body? body = null) => Make(Gate.Parent, endpoint, body, [ParentA]);
+
+    private static AuthzRow OwnProfile(string endpoint, Body? body = null) => Par(endpoint, body) with
+    {
+        Allowed = [ParentA, ParentB],
+        AdminRefusal = Tabormat.Infrastructure.Services.ParentProfileService.OnlyParent,
+        Note = "acts only on the authenticated parent's own profile and verified mail settings, without a tenant or user id",
+    };
 
     /// <summary>A plain [Authorize]: the service decides, <paramref name="allowed"/> lists who gets through.</summary>
     private static AuthzRow Any(string endpoint, Actor[] allowed, Body? body = null) => Make(Gate.Authenticated, endpoint, body, allowed);

@@ -32,6 +32,17 @@ test('přihláška: účet rodiče', async ({ page, request }) => {
   await shot(page, 'rodic-prihlaska-ucet', { mark: page.locator('[data-auth-tabs]') });
 });
 
+test('přihláška: výběr uloženého dítěte', async ({ page, request }) => {
+  const { parent, campId, open } = await parentDemo(page, request);
+  await call(request, 'POST', `${E2E.demoUrl}/api/parents/me/children`, {
+    session: parent, data: { firstName: 'Matěj', lastName: 'Svoboda' },
+  });
+  await open(`/parent/camps/${campId}/apply`);
+  const picker = page.locator('[data-profile-picker]');
+  await expect(picker).toBeVisible();
+  await shot(page, 'rodic-vyber-ditete', { of: picker, mark: picker.locator('select') });
+});
+
 test('přihláška: kroky průvodce', async ({ page, request }) => {
   const { parent, campId, open } = await parentDemo(page, request, { documentRequired: true });
   const mail = { [parent.email]: SAMPLE.parent };
@@ -72,7 +83,7 @@ test('přihláška: kroky průvodce', async ({ page, request }) => {
 
   await next(page).click();
   const required = page.locator('[data-step="documents"] [data-required-document-id]').filter({ hasText: 'Podepsaný řád výpravy' });
-  await required.locator('input[type=file]').setInputFiles({ name: 'rad-vypravy-podepsany.pdf', mimeType: 'application/pdf', buffer: minimalPdf('Rad vypravy') });
+  await required.locator('[data-dropzone-input]').setInputFiles({ name: 'rad-vypravy-podepsany.pdf', mimeType: 'application/pdf', buffer: minimalPdf('Rad vypravy') });
   await expect(required.locator('[data-uploaded-document]')).toBeVisible();
   await blur(page);
   await shot(page, 'rodic-prihlaska-dokumenty', { of: required, mark: required.locator('[data-uploaded-document]') });

@@ -20,7 +20,8 @@ public class TransportOverviewService(
     ILogisticsRepository logistics,
     IChildInfoRepository children,
     IPrimaryGuardianRepository guardians,
-    IPdfGeneratorService pdf) : ITransportOverviewService
+    IPdfGeneratorService pdf,
+    TeamAccess? team = null) : ITransportOverviewService
 {
     public async Task<(TransportOverviewResponse? Response, string? Error, int StatusCode)> GetAsync(
         Guid campId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default)
@@ -31,7 +32,7 @@ public class TransportOverviewService(
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);

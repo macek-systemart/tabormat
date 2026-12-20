@@ -1,0 +1,226 @@
+@using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.CampForm
+@using Tabormat.Shared.DTOs
+@using Item = Tabormat.Frontend.Store.CampForm.CampMediaDraft.Item
+@inject ApiUrlProvider ApiUrl
+@inject IInstanceFeatures Features
+
+<fieldset disabled="@Draft.Busy" class="min-w-0 space-y-4" data-camp-media>
+    <legend class="font-bold text-text-primary">Veřejné fotky a plakát</legend>
+    <p class="text-sm text-text-secondary">Uvidí je každý i bez přihlášení. Pokyny jen pro přihlášené sem nepatří.
+        @(IsCreate ? "Soubory se nahrají až při vytvoření akce." : "Změny médií se uloží při přechodu na další krok nebo tlačítkem Uložit změny.")
+    </p>
+    <div class="flex justify-between gap-2 text-sm font-medium text-text-primary">
+        <span>@Label</span><span>@Draft.VisiblePhotos.Count() / @CampMediaResponse.MaxPhotos</span>
+    </div>
+    @if (Draft.VisiblePhotos.Count() < CampMediaResponse.MaxPhotos)
+    {
+        <div class="relative rounded-lg border-2 border-dashed border-border-input bg-bg-input p-4 text-center focus-within:ring-2 focus-within:ring-primary">
+            <span class="text-sm font-medium text-text-primary">Klikněte pro nahrání nebo přetáhněte soubor</span>
+            <p class="text-xs text-text-secondary">JPG, PNG (max. @_maxMb MB) · lze vybrat více fotek</p>
+            <InputFile @key="_selection" @ref="_photosInput" id="camp-photos" accept=".jpg,.jpeg,.png" multiple aria-label="Přidat fotky"
+                       aria-invalid="@((_errors.Count > 0 || Draft.Failed.Any()) ? "true" : null)"
+                       class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" OnChange="e => SelectAsync(e, null)" />
+        </div>
+    }
+    @if (Draft.VisiblePhotos.Any())
+    {
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            @foreach (var photo in Draft.VisiblePhotos)
+            {
+                <div @key="photo" data-gallery-photo class="min-w-0">
+                    <img src="@(photo.Preview ?? ApiUrl.ToAbsoluteUrl(photo.Url))" alt="@(photo.File?.FileName ?? "Fotka z galerie")"
+                         class="aspect-video w-full rounded-lg object-cover bg-bg-input" />
+                    <div class="flex flex-wrap items-center gap-x-3 text-sm font-semibold">
+                        @if (Draft.Cover == photo)
+                        {
+                            <span class="text-text-primary" data-cover tabindex="-1" @ref="_cover">Titulní fotka</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="min-h-11 text-primary-strong hover:underline" @onclick="() => SetCover(photo)">Nastavit jako titulní</button>
+                        }
+                        @Picker(photo, "Nahradit", false)
+                        @RemoveButton(photo)
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    <div class="border-t border-border pt-4" data-custom-poster>
+        <h3 class="font-semibold text-sm text-text-primary" tabindex="-1" @ref="_posterHeading">Vlastní plakát</h3>
+        <p class="text-xs text-text-secondary">PDF, JPG nebo PNG (max. @_maxMb MB). Vygenerovaný plakát pro pořadatele zůstane k dispozici.</p>
+        @if (HasPoster)
+        {
+            @if (Draft.Poster.Pdf)
+            {
+                <p class="mt-2 text-sm break-words">@(Draft.Poster.File?.FileName ?? "Uložený plakát v PDF")</p>
+            }
+            else
+            {
+                <img src="@(Draft.Poster.Preview ?? ApiUrl.ToAbsoluteUrl(Draft.Poster.Url))" alt="Vlastní plakát" class="mt-2 max-h-56 max-w-full rounded-lg" />
+            }
+        }
+        <div class="flex flex-wrap gap-4 text-sm font-semibold">
+            @Picker(Draft.Poster, HasPoster ? "Nahradit plakát" : "Přidat plakát", true)
+            @if (HasPoster)
+            {
+                @RemoveButton(Draft.Poster)
+            }
+        </div>
+    </div>
+    @if (Draft.HasChanges && !Draft.Busy && !Draft.Failed.Any())
+    {
+        <p role="status" class="text-sm font-medium text-text-secondary">Změny médií zatím nejsou uložené.</p>
+    }
+    @foreach (var error in _errors)
+    {
+        <p role="alert" class="text-sm text-status-error-text break-words">@error</p>
+    }
+    @foreach (var item in Draft.Failed)
+    {
+        <div role="alert" class="text-sm text-status-error-text break-words">
+            <strong>@(item.File?.FileName ?? (item == Draft.Poster ? "Plakát" : "Fotka"))</strong>
+            <p data-upload-error>@item.Error</p>
+            <button type="button" class="min-h-11 font-semibold underline" @onclick="() => Retry.InvokeAsync(item)">Zkusit znovu</button>
+        </div>
+    }
+    @if (Draft.Failed.Any())
+    {
+        <p class="text-sm text-text-secondary">Pokud budete pokračovat bez opakování, neúspěšné změny se vynechají.</p>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public CampMediaDraft Draft { get; set; } = null!;
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool IsCreate { get; set; }
+    [Parameter] public EventCallback<Item> Retry { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly List<string> _errors = [];
+    private int _selection;
+    private int _maxMb = 5;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await Features.GetAsync()).Demo is not null) _maxMb = 2;
+    }
+
+    private bool HasPoster => !Draft.Poster.Removed && (Draft.Poster.File is not null || Draft.Poster.Url is not null);
+
+    private RenderFragment Picker(Item item, string label, bool poster) => @<label class="relative min-h-11 inline-flex items-center text-primary-strong focus-within:ring-2 focus-within:ring-primary">
+        @label
+        <InputFile @key="_selection" id="@(poster ? "camp-poster" : $"replace-photo-{Draft.Photos.IndexOf(item)}")"
+                   accept="@(poster ? ".pdf,.jpg,.jpeg,.png" : ".jpg,.jpeg,.png")" aria-label="@label"
+                   class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" OnChange="e => SelectAsync(e, item)" />
+    </label>;
+
+    private RenderFragment RemoveButton(Item item) => @<button type="button" class="min-h-11 text-status-error-text hover:underline"
+        @onclick="() => Remove(item)">@(item == Draft.Poster ? "Odebrat plakát" : "Odebrat")</button>;
+
+    private ElementReference _cover, _posterHeading;
+    private InputFile? _photosInput;
+    private bool _focusGallery, _focusPoster;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusPoster)
+        {
+            _focusPoster = false;
+            await _posterHeading.FocusAsync();
+        }
+        if (_focusGallery)
+        {
+            _focusGallery = false;
+            if (Draft.Cover is not null) await _cover.FocusAsync();
+            else if (_photosInput?.Element is { } input) await input.FocusAsync();
+        }
+    }
+
+    private void SetCover(Item photo)
+    {
+        Draft.Cover = photo;
+        _focusGallery = true;
+    }
+
+    private void Remove(Item item)
+    {
+        Draft.Remove(item);
+        _errors.Clear();
+        _focusPoster = item == Draft.Poster;
+        _focusGallery = !_focusPoster;
+    }
+
+    // Keep the original bytes for upload, but not another full-size base64 copy of every phone photo.
+    private static async Task<string> PreviewAsync(IBrowserFile file, string type, byte[] bytes)
+    {
+        if (bytes.Length > 256 * 1024)
+        {
+            var thumbnail = await file.RequestImageFileAsync(type, 480, 360);
+            await using var stream = thumbnail.OpenReadStream(FileUploadService.MaxImageSizeBytes);
+            bytes = new byte[thumbnail.Size];
+            await stream.ReadExactlyAsync(bytes);
+        }
+        return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    private async Task SelectAsync(InputFileChangeEventArgs args, Item? target)
+    {
+        if (Draft.Busy) return;
+        Draft.Busy = true;
+        _errors.Clear();
+        await Changed.InvokeAsync();
+        try
+        {
+            foreach (var file in args.GetMultipleFiles(args.FileCount))
+            {
+                if (target is null && Draft.VisiblePhotos.Count() >= CampMediaResponse.MaxPhotos)
+                {
+                    _errors.Add($"Do galerie se vejde nejvýš {CampMediaResponse.MaxPhotos} fotek. Další se nepřidaly.");
+                    break;
+                }
+                var type = Path.GetExtension(file.Name).ToLowerInvariant() switch
+                {
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".png" => "image/png",
+                    ".pdf" when target == Draft.Poster => "application/pdf",
+                    _ => null
+                };
+                if (type is null || file.Size <= 0 || file.Size > _maxMb * 1024L * 1024)
+                {
+                    _errors.Add($"{file.Name}: Zkontrolujte typ a velikost souboru (max. {_maxMb} MB).");
+                    continue;
+                }
+                try
+                {
+                    await using var stream = file.OpenReadStream(FileUploadService.MaxImageSizeBytes);
+                    var data = new byte[file.Size];
+                    await stream.ReadExactlyAsync(data);
+                    var item = target ?? new Item();
+                    var preview = type == "application/pdf" ? null : await PreviewAsync(file, type, data);
+                    item.Pdf = type == "application/pdf";
+                    item.Preview = preview;
+                    item.File = new BufferedFile(data, file.Name, type);
+                    item.Error = null;
+                    item.Removed = false;
+                    if (target is null)
+                    {
+                        Draft.Photos.Add(item);
+                        Draft.Cover ??= item;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or JSException or OperationCanceledException)
+                {
+                    _errors.Add($"{file.Name}: Soubor se nepodařilo načíst. Vyberte ho znovu.");
+                }
+            }
+        }
+        finally
+        {
+            _selection++;
+            Draft.Busy = false;
+            await Changed.InvokeAsync();
+        }
+    }
+}

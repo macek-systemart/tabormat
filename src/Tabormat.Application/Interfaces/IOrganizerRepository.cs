@@ -10,6 +10,7 @@ public interface IOrganizerRepository
     Task<Organizer?> GetByIdWithLegalTextsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Organizer?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<bool> ExistsByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<OrganizerMember?> GetActiveMemberAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<int> CountAllAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -150,6 +150,23 @@ public class WizardCompletionTests : ApplicationWizardTestBase
         Assert.That(cut.FindAll("[data-registration-closed]"), Is.Empty);
     }
 
+    [Test]
+    public async Task LeavingTheWizardWhileLoadingADetail_DoesNotRestoreItIntoTheNextWizard()
+    {
+        OpenCompletion();
+        var cut = Render();
+        _apiClient.ApplicationDetailGate = new TaskCompletionSource();
+        _dispatcher.DispatchedActions.Clear();
+        var loading = cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.Empty));
+        cut.WaitForAssertion(() => Assert.That(_apiClient.ApplicationDetailReads, Has.Count.EqualTo(2)));
+
+        await cut.InvokeAsync(cut.Instance.Dispose);
+        _apiClient.ApplicationDetailGate.SetResult();
+        await loading;
+
+        Assert.That(Restored(), Is.Null);
+    }
+
     // Already resubmitted, approved, or another camp's: the wizard must not start a second application of the child.
     [TestCase(ApplicationStatus.New)]
     [TestCase(ApplicationStatus.Approved)]
@@ -234,6 +251,7 @@ public class WizardCompletionTests : ApplicationWizardTestBase
         BrowserFiles.Select(cut, $"article[data-required-document-id='{ConsentDocumentId}']",
             new FakeBrowserFile("souhlas-podepsany.pdf", "application/pdf", 1024));
 
+        Assert.That(_apiClient.LastUploadDraftOnly, Is.False);
         Assert.That(_apiClient.LastDocumentApplicationId, Is.EqualTo(ApplicationId));
         Assert.That(_apiClient.CreateApplicationCalled, Is.False);
     }

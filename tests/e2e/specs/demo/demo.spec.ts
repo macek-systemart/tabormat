@@ -649,7 +649,7 @@ test('nahrání: 3 MB PDF k posudku i .docx do dalších souborů demo odmítne 
     problems.allowStatus(`/api/applications/${application!.applicationId}/documents`, 413); // záměrně soubor nad limit dema
     const upload = tab.locator('[data-upload-required-document-id]').first();
     const big = Buffer.concat([api.minimalPdf('Posudek e2e'), Buffer.alloc(3 * 1024 * 1024, 0x20)]);
-    await upload.locator('input[type="file"]').setInputFiles({ name: 'posudek-velky.pdf', mimeType: 'application/pdf', buffer: big });
+    await upload.locator('[data-dropzone-input]').setInputFiles({ name: 'posudek-velky.pdf', mimeType: 'application/pdf', buffer: big });
     await expect(upload.locator('[data-upload-error]')).toHaveText(UPLOAD_REFUSED);
   });
 

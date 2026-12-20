@@ -315,6 +315,20 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
     }
 
     [Test]
+    public void NewApplication_UsesGuardianDefaultsButNotTheVerifiedContactAddress()
+    {
+        _apiClient.ParentProfile = new ParentProfileResponse
+        {
+            AccountEmail = "parent@example.cz", ContactEmail = "contact@example.test",
+            Profile = new ParentProfileRequest { PrefillGuardian = true, FirstName = "Jana" },
+        };
+        Render();
+        var defaults = _dispatcher.DispatchedActions.OfType<PrefillPrimaryGuardianAction>().Single();
+        Assert.That(defaults.Profile.FirstName, Is.EqualTo("Jana"));
+        Assert.That(_dispatcher.DispatchedActions.OfType<SetPrimaryGuardianEmailAction>().Single().Email, Is.EqualTo("parent@example.cz"));
+    }
+
+    [Test]
     public void PrefillsPrimaryGuardianEmail_FromCurrentUserProfile()
     {
         _wizardState.SetState(new ApplicationWizardState { CurrentStep = 0, PrimaryGuardianEmail = string.Empty });
@@ -608,6 +622,34 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
         Assert.That(_wizardState.Value.CurrentStep, Is.EqualTo(ApplicationWizardSteps.Review), "the wizard reached the review step");
         Assert.That(cut.FindAll("[data-review-section]"), Is.Not.Empty);
         return cut;
+    }
+
+    [Test]
+    public async Task Submit_LeavingWhileSavingChild_DoesNotSubmitWithoutBufferedFile()
+    {
+        _apiClient.ChildPutGate = new TaskCompletionSource();
+        var cut = RenderReviewWithCustomFieldFile(new FakeBrowserFile("soubor.pdf", "application/pdf", 1024));
+        cut.Find("button.bg-primary").Click();
+        var pending = cut.FindAll("button").First(button => button.TextContent.Trim() == "Odeslat přihlášku").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.That(_apiClient.ChildPutCalled, Is.True));
+        await cut.InvokeAsync(() => cut.Instance.Dispose());
+        await cut.InvokeAsync(() => _apiClient.ChildPutGate.SetResult());
+        await pending;
+        Assert.That(_apiClient.SubmitCalled, Is.False);
+    }
+
+    [Test]
+    public async Task Submit_LeavingWhileUploadingFile_DoesNotSubmit()
+    {
+        _apiClient.CustomFieldUploadGate = new TaskCompletionSource();
+        var cut = RenderReviewWithCustomFieldFile(new FakeBrowserFile("soubor.pdf", "application/pdf", 1024));
+        cut.Find("button.bg-primary").Click();
+        var pending = cut.FindAll("button").First(button => button.TextContent.Trim() == "Odeslat přihlášku").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.That(_apiClient.CustomFieldFileUploadCalled, Is.True));
+        await cut.InvokeAsync(() => cut.Instance.Dispose());
+        await cut.InvokeAsync(() => _apiClient.CustomFieldUploadGate.SetResult());
+        await pending;
+        Assert.That(_apiClient.SubmitCalled, Is.False);
     }
 
     [Test]

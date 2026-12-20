@@ -137,6 +137,7 @@ public class DataRetentionService : IDataRetentionService
         var verificationCodes = await _db.EmailVerificationCodes
             .Where(c => c.ExpiresAt < codesExpiredBefore)
             .ExecuteDeleteAsync(cancellationToken);
+        var teamInvitations = await _db.TeamInvitations.Where(i => i.ExpiresAt < codesExpiredBefore).ExecuteDeleteAsync(cancellationToken);
         var (inboundMessages, rawFiles) = await PurgeInboundMailAsync(now, cutoff, cancellationToken);
         var googleSignInsBefore = now.AddDays(-1);
         var googleSignIns = await _db.ExternalSignInRequests
@@ -162,7 +163,7 @@ public class DataRetentionService : IDataRetentionService
 
         _logger.LogInformation("Data retention: removed {ResetTokens} password reset token(s), {RefreshTokens} refresh token(s), {DeadEmails} dead outbox e-mail(s) and {AttachmentSets} attachment set(s) older than {Cutoff:o}, {LoginThrottles} expired login throttle(s), {ResetRequests} processed or expired password reset request(s), {VerificationCodes} expired e-mail verification code(s), {InboundMessages} finished inbound message(s) that never became an e-mail, {RawFiles} raw message file(s) of the mailbox, and of the MCP sign-in {McpRequests} consent request(s), {McpTokens} token(s) and document link(s), {McpGrants} grant(s), {McpClients} unused client(s) and {McpAuditEntries} audit entry(ies) of the tools that write and {McpProposals} proposal(s) of AI assistants, {ApiKeys} ended key(s) of the REST API, {InstanceAuditEntries} entry(ies) of the audit of the instance, {GoogleSignIns} sign-in(s) with Google, {PasskeyChallenges} expired passkey ceremony(ies) and {OldDumps} dump(s) of the database before migrations or a restore.",
             resetTokens, refreshTokens, deadEmails, attachmentSets, cutoff, loginThrottles, resetRequests, verificationCodes, inboundMessages, rawFiles, mcpRequests, mcpTokens, mcpGrants, mcpClients, mcpAuditEntries, mcpProposals, apiKeys, instanceAuditEntries, googleSignIns, passkeyChallenges, oldDumps);
-        return resetTokens + refreshTokens + deadEmails + attachmentSets + loginThrottles + resetRequests + verificationCodes + inboundMessages + rawFiles
+        return resetTokens + refreshTokens + deadEmails + attachmentSets + loginThrottles + resetRequests + verificationCodes + teamInvitations + inboundMessages + rawFiles
             + mcpRequests + mcpTokens + mcpGrants + mcpClients + mcpAuditEntries + mcpProposals + apiKeys + instanceAuditEntries + googleSignIns + passkeyChallenges + oldDumps;
     }
 

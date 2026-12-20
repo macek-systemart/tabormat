@@ -71,7 +71,7 @@ public class ApiKeyCoverageTests
     {
         string[] safe =
         [
-            "DownloadCampPoster", "GetPhoto", "GetLogo", "GetInvoiceQrCode", // no data of a child
+            "DownloadCampPoster", "GetPhoto", "GetGalleryPhoto", "GetCustomPoster", "GetLogo", "GetInvoiceQrCode", // no data of a child
             "GetCheckInPdf", "DownloadTransportOverview", // the names of the children, as the list in JSON; no birth number, health or note
             "GetRestApiDocument",
         ];

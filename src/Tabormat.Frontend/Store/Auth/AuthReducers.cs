@@ -17,6 +17,7 @@ public static class AuthReducers
             Email = action.Email,
             Role = action.Role,
             OrganizerId = action.OrganizerId,
+            TeamRole = action.TeamRole,
             FullName = action.FullName,
             EventTypes = action.EventTypes,
             IsLoading = false,
@@ -52,6 +53,7 @@ public static class AuthReducers
             Email = action.Email,
             Role = action.Role,
             OrganizerId = action.OrganizerId,
+            TeamRole = action.TeamRole,
             FullName = action.FullName,
             EventTypes = action.EventTypes,
             SessionExpired = false

@@ -11,12 +11,18 @@ public interface IFileStorageService
         long fileSizeBytes,
         CancellationToken cancellationToken = default);
 
+    Task<(string? FilePath, string? Error, int StatusCode)> UploadCustomPosterAsync(
+        Guid campId, string fileName, Stream fileStream, long fileSizeBytes, CancellationToken cancellationToken = default);
+
     Task<(string? FilePath, string? Error, int StatusCode)> UploadCampPhotoAsync(
         Guid campId,
         string fileName,
         Stream fileStream,
         long fileSizeBytes,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Stores an already validated attachment outside the public event photos, under a server-generated name.</summary>
+    Task<string> SaveParentInfoAttachmentAsync(Guid campId, Stream content, CancellationToken cancellationToken = default);
 
     Task<(string? FilePath, string? Error, int StatusCode)> UploadApplicationDocumentAsync(
         Guid applicationId,

@@ -4,12 +4,12 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Tabormat.Frontend.Tests.TestDoubles;
 
-/// <summary>Signed JWT with the claims the API issues (sub, email, role, optional organizerId and fullName).</summary>
+/// <summary>Signed JWT with the claims the API issues (sub, email, role, optional organizerId, teamRole and fullName).</summary>
 public static class TestJwt
 {
     private static readonly SymmetricSecurityKey Key = new("TestSecretKeyForUnitTestingPurposes1234567890"u8.ToArray());
 
-    public static string Create(string email, Guid userId, string role, Guid? organizerId = null, string? fullName = null)
+    public static string Create(string email, Guid userId, string role, Guid? organizerId = null, string? fullName = null, string? teamRole = null)
     {
         var claims = new List<Claim>
         {
@@ -22,6 +22,11 @@ public static class TestJwt
         if (organizerId.HasValue)
         {
             claims.Add(new Claim("organizerId", organizerId.Value.ToString()));
+        }
+
+        if (teamRole is not null)
+        {
+            claims.Add(new Claim("teamRole", teamRole));
         }
 
         if (!string.IsNullOrWhiteSpace(fullName))

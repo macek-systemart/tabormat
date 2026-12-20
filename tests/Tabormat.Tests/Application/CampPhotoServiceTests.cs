@@ -39,7 +39,10 @@ public class CampPhotoServiceTests
             UpdatedAt = OriginalUpdatedAt,
             Organizer = new Organizer { Id = organizerId, UserId = _ownerUserId }
         };
-        _mockCampRepository.Setup(r => r.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync(camp);
+        if (!string.IsNullOrEmpty(photoPath))
+            camp.Photos.Add(new CampPhoto { CampId = _campId, FilePath = photoPath });
+        _mockCampRepository.Setup(r => r.ExecuteWithMediaLockAsync(_campId, It.IsAny<Func<Camp?, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((Guid _, Func<Camp?, Task> work, CancellationToken _) => work(camp));
         _mockCampRepository.Setup(r => r.GetByIdAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync(camp);
         return camp;
     }
@@ -131,6 +134,7 @@ public class CampPhotoServiceTests
     [TestCase("photos/x/photo", "application/octet-stream")]
     public async Task GetPhotoAsync_StoredPhoto_ReturnsBytesWithContentTypeByExtension(string photoPath, string expectedContentType)
     {
+        photoPath = photoPath.Replace("/x/", $"/{_campId}/");
         CampWithPhoto(photoPath);
         var bytes = new byte[] { 1, 2, 3 };
         _mockFileStorage.Setup(f => f.GetFileAsync(photoPath, It.IsAny<CancellationToken>()))
@@ -177,8 +181,8 @@ public class CampPhotoServiceTests
     [Test]
     public async Task GetPhotoAsync_StorageFails_PropagatesErrorAndStatus()
     {
-        CampWithPhoto("photos/x/photo.jpg");
-        _mockFileStorage.Setup(f => f.GetFileAsync("photos/x/photo.jpg", It.IsAny<CancellationToken>()))
+        CampWithPhoto($"photos/{_campId}/photo.jpg");
+        _mockFileStorage.Setup(f => f.GetFileAsync($"photos/{_campId}/photo.jpg", It.IsAny<CancellationToken>()))
             .ReturnsAsync(((byte[]?)null, "Soubor nebyl nalezen.", 404));
 
         var (fileBytes, contentType, error, statusCode) = await _service.GetPhotoAsync(_campId);
@@ -187,5 +191,90 @@ public class CampPhotoServiceTests
         Assert.That(error, Is.EqualTo("Soubor nebyl nalezen."));
         Assert.That(fileBytes, Is.Null);
         Assert.That(contentType, Is.Null);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ReplacingPoster_DeletesOnlyTheUnreferencedFile_AfterCommitOrRollback(bool commit)
+    {
+        var camp = CampWithPhoto(null);
+        var old = $"posters/{_campId}/old.pdf";
+        var next = $"posters/{_campId}/new.pdf";
+        camp.CustomPosterPath = old;
+        _mockFileStorage.Setup(f => f.UploadCustomPosterAsync(_campId, "poster.pdf", It.IsAny<Stream>(), 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((next, (string?)null, 200));
+        _mockCampRepository.Setup(r => r.ExecuteWithMediaLockAsync(_campId, It.IsAny<Func<Camp?, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (Guid _, Func<Camp?, Task> work, CancellationToken _) =>
+            {
+                await work(camp);
+                _mockFileStorage.Verify(f => f.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+                Assert.That(camp.CustomPosterPath, Is.EqualTo(next));
+                if (!commit) throw new InvalidOperationException("commit failed");
+            });
+        var upload = new CampMediaUpload("poster.pdf", Stream.Null, 1);
+        var task = _service.ChangeAsync(_campId, new Caller(_ownerUserId, false), CampMediaChange.UploadPoster, null, upload, default);
+        if (commit)
+            Assert.That((await task).Media!.IsPdf, Is.True);
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await task);
+        _mockFileStorage.Verify(f => f.DeleteFileAsync(commit ? old : next, CancellationToken.None), Times.Once);
+        _mockFileStorage.Verify(f => f.DeleteFileAsync(commit ? next : old, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task Gallery_OneCoverAfterEveryChange_IncludingLastRemoval()
+    {
+        var camp = CampWithPhoto($"photos/{_campId}/photo.jpg");
+        var first = camp.Photos.Single().Id;
+        var caller = new Caller(_ownerUserId, false);
+        var upload = new CampMediaUpload("image.png", Stream.Null, 1);
+        _mockFileStorage.Setup(f => f.UploadCampPhotoAsync(_campId, "image.png", It.IsAny<Stream>(), 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => ($"photos/{_campId}/{Guid.NewGuid()}.png", (string?)null, 200));
+        var added = await _service.ChangeAsync(_campId, caller, CampMediaChange.AddPhoto, null, upload, default);
+        var second = added.Media!.Photos.Last().Id;
+        Assert.That(added.Media.Photos.Single(p => p.IsCover).Id, Is.EqualTo(first));
+        var cover = await _service.ChangeAsync(_campId, caller, CampMediaChange.SetCover, second, null, default);
+        Assert.That(cover.Media!.Photos.Single(p => p.IsCover).Id, Is.EqualTo(second));
+        var previous = camp.PhotoPath;
+        var replaced = await _service.ChangeAsync(_campId, caller, CampMediaChange.ReplacePhoto, second, upload, default);
+        Assert.That(replaced.Media!.Photos.Single(p => p.IsCover).Id, Is.EqualTo(second));
+        Assert.That(camp.PhotoPath, Is.Not.EqualTo(previous));
+        _mockFileStorage.Verify(f => f.DeleteFileAsync(previous!, CancellationToken.None), Times.Once);
+        var third = (await _service.ChangeAsync(_campId, caller, CampMediaChange.AddPhoto, null, upload, default)).Media!.Photos.Last().Id;
+        var afterRemoval = await _service.ChangeAsync(_campId, caller, CampMediaChange.RemovePhoto, second, null, default);
+        Assert.That(afterRemoval.Media!.Photos.Single(p => p.IsCover).Id, Is.EqualTo(third));
+        var remaining = await _service.ChangeAsync(_campId, caller, CampMediaChange.RemovePhoto, third, null, default);
+        Assert.That(remaining.Media!.Photos.Single(p => p.IsCover).Id, Is.EqualTo(first));
+        await _service.ChangeAsync(_campId, caller, CampMediaChange.RemovePhoto, first, null, default);
+        Assert.That(camp.PhotoPath, Is.Null);
+        Assert.That(camp.Photos, Is.Empty);
+    }
+
+    [Test]
+    public async Task Gallery_LimitAndForeignPhotoIdAreCheckedBeforeWriting()
+    {
+        var camp = CampWithPhoto(null);
+        for (var i = 0; i < 10; i++) camp.Photos.Add(new CampPhoto { CampId = _campId, SortOrder = i });
+        var caller = new Caller(_ownerUserId, false);
+        var upload = new CampMediaUpload("image.png", Stream.Null, 1);
+        Assert.That((await _service.ChangeAsync(_campId, caller, CampMediaChange.AddPhoto, null, upload, default)).StatusCode, Is.EqualTo(400));
+        Assert.That((await _service.ChangeAsync(_campId, caller, CampMediaChange.ReplacePhoto, Guid.NewGuid(), upload, default)).StatusCode, Is.EqualTo(404));
+        VerifyNothingUploadedOrSaved();
+    }
+
+    [Test]
+    public async Task DeletedCampAndForeignPaths_NeverReadFiles()
+    {
+        var camp = CampWithPhoto($"photos/{Guid.NewGuid()}/photo.jpg");
+        camp.CustomPosterPath = $"posters/{_campId}/../../documents/file.pdf";
+        Assert.That((await _service.GetPhotoAsync(_campId)).StatusCode, Is.EqualTo(404));
+        Assert.That((await _service.GetPhotoAsync(_campId, poster: true)).StatusCode, Is.EqualTo(404));
+        Assert.That((await _service.GetPhotoAsync(_campId, photoId: Guid.NewGuid())).StatusCode, Is.EqualTo(404));
+        camp.PhotoPath = $"photos/{_campId}/photo.jpg";
+        camp.DeletedAt = Now.UtcDateTime;
+        Assert.That((await _service.GetPhotoAsync(_campId)).StatusCode, Is.EqualTo(404));
+        Assert.That((await Upload(_ownerUserId, false)).StatusCode, Is.EqualTo(404));
+        _mockFileStorage.Verify(f => f.GetFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNothingUploadedOrSaved();
     }
 }

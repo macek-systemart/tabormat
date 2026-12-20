@@ -161,6 +161,35 @@ public class ApplicationDetailTests : ApplicationDetailTestBase
         Assert.That(cut.Markup, Does.Contain("E-maily"));
     }
 
+    [Test]
+    public void Leader_CanReviewDocumentsWithoutBeingSentToTheMailbox()
+    {
+        _authState.SetState(_authState.Value with { TeamRole = TeamRole.Leader });
+        _ctx.Services.GetRequiredService<NavigationManager>()
+            .NavigateTo($"/organizer/camps/{TestCampId}/participants/{TestApplicationId}?tab=documents");
+
+        var cut = Render();
+
+        Assert.That(cut.Find("[data-application-files]").TextContent, Does.Contain("Přidat soubor").And.Not.Contain("Poště"));
+    }
+
+    [TestCase("invoice")]
+    [TestCase("emails")]
+    public void Leader_CannotOpenMailOrFinanceThroughQuery(string tab)
+    {
+        _authState.SetState(_authState.Value with { TeamRole = TeamRole.Leader });
+        _ctx.Services.GetRequiredService<NavigationManager>()
+            .NavigateTo($"/organizer/camps/{TestCampId}/participants/{TestApplicationId}?tab={tab}");
+
+        var cut = Render();
+
+        Assert.That(cut.Find("[role='tab'][aria-selected='true']").TextContent, Does.Contain("Údaje o dítěti"));
+        Assert.That(cut.FindAll("[role='tab']").Select(t => t.TextContent.Trim()), Does.Not.Contain("Faktura").And.Not.Contain("E-maily"));
+        Assert.That(cut.FindAll("a[href='/organizer/dashboard'], button[title='Tisk přihlášky']"), Is.Empty);
+        Assert.That(_apiClient.LastChildGETAsyncId, Is.EqualTo(TestApplicationId));
+        Assert.That(_apiClient.EmailLogsCallCount, Is.Zero);
+    }
+
     // B-032: the documents to review open the application on its Dokumenty tab, the unpaid invoices on its Faktura tab.
     [TestCase("documents", "Dokumenty")]
     [TestCase("invoice", "Faktura")]

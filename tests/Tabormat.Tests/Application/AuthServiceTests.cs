@@ -743,10 +743,53 @@ public class AuthServiceTests
     {
         var user = CreateUser(role);
         SetupLoginUser(user);
+        if (role == UserRole.Organizer)
+            _organizerRepositoryMock.Setup(x => x.GetByUserIdAsync(user.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Organizer { Id = Guid.NewGuid(), UserId = user.Id });
 
         var (response, _, _) = await _authService.LoginAsync(new LoginRequest { Email = user.Email, Password = "Password123" }, TestClientNetwork);
 
         Assert.That(response!.Role, Is.EqualTo(role));
+    }
+
+    [Test]
+    public async Task OrganizerWithoutOwnershipOrActiveMembership_CannotSignInOrRefresh()
+    {
+        var user = CreateUser(UserRole.Organizer);
+        SetupLoginUser(user);
+        SetupStoredRefreshToken("old-token", user, Now.AddDays(7));
+        var login = await _authService.LoginAsync(new LoginRequest { Email = user.Email, Password = "Password123" }, TestClientNetwork);
+        var refresh = await _authService.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = "old-token" });
+        Assert.That(login.StatusCode, Is.EqualTo(401));
+        Assert.That(refresh.StatusCode, Is.EqualTo(401));
+        _refreshTokenRepositoryMock.Verify(x => x.AddAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [TestCase(TeamRole.Leader)]
+    [TestCase(TeamRole.Viewer)]
+    public async Task Member_LoginRefreshAndMe_UseThePersonAndTheSharedOrganization(TeamRole role)
+    {
+        var user = CreateUser(UserRole.Organizer);
+        var org = new Organizer { Id = Guid.NewGuid(), UserId = Guid.NewGuid(), OrganizationName = "Spolek" };
+        var member = new OrganizerMember { UserId = user.Id, OrganizerId = org.Id, FullName = "Alex Test", Role = role, IsActive = true };
+        SetupLoginUser(user);
+        SetupStoredRefreshToken("team-token", user, Now.AddDays(7));
+        _userRepositoryMock.Setup(x => x.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _organizerRepositoryMock.Setup(x => x.GetActiveMemberAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(member);
+        _organizerRepositoryMock.Setup(x => x.GetByIdAsync(org.Id, It.IsAny<CancellationToken>())).ReturnsAsync(org);
+        var login = await _authService.LoginAsync(new LoginRequest { Email = user.Email, Password = "Password123" }, TestClientNetwork);
+        var refresh = await _authService.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = "team-token" });
+        var me = await _authService.GetCurrentUserAsync(user.Id);
+        foreach (var response in new[] { login.Response, refresh.Response })
+        {
+            Assert.That(response!.UserId, Is.EqualTo(user.Id));
+            Assert.That(response.OrganizerId, Is.EqualTo(org.Id));
+            Assert.That(response.TeamRole, Is.EqualTo(role));
+            Assert.That(response.FullName, Is.EqualTo(member.FullName));
+        }
+        Assert.That(me.Response!.TeamRole, Is.EqualTo(role));
+        Assert.That(me.Response.TeamMemberName, Is.EqualTo(member.FullName));
+        Assert.That(me.Response.OrganizerName, Is.EqualTo(org.OrganizationName));
     }
 
     [Test]
@@ -1645,6 +1688,17 @@ public class AuthServiceTests
         return stored;
     }
 
+    [Test]
+    public async Task RefreshTokenAsync_RotationCommittedAfterAccessChanged_CannotRestoreTheSession()
+    {
+        var user = CreateUser();
+        var stored = SetupStoredRefreshToken("racing-token", user, Now.AddDays(1));
+        stored.UserSecurityStamp = Guid.NewGuid();
+        var result = await _authService.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = "racing-token" });
+        Assert.That(result.StatusCode, Is.EqualTo(401));
+        _refreshTokenRepositoryMock.Verify(x => x.AddAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // A refresh proves only that the refresh token is held, not that the password was entered just now: the new access token carries no auth_time,
     // so a stolen session cannot approve an AI application by refreshing itself (D-119).
     [Test]
@@ -1682,6 +1736,7 @@ public class AuthServiceTests
             Assert.That(response.Email, Is.EqualTo("test@example.com"));
             Assert.That(response.Role, Is.EqualTo(UserRole.Parent));
             Assert.That(issued!.UserId, Is.EqualTo(user.Id));
+            Assert.That(issued.UserSecurityStamp, Is.EqualTo(user.SecurityStamp));
             Assert.That(issued.RevokedAt, Is.Null);
             Assert.That(issued.ExpiresAt, Is.EqualTo(Now.AddDays(7)));
             Assert.That(issued.FamilyId, Is.EqualTo(storedToken.FamilyId), "the session continues");
@@ -1892,7 +1947,7 @@ public class AuthServiceTests
             .ReturnsAsync(sessions);
         var stampInTheFreshToken = Guid.Empty;
         _jwtServiceMock.Setup(x => x.GenerateToken(user, It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()))
-            .Callback((User u, Guid? _, string? _, DateTime? _) => stampInTheFreshToken = u.SecurityStamp)
+            .Callback((User u, Guid? _, string? _, DateTime? _, TeamRole? _) => stampInTheFreshToken = u.SecurityStamp)
             .Returns("fresh-jwt");
         RefreshToken? issued = null;
         _refreshTokenRepositoryMock.Setup(x => x.AddAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()))
@@ -1919,6 +1974,7 @@ public class AuthServiceTests
             Assert.That(response.WorkingApiKeys, Is.EqualTo(2), "the keys of the REST API stay, the answer says so");
             Assert.That(sessions, Does.Not.Contain(issued));
             Assert.That(issued!.UserId, Is.EqualTo(user.Id));
+            Assert.That(issued.UserSecurityStamp, Is.EqualTo(user.SecurityStamp));
             Assert.That(issued.RevokedAt, Is.Null);
             Assert.That(issued.TokenHash, Is.EqualTo(Sha256(response.RefreshToken)));
             Assert.That(sessions.Select(t => t.FamilyId), Does.Not.Contain(issued.FamilyId), "the fresh session is a new one, the replay of an old token does not touch it");

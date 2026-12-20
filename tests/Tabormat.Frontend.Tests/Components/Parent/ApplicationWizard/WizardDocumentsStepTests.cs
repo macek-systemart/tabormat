@@ -43,8 +43,15 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
         _wizardState.SetState(CreateValidState(s => s with { CurrentStep = 4 }));
         var cut = Render();
 
-        var uploadInputs = cut.FindAll("[data-required-document-id] input[type='file']");
+        var uploadInputs = cut.FindAll("[data-required-document-id] input[type='file']:not([capture])");
         Assert.That(uploadInputs.Count, Is.EqualTo(2));
+        Assert.That(cut.FindAll("[data-required-document-id] input[capture='environment']"), Has.Count.EqualTo(2));
+        foreach (var article in cut.FindAll("[data-required-document-id]"))
+        {
+            var name = article.QuerySelector("h2")!.TextContent.Trim();
+            Assert.That(article.QuerySelector("input[capture]")!.GetAttribute("aria-label"), Is.EqualTo($"Vyfotit dokument: {name}"));
+            Assert.That(article.QuerySelector("[data-dropzone-input]")!.GetAttribute("aria-label"), Is.EqualTo($"Vybrat soubor: {name}"));
+        }
     }
 
     // UX review w2: the allowed types and the size limit are said once, in each drop zone's hint.
@@ -165,6 +172,55 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
     }
 
     [Test]
+    public async Task ConcurrentDraftPreparation_WaitsForTheSameCreateAndProfileSave()
+    {
+        _apiClient.CreateGate = new TaskCompletionSource();
+        _apiClient.ChildPutGate = new TaskCompletionSource();
+        _wizardState.SetState(CreateValidState(s => s with
+        {
+            CurrentStep = 4,
+            Profile = new() { ChildProfileId = Guid.NewGuid() }
+        }));
+        var cut = Render();
+        var method = typeof(ApplicationWizardPage).GetMethod("EnsureDraftApplicationIdAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Task<Guid?> Prepare() => (Task<Guid?>)method.Invoke(cut.Instance, null)!;
+        Task<Guid?> first = null!, second = null!;
+        await cut.InvokeAsync(() => { first = Prepare(); second = Prepare(); });
+        Assert.That(_apiClient.CreateApplicationCallCount, Is.EqualTo(1));
+        await cut.InvokeAsync(() => _apiClient.CreateGate.SetResult());
+        cut.WaitForAssertion(() => Assert.That(_apiClient.ChildPutCalled, Is.True));
+        Task<Guid?> third = null!;
+        await cut.InvokeAsync(() => { third = Prepare(); });
+        Assert.That(second.IsCompleted || third.IsCompleted, Is.False);
+        Assert.That(_apiClient.CreateApplicationCallCount, Is.EqualTo(1));
+        await cut.InvokeAsync(() => _apiClient.ChildPutGate.SetResult());
+        Assert.That(await first, Is.EqualTo(await second).And.EqualTo(await third));
+        Assert.That(_apiClient.ApiCallSequence.Count(x => x == "ChildPUTAsync"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task DraftPreparation_AfterForgetStartsANewOperation()
+    {
+        _apiClient.CreateGate = new TaskCompletionSource();
+        _wizardState.SetState(CreateValidState(s => s with { CurrentStep = 4 }));
+        var cut = Render();
+        var wizard = cut.FindComponent<WizardDocumentsStep>().Instance.Wizard;
+        var method = typeof(ApplicationWizardPage).GetMethod("EnsureDraftApplicationIdAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Task<Guid?> Prepare() => (Task<Guid?>)method.Invoke(cut.Instance, null)!;
+        Task<Guid?> first = null!, second = null!;
+        await cut.InvokeAsync(() =>
+        {
+            first = Prepare();
+            wizard.ForgetDraftFiles();
+            second = Prepare();
+        });
+        Assert.That(_apiClient.CreateApplicationCallCount, Is.EqualTo(2));
+        await cut.InvokeAsync(() => _apiClient.CreateGate.SetResult());
+        Assert.That(await first, Is.Null);
+        Assert.That(await second, Is.EqualTo(_apiClient.CreateApplicationResult.ApplicationId));
+    }
+
+    [Test]
     public void Step5_DocumentUpload_CreatesDraftAndUploadsImmediately()
     {
         _wizardState.SetState(CreateValidState(s => s with { CurrentStep = 4 }));
@@ -176,6 +232,7 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
 
         Assert.That(_apiClient.CreateApplicationCalled, Is.True);
         Assert.That(_apiClient.DocumentUploadCalled, Is.True);
+        Assert.That(_apiClient.LastUploadDraftOnly, Is.True);
         Assert.That(_apiClient.LastDocumentApplicationId, Is.EqualTo(_apiClient.CreateApplicationResult.ApplicationId));
         Assert.That(_apiClient.LastRequiredDocumentId, Is.EqualTo(ConsentDocumentId));
         // B-147: no toast in the wizard (it outlived the step); the step's status region announces the upload.
@@ -273,6 +330,7 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
         {
             Assert.That(_apiClient.ApiCallSequence, Is.EqualTo(new[] { "ApplicationsPOSTAsync", "ChildPUTAsync", "ReusePOSTAsync" }),
                 "the server decides by the saved child, so the draft gets it before the copy");
+            Assert.That(_apiClient.LastReuseDraftOnly, Is.True);
             Assert.That(_apiClient.Reuses.Single(), Is.EqualTo((_apiClient.CreateApplicationResult.ApplicationId, ConsentDocumentId, Offer().SourceDocumentId)));
             Assert.That(_dispatcher.DispatchedActions.OfType<SetApplicationWizardUploadedDocumentAction>().Single().Document.FileName, Is.EqualTo("posudek-2025.pdf"));
             Assert.That(cut.Find("[data-upload-announcement]").TextContent, Does.Contain("je nahraný: posudek-2025.pdf"));
@@ -310,7 +368,7 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
         Assert.Multiple(() =>
         {
             Assert.That(cut.FindAll("[data-reusable-document-offer]"), Is.Empty);
-            Assert.That(cut.FindAll("[data-required-document-id] input[type='file']"), Has.Count.EqualTo(2));
+            Assert.That(cut.FindAll("[data-required-document-id] input[type='file']:not([capture])"), Has.Count.EqualTo(2));
         });
     }
 
@@ -524,6 +582,41 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
             Is.EqualTo(ConsentDocumentId));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Step5_RemovingAFileFromANewlyLinkedDraft_FirstSavesTheConfirmedProfile(bool saveSucceeds)
+    {
+        SetDraftWithUploadedConsent();
+        _wizardState.SetState(_wizardState.Value with
+        {
+            Profile = new() { ChildProfileId = Guid.NewGuid(), DocumentsConfirmed = true, ConfirmedDraftVersion = 2 }
+        });
+        if (!saveSucceeds) _apiClient.ChildPutException = ApiErrorResponses.ServiceError(409, "Přihláška se změnila.");
+        var cut = Render();
+
+        cut.Find($"[data-remove-document='{ConsentDocumentId}']").Click();
+
+        Assert.That(_apiClient.ChildPutCalled, Is.True);
+        Assert.That(_apiClient.DeletedDocuments, Has.Count.EqualTo(saveSucceeds ? 1 : 0));
+    }
+
+    [Test]
+    public async Task Step5_CannotSkipWhileTheRequiredDocumentIsBeingRemoved()
+    {
+        SetDraftWithUploadedConsent();
+        _apiClient.DeleteDocumentGate = new TaskCompletionSource();
+        var cut = Render();
+        var step = cut.FindComponent<WizardDocumentsStep>().Instance;
+        var removing = cut.InvokeAsync(() => step.OnRemoveDocument.InvokeAsync(ConsentDocumentId));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-wizard-next]").HasAttribute("disabled"), Is.True));
+        _dispatcher.DispatchedActions.Clear();
+
+        await cut.InvokeAsync(() => step.OnSkip.InvokeAsync());
+        Assert.That(_dispatcher.DispatchedActions.OfType<SetApplicationWizardStepAction>(), Is.Empty);
+        _apiClient.DeleteDocumentGate.SetResult();
+        await removing;
+    }
+
     [Test]
     public void Step5_RemoveFailure_KeepsTheDocumentAndSaysWhy()
     {
@@ -614,6 +707,86 @@ public class WizardDocumentsStepTests : ApplicationWizardTestBase
 
         Assert.That(_apiClient.DocumentUploadCalled, Is.True);
         Assert.That(_apiClient.LastDocumentIssuedOn, Is.Null);
+    }
+
+    [Test]
+    public async Task CustomFieldUpload_DoesNotTakeTheNextFileFromAnotherDraft()
+    {
+        var context = new ApplicationWizardContext(_apiClient, _dispatcher);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        context.CustomFields.Add(new() { Id = first, FieldType = CustomFieldType.File });
+        context.CustomFields.Add(new() { Id = second, FieldType = CustomFieldType.File });
+        context.SelectedCustomFieldFiles[first] = new([1], "first.pdf", "application/pdf");
+        _apiClient.CustomFieldUploadGate = new TaskCompletionSource();
+        var upload = context.UploadCustomFieldFilesAsync(DraftId);
+        Assert.That(_apiClient.CustomFieldFileUploadCalled, Is.True);
+        Assert.That(_apiClient.LastCustomFieldDraftOnly, Is.True);
+        context.ForgetDraftFiles();
+        context.SelectedCustomFieldFiles[second] = new([2], "second.pdf", "application/pdf");
+        _apiClient.CustomFieldUploadGate.SetResult();
+        await upload;
+        Assert.That(_apiClient.ApiCallSequence.Count(call => call == "FilePOSTAsync"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task DocumentWritesInOneWizard_DoNotRaceForTheSameDraftVersion()
+    {
+        var context = new Tabormat.Frontend.Components.Parent.ApplicationWizard.ApplicationWizardContext(_apiClient, _dispatcher);
+        context.RequiredDocuments.AddRange(RequiredDocuments());
+        _apiClient.DocumentUploadGate = new TaskCompletionSource();
+        var upload = context.UploadDocumentAsync(ConsentDocumentId, [new FakeBrowserFile("souhlas.pdf", "application/pdf", 1024)],
+            () => Task.FromResult<Guid?>(DraftId), _ => { });
+        var removal = context.RemoveDocumentAsync(Guid.NewGuid(), DraftId, UploadedConsentId, () => Task.FromResult<Guid?>(DraftId), () => { });
+        Assert.That(_apiClient.DocumentUploadCalled, Is.True);
+        Assert.That(_apiClient.DeletedDocuments, Is.Empty);
+        _apiClient.DocumentUploadGate.SetResult();
+        await Task.WhenAll(upload, removal);
+        Assert.That(_apiClient.DeletedDocuments, Is.EqualTo(new[] { (DraftId, UploadedConsentId) }));
+    }
+
+    [Test]
+    public async Task QueuedUpload_KeepsTheSelectedFileWhenTheStepLeavesTheDom()
+    {
+        var context = new ApplicationWizardContext(_apiClient, _dispatcher);
+        context.RequiredDocuments.AddRange(RequiredDocuments());
+        _apiClient.DeleteDocumentGate = new TaskCompletionSource();
+        var removal = context.RemoveDocumentAsync(ConsentDocumentId, DraftId, UploadedConsentId, () => Task.FromResult<Guid?>(DraftId), () => { });
+        var file = new FakeBrowserFile("soubor.pdf", "application/pdf", 1024);
+        var upload = context.UploadDocumentAsync(InsuranceCardDocumentId, [file], () => Task.FromResult<Guid?>(DraftId), _ => { });
+        Assert.That(_apiClient.DocumentUploadCalled, Is.False);
+        file.Detached = true;
+        _apiClient.DeleteDocumentGate.SetResult();
+        await Task.WhenAll(removal, upload);
+        Assert.That(_apiClient.DocumentUploadCalled, Is.True);
+    }
+
+    [Test]
+    public async Task StartingAnotherDraft_IgnoresLateUploadAndRemovalOfTheFirstChild()
+    {
+        var context = new Tabormat.Frontend.Components.Parent.ApplicationWizard.ApplicationWizardContext(_apiClient, _dispatcher);
+        context.RequiredDocuments.AddRange(RequiredDocuments());
+        var uploaded = new List<ApplicationWizardUploadedDocument>();
+        var removed = false;
+        _apiClient.DocumentUploadGate = new TaskCompletionSource();
+        _apiClient.DeleteDocumentGate = new TaskCompletionSource();
+        var upload = context.UploadDocumentAsync(ConsentDocumentId, [new FakeBrowserFile("souhlas.pdf", "application/pdf", 1024)],
+            () => Task.FromResult<Guid?>(DraftId), uploaded.Add);
+        var removal = context.RemoveDocumentAsync(Guid.NewGuid(), DraftId, UploadedConsentId, () => Task.FromResult<Guid?>(DraftId), () => removed = true);
+        Assert.That(upload.IsCompleted || removal.IsCompleted, Is.False);
+
+        context.ForgetDraftFiles();
+        context.DocumentIssueDates[ConsentDocumentId] = new DateOnly(2026, 2, 1);
+        _apiClient.DocumentUploadGate.SetResult();
+        _apiClient.DeleteDocumentGate.SetResult();
+        await Task.WhenAll(upload, removal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(uploaded, Is.Empty);
+            Assert.That(removed, Is.False);
+            Assert.That(context.DocumentIssueDates.ContainsKey(ConsentDocumentId), Is.True);
+        });
     }
 
     [Test]

@@ -9,12 +9,13 @@ public static class AuthorizationPolicyConfiguration
     public static void ConfigurePolicies(AuthorizationOptions options)
     {
         // Endpoint without [Authorize]/[AllowAnonymous] is not public by accident: anonymous access is always explicit.
-        options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+        options.FallbackPolicy = options.DefaultPolicy = new AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser().AddRequirements(new TeamRequirement()).Build();
 
         options.AddPolicy(PolicyNames.RequireOrganizer, policy =>
-            policy.Requirements.Add(new RoleRequirement(UserRole.Organizer.ToString(), allowAdmin: true)));
+            policy.AddRequirements(new RoleRequirement(UserRole.Organizer.ToString(), allowAdmin: true), new TeamRequirement()));
 
         options.AddPolicy(PolicyNames.RequireParent, policy =>
-            policy.Requirements.Add(new RoleRequirement(UserRole.Parent.ToString(), allowAdmin: true)));
+            policy.AddRequirements(new RoleRequirement(UserRole.Parent.ToString(), allowAdmin: true), new TeamRequirement()));
     }
 }

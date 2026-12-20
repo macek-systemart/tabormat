@@ -44,6 +44,21 @@ public class ChangePasswordTests
         _ctx.Dispose();
     }
 
+    [TestCase("Leader")]
+    [TestCase("Viewer")]
+    public void TeamMember_ChangesPasswordWithoutLoadingOtherSignInMethods(string role)
+    {
+        var auth = _ctx.AddAuthorization();
+        auth.SetAuthorized("Člen týmu");
+        auth.SetRoles("Organizer");
+        auth.SetClaims(new System.Security.Claims.Claim("teamRole", role));
+
+        FillAndSubmit(Render());
+
+        Assert.That(_apiClient.LastChangePasswordRequest, Is.Not.Null);
+        Assert.That(_apiClient.SignInMethodsAsked, Is.False);
+    }
+
     // A13: browsers and password managers need the purpose of the inputs (WCAG 1.3.5).
     [Test]
     public void PasswordInputs_DeclareCurrentAndNewPassword()
@@ -749,6 +764,14 @@ public class ChangePasswordTests
 
     private class FakeApiClient : FakeTabormatApiClientBase
     {
+        public bool SignInMethodsAsked { get; private set; }
+
+        public override Task<SignInMethodsResponse> GetSignInMethodsAsync(CancellationToken cancellationToken = default)
+        {
+            SignInMethodsAsked = true;
+            return base.GetSignInMethodsAsync(cancellationToken);
+        }
+
         public Exception? ChangePasswordException { get; set; }
         public ChangePasswordRequest? LastChangePasswordRequest { get; private set; }
         public ChangePasswordResponse ChangePasswordResponse { get; set; } = new() { Token = "access-token", RefreshToken = "refresh-token" };

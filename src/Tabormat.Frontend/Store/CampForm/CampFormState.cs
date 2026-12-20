@@ -88,6 +88,7 @@ public record CampFormState
     // Edit only: the edited camp, its current photo and the load and delete status.
     public Guid? CampId { get; init; }
     public string? PhotoUrl { get; init; }
+    public CampMediaResponse? Media { get; init; }
     public bool IsLoading { get; init; }
 
     // The camp did not load: the page shows ErrorState instead of an empty form (ErrorMessage alone also carries
@@ -123,6 +124,7 @@ public record CampFormState
         ValidationErrors = NoErrors,
         CampId = null,
         PhotoUrl = null,
+        Media = null,
         IsLoading = false,
         LoadFailed = false,
         IsDeleting = false,

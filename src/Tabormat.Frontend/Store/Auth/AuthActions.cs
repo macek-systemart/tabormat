@@ -6,7 +6,7 @@ public record LoginAction(string Email, string Password);
 
 public record LoginSuccessAction(
     Guid UserId, string Email, string Role, Guid? OrganizerId, string? FullName = null,
-    IReadOnlyList<EventType>? EventTypes = null);
+    IReadOnlyList<EventType>? EventTypes = null, TeamRole? TeamRole = null);
 
 /// <param name="EmailNotVerified">
 /// The password was right but the account's e-mail is not verified yet (403, D-059): the login form offers the code entry.
@@ -32,7 +32,7 @@ public record SessionEndedAction;
 
 public record SetUserAction(
     Guid UserId, string Email, string Role, Guid? OrganizerId, string? FullName = null,
-    IReadOnlyList<EventType>? EventTypes = null);
+    IReadOnlyList<EventType>? EventTypes = null, TeamRole? TeamRole = null);
 
 /// <summary>The types of the events of the user were read again, after the organizer created, changed or deleted an event (D-092).</summary>
 public record EventTypesRefreshedAction(IReadOnlyList<EventType> EventTypes);

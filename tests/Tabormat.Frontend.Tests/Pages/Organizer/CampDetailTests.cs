@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Tabormat.Frontend.ApiClient;
+using Tabormat.Frontend.Components.Ai;
 using Tabormat.Frontend.Components.Data;
 using Tabormat.Frontend.Components.Organizer.CampDetail;
 using Tabormat.Frontend.Components.Special;
@@ -57,6 +58,66 @@ public class CampDetailTests : CampDetailTestBase
         if (action is SetCampDetailTabAction tab)
             _state.SetState(CampDetailReducers.ReduceSetCampDetailTabAction(_state.Value, tab));
     };
+
+    private void AsLeader()
+    {
+        _ctx.Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>(new AuthState
+        {
+            Role = "Organizer", OrganizerId = TestOrganizerId, TeamRole = TeamRole.Leader
+        }));
+        FollowTabChanges();
+        _state.SetState(LoadedState());
+    }
+
+    [TestCase("readiness")]
+    [TestCase("check-in")]
+    [TestCase("invoices")]
+    [TestCase("email-templates")]
+    public void Leader_OwnerTabUrlFallsBackToOverviewWithoutMailOrAi(string tab)
+    {
+        AsLeader();
+        var nav = _ctx.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo($"/organizer/camps/{TestCampId}?tab={tab}");
+        var cut = Render();
+
+        Assert.That(_state.Value.ActiveTab, Is.EqualTo("overview"));
+        Assert.That(cut.FindAll("[role='tab']").Select(t => t.TextContent.Trim()), Is.EqualTo(new[] { "Přehled", "Účastníci", "Dokumenty", "Nastavení" }));
+        Assert.That(cut.FindAll("[data-camp-inbox-link], a[href='/organizer/dashboard']"), Is.Empty);
+        Assert.That(cut.FindComponents<McpProposals>(), Is.Empty);
+        Assert.That(_apiClient.InboxUnreadRequests, Is.Empty);
+        Assert.That(_apiClient.InvoicesCallCount, Is.Zero);
+
+        nav.NavigateTo($"/organizer/camps/{TestCampId}?tab=settings");
+        Assert.That(_state.Value.ActiveTab, Is.EqualTo("custom-fields"));
+        Assert.That(cut.Markup, Does.Not.Contain("E-mailové šablony"));
+        nav.NavigateTo($"/organizer/camps/{TestCampId}?tab={tab}");
+        Assert.That(_state.Value.ActiveTab, Is.EqualTo("overview"));
+    }
+
+    [Test]
+    public void Leader_ManagesParticipantsWithoutInvoicesOrExports()
+    {
+        AsLeader();
+        var cut = RenderPageOnParticipantsTab(CreateParticipantsResponse(CreateParticipant("Jan", "Novák")));
+        cut.Find("tbody input[type='checkbox']").Change(true);
+
+        Assert.That(_apiClient.ParticipantsCallCount, Is.EqualTo(1));
+        Assert.That(_apiClient.InvoicesCallCount, Is.Zero);
+        Assert.That(cut.FindAll("[data-payment-status], [data-invoice-status], [data-part-payment-filter], [data-export-dropdown-toggle], [data-bulk-export-toggle]"), Is.Empty);
+        Assert.That(cut.Markup, Does.Not.Contain("Vygenerovat faktury").And.Contain("Změnit stav"));
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Odeslat e-mail")).Click();
+        Assert.That(cut.FindComponent<BulkEmailModal>().Instance.TeamMember, Is.True);
+    }
+
+    [Test]
+    public void Leader_ManagesRequiredDocumentsWithoutFetchingTheOrganizationQueue()
+    {
+        AsLeader();
+        _state.SetState(LoadedState() with { ActiveTab = "documents" });
+        var cut = Render();
+        Assert.That(cut.FindAll("[data-add-document]"), Has.Count.EqualTo(1));
+        Assert.That(_apiClient.LastPendingDocumentsRequest, Is.Null);
+    }
 
     // D-128: the Náhradníci tab where the event keeps a waitlist or somebody already waits; with the length of the line.
     [TestCase(false, null, null)]

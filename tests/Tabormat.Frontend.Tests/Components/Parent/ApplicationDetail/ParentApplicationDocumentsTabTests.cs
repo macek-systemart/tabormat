@@ -5,6 +5,9 @@ using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Tabormat.Frontend.ApiClient;
+using Tabormat.Frontend.Components.Forms;
+using Tabormat.Frontend.Components.Parent;
+using Tabormat.Frontend.Components.Parent.ApplicationDetail;
 using Tabormat.Frontend.Pages.Parent;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Tests.Components.Parent.ApplicationDetail;
@@ -33,6 +36,22 @@ public class ParentApplicationDocumentsTabTests : ParentApplicationDetailTestBas
             Assert.That(cut.FindAll("[data-upload-required-document-id]").Count, Is.EqualTo(1));
             Assert.That(cut.Markup, Does.Contain("Nahrát dokument"));
         });
+    }
+
+    [Test]
+    public void DocumentsTab_OffersCameraOnlyForImagesAndUploadsToTheNamedDocument()
+    {
+        var pdf = CreateRequiredDocument(Guid.NewGuid(), "Podepsané PDF");
+        pdf.AllowedFileTypes = ["pdf"];
+        _apiClient.RequiredDocumentsResult = [pdf, CreateRequiredDocument()];
+        var cut = RenderDocumentsTabForUpload();
+
+        Assert.That(cut.FindAll("input[capture]"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find("input[capture]").GetAttribute("aria-label"), Is.EqualTo("Vyfotit dokument: Potvrzení lékaře"));
+        Assert.That(cut.Find($"[data-required-document-id='{pdf.Id}'] [data-dropzone-input]").GetAttribute("aria-label"), Is.EqualTo("Vybrat soubor: Podepsané PDF"));
+        BrowserFiles.SelectInto(cut, "input[capture]", new FakeBrowserFile("snimek.jpg", "image/jpeg", 100));
+        Assert.That(_apiClient.LastRequiredDocumentId, Is.EqualTo(RequiredDocumentId));
+        Assert.That(cut.FindAll("input[capture]"), Is.Empty, "the latest document now awaits review");
     }
 
     [Test]
@@ -152,6 +171,110 @@ public class ParentApplicationDocumentsTabTests : ParentApplicationDetailTestBas
         {
             Assert.That(_notificationService.LastErrorMessage, Is.EqualTo("Nepodařilo se připojit k serveru."));
         });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void DraftDocuments_UseTheLinkedProfileForBothActions(bool linked)
+    {
+        var profile = Guid.NewGuid();
+        var application = CreateApplication(status: ApplicationStatus.New);
+        application.SubmittedAt = null;
+        application.DraftProfileId = linked ? profile : null;
+        _apiClient.ApplicationResult = application;
+        _apiClient.DocumentsResult = [];
+        _apiClient.ReusableResult = [CreateOffer()];
+        var cut = Render();
+        cut.FindAll("button[role='tab']").First(tab => tab.TextContent.Contains("Dokumenty")).Click();
+        cut.Find("[data-use-reusable-document]").Click();
+        Assert.That(_apiClient.LastReuseDraftProfileId, Is.EqualTo(linked ? profile : null));
+        Assert.That(_apiClient.LastReuseDraftOnly, Is.True);
+
+        _apiClient.DocumentsResult = [];
+        var upload = Render();
+        upload.FindAll("button[role='tab']").First(tab => tab.TextContent.Contains("Dokumenty")).Click();
+        BrowserFiles.Select(upload, $"[data-upload-required-document-id='{RequiredDocumentId}']", new FakeBrowserFile("potvrzeni.pdf", "application/pdf", 1024));
+        Assert.That(_apiClient.LastUploadDraftProfileId, Is.EqualTo(linked ? profile : null));
+        Assert.That(_apiClient.LastUploadDraftOnly, Is.True);
+    }
+
+    [Test]
+    public void SubmittedDocuments_DoNotUseDraftOnly()
+    {
+        _apiClient.ReusableResult = [CreateOffer()];
+        var reuse = RenderDocumentsTabForUpload();
+        reuse.Find("[data-use-reusable-document]").Click();
+        Assert.That(_apiClient.LastReuseDraftOnly, Is.False);
+
+        var upload = RenderDocumentsTabForUpload();
+        BrowserFiles.Select(upload, $"[data-upload-required-document-id='{RequiredDocumentId}']", new FakeBrowserFile("potvrzeni.pdf", "application/pdf", 1024));
+        Assert.That(_apiClient.LastUploadDraftOnly, Is.False);
+    }
+
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task Transfers_AreSerializedAcrossDocuments(bool firstReuse, bool secondReuse)
+    {
+        var secondId = Guid.NewGuid();
+        var required = new[] { CreateRequiredDocument(name: "A"), CreateRequiredDocument(secondId, "B") };
+        _apiClient.ReusableResult = [CreateOffer(), CreateOffer(secondId)];
+        _apiClient.DocumentTransferGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = _ctx.Render<ParentApplicationDocumentsTab>(p => p
+            .Add(x => x.ApplicationId, TestApplicationId)
+            .Add(x => x.Application, CreateApplication())
+            .Add(x => x.RequiredDocuments, required));
+        var uploads = cut.FindComponents<FileUpload>().ToArray();
+        var offers = cut.FindComponents<ReusableDocumentOffer>().ToArray();
+
+        var secondFile = new FakeBrowserFile("druhy.pdf", "application/pdf", 1024);
+        Task Transfer(int index, bool reuse) => cut.InvokeAsync(() => reuse
+            ? offers[index].Instance.OnUse.InvokeAsync(offers[index].Instance.Offer)
+            : uploads[index].Instance.OnFilesSelected.InvokeAsync([index == 0 ? new FakeBrowserFile("prvni.pdf", "application/pdf", 1024) : secondFile]));
+
+        var first = Transfer(0, firstReuse);
+        cut.WaitForAssertion(() => Assert.That(_apiClient.DocumentTransfers, Has.Count.EqualTo(1)));
+        var second = Transfer(1, secondReuse);
+        await cut.InvokeAsync(() => Task.CompletedTask);
+        Assert.That(_apiClient.DocumentTransfers, Has.Count.EqualTo(1), "the next transfer waits for the first");
+        secondFile.Detached = true;
+        _apiClient.DocumentTransferGate.SetResult();
+        await Task.WhenAll(first, second);
+        Assert.That(_apiClient.DocumentTransfers, Is.EqualTo(new[]
+        {
+            (firstReuse ? "reuse" : "upload", TestApplicationId, RequiredDocumentId),
+            (secondReuse ? "reuse" : "upload", TestApplicationId, secondId)
+        }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task QueuedTransfer_DoesNotTargetAnotherApplicationAfterNavigation(bool reuse)
+    {
+        var secondId = Guid.NewGuid();
+        var required = new[] { CreateRequiredDocument(name: "A"), CreateRequiredDocument(secondId, "B") };
+        _apiClient.ReusableResult = [CreateOffer(), CreateOffer(secondId)];
+        _apiClient.DocumentTransferGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = _ctx.Render<ParentApplicationDocumentsTab>(p => p
+            .Add(x => x.ApplicationId, TestApplicationId)
+            .Add(x => x.Application, CreateApplication())
+            .Add(x => x.RequiredDocuments, required));
+        var uploads = cut.FindComponents<FileUpload>().ToArray();
+        var offer = cut.FindComponents<ReusableDocumentOffer>()[1].Instance;
+        var first = cut.InvokeAsync(() => uploads[0].Instance.OnFilesSelected.InvokeAsync([new FakeBrowserFile("prvni.pdf", "application/pdf", 1024)]));
+        cut.WaitForAssertion(() => Assert.That(_apiClient.DocumentTransfers, Has.Count.EqualTo(1)));
+        var second = cut.InvokeAsync(() => reuse
+            ? offer.OnUse.InvokeAsync(offer.Offer)
+            : uploads[1].Instance.OnFilesSelected.InvokeAsync([new FakeBrowserFile("druhy.pdf", "application/pdf", 1024)]));
+        await cut.InvokeAsync(() => Task.CompletedTask);
+        var otherId = Guid.NewGuid();
+        var other = CreateApplication();
+        other.ApplicationId = otherId;
+        cut.Render(p => p.Add(x => x.ApplicationId, otherId).Add(x => x.Application, other));
+        _apiClient.DocumentTransferGate.SetResult();
+        await Task.WhenAll(first, second);
+        Assert.That(_apiClient.DocumentTransfers.Select(t => t.ApplicationId), Does.Not.Contain(otherId));
     }
 
     [Test]

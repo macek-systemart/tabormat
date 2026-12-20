@@ -74,6 +74,23 @@ public class BulkEmailModalTests
 
     private static string BodyOf(IRenderedComponent<BulkEmailModal> cut) => cut.Find("[data-bulk-email-body]").GetAttribute("value") ?? cut.Find("[data-bulk-email-body]").TextContent;
 
+    [TestCase("subject")]
+    [TestCase("body")]
+    public void Leader_HasNoSnippetsAndCannotPreviewOrSendPaymentInformation(string field)
+    {
+        var cut = Render(p => p.Add(x => x.TeamMember, true).Add(x => x.InitialSubject, "Sraz").Add(x => x.InitialBody, "Ahoj {{childName}}"));
+        Assert.That(cut.FindAll("[data-reply-snippet-picker]"), Is.Empty);
+        Assert.That(cut.Find("[data-bulk-email-variables-hint]").TextContent, Does.Contain("childName").And.Not.Contain("missingItems"));
+
+        cut.Find($"[data-bulk-email-{field}]").Input("Chybí {{ missingItems }}");
+        Assert.That(cut.FindAll("[data-bulk-email-preview-show]"), Is.Empty);
+        Assert.That(cut.Find("[data-bulk-email-submit]").HasAttribute("disabled"), Is.True);
+
+        cut.Find($"[data-bulk-email-{field}]").Input("Sraz {{campName}}");
+        cut.Find("[data-bulk-email-submit]").Click();
+        Assert.That(_sent, Is.EqualTo(1));
+    }
+
     // ===== The text a page gives the form =====
 
     [Test]

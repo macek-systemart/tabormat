@@ -15,6 +15,7 @@ namespace Tabormat.Application.Services;
 /// <inheritdoc cref="IWaitlistService"/>
 public class WaitlistService : IWaitlistService
 {
+    private readonly TeamAccess? _team;
     /// <summary>The system template of the e-mail that offers a place to a parent (editable per event like the other e-mails of the organizer).</summary>
     public const string OfferTemplateCode = "waitlist_offer";
 
@@ -44,8 +45,10 @@ public class WaitlistService : IWaitlistService
         IApplicationEmailLogRepository emailLogs,
         IOrganizerMailIdentityService mailIdentity,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applications = applications;
         _camps = camps;
         _offers = offers;
@@ -85,7 +88,7 @@ public class WaitlistService : IWaitlistService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Read);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -140,7 +143,7 @@ public class WaitlistService : IWaitlistService
     // D-023: the offer and the e-mail it queues in the outbox (same DbContext) are committed in one transaction.
     public Task<(WaitlistOfferResponse? Response, string? Error, int StatusCode)> OfferPlaceAsync(
         Guid applicationId, Guid userId, bool isAdmin = false, CancellationToken cancellationToken = default) =>
-        _unitOfWork.ExecuteInTransactionAsync(ct => OfferPlaceCoreAsync(applicationId, new Caller(userId, isAdmin), ct), cancellationToken);
+        _unitOfWork.ExecuteInTransactionAsync(ct => OfferPlaceCoreAsync(applicationId, new Caller(userId, isAdmin, _team), ct), cancellationToken);
 
     private async Task<(WaitlistOfferResponse? Response, string? Error, int StatusCode)> OfferPlaceCoreAsync(
         Guid applicationId, Caller organizer, CancellationToken cancellationToken)

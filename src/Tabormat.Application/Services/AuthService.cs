@@ -244,6 +244,8 @@ public class AuthService : IAuthService
 
         // Signed in like after a login; the session's refresh token is saved with the verification.
         var response = await CreateSessionAsync(user, cancellationToken);
+        if (response is null)
+            return (null, "Přístup k organizaci již není aktivní.", 401);
         await _userRepository.SaveChangesAsync(cancellationToken);
 
         return (response, null, 200);
@@ -391,6 +393,8 @@ public class AuthService : IAuthService
         }
 
         var response = await CreateSessionAsync(user, cancellationToken);
+        if (response is null)
+            return (null, invalidCredentials, 401);
         await _refreshTokenRepository.SaveChangesAsync(cancellationToken);
 
         return (response, null, 200);
@@ -558,13 +562,14 @@ public class AuthService : IAuthService
             Role = user.Role
         };
 
-        var organizer = await _organizerRepository.GetByUserIdAsync(userId, cancellationToken);
-        if (organizer is not null)
-        {
-            response.OrganizerId = organizer.Id;
-            response.OrganizerName = organizer.OrganizationName;
-        }
+        var (organizer, member) = await GetOrganizationAsync(user, cancellationToken);
+        if (user.Role == UserRole.Organizer && organizer is null)
+            return (null, "Přístup k organizaci již není aktivní.", 401);
 
+        response.OrganizerId = organizer?.Id;
+        response.OrganizerName = organizer?.OrganizationName;
+        response.TeamRole = member?.Role;
+        response.TeamMemberName = member?.FullName;
         response.EventTypes = await GetEventTypesAsync(user.Role, organizer?.Id, cancellationToken);
 
         return (response, null, 200);
@@ -598,7 +603,7 @@ public class AuthService : IAuthService
         }
 
         var user = storedToken.User;
-        if (user is null)
+        if (user is null || user.DeletedAt is not null || storedToken.UserSecurityStamp is { } stamp && stamp != user.SecurityStamp)
         {
             return (null, invalidToken, 401);
         }
@@ -615,6 +620,8 @@ public class AuthService : IAuthService
             }
 
             response = await CreateSessionAsync(user, innerCt, storedToken);
+            if (response is null)
+                return false;
             await _refreshTokenRepository.SaveChangesAsync(innerCt);
             return true;
         }, cancellationToken);
@@ -699,6 +706,8 @@ public class AuthService : IAuthService
         // nepřežije) a volajícímu vydá nový pár, takže jeho session pokračuje. Vše se uloží jedním SaveChanges.
         await RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
         var response = await CreateSessionAsync<ChangePasswordResponse>(user, cancellationToken);
+        if (response is null)
+            return (null, "Přístup k organizaci již není aktivní.", 401);
         response.WorkingApiKeys = await _apiKeys.CountWorkingAsync(user.Id, cancellationToken);
 
         await _userRepository.SaveChangesAsync(cancellationToken);
@@ -742,16 +751,34 @@ public class AuthService : IAuthService
         // Like a change of the password: every other session ends, the caller's continues with a new pair.
         await RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
         var response = await CreateSessionAsync<ChangePasswordResponse>(user, cancellationToken);
+        if (response is null)
+            return (null, "Přístup k organizaci již není aktivní.", 401);
         response.WorkingApiKeys = await _apiKeys.CountWorkingAsync(user.Id, cancellationToken);
         await _userRepository.SaveChangesAsync(cancellationToken);
 
         return (response, null, 200);
     }
 
-    public Task<LoginResponse> StartSessionAsync(User user, CancellationToken cancellationToken = default) =>
-        CreateSessionAsync(user, cancellationToken);
+    private async Task<(Organizer? Organizer, OrganizerMember? Member)> GetOrganizationAsync(User user, CancellationToken cancellationToken)
+    {
+        if (user.Role != UserRole.Organizer)
+            return (null, null);
 
-    private Task<LoginResponse> CreateSessionAsync(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null) =>
+        var owner = await _organizerRepository.GetByUserIdAsync(user.Id, cancellationToken);
+        if (owner is not null)
+            return (owner, null);
+
+        var member = await _organizerRepository.GetActiveMemberAsync(user.Id, cancellationToken);
+        if (member is not { IsActive: true, Role: TeamRole.Leader or TeamRole.Viewer } || member.UserId != user.Id)
+            return (null, null);
+
+        return (await _organizerRepository.GetByIdAsync(member.OrganizerId, cancellationToken), member);
+    }
+
+    public async Task<LoginResponse> StartSessionAsync(User user, CancellationToken cancellationToken = default) =>
+        await CreateSessionAsync(user, cancellationToken) ?? throw new InvalidOperationException("Missing organizer access.");
+
+    private Task<LoginResponse?> CreateSessionAsync(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null) =>
         CreateSessionAsync<LoginResponse>(user, cancellationToken, rotatedFrom);
 
     /// <summary>
@@ -760,20 +787,22 @@ public class AuthService : IAuthService
     /// stropem <see cref="RefreshTokenSettings.MaxSessionDays"/>; rotace pokračuje v relaci svého předchůdce a platnost
     /// nového tokenu ten strop nepřekročí.
     /// </summary>
-    private async Task<TResponse> CreateSessionAsync<TResponse>(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null)
+    private async Task<TResponse?> CreateSessionAsync<TResponse>(User user, CancellationToken cancellationToken, RefreshToken? rotatedFrom = null)
         where TResponse : LoginResponse, new()
     {
-        // Check if user has an organizer profile (needed for JWT claims)
-        var organizer = await _organizerRepository.GetByUserIdAsync(user.Id, cancellationToken);
+        var (organizer, member) = await GetOrganizationAsync(user, cancellationToken);
+        if (user.Role == UserRole.Organizer && organizer is null)
+            return null;
+
         var organizerId = organizer?.Id;
-        var fullName = organizer?.OrganizationName;
+        var fullName = member?.FullName ?? organizer?.OrganizationName;
 
         // Generate JWT token (includes organizerId and fullName claims if present). A session that starts here follows from a password the user has just
         // entered (a login, the verification of an e-mail, a change of the password) or from a sign-in with Google, so its token says when (auth_time); the renewal of a session by its
         // refresh token does not, and its token says nothing: after a refresh the authentication is an old one, which the consent to an AI application
         // (D-119) answers by asking for the password again.
         var now = UtcNow();
-        var token = _jwtService.GenerateToken(user, organizerId, fullName, rotatedFrom is null ? now : null);
+        var token = _jwtService.GenerateToken(user, organizerId, fullName, rotatedFrom is null ? now : null, member?.Role);
 
         var sessionExpiresAt = rotatedFrom?.SessionExpiresAt ?? now.AddDays(_refreshTokenSettings.MaxSessionDays);
         var tokenExpiresAt = now.AddDays(_refreshTokenSettings.ExpirationDays);
@@ -783,6 +812,7 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
+            UserSecurityStamp = user.SecurityStamp,
             TokenHash = ComputeSha256Hash(rawRefreshToken),
             ExpiresAt = tokenExpiresAt < sessionExpiresAt ? tokenExpiresAt : sessionExpiresAt,
             CreatedAt = now,
@@ -799,6 +829,7 @@ public class AuthService : IAuthService
             Role = user.Role,
             OrganizerId = organizerId,
             FullName = fullName,
+            TeamRole = member?.Role,
             EventTypes = await GetEventTypesAsync(user.Role, organizerId, cancellationToken)
         };
     }

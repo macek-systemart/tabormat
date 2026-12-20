@@ -1,5 +1,6 @@
 using Tabormat.Application.Authorization;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared.Enums;
 using Tabormat.Tests.TestDoubles;
 
 using CampApplication = Tabormat.Domain.Entities.Application;
@@ -34,6 +35,34 @@ public class ResourceAccessTests
     private static CampApplication ApplicationOf(bool submitted) =>
         TestEntities.Application(Guid.NewGuid(), OwnedCamp(), ParentId,
             submittedAt: submitted ? TestEntities.Anchor : null);
+
+    [TestCase(TeamRole.Leader)]
+    [TestCase(TeamRole.Viewer)]
+    public void TeamAccess_IsBoundToBothActorAndOrganization(TeamRole role)
+    {
+        var application = ApplicationOf(submitted: true);
+        var camp = application.Camp;
+        var member = new TeamAccess(Guid.NewGuid(), camp.OrganizerId, role);
+        var caller = new Caller(member.UserId, false, member);
+        var expected = role == TeamRole.Leader ? Allowed : Refused403;
+        Assert.Multiple(() =>
+        {
+            Assert.That(ResourceAccess.ForCampList(camp.Organizer, caller), Is.EqualTo(Allowed));
+            Assert.That(ResourceAccess.ForCampList(OwnedCamp().Organizer, caller).IsDenied, Is.True);
+            Assert.That(ResourceAccess.ForCampWork(camp, caller, AccessIntent.Write, Forbidden), Is.EqualTo(expected));
+            Assert.That(ResourceAccess.ForCampWork(OwnedCamp(), caller, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
+            Assert.That(ResourceAccess.ForCampWork(camp, caller with { UserId = Guid.NewGuid() }, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
+            Assert.That(ResourceAccess.ForApplicationRead(application, caller, Forbidden), Is.EqualTo(expected));
+            Assert.That(ResourceAccess.ForApplicationHandover(application, caller, Forbidden), Is.EqualTo(expected));
+            Assert.That(ResourceAccess.ForApplicationWrite(application, caller, Forbidden), Is.EqualTo(Refused403));
+            Assert.That(ResourceAccess.ForCamp(camp, caller, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
+            Assert.That(ResourceAccess.ForOrganizer(camp.Organizer, caller, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
+            Assert.That(ResourceAccess.ForOrganizerMailbox(camp.Organizer, caller, Forbidden), Is.EqualTo(Refused403));
+            Assert.That(ResourceAccess.ForInvoiceRead(new Invoice { Application = application }, caller, Forbidden), Is.EqualTo(Refused403));
+        });
+        application.SubmittedAt = null;
+        Assert.That(ResourceAccess.ForApplicationRead(application, caller, Forbidden), Is.EqualTo(role == TeamRole.Leader ? Refused404 : Refused403));
+    }
 
     private static AccessCheck Allowed => AccessCheck.Allowed;
     private static AccessCheck Refused403 => new(Forbidden, 403);

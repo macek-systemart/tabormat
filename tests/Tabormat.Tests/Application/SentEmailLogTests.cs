@@ -83,6 +83,7 @@ public class SentEmailLogTests
 
     // None of these is sent about an application; were one ever logged to it, its code or its link would be read by everybody who reads the history.
     [TestCase("password-reset")]
+    [TestCase("team-invitation")]
     [TestCase("email-verification")]
     [TestCase("registration-existing-account")]
     public void AnEmailOfAnAccount_HasNoTextAtAll(string template) => Assert.That(Log(Message("<p>Váš kód je 482913.</p>", template)).BodyText, Is.Null);

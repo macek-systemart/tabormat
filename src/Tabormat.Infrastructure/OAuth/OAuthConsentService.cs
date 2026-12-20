@@ -136,6 +136,9 @@ public sealed class OAuthConsentService(
             return (null, "Uživatel není přihlášen.", 401);
         }
 
+        if (user.Role == UserRole.Organizer && !await db.Organizers.AnyAsync(o => o.UserId == userId, cancellationToken))
+            return (null, "Připojení AI spravuje pouze majitel organizace.", 403);
+
         // A request of somebody else is a missing request, and nothing about the password is said to the one who is not its user.
         if (!await BindToUserAsync(request, userId, cancellationToken))
         {

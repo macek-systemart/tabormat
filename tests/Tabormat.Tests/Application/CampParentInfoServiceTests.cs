@@ -19,6 +19,7 @@ public class CampParentInfoServiceTests
 
     private Mock<ICampRepository> _camps = null!;
     private Mock<IApplicationRepository> _applications = null!;
+    private Mock<IFileStorageService> _storage = null!;
     private Camp _camp = null!;
     private CampParentInfoService _service = null!;
 
@@ -29,7 +30,9 @@ public class CampParentInfoServiceTests
         _applications = new Mock<IApplicationRepository>();
         _camp = TestEntities.CampWithOrganizer(_campId, _ownerId);
         _camps.Setup(x => x.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync(_camp);
-        _service = new CampParentInfoService(_camps.Object, _applications.Object, new FakeTimeProvider());
+        _camps.Setup(x => x.GetParentInfoAttachmentsAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _storage = new Mock<IFileStorageService>();
+        _service = new CampParentInfoService(_camps.Object, _applications.Object, _storage.Object, new FakeTimeProvider());
     }
 
     [Test]
@@ -149,6 +152,98 @@ public class CampParentInfoServiceTests
         Assert.That(refused.StatusCode, Is.EqualTo(404));
         Assert.That(refused.Response, Is.Null);
         Assert.That(refused.Error, Is.EqualTo(missing.Error));
+    }
+
+    [TestCase("pokyny.PDF", "255044462D", "application/pdf")]
+    [TestCase("mapa.JpEg", "FFD8FF", "image/jpeg")]
+    [TestCase("mapa.jpg", "FFD8FF", "image/jpeg")]
+    [TestCase("mapa.png", "89504E470D0A1A0A", "image/png")]
+    public async Task Attachment_WithoutText_IsListedAndDownloadedOnlyWhileTheParentHasAccess(string name, string header, string type)
+    {
+        using var content = new MemoryStream(Convert.FromHexString(header));
+        var attachments = new List<CampParentInfoAttachment>();
+        _camps.Setup(x => x.AddParentInfoAttachment(It.IsAny<CampParentInfoAttachment>())).Callback<CampParentInfoAttachment>(attachments.Add);
+        _camps.Setup(x => x.GetParentInfoAttachmentsAsync(_campId, default)).ReturnsAsync(attachments);
+        _storage.Setup(x => x.SaveParentInfoAttachmentAsync(_campId, content, default)).ReturnsAsync("private/path");
+        var (added, _, uploadStatus) = await _service.UploadAttachmentAsync(_campId, _ownerId, false, "../\\folder/\u202E" + name, content);
+
+        Assert.That(uploadStatus, Is.EqualTo(201));
+        Assert.That(added!.FileName, Is.EqualTo(name));
+        Assert.That(added.Size, Is.EqualTo(content.Length));
+        Assert.That(attachments.Single().CampId, Is.EqualTo(_campId));
+        Assert.That(content.Position, Is.Zero, "checking the signature must not truncate the saved file");
+        _camps.Setup(x => x.GetParentInfoAttachmentAsync(_campId, added.Id, default)).ReturnsAsync(attachments.Single());
+        _storage.Setup(x => x.OpenFileAsync("private/path", default)).ReturnsAsync((content, null, 200));
+        _applications.Setup(x => x.ExistsLiveSubmittedForParentAsync(_campId, _parentId, default)).ReturnsAsync(true);
+        var list = await _service.GetAsync(_campId, _parentId, false);
+        Assert.That(list.Response!.Html, Is.Null);
+        Assert.That(list.Response.CanEdit, Is.False);
+        Assert.That((await _service.GetAsync(_campId, _ownerId, false)).Response!.CanEdit, Is.True);
+        Assert.That((await _service.GetAsync(_campId, Guid.NewGuid(), true)).Response!.CanEdit, Is.False);
+        Assert.That(list.Response.Attachments.Single().Id, Is.EqualTo(added.Id));
+        var download = await _service.DownloadAttachmentAsync(_campId, added.Id, _parentId, false);
+        Assert.That(download.Content, Is.SameAs(content));
+        Assert.That(download.ContentType, Is.EqualTo(type));
+
+        _applications.Setup(x => x.ExistsLiveSubmittedForParentAsync(_campId, _parentId, default)).ReturnsAsync(false);
+        Assert.That((await _service.GetAsync(_campId, _parentId, false)).StatusCode, Is.EqualTo(404));
+        Assert.That((await _service.DownloadAttachmentAsync(_campId, added.Id, _parentId, false)).StatusCode, Is.EqualTo(404));
+        _storage.Verify(x => x.OpenFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase("empty.pdf", "")]
+    [TestCase("renamed.pdf", "<html>")]
+    [TestCase("mismatch.png", "%PDF-")]
+    [TestCase("file.svg", "<svg>")]
+    [TestCase("file.txt", "%PDF-")]
+    [TestCase("file", "%PDF-")]
+    public async Task Upload_RefusesEmptyUnsupportedAndDisguisedFiles(string name, string contents)
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(contents));
+        var result = await _service.UploadAttachmentAsync(_campId, _ownerId, false, name, stream);
+        Assert.That(result.StatusCode, Is.EqualTo(400));
+        _storage.VerifyNoOtherCalls();
+    }
+
+    [Test]
+    public async Task Upload_UsesActualLengthAndRemovesTheFileWhenSavingTheRowFails()
+    {
+        using var stream = new MemoryStream();
+        stream.Write("%PDF-"u8);
+        stream.Position = 0;
+        stream.SetLength(CampParentInfo.MaxAttachmentSizeBytes + 1);
+        Assert.That((await _service.UploadAttachmentAsync(_campId, _ownerId, false, "pokyny.pdf", stream)).StatusCode, Is.EqualTo(400));
+        _storage.VerifyNoOtherCalls();
+
+        stream.SetLength(CampParentInfo.MaxAttachmentSizeBytes);
+        _storage.Setup(x => x.SaveParentInfoAttachmentAsync(_campId, stream, default)).ReturnsAsync("private/path");
+        _camps.Setup(x => x.SaveChangesAsync(default)).ThrowsAsync(new InvalidOperationException());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UploadAttachmentAsync(_campId, _ownerId, false, "pokyny.pdf", stream));
+        _storage.Verify(x => x.DeleteFileAsync("private/path", CancellationToken.None), Times.Once);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AParentOrAdminCannotWriteAttachments(bool admin)
+    {
+        using var content = new MemoryStream("%PDF-"u8.ToArray());
+        _applications.Setup(x => x.ExistsLiveSubmittedForParentAsync(_campId, _parentId, default)).ReturnsAsync(true);
+        Assert.That((await _service.UploadAttachmentAsync(_campId, _parentId, admin, "file.pdf", content)).StatusCode, Is.EqualTo(403));
+        Assert.That((await _service.DeleteAttachmentAsync(_campId, Guid.NewGuid(), _parentId, admin)).StatusCode, Is.EqualTo(403));
+        _storage.VerifyNoOtherCalls();
+    }
+
+    [Test]
+    public async Task Delete_RemovesTheFileOnlyAfterTheRowIsDeleted()
+    {
+        var attachment = new CampParentInfoAttachment { Id = Guid.NewGuid(), CampId = _campId, StoragePath = "private/path" };
+        _camps.Setup(x => x.GetParentInfoAttachmentAsync(_campId, attachment.Id, default)).ReturnsAsync(attachment);
+        _camps.SetupSequence(x => x.SaveChangesAsync(default)).ThrowsAsync(new InvalidOperationException()).Returns(Task.CompletedTask);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.DeleteAttachmentAsync(_campId, attachment.Id, _ownerId, false));
+        _storage.VerifyNoOtherCalls();
+        Assert.That((await _service.DeleteAttachmentAsync(_campId, attachment.Id, _ownerId, false)).StatusCode, Is.EqualTo(204));
+        _camps.Verify(x => x.RemoveParentInfoAttachment(attachment), Times.Exactly(2));
+        _storage.Verify(x => x.DeleteFileAsync(attachment.StoragePath, CancellationToken.None), Times.Once);
     }
 
     [Test]

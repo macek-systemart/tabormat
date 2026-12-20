@@ -154,6 +154,8 @@
     private string UserRoleLabel => RolePending ? "" : Role switch
     {
         SidebarRole.Organizer => "Pořadatel",
+        SidebarRole.Leader => "Vedoucí",
+        SidebarRole.Viewer => "Náhled",
         SidebarRole.Parent => "Rodič",
         SidebarRole.Admin => "Administrátor",
         _ => ""
@@ -163,11 +165,13 @@
 
     private string HomeHref => NavigationItems.FirstOrDefault()?.Href ?? "/";
 
-    private List<NavItem> NavigationItems => Demo ? [.. RoleNavigationItems, new("Odeslaná pošta (ukázka)", "outgoing_mail", Tabormat.Frontend.Pages.Demo.DemoMail.Href)] : RoleNavigationItems;
+    private List<NavItem> NavigationItems => Demo && Role is not (SidebarRole.Leader or SidebarRole.Viewer)
+        ? [.. RoleNavigationItems, new("Odeslaná pošta (ukázka)", "outgoing_mail", Tabormat.Frontend.Pages.Demo.DemoMail.Href)] : RoleNavigationItems;
 
     private List<NavItem> RoleNavigationItems => Role switch
     {
         SidebarRole.Organizer => OrganizerNavigationItems(),
+        SidebarRole.Leader or SidebarRole.Viewer => [new(CampsLabel, "camping", "/organizer/camps", EventContextPending)],
         SidebarRole.Parent => ParentNavigationItems(),
         // The administration pages are switched off (no administrator is created), so the admin menu has only what is left.
         SidebarRole.Admin => new()
@@ -206,6 +210,7 @@
             // The AI assistant (D-108): the tab for connecting an AI application, next to the mail it works with.
             new("AI asistent", "smart_toy", "/ai-asistent"),
             new("Profil", "person", "/organizer/profile"),
+            new("Tým", "group", "/organizer/team"),
             new("Ochrana údajů", "privacy_tip", "/organizer/privacy-policy"),
             // How parents sign in besides the password (the Google project of the organization).
             new("Přihlášení rodičů", "key", "/organizer/sign-in"),
@@ -253,6 +258,8 @@
     public enum SidebarRole
     {
         Organizer,
+        Leader,
+        Viewer,
         Parent,
         Admin
     }

@@ -286,7 +286,7 @@
         {
             var target = state.Role switch
             {
-                "Organizer" => "/organizer/dashboard",
+                "Organizer" => Tabormat.Frontend.Auth.PostLoginRedirect.HomeFor(state.Role, state.TeamRole),
                 "Parent" => "/parent/camps",
                 "Admin" => "/ai-asistent",
                 _ => "/"

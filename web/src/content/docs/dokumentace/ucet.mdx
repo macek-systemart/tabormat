@@ -1,6 +1,6 @@
 ---
 title: Účet a přihlášení
-description: Registrace rodiče, přihlášení e-mailem, přes Google a přístupovým klíčem, účet bez hesla, zapomenuté heslo, změna hesla a smazání účtu.
+description: Registrace, profil rodiče, kam chodí zprávy a kopie, přihlášení přes Google a přístupovým klíčem, změna a obnova hesla i smazání účtu.
 obrazovky:
   - /auth/login
   - /auth/register
@@ -13,7 +13,9 @@ obrazovky:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
-Do Tabormatu se přihlašujete e-mailem a heslem. Rodič se může přihlásit i svým [účtem Google](#přihlaste-se-přes-google), pokud to pořadatel zapnul, a [přístupovým klíčem](#přihlaste-se-přístupovým-klíčem), který heslo nahradí. Rodič si účet založí sám. Účet pořadatele vznikne při [prvním spuštění](/dokumentace/prvni-spusteni/) a je jen jeden; pořadatel se přihlašuje jen e-mailem a heslem.
+Do Tabormatu se přihlašujete e-mailem a heslem. Rodič si účet založí sám. Může se přihlásit i svým [účtem Google](#přihlaste-se-přes-google), pokud to pořadatel zapnul, a [přístupovým klíčem](#přihlaste-se-přístupovým-klíčem), který heslo nahradí.
+
+Účet majitele organizace vznikne při [prvním spuštění](/dokumentace/prvni-spusteni/). Další členové [týmu](/dokumentace/poradatel/tym/) získají vlastní účet s rolí **Vedoucí** nebo **Náhled**, když [přijmou pozvánku](/dokumentace/poradatel/tym/#přijměte-pozvánku). Pořadatelé se přihlašují jen e-mailem a heslem. Jste-li zároveň rodič, potřebujete pro tým jinou e-mailovou adresu.
 
 <DemoScreenshot name="ucet-prihlaseni" alt="Přihlašovací stránka s vyplněným e-mailem a heslem a pod formulářem zvýrazněnými tlačítky Pokračovat přes Google a Přihlásit se přístupovým klíčem" />
 
@@ -40,6 +42,32 @@ Místo opisování můžete klepnout na odkaz v e-mailu. Kód se vyplní sám a 
 <DemoScreenshot name="ucet-odkaz" alt="Stránka Ověření e-mailu otevřená z odkazu: kód je už vyplněný, zvýrazněné je pole pro heslo" />
 
 Heslo si vymýšlet nemusíte: klepnete-li místo toho na **Pokračovat přes Google**, účet se založí rovnou, bez e-mailu s kódem a bez hesla.
+
+## Profil rodiče
+
+Po registraci si můžete doplnit jméno, příjmení, telefon, adresu a vztah k dítěti. Krok můžete přeskočit. I když už účet máte nebo se přihlašujete přes Google, profil kdykoli doplníte v nabídce **Heslo a účet**.
+
+Chcete-li údaje použít v [nových přihláškách](/dokumentace/rodic/prihlaska/), zapněte **Automaticky vyplnit jako zákonného zástupce**. Tabormat doplní jen prázdná, viditelná pole prvního zástupce. Druhého zástupce vyplníte sami. Úpravou profilu nezměníte dřívější přihlášky.
+
+<DemoScreenshot name="ucet-profil" alt="Profil rodiče s vyplněnými údaji a zapnutým automatickým vyplňováním prvního zákonného zástupce" />
+
+## Kam chodí e-maily
+
+Zprávy pořadatele a automatická upozornění chodí ve výchozím nastavení na **přihlašovací e-mail**. Je to také e-mail prvního zákonného zástupce. K nastavení či obnově hesla vám může přijít kód nebo odkaz, nikdy samotné heslo.
+
+Chcete-li běžné zprávy od pořadatele dostávat jinam, otevřete **Heslo a účet**:
+
+1. Znovu ověřte přístup ke svému účtu a zadejte jiný kontaktní e-mail. Vyberte schránku, do které smí přijít i přílohy zpráv.
+2. Opište kód doručený na novou adresu. Teprve po potvrzení na ni začnou chodit běžné zprávy pro vás i hromadné zprávy pořadatele.
+3. Chcete-li tutéž zprávu včetně příloh dostat do obou schránek, zapněte **Posílat kopie i na přihlašovací e-mail**. Bez jiné ověřené adresy vám zpráva přijde jen jednou.
+
+<DemoScreenshot name="ucet-kopie" alt="Ověřený kontaktní e-mail se zapnutou volbou Posílat kopie i na přihlašovací e-mail" />
+
+**Výzvy k doplnění včetně přehledu „Co chybí“, změny stavu přihlášky, nabídky míst, faktury a zprávy o zabezpečení účtu** chodí vždy jen na přihlašovací e-mail, i když jste kopie vypnuli.
+
+Odepíše-li vám pořadatel přímo ze schránky, odpověď přijde na adresu pro odpovědi (`Reply-To`) ve vaší zprávě, jinak na adresu, ze které jste psali. Kopie na přihlašovací e-mail se u takové odpovědi neposílá automaticky.
+
+Na [ukázce](/dokumentace/ukazka/) nezadávejte další skutečnou e-mailovou adresu.
 
 ## Přihlaste se přes Google
 
@@ -173,7 +201,7 @@ V nabídce účtu otevřete **Heslo a účet** a sjeďte na **Smazání účtu**
 
 - Máte-li přihlášku na akci, která ještě neskončila, nejdřív ji [zrušte](/dokumentace/rodic/moje-prihlasky/#zrušte-přihlášku).
 - Odeslané přihlášky a faktury zůstanou pořadateli. Chcete-li smazat i údaje z přihlášek, napište mu o to.
-- Propojení s Googlem a přístupové klíče se smažou s účtem.
+- S účtem se smaže váš profil, [profily dětí](/dokumentace/rodic/deti/) i jejich propojení s přihláškami, nastavení doručování zpráv, propojení s Googlem a přístupové klíče.
 
 <Aside type="note">
   Účet pořadatele v aplikaci smazat nejde.

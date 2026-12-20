@@ -174,7 +174,7 @@ else
     private void RedirectIfSignedIn()
     {
         if (AuthState.Value.IsAuthenticated)
-            Navigation.NavigateTo(PostLoginRedirect.TargetFor(AuthState.Value.Role, ReturnUrl), forceLoad: false);
+            Navigation.NavigateTo(PostLoginRedirect.TargetFor(AuthState.Value.Role, ReturnUrl, AuthState.Value.TeamRole), forceLoad: false);
     }
 
     private void OnValidationRequested(object? sender, ValidationRequestedEventArgs e)

@@ -48,13 +48,13 @@ public class EmailOutboxTests
     }
 
     /// <summary>The SMTP server of the test: takes every message, or refuses it all.</summary>
-    private sealed class FakeSender(bool accepts) : IEmailSender
+    private sealed class FakeSender(bool accepts, string? refusedAddress = null) : IEmailSender
     {
         public List<EmailMessage> Sent { get; } = [];
 
         public Task<EmailSendResult> SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
         {
-            if (!accepts)
+            if (!accepts || message.To == refusedAddress)
             {
                 throw new IOException("connection refused");
             }
@@ -235,6 +235,52 @@ public class EmailOutboxTests
             Assert.That(delivered.Attachments.Single().FileName, Is.EqualTo("pokyny.pdf"));
             Assert.That(delivered.Attachments.Single().Base64Content, Is.EqualTo(base64));
         }
+    }
+
+    [Test]
+    public async Task BulkEmail_FailedAccountCopy_RetriesOnlyThatDeliveryWithItsAttachment()
+    {
+        var organizer = await _factory.RegisterOrganizerAsync();
+        var parent = await _factory.RegisterParentAsync();
+        var campId = await _factory.SeedCampAsync(organizer);
+        var id = await _factory.SeedApprovedApplicationAsync(campId, parent);
+        var contact = Sessions.UniqueEmail("contact");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TabormatDbContext>();
+            db.ParentProfiles.Add(new ParentProfile { UserId = parent.UserId, ContactEmail = contact, CopyToAccount = true });
+            await db.SaveChangesAsync();
+        }
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("Pokyny"), "Subject" },
+            { new StringContent("V příloze posíláme pokyny."), "Body" },
+            { new StringContent(id.ToString()), "ApplicationIds" },
+            { new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new MediaTypeHeaderValue("application/pdf") } }, "attachments", "pokyny.pdf" },
+        };
+        var response = await organizer.Client.PostAsync($"/api/camps/{campId}/participants/bulk-email", form);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted), await response.Content.ReadAsStringAsync());
+        Assert.That((await response.Content.ReadFromJsonAsync<BulkEmailResponse>())!.RecipientCount, Is.EqualTo(1));
+        var first = new FakeSender(true, parent.Email);
+        await DispatchAsync(first);
+        var original = first.Sent.Single(m => m.To == contact);
+        Assert.That(await OutboxRowsToAsync(contact), Is.Empty);
+        var copy = (await OutboxRowsToAsync(parent.Email)).Single();
+        Assert.That(copy.Message.MessageId, Is.Not.EqualTo(original.MessageId));
+        Assert.That(copy.Attempts, Is.EqualTo(1));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TabormatDbContext>();
+            var row = await db.EmailOutboxMessages.SingleAsync(r => r.Id == copy.RowId);
+            row.NextAttemptAt = DateTime.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+        }
+        var retry = new FakeSender(true);
+        await DispatchAsync(retry);
+        Assert.That(retry.Sent.Any(m => m.To == contact), Is.False);
+        var delivered = retry.Sent.Single(m => m.To == parent.Email);
+        Assert.That(delivered.MessageId, Is.EqualTo(copy.Message.MessageId));
+        Assert.That(delivered.Attachments.Single().Base64Content, Is.EqualTo(original.Attachments.Single().Base64Content));
     }
 
     [Test]

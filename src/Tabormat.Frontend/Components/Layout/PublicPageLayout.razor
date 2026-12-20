@@ -71,7 +71,7 @@
 
     private string DashboardUrl => AuthState.Value.Role?.ToLowerInvariant() switch
     {
-        "organizer" => "/organizer/dashboard",
+        "organizer" => Tabormat.Frontend.Auth.PostLoginRedirect.HomeFor("Organizer", AuthState.Value.TeamRole),
         "parent" => "/parent/camps",
         "admin" => "/ai-asistent",
         _ => "/auth/login"

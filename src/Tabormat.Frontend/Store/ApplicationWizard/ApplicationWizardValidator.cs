@@ -50,7 +50,7 @@ public static class ApplicationWizardValidator
         {
             errors["DateOfBirth"] = "Datum narození je povinné";
         }
-        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) && state.DateOfBirth is { } dateOfBirth)
+        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildDateOfBirth) && ApplicationWizardFields.DateOfBirth(state, fields) is { } dateOfBirth)
         {
             if (dateOfBirth >= today)
             {
@@ -86,15 +86,33 @@ public static class ApplicationWizardValidator
         {
             errors["BirthNumber"] = "Rodné číslo je povinné pro české státní občanství";
         }
-        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) && !string.IsNullOrWhiteSpace(state.BirthNumber)
-            && BirthNumberError(state.BirthNumber) is { } birthNumberError)
+        else if (!fields.IsHidden(ApplicationFieldCatalog.ChildBirthNumber) && !string.IsNullOrWhiteSpace(state.BirthNumber))
         {
-            errors["BirthNumber"] = birthNumberError;
+            if (ApplicationFieldRules.IsCzech(ApplicationWizardFields.Nationality(state, fields)) && BirthNumberError(state.BirthNumber) is { } birthNumberError)
+            {
+                errors["BirthNumber"] = birthNumberError;
+            }
+            else if (state.BirthNumber.Trim().Length > 20)
+            {
+                errors["BirthNumber"] = "Rodné číslo může mít maximálně 20 znaků";
+            }
         }
 
-        if (missing.Contains(ApplicationFieldCatalog.ChildInsurance))
+        if (missing.Contains(ApplicationFieldCatalog.ChildInsurance) && state.HealthInsuranceCompanyOther is null)
         {
             errors["HealthInsuranceCompanyId"] = "Zdravotní pojišťovna je povinná";
+        }
+
+        if (!fields.IsHidden(ApplicationFieldCatalog.ChildInsurance) && state.HealthInsuranceCompanyOther is { } otherInsurance)
+        {
+            if (string.IsNullOrWhiteSpace(otherInsurance))
+            {
+                errors["HealthInsuranceCompanyOther"] = "Název pojišťovny je povinný";
+            }
+            else if (otherInsurance.Length > 100)
+            {
+                errors["HealthInsuranceCompanyOther"] = "Název pojišťovny může mít maximálně 100 znaků";
+            }
         }
 
         if (missing.Contains(ApplicationFieldCatalog.ChildHealthRestrictions))
@@ -121,21 +139,16 @@ public static class ApplicationWizardValidator
             _ => "Rodné číslo má neplatný formát"
         };
 
-    /// <summary>The date of birth encoded in a birth number; null when it has no valid date (shared rules, <see cref="BirthNumber"/>).</summary>
+    /// <summary>The date of birth encoded in a valid birth number, or null (shared rules, <see cref="BirthNumber"/>).</summary>
     public static DateOnly? DateOfBirthFromBirthNumber(string birthNumber)
-        => string.IsNullOrWhiteSpace(birthNumber) ? null : BirthNumber.DateOfBirth(birthNumber.Replace(" ", string.Empty));
+    {
+        var normalized = birthNumber.Replace(" ", string.Empty);
+        return BirthNumber.Check(normalized) == BirthNumberProblem.None ? BirthNumber.DateOfBirth(normalized) : null;
+    }
 
     /// <summary>The age in whole years on a day (the camp's start).</summary>
     public static int AgeAt(DateOnly dateOfBirth, DateOnly referenceDate)
-    {
-        var age = referenceDate.Year - dateOfBirth.Year;
-        if (referenceDate < dateOfBirth.AddYears(age))
-        {
-            age--;
-        }
-
-        return age;
-    }
+        => Age.At(dateOfBirth, referenceDate);
 
     /// <summary>Step „Zákonní zástupci“: the first guardian as the camp asks for them, the second one when the camp requires them or the parent added them.</summary>
     public static Dictionary<string, string> ValidateGuardians(ApplicationWizardState state, ApplicationFieldModes fields)

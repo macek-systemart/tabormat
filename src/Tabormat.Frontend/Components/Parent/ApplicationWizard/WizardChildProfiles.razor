@@ -1,0 +1,162 @@
+@implements IDisposable
+@using Fluxor
+@using Tabormat.Frontend.Store.ApplicationWizard
+@inject IState<ApplicationWizardState> WizardState
+@inject ITabormatApiClient ApiClient
+
+@if (State.Profile is not null)
+{
+    <div class="mb-4 space-y-2 bg-status-info-bg text-status-info-text p-4 rounded-lg" data-profile-selected tabindex="-1" @ref="_selected">
+        <p class="font-semibold">@(State.HasSavedChild && Wizard.Children.Profiles.Any(p => p.Id == State.Profile.ChildProfileId) ? "Koncept propojený s profilem dítěte" : "Údaje z profilu dítěte")</p>
+        @if (State.ImportedFields.Count > 0)
+        {
+            <p class="text-sm">Převzaté údaje: @Labels(State.ImportedFields). Změny platí jen pro tuto přihlášku.</p>
+        }
+        <button type="button" class="min-h-11 font-semibold underline" @onclick="() => _newApplication = true">Přihlásit jiné dítě</button>
+    </div>
+}
+else if (State.HasSavedChild || (State.DraftApplicationId is { } draft && (Wizard.Children.DraftsWithHandover.Contains(draft) || !ApplicationWizardProfile.CanChoose(State))))
+{
+    <button type="button" class="min-h-11 mb-4 text-link font-semibold hover:underline" @onclick="() => _newApplication = true">Přihlásit jiné dítě</button>
+}
+else if (Wizard.Children.Profiles.Count > 0 && ApplicationWizardProfile.CanChoose(State))
+{
+    <div class="mb-4 bg-bg-card rounded-xl border border-border p-4 space-y-3" data-profile-picker>
+        @if (!_manual)
+        {
+            <Select @ref="_picker" Label="Vybrat dítě" Placeholder="Vyberte uložený profil" Value="@_child?.Id.ToString()" ValueChanged="PreviewAsync" Options="Options" />
+            <button type="button" class="min-h-11 text-link font-semibold hover:underline" @onclick="ToggleManual">Vyplnit ručně</button>
+        }
+        else
+        {
+            <button type="button" @ref="_choose" class="min-h-11 text-link font-semibold hover:underline" @onclick="ToggleManual">Vybrat dítě</button>
+        }
+        @if (State.DraftApplicationId is not null)
+        {
+            <button type="button" class="min-h-11 px-3 text-link font-semibold hover:underline" @onclick="() => _newApplication = true">Nová přihláška bez údajů z konceptu</button>
+        }
+    </div>
+}
+
+<ConfirmDialog IsOpen="@(_child is not null)" Title="Vybrat dítě" ConfirmText="Použít profil" OnCancel="Close" OnConfirm="ApplyAsync"
+               KeepOpenOnConfirm="true" ConfirmDisabled="@(_busy || _preview is null || (State.HasFiles && !_filesConfirmed))">
+    <div class="space-y-4 text-sm text-text-primary">
+        <p class="font-semibold">@_child?.FirstName @_child?.LastName</p>
+        @if (_error is not null)
+        {
+            <Alert Variant="Alert.AlertVariant.Error" Message="@_error" />
+        }
+        @if (_busy)
+        {
+            <p role="status">Načítám údaje…</p>
+        }
+        @if (_preview is { } preview)
+        {
+            var answers = preview.Answers.Where(a => ApplicationWizardProfile.CanImportAnswer(State, a, Wizard.CustomFields)).ToList();
+            @if (answers.Count > 0)
+            {
+                <p>Z přihlášky na akci @preview.SourceCampName převezmeme také odpovědi: @string.Join(", ", answers.Select(a => a.CustomFieldLabel)). Můžete je upravit.</p>
+            }
+            @if (preview.AvailableSensitiveFields.Count > 0)
+            {
+                <Checkbox @bind-Checked="_sensitive" Multiline="true" Label="@($"Převzít z přihlášky na akci {preview.SourceCampName} také: {Labels(preview.AvailableSensitiveFields)}.")" />
+            }
+            @if (State.HasFiles)
+            {
+                <Checkbox @bind-Checked="_filesConfirmed" Required="true" Multiline="true" Label="Potvrzuji, že soubory v konceptu patří vybranému dítěti." />
+            }
+        }
+    </div>
+</ConfirmDialog>
+<ConfirmDialog IsOpen="_newApplication" Title="Nová přihláška pro jiné dítě?" ConfirmText="Začít novou přihlášku"
+               Message="Uložený koncept zůstane v sekci Moje přihlášky. Neuložené změny ztratíte. Údaje ani soubory se do nové přihlášky nepřenesou."
+               OnConfirm="StartNewAsync" OnCancel="() => _newApplication = false" />
+
+@code {
+    [Parameter, EditorRequired] public ApplicationWizardContext Wizard { get; set; } = null!;
+    [Parameter] public EventCallback<object> OnFieldChange { get; set; }
+    [Parameter] public EventCallback OnStartNew { get; set; }
+
+    private ApplicationWizardState State => WizardState.Value;
+    private List<Select.SelectOption> Options => Wizard.Children.Profiles.Select(p =>
+        new Select.SelectOption(p.Id.ToString(), $"{p.FirstName} {p.LastName} {p.DateOfBirth:dd.MM.yyyy}".Trim())).ToList();
+    private static string Labels(IEnumerable<string> keys) => string.Join(", ", keys.Select(k => ApplicationFieldCatalog.Find(k)?.Label));
+    private ChildProfileDto? _child;
+    private ChildPrefillResponse? _preview;
+    private string? _error;
+    private bool _manual, _sensitive, _filesConfirmed, _busy, _newApplication, _disposed;
+
+    public void Dispose() => _disposed = true;
+
+    private ElementReference _selected, _choose;
+    private Select? _picker;
+    private bool _restoreFocus;
+
+    private void ToggleManual()
+    {
+        _manual = !_manual;
+        _restoreFocus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_restoreFocus) return;
+        _restoreFocus = false;
+        if (State.Profile is not null) await _selected.FocusAsync();
+        else if (_manual) await _choose.FocusAsync();
+        else if (_picker is not null) await _picker.FocusAsync();
+    }
+
+    private async Task PreviewAsync(string? value)
+    {
+        Close();
+        if (!Guid.TryParse(value, out var id)) return;
+        _child = Wizard.Children.Profiles.Single(p => p.Id == id);
+        _busy = true;
+        try
+        {
+            var preview = await ApiClient.GetChildPrefillAsync(id, new ChildPrefillRequest { CampId = Wizard.Camp!.Id });
+            if (_child?.Id == id) _preview = preview;
+        }
+        catch (Exception ex) { _error = ApplicationWizardContext.FailureMessage(ex, "Nepodařilo se načíst údaje dítěte."); }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_child is not { } child || _preview is not { } preview || _busy) return;
+        var revision = Wizard.DraftRevision;
+        _busy = true;
+        try
+        {
+            if (_sensitive)
+            {
+                preview = await ApiClient.GetChildPrefillAsync(child.Id, new ChildPrefillRequest
+                {
+                    CampId = Wizard.Camp!.Id, IncludeSensitiveFromApplicationId = preview.SourceApplicationId
+                });
+            }
+            if (_disposed || revision != Wizard.DraftRevision || _child != child || !Wizard.Children.Profiles.Contains(child)) return;
+            await OnFieldChange.InvokeAsync(new ChooseChildProfileAction(child, preview, Wizard.Fields, Wizard.CustomFields, _filesConfirmed));
+            Close();
+            _restoreFocus = true;
+        }
+        catch (Exception ex) { _error = ApplicationWizardContext.FailureMessage(ex, "Nepodařilo se převzít údaje dítěte."); }
+        finally { _busy = false; }
+    }
+
+    private void Close()
+    {
+        _child = null;
+        _preview = null;
+        _sensitive = _filesConfirmed = false;
+        _error = null;
+    }
+
+    private async Task StartNewAsync()
+    {
+        _manual = _newApplication = false;
+        await OnStartNew.InvokeAsync();
+        _restoreFocus = true;
+    }
+}

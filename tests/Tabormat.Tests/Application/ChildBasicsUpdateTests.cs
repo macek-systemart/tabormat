@@ -41,7 +41,7 @@ public class ChildBasicsUpdateTests
         _applications = new Mock<IApplicationRepository>();
         _children = new Mock<IChildInfoRepository>();
         _service = new ChildInfoService(_applications.Object, _children.Object, new Mock<IHealthInsuranceCompanyRepository>().Object, new TextFieldValidator(),
-            new DateOfBirthValidator(clock), new BirthNumberValidator(), _changeLog, clock);
+            new DateOfBirthValidator(clock), new BirthNumberValidator(), _changeLog, Mock.Of<IChildProfileService>(), clock);
 
         var camp = TestEntities.Camp(Guid.NewGuid(), startDate: Now.AddMonths(3));
         camp.MinAge = 6;

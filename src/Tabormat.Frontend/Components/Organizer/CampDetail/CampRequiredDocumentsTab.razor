@@ -13,9 +13,12 @@
    uploads with the application (add, edit, delete). It loads them whenever it is shown. The dialogs follow the tab's
    list: they are fixed overlays and must not get the list's spacing. *@
 <div data-tab="documents" class="space-y-4">
-    <div class="pb-4">
-        <CampDocumentReviewQueue CampId="@CampId" OrganizerId="@OrganizerId" />
-    </div>
+    @if (!TeamMember)
+    {
+        <div class="pb-4">
+            <CampDocumentReviewQueue CampId="@CampId" OrganizerId="@OrganizerId" />
+        </div>
+    }
 
     @* Header with add button *@
     <div class="flex flex-wrap justify-between items-center gap-4">
@@ -44,7 +47,16 @@
                 <div class="mt-0.5 shrink-0 w-11 h-6 bg-gray-200 rounded-full peer peer-focus:ring-2 peer-focus:ring-primary peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-700 relative"></div>
                 <span>
                     <span class="block text-sm font-medium text-text-primary">Potvrzovat rodičům přijetí dokumentu e-mailem</span>
-                    <span class="block text-xs text-text-muted mt-0.5">Rodič dostane e-mail, když mu dorazí dokument ke kontrole (nahraje ho sám, nebo ho uložíte z e-mailu). Znění upravíte v Nastavení na záložce E-mailové šablony, šablona „Přijetí dokumentu“.</span>
+                    <span class="block text-xs text-text-muted mt-0.5">
+                        @if (TeamMember)
+                        {
+                            <text>Rodič dostane e-mail, když dorazí dokument ke kontrole.</text>
+                        }
+                        else
+                        {
+                            <text>Rodič dostane e-mail, když mu dorazí dokument ke kontrole (nahraje ho sám, nebo ho uložíte z e-mailu). Znění upravíte v Nastavení na záložce E-mailové šablony, šablona „Přijetí dokumentu“.</text>
+                        }
+                    </span>
                 </span>
             </label>
         </div>
@@ -314,6 +326,9 @@
                OnCancel="() => { _showDeleteConfirm = false; _deletingDocument = null; }" />
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     [Parameter]
     public Guid CampId { get; set; }
 

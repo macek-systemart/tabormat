@@ -35,6 +35,7 @@ public class AuthEffects
             var email = user.FindFirst(ClaimTypes.Email)?.Value;
             var role = user.FindFirst(ClaimTypes.Role)?.Value;
             var organizerIdClaim = user.FindFirst("organizerId")?.Value;
+            var teamRole = TabormatAuthStateProvider.TeamRoleOf(user);
             var fullName = user.FindFirst("fullName")?.Value;
 
             if (userIdClaim is null || !Guid.TryParse(userIdClaim, out var userId))
@@ -50,7 +51,9 @@ public class AuthEffects
                 var currentUser = await _apiClient.GetCurrentUserAsync();
                 if (currentUser is not null)
                 {
-                    fullName = currentUser.OrganizerName ?? fullName;
+                    teamRole = currentUser.TeamRole ?? teamRole;
+                    organizerId = currentUser.OrganizerId ?? organizerId;
+                    fullName = (teamRole is null ? currentUser.OrganizerName : currentUser.TeamMemberName) ?? fullName;
                     eventTypes = currentUser.EventTypes;
                 }
             }
@@ -70,7 +73,7 @@ public class AuthEffects
             }
 
             dispatcher.Dispatch(new SetUserAction(
-                userId, email ?? string.Empty, role ?? string.Empty, organizerId, fullName, eventTypes));
+                userId, email ?? string.Empty, role ?? string.Empty, organizerId, fullName, eventTypes, teamRole));
         }
         finally
         {
@@ -195,7 +198,8 @@ public class AuthEffects
             response.Role.ToString(),
             response.OrganizerId,
             response.FullName,
-            response.EventTypes));
+            response.EventTypes,
+            response.TeamRole));
     }
 
     [EffectMethod]

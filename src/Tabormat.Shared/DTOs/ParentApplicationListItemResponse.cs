@@ -5,6 +5,7 @@ namespace Tabormat.Shared.DTOs;
 public class ParentApplicationListItemResponse
 {
     public Guid ApplicationId { get; set; }
+    public long? DraftVersion { get; set; }
     public Guid CampId { get; set; }
     public string CampName { get; set; } = string.Empty;
 

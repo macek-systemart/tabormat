@@ -11,6 +11,7 @@ namespace Tabormat.Application.Services;
 
 public class CampService : ICampService
 {
+    private readonly TeamAccess? _team;
     private readonly ICampRepository _campRepository;
     private readonly IOrganizerRepository _organizerRepository;
     private readonly IRegistrationOpeningGuard _registrationOpeningGuard;
@@ -22,8 +23,9 @@ public class CampService : ICampService
     private readonly TimeProvider _timeProvider;
     private readonly IDemoMode _demo;
 
-    public CampService(ICampRepository campRepository, IOrganizerRepository organizerRepository, IRegistrationOpeningGuard registrationOpeningGuard, IApplicationRepository applicationRepository, IPdfGeneratorService pdfGeneratorService, IFileStorageService fileStorageService, IWaitlistService waitlistService, ICustomFieldRepository customFieldRepository, TimeProvider timeProvider, IDemoMode demo)
+    public CampService(ICampRepository campRepository, IOrganizerRepository organizerRepository, IRegistrationOpeningGuard registrationOpeningGuard, IApplicationRepository applicationRepository, IPdfGeneratorService pdfGeneratorService, IFileStorageService fileStorageService, IWaitlistService waitlistService, ICustomFieldRepository customFieldRepository, TimeProvider timeProvider, IDemoMode demo, TeamAccess? team = null)
     {
+        _team = team;
         _campRepository = campRepository;
         _organizerRepository = organizerRepository;
         _registrationOpeningGuard = registrationOpeningGuard;
@@ -61,6 +63,22 @@ public class CampService : ICampService
             search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy,
             await CatalogOrganizerIdAsync(cancellationToken), cancellationToken);
 
+        return (await CatalogResponseAsync(camps, totalCount, page, pageSize, cancellationToken), null, 200);
+    }
+
+    public async Task<PaginatedResponse<PublicCampListItemResponse>> GetParentCampsAsync(
+        Guid parentId, bool reserved, string? search, int? minAge, int? maxAge, DateTime? dateFrom, DateTime? dateTo,
+        string? location, int page, int pageSize, string sortBy, CancellationToken cancellationToken = default)
+    {
+        (page, pageSize) = Paging.Normalize(page, pageSize);
+        var (camps, totalCount) = await _campRepository.GetParentCampsAsync(
+            parentId, reserved, search, minAge, maxAge, dateFrom, dateTo, location, page, pageSize, sortBy, cancellationToken);
+        return await CatalogResponseAsync(camps, totalCount, page, pageSize, cancellationToken);
+    }
+
+    private async Task<PaginatedResponse<PublicCampListItemResponse>> CatalogResponseAsync(
+        List<Camp> camps, int totalCount, int page, int pageSize, CancellationToken cancellationToken)
+    {
         // Counts for all listed camps in two queries (the anonymous catalog used to run 1–2 queries per camp)
         var stats = await _campRepository.GetApplicationStatsAsync(camps.Select(c => c.Id).ToList(), cancellationToken);
 
@@ -77,7 +95,7 @@ public class CampService : ICampService
             TotalCount = totalCount
         };
 
-        return (response, null, 200);
+        return response;
     }
 
     public async Task<(PaginatedResponse<CampListItemResponse>? Response, string? Error, int StatusCode)> GetCampsByOrganizerIdAsync(
@@ -97,7 +115,7 @@ public class CampService : ICampService
             return (null, "Pořadatel nenalezen.", 404);
         }
 
-        var access = ResourceAccess.ForOrganizer(organizer, new Caller(userId, isAdmin), AccessIntent.Read);
+        var access = ResourceAccess.ForCampList(organizer, new Caller(userId, isAdmin, _team));
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -162,8 +180,9 @@ public class CampService : ICampService
             return (null, access.Error, access.StatusCode);
         }
 
-        // Find the organizer profile for this user
-        var organizer = await _organizerRepository.GetByUserIdAsync(userId, cancellationToken);
+        var organizer = _team is { Role: TeamRole.Leader } && _team.UserId == userId
+            ? await _organizerRepository.GetByIdAsync(_team.OrganizerId, cancellationToken)
+            : await _organizerRepository.GetByUserIdAsync(userId, cancellationToken);
         if (organizer is null)
         {
             return (null, "Uživatel nemá profil pořadatele.", 404);
@@ -287,7 +306,7 @@ public class CampService : ICampService
         }
 
         // Check ownership - Admin bypasses ownership check
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -397,7 +416,7 @@ public class CampService : ICampService
             return (null, "Akce nenalezena.", 404);
         }
 
-        var isOwner = userId.HasValue && camp.Organizer.UserId == userId.Value;
+        var canManage = userId.HasValue && !ResourceAccess.ForCampWork(camp, new Caller(userId.Value, isAdmin, _team), AccessIntent.Read).IsDenied;
 
         // Same count the application submit checks (submitted applications that still hold a place), so the detail
         // never says "open" for a camp the server would refuse (D-046).
@@ -408,8 +427,10 @@ public class CampService : ICampService
         var (hasCustomFields, hasRequiredDocuments) = await _campRepository.GetApplicationStepsAsync(campId, cancellationToken);
         var hasTransportOptions = await _campRepository.HasTransportOptionsAsync(campId, cancellationToken);
 
+        await _campRepository.LoadPhotosAsync(camp, cancellationToken);
         var response = new CampDetailResponse
         {
+            Media = CampPhotoService.Describe(camp),
             Id = camp.Id,
             Name = camp.Name,
             EventType = camp.EventType,
@@ -451,8 +472,7 @@ public class CampService : ICampService
             FreePlaces = camp.ShowCapacity ? Math.Max(0, camp.Capacity - occupiedPlaces) : null
         };
 
-        // Extended data only for owner or Admin
-        if (isOwner || isAdmin)
+        if (canManage || isAdmin)
         {
             response.TotalApplications = occupiedPlaces;
             response.PendingApplicationCount = await _applicationRepository.CountByCampIdAndStatusAsync(campId, ApplicationStatus.New, cancellationToken);
@@ -479,7 +499,7 @@ public class CampService : ICampService
         }
 
         // Check ownership - Admin bypasses ownership check
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -536,7 +556,7 @@ public class CampService : ICampService
         }
 
         // Check ownership - Admin bypasses ownership check
-        var access = ResourceAccess.ForCamp(camp, new Caller(userId, isAdmin), AccessIntent.Write);
+        var access = ResourceAccess.ForCampWork(camp, new Caller(userId, isAdmin, _team), AccessIntent.Write);
         if (access.IsDenied)
         {
             return (access.Error, access.StatusCode);
@@ -576,7 +596,7 @@ public class CampService : ICampService
         }
 
         byte[]? photoBytes = null;
-        if (!string.IsNullOrEmpty(camp.PhotoPath))
+        if (!string.IsNullOrEmpty(camp.PhotoPath) && CampPhotoService.BelongsToCamp(campId, camp.PhotoPath, poster: false))
         {
             var (fileBytes, _, _) = await _fileStorageService.GetFileAsync(camp.PhotoPath, cancellationToken);
             photoBytes = fileBytes;

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Tabormat.Frontend.Services;
 using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 
@@ -58,6 +59,11 @@ public class TabormatAuthStateProvider : AuthenticationStateProvider
             claims.Add(new Claim("organizerId", loginResponse.OrganizerId.Value.ToString()));
         }
 
+        if (loginResponse.TeamRole is { } teamRole)
+        {
+            claims.Add(new Claim("teamRole", teamRole.ToString()));
+        }
+
         if (!string.IsNullOrWhiteSpace(loginResponse.FullName))
         {
             claims.Add(new Claim("fullName", loginResponse.FullName));
@@ -107,6 +113,14 @@ public class TabormatAuthStateProvider : AuthenticationStateProvider
         await _localStorage.SetAsync(RefreshTokenKey, refreshToken);
     }
 
+    // A role unknown to this client must not open the owner's menu.
+    public static TeamRole? TeamRoleOf(ClaimsPrincipal user) => user.FindFirst("teamRole")?.Value switch
+    {
+        null => null,
+        nameof(TeamRole.Leader) => TeamRole.Leader,
+        _ => TeamRole.Viewer
+    };
+
     private static List<Claim>? ParseClaimsFromJwt(string token)
     {
         try
@@ -140,6 +154,9 @@ public class TabormatAuthStateProvider : AuthenticationStateProvider
             var organizerId = jwtToken.Claims.FirstOrDefault(c => c.Type == "organizerId");
             if (organizerId != null)
                 claims.Add(new Claim("organizerId", organizerId.Value));
+
+            if (jwtToken.Claims.FirstOrDefault(c => c.Type == "teamRole") is { } teamRole)
+                claims.Add(teamRole);
 
             // FullName custom claim
             var fullName = jwtToken.Claims.FirstOrDefault(c => c.Type == "fullName");

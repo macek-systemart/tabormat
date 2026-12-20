@@ -12,6 +12,7 @@ public record AuthState
     public string? Email { get; init; }
     public string? Role { get; init; }
     public Guid? OrganizerId { get; init; }
+    public TeamRole? TeamRole { get; init; }
     public string? FullName { get; init; }
 
     /// <summary>

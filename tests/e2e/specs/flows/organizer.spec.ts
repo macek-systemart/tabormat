@@ -173,6 +173,68 @@ test.describe('zásady ochrany osobních údajů pořadatele', () => {
 });
 
 test.describe('tábory', () => {
+  test('veřejná galerie: titulní fotka, výměna náhledu, plakát a odebrání poslední fotky', async ({ page, problems, request }) => {
+    const org = await api.seedOrganizerReadyToOpen(request);
+    const { campId } = await api.createCamp(request, org);
+    const edit = `/organizer/camps/${campId}/edit`;
+    const detail = `/parent/camps/${campId}`;
+    const png = { name: 'les.png', mimeType: 'image/png', buffer: api.tinyPng() };
+    const jpg = { name: 'vylet.jpg', mimeType: 'image/jpeg', buffer: api.exifJpeg() };
+    const photos = page.locator('[data-gallery-photo]');
+    const save = async () => {
+      await page.locator('[data-save-any-step]').click();
+      await expect(page).toHaveURL(new RegExp(`/organizer/camps/${campId}$`));
+      await waitForAppReady(page);
+    };
+    await openAsOrganizer(page, org, edit);
+    await page.locator('#camp-photos').setInputFiles([png, jpg]);
+    await expect(photos).toHaveCount(2);
+    await photos.last().getByRole('button', { name: 'Nastavit jako titulní' }).click();
+    await expect(photos.last().locator('[data-cover]')).toBeFocused();
+    await page.locator('#camp-poster').setInputFiles({ name: 'plakat.pdf', mimeType: 'application/pdf', buffer: api.minimalPdf('Akce') });
+    await expect(page.locator('[data-custom-poster]')).toContainText('plakat.pdf');
+    await save();
+    const saved = await (await api.call(request, 'GET', `/api/camps/${campId}`, { session: org })).json();
+    expect(saved.media.photos).toHaveLength(2);
+    expect(saved.media.photos[1].isCover).toBe(true);
+    await page.goto(edit);
+    await waitForAppReady(page);
+    await expect(photos).toHaveCount(2);
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(photos).toHaveCount(2);
+    await expect(photos.last().locator('[data-cover]')).toBeVisible();
+    await page.goto(detail);
+    await expect(page.locator('[data-gallery] img')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Zobrazit PDF' }).click();
+    await expect(page.locator('[data-public-poster] iframe')).toHaveAttribute('src', /^data:application\/pdf;base64,/);
+    await expect(page.getByRole('link', { name: 'Stáhnout plakát' })).toHaveAttribute('href', /download=true/);
+    await page.goto(edit);
+    await photos.last().locator('input[type=file]').setInputFiles(png);
+    await expect(photos.last().locator('img')).toHaveAttribute('src', /^data:image\/png/);
+    await page.locator('#camp-poster').setInputFiles(jpg);
+    await expect(page.locator('[data-custom-poster] img')).toBeVisible();
+    await save();
+    await page.goto(detail);
+    await expect(page.locator('[data-public-poster] img')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Zobrazit PDF' })).toHaveCount(0);
+    const served = await api.call(request, 'GET', `/api/camps/${campId}/photo`);
+    expect(served.headers()['content-type']).toContain('image/png');
+    await page.goto(edit);
+    await photos.last().getByRole('button', { name: 'Odebrat' }).click();
+    await expect(photos.first().locator('[data-cover]')).toBeVisible();
+    await expect(photos.first().locator('[data-cover]')).toBeFocused();
+    await photos.first().getByRole('button', { name: 'Odebrat' }).click();
+    await expect(page.locator('#camp-photos')).toBeFocused();
+    await page.getByRole('button', { name: 'Odebrat plakát' }).click();
+    await save();
+    const camp = await (await api.call(request, 'GET', `/api/camps/${campId}`)).json();
+    expect(camp.media.photos).toHaveLength(0);
+    expect(camp.photoUrl ?? null).toBeNull();
+    expect(camp.media.customPosterUrl ?? null).toBeNull();
+    problems.assertClean();
+  });
+
   test('nový tábor průvodcem s fotkou a podmínkami, otevření registrace a plakát v PDF', async ({ page, problems, request }) => {
     const org = await api.seedOrganizerReadyToOpen(request);
     const name = api.e2eName('Průvodce tábor');
@@ -193,8 +255,12 @@ test.describe('tábory', () => {
     await expect(page.getByText('Název tábora je povinný')).toBeVisible();
     await page.getByLabel(/^Název tábora/).fill(name);
     await page.getByLabel(/^Popis/).fill('Týden v přírodě: hry, táboráky a výlety. Vytvořeno e2e testem.');
-    await page.locator('input[type=file]').setInputFiles({ name: 'tabor.png', mimeType: 'image/png', buffer: api.tinyPng() });
-    await expect(page.getByAltText('Náhled')).toBeVisible();
+    await page.locator('#camp-photos').setInputFiles([
+      { name: 'tabor.png', mimeType: 'image/png', buffer: api.tinyPng() },
+      { name: 'vylet.jpg', mimeType: 'image/jpeg', buffer: api.exifJpeg() },
+    ]);
+    await expect(page.locator('[data-gallery-photo] img')).toHaveCount(2);
+    await expect(page.getByAltText('tabor.png')).toBeVisible();
     await page.getByLabel(/^Vyžadovat souhlas s podmínkami tábora/).check();
     await page.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
     await nextCampStep(page, 'Termíny a logistika');
@@ -230,6 +296,7 @@ test.describe('tábory', () => {
     // Uložená data odpovídají průvodci, fotka se nahrála a zobrazuje.
     const camp = await (await api.call(request, 'GET', `/api/camps/${campId}`, { session: org })).json();
     expect(camp).toMatchObject({ name, capacity: 30, price: 4500, location: 'Sázava, Středočeský kraj', minAge: 6, maxAge: 15, termsEnabled: true });
+    expect(camp.media.photos).toHaveLength(2);
     const photo = page.getByRole('img', { name });
     await expect(photo).toBeVisible();
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);

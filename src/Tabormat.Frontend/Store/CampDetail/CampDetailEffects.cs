@@ -1,5 +1,6 @@
 using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Services;
+using Tabormat.Frontend.Store.Auth;
 using Tabormat.Shared.DTOs;
 using Fluxor;
 
@@ -10,15 +11,18 @@ public class CampDetailEffects
     private readonly ITabormatApiClient _apiClient;
     private readonly INotificationService _notificationService;
     private readonly IApiErrorHandler _apiErrorHandler;
+    private readonly IState<AuthState> _authState;
 
     public CampDetailEffects(
         ITabormatApiClient apiClient,
         INotificationService notificationService,
-        IApiErrorHandler apiErrorHandler)
+        IApiErrorHandler apiErrorHandler,
+        IState<AuthState> authState)
     {
         _apiClient = apiClient;
         _notificationService = notificationService;
         _apiErrorHandler = apiErrorHandler;
+        _authState = authState;
     }
 
     [EffectMethod]
@@ -42,6 +46,9 @@ public class CampDetailEffects
     // What still blocks opening the registration (B-027), next to the toggle.
     private async Task LoadReadinessAsync(Guid campId, IDispatcher dispatcher)
     {
+        if (_authState.Value.TeamRole is not null)
+            return;
+
         try
         {
             var readiness = await _apiClient.GetRegistrationReadinessAsync(campId);
@@ -92,7 +99,7 @@ public class CampDetailEffects
             // A refused opening (400) lists every condition that is not met next to the toggle instead of one toast with
             // the first of them (B-027). When none is unmet any more (another request took the last free camp in the
             // meantime) or the failure is another one, the server's message is the toast.
-            if (action.IsOpen && ex is ApiException { StatusCode: 400 }
+            if (_authState.Value.TeamRole is null && action.IsOpen && ex is ApiException { StatusCode: 400 }
                 && await TryLoadUnmetReadinessAsync(action.CampId) is { } readiness)
             {
                 dispatcher.Dispatch(new ToggleCampRegistrationFailureAction(message, action.CampId, readiness));

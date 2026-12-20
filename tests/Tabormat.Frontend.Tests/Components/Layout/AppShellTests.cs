@@ -1,5 +1,6 @@
 using Bunit;
 using NUnit.Framework;
+using Tabormat.Frontend.Auth;
 using Tabormat.Frontend.Components.Layout;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.Auth;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using AngleSharp.Dom;
 using Tabormat.Frontend.Tests.TestDoubles;
+using AppPages = Tabormat.Frontend.Pages;
 
 namespace Tabormat.Frontend.Tests.Components.Layout;
 
@@ -136,6 +138,80 @@ public class AppShellTests
 
         var paragraph = cut.Find("p");
         Assert.That(paragraph.TextContent, Is.EqualTo("Test body content"));
+    }
+
+    [TestCase(TeamRole.Leader, "Vedoucí")]
+    [TestCase(TeamRole.Viewer, "Náhled")]
+    public void TeamMember_HasOnlyCampsAndPassword_AndNeverAsksForMail(TeamRole role, string label)
+    {
+        _fakeAuthState.SetState(_fakeAuthState.Value with { OrganizerId = Guid.NewGuid(), TeamRole = role });
+        var cut = RenderAppShellWithDefaultSidebar();
+
+        cut.Find("header button[aria-haspopup]").Click();
+
+        Assert.That(cut.Find("[data-user-role]").TextContent, Is.EqualTo(label));
+        Assert.That(cut.Find("[data-sidebar-logo]").GetAttribute("href"), Is.EqualTo("/organizer/camps"));
+        Assert.That(cut.FindAll("nav a").Select(a => a.GetAttribute("href")), Is.EqualTo(new[] { "/organizer/camps" }));
+        Assert.That(cut.FindAll("a[role='menuitem']").Select(a => a.GetAttribute("href")), Is.EqualTo(new[] { "/auth/change-password" }));
+        Assert.That(_fakeDispatcher.Actions.OfType<InboxUnreadCountRequestedAction>(), Is.Empty);
+    }
+
+    [TestCase(typeof(AppPages.Parent.CampDetail), true, true)]
+    [TestCase(typeof(AppPages.Organizer.CampList), true, true)]
+    [TestCase(typeof(AppPages.Auth.ChangePassword), true, true)]
+    [TestCase(typeof(AppPages.Organizer.CampDetail), true, false)]
+    [TestCase(typeof(AppPages.Organizer.CampCreate), true, false)]
+    [TestCase(typeof(AppPages.Organizer.CampEdit), true, false)]
+    [TestCase(typeof(AppPages.Organizer.CustomFieldBuilder), true, false)]
+    [TestCase(typeof(AppPages.Organizer.ApplicationDetail), true, false)]
+    [TestCase(typeof(AppPages.Organizer.Dashboard), false, false)]
+    [TestCase(typeof(AppPages.Organizer.InvoiceManagement), false, false)]
+    [TestCase(typeof(AppPages.Organizer.EmailTemplateEditor), false, false)]
+    [TestCase(typeof(AppPages.Organizer.ApplicationList), false, false)]
+    [TestCase(typeof(AppPages.Organizer.Backups), false, false)]
+    [TestCase(typeof(AppPages.Organizer.Inbox), false, false)]
+    [TestCase(typeof(AppPages.Ai.ConnectAi), false, false)]
+    public void DirectVisit_DoesNotMountForbiddenPages(Type page, bool leader, bool viewer)
+    {
+        _fakeAuthState.SetState(_fakeAuthState.Value with { TeamRole = TeamRole.Leader });
+        var cut = _ctx.Render<TeamRouteGuard>(p => p.Add(x => x.PageType, page).AddChildContent("<p data-page-body></p>"));
+        Assert.That(cut.FindAll("[data-page-body]").Any(), Is.EqualTo(leader));
+
+        _fakeAuthState.SetState(_fakeAuthState.Value with { TeamRole = TeamRole.Viewer });
+        cut.Render();
+        Assert.That(cut.FindAll("[data-page-body]").Any(), Is.EqualTo(viewer));
+        if (!viewer)
+            Assert.That(cut.Find("[data-access-denied] a").GetAttribute("href"), Is.EqualTo("/organizer/camps"));
+    }
+
+    [Test]
+    public void DirectVisit_WaitsForMembershipBeforeShowingThePage()
+    {
+        _fakeAuthState.SetState(new AuthState());
+        var cut = _ctx.Render<TeamRouteGuard>(p => p.Add(x => x.PageType, typeof(AppPages.Organizer.Dashboard)).AddChildContent("<p data-dashboard></p>"));
+        Assert.That(cut.FindAll("[data-dashboard]"), Is.Empty);
+
+        _fakeAuthState.SetState(new AuthState { IsStoreInitialized = true, Role = "Organizer", TeamRole = TeamRole.Leader });
+        Assert.That(cut.FindAll("[data-access-denied]"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("[data-dashboard]"), Is.Empty);
+    }
+
+    [Test]
+    public void ReturningToCampsFromAccessDenied_NeverMountsThePreviousBody()
+    {
+        _fakeAuthState.SetState(_fakeAuthState.Value with { TeamRole = TeamRole.Viewer });
+        var deniedRenders = 0;
+        void Page(ComponentParameterCollectionBuilder<TeamRouteGuard> p, Type page, RenderFragment content)
+        {
+            p.Add(x => x.PageType, page)
+                .AddChildContent<LayoutView>(layout => layout.Add(x => x.Layout, typeof(AppShell)).AddChildContent(content));
+        }
+
+        var cut = _ctx.Render<TeamRouteGuard>(p => Page(p, typeof(AppPages.Organizer.Inbox), _ => deniedRenders++));
+        Assert.That(cut.FindAll("[data-access-denied]"), Has.Count.EqualTo(1));
+        cut.Render(p => Page(p, typeof(AppPages.Organizer.CampList), b => b.AddMarkupContent(0, "<p data-camps></p>")));
+        Assert.That(cut.FindAll("[data-camps]"), Has.Count.EqualTo(1));
+        Assert.That(deniedRenders, Is.Zero);
     }
 
     [Test]
@@ -485,6 +561,7 @@ public class AppShellTests
     [TestCase("/organizer/api", "REST API")]
     [TestCase("/organizer/sign-in", "Přihlášení rodičů")]
     [TestCase("/organizer/inbox/3f2504e0-4f89-11d3-9a0c-0305e82c3301", "Detail zprávy")]
+    [TestCase("/auth/change-password#profile-title", "Změna hesla")]
     [TestCase("/parent/children", "Moje děti")]
     [TestCase("/parent/applications", "Moje přihlášky")]
     [TestCase("/organizer/applications", "Přihlášky")]
@@ -556,6 +633,7 @@ public class AppShellTests
         Assert.That(_ctx.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"), Is.EqualTo(1));
         // B-074: the covered header button is not a second "Zavřít menu" for the keyboard and screen readers.
         Assert.That(cut.Find("header button").HasAttribute("inert"), Is.True);
+        Assert.That(cut.Find("main").HasAttribute("inert"), Is.True);
     }
 
     [Test]
@@ -576,6 +654,7 @@ public class AppShellTests
 
         Assert.That(cut.Find("aside").ClassList, Does.Contain("hidden"));
         Assert.That(cut.FindAll("[data-sidebar-overlay]"), Is.Empty);
+        Assert.That(cut.Find("main").HasAttribute("inert"), Is.False);
         Assert.That(_ctx.JSInterop.Invocations.Count(i => i.Identifier == "Blazor._internal.domWrapper.focus"), Is.EqualTo(2));
     }
 

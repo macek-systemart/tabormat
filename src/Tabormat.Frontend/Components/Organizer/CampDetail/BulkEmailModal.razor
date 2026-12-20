@@ -70,7 +70,7 @@
             </div>
 
             @* Body *@
-            @if (OrganizerId != Guid.Empty)
+            @if (!TeamMember && OrganizerId != Guid.Empty)
             {
                 <ReplySnippetPicker OrganizerId="OrganizerId" Raw="true" OnInsert="InsertSnippet" />
             }
@@ -88,7 +88,7 @@
                 <p class="text-xs text-text-muted text-right">@((_body?.Length ?? 0)) / 5000</p>
                 <p class="text-xs text-text-muted" data-bulk-email-text-hint="true">Text bude automaticky vložen do HTML šablony s brandingem a podpisem.</p>
                 <p class="text-xs text-text-muted" data-bulk-email-variables-hint="true">
-                    Proměnné se každému rodiči doplní z jeho přihlášky: @string.Join(", ", ReplyVariables.Names.Select(n => "{{" + n + "}}")).
+                    Proměnné se každému rodiči doplní z jeho přihlášky: @string.Join(", ", AvailableVariables.Select(n => "{{" + n + "}}")).
                 </p>
                 @if (_unknownVariables.Count > 0)
                 {
@@ -98,7 +98,14 @@
                 }
             </div>
 
-            <BulkEmailPreview CampId="CampId" ApplicationIds="SelectedIds" Subject="@_subject" Body="@_body" />
+            @if (UsesRestrictedVariable)
+            {
+                <p class="text-sm text-status-error-text" role="alert">Proměnná {{missingItems}} zahrnuje i platby. Před odesláním ji odstraňte.</p>
+            }
+            else
+            {
+                <BulkEmailPreview CampId="CampId" ApplicationIds="SelectedIds" Subject="@_subject" Body="@_body" />
+            }
 
             @* Attachments *@
             <div class="space-y-2" data-bulk-email-attachments="true">
@@ -154,7 +161,7 @@
             </button>
             <button type="button"
                     class="@DialogButton.Primary"
-                    disabled="@_sending"
+                    disabled="@(_sending || UsesRestrictedVariable)"
                     data-bulk-email-submit="true"
                     @onclick="Submit">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
@@ -165,6 +172,9 @@
 </div>
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     [Parameter]
     public Guid CampId { get; set; }
 
@@ -205,6 +215,10 @@
     /// <summary>The e-mail went out (the toast is already shown).</summary>
     [Parameter]
     public EventCallback OnSent { get; set; }
+
+    private IEnumerable<string> AvailableVariables => ReplyVariables.Names.Where(name => !TeamMember || name != ReplyVariables.MissingItems);
+    private bool UsesRestrictedVariable => TeamMember && (ReplyVariables.Used(_subject).Contains(ReplyVariables.MissingItems)
+        || ReplyVariables.Used(_body).Contains(ReplyVariables.MissingItems));
 
     private string? _subject;
     private string? _body;

@@ -6,7 +6,7 @@ import { expect, test } from '../../support/fixtures';
 import { expectOrganizerSender, waitForMail } from '../../support/mailpit';
 import { seriousA11yViolations } from '../../support/quality';
 import { waitForAppReady } from '../../support/ready';
-import { toast } from '../../support/ui';
+import { captureDownload, toast } from '../../support/ui';
 import { checkAllConsents, fillChild, fillGuardian, next, submitWizard } from '../../support/wizard';
 
 // Rodič přes UI: katalog → detail tábora → průvodce přihláškou (dítě, zástupci, vlastní pole, souhlasy, dokumenty,
@@ -109,9 +109,13 @@ test.describe('přihláška dítěte', () => {
     await next(page);
     await expect(page.getByText(`Dokument „${camp.requiredDocument.name}“ je povinný pro odeslání přihlášky.`)).toBeVisible();
     await expect(page.getByText(`Dokument „${camp.secondDocument.name}“ je povinný pro odeslání přihlášky.`)).toHaveCount(0);
-    await page
-      .locator(`article[data-required-document-id="${camp.requiredDocument.id}"] input[type=file]`)
-      .setInputFiles({ name: 'bezinfekcnost.pdf', mimeType: 'application/pdf', buffer: api.minimalPdf('Bezinfekcnost') });
+    const camera = page.getByLabel(`Vyfotit dokument: ${camp.requiredDocument.name}`, { exact: true });
+    await expect(camera).toHaveAttribute('capture', 'environment');
+    await expect(camera).toHaveAttribute('accept', 'image/*');
+    const picker = page.getByLabel(`Vybrat soubor: ${camp.requiredDocument.name}`, { exact: true });
+    await expect(picker).not.toHaveAttribute('capture');
+    await expect(picker).toHaveAttribute('accept', /\.pdf/);
+    await picker.setInputFiles({ name: 'bezinfekcnost.pdf', mimeType: 'application/pdf', buffer: api.minimalPdf('Bezinfekcnost') });
     await expect(page.locator(`[data-uploaded-document="${camp.requiredDocument.id}"]`)).toContainText('bezinfekcnost.pdf');
     // B-147: v průvodci bez toastu (přežil až do Kontroly); nahrání ohlásí stavová oblast kroku.
     await expect(page.locator('[data-upload-announcement]')).toHaveText(`Dokument „${camp.requiredDocument.name}“ je nahraný: bezinfekcnost.pdf.`);
@@ -150,9 +154,11 @@ test.describe('přihláška dítěte', () => {
     await page.getByRole('tablist', { name: 'Záložky' }).getByRole('tab', { name: /Dokumenty/ }).click();
     const second = page.locator(`[data-tab-content="documents"] article[data-required-document-id="${camp.secondDocument.id}"]`);
     await expect(second.locator('[data-doc-not-uploaded]')).toBeVisible();
-    await page
-      .locator(`[data-upload-required-document-id="${camp.secondDocument.id}"] input[type=file]`)
-      .setInputFiles({ name: 'karticka.png', mimeType: 'image/png', buffer: api.tinyPng() });
+    // Playwright supplies the image; which native app opens is a decision of the phone.
+    const photograph = second.getByLabel(`Vyfotit dokument: ${camp.secondDocument.name}`, { exact: true });
+    await expect(photograph).toHaveAttribute('capture', 'environment');
+    await expect(second.getByLabel(`Vybrat soubor: ${camp.secondDocument.name}`, { exact: true })).not.toHaveAttribute('capture');
+    await photograph.setInputFiles({ name: 'karticka.png', mimeType: 'image/png', buffer: api.tinyPng() });
     await expect(second.locator('[data-doc-uploaded]')).toBeVisible();
     await expect(toast(page, 'Dokument byl úspěšně nahrán.')).toBeVisible();
     const docs = await (await api.call(request, 'GET', `/api/applications/${applicationId}/documents`, { session: parent })).json();
@@ -264,6 +270,29 @@ test.describe('přihláška dítěte', () => {
     expect(byId[fields.select.id].stringValue).toBe('vege');
     expect([...byId[fields.multi.id].multiSelectValues].sort()).toEqual(['priroda', 'sport']);
     expect(byId[fields.checkbox.id].boolValue).toBe(true);
+    problems.assertClean();
+  });
+
+  test('rodič vidí uložené odpovědi a stáhne si vyplněnou přihlášku jako PDF', async ({ page, problems, request }) => {
+    const camp = await seedParentCamp(request);
+    const { parent, child, applicationId } = await api.seedSubmittedApplication(request, camp);
+    await useSession(page, parent);
+    await page.goto(`/parent/applications/${applicationId}`);
+    await waitForAppReady(page);
+    await page.getByRole('tab', { name: 'Vyplněná přihláška' }).click();
+    const form = page.locator('[data-tab-content="form"]');
+    await expect(form.getByText('aktuálně uložené údaje', { exact: false })).toBeVisible();
+    await expect(form.getByText(`${child.firstName} ${child.lastName}`, { exact: true })).toBeVisible();
+    await expect(form.getByText(camp.tshirtField.label, { exact: true })).toBeVisible();
+    await expect(form.getByText('M', { exact: true })).toBeVisible();
+    await expect(form.getByText(camp.requiredDocument.name, { exact: true })).toBeVisible();
+    await expect(form.getByText('Čeká na kontrolu', { exact: true })).toBeVisible();
+    await expect(form.getByText('Nenahráno', { exact: true })).toBeVisible();
+    const file = await captureDownload(page, `/applications/${applicationId}/parent-form/pdf`,
+      () => form.getByRole('button', { name: 'Stáhnout PDF' }).click());
+    expect(file.contentType).toContain('application/pdf');
+    expect(file.body.subarray(0, 4).toString()).toBe('%PDF');
+    expect(file.download?.suggestedFilename()).toBe('prihlaska.pdf');
     problems.assertClean();
   });
 

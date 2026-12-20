@@ -36,6 +36,10 @@ public sealed class FormRequestBodyTransformer : IOpenApiOperationTransformer
             {
                 foreach (var (name, property) in member.Properties ?? new Dictionary<string, IOpenApiSchema>())
                 {
+                    // ApiExplorer drops the null type on optional form values. NSwag then throws instead of omitting the field.
+                    if (property is OpenApiSchema value && context.Description.ActionDescriptor.Parameters.Any(p =>
+                            p.Name == name && Nullable.GetUnderlyingType(p.ParameterType) is not null))
+                        value.Type |= JsonSchemaType.Null;
                     merged.Properties[name] = property;
                 }
 

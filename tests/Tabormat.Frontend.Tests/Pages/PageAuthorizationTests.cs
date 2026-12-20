@@ -27,6 +27,7 @@ public class PageAuthorizationTests
         // The backups of the instance: only its owner; the admin never downloads the data of the organizer.
         [typeof(OrganizerPages.Backups)] = "Organizer",
         // The keys of the REST API belong to the organizer who made them; the admin has none.
+        [typeof(OrganizerPages.Team)] = "Organizer",
         [typeof(OrganizerPages.ApiKeys)] = "Organizer",
         // How parents sign in: the Google client of the instance, set by its organizer; the admin is refused by the API.
         [typeof(OrganizerPages.SignInSettings)] = "Organizer",
@@ -52,7 +53,7 @@ public class PageAuthorizationTests
         [typeof(ParentPages.ApplicationDetail)] = "Admin,Parent",
         [typeof(ParentPages.CampCatalog)] = "Admin,Parent",
         [typeof(ParentPages.MyApplications)] = "Admin,Parent",
-        [typeof(ParentPages.MyChildren)] = "Admin,Parent",
+        [typeof(ParentPages.MyChildren)] = "Parent",
 
         [typeof(AuthPages.ChangePassword)] = AnySignedInUser,
         // The consent page of the AI connection (D-108): any signed-in user connects an application to their own account.
@@ -66,6 +67,7 @@ public class PageAuthorizationTests
         // The wizard and the public camp detail are reached from a shared link before the parent signs in.
         [typeof(ParentPages.ApplicationWizard)] = Public,
         [typeof(ParentPages.CampDetail)] = Public,
+        [typeof(AuthPages.AcceptInvitation)] = Public,
         [typeof(AuthPages.ForgotPassword)] = Public,
         [typeof(AuthPages.Login)] = Public,
         [typeof(AuthPages.Register)] = Public,

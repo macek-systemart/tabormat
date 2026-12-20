@@ -12,6 +12,7 @@ namespace Tabormat.Application.Services;
 
 public class ApplicationDocumentService : IApplicationDocumentService
 {
+    private readonly TeamAccess? _team;
     private readonly IApplicationRepository _applicationRepository;
     private readonly ICampRepository _campRepository;
     private readonly ICampRequiredDocumentRepository _requiredDocumentRepository;
@@ -37,8 +38,10 @@ public class ApplicationDocumentService : IApplicationDocumentService
         IApplicationEmailLogRepository applicationEmailLogRepository,
         IOrganizerMailIdentityService mailIdentityService,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        TeamAccess? team = null)
     {
+        _team = team;
         _applicationRepository = applicationRepository;
         _campRepository = campRepository;
         _requiredDocumentRepository = requiredDocumentRepository;
@@ -64,7 +67,9 @@ public class ApplicationDocumentService : IApplicationDocumentService
         long fileSizeBytes,
         bool isAdmin = false,
         DateTime? issuedOn = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? draftProfileId = null,
+        bool draftOnly = false)
     {
         // Check application exists and load camp (with the organizer: the e-mail about the received document is sent in his name)
         var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
@@ -80,6 +85,8 @@ public class ApplicationDocumentService : IApplicationDocumentService
             return (null, access.Error, access.StatusCode);
         }
 
+        if (application.DraftProfileId != draftProfileId || (draftOnly && application.SubmittedAt is not null))
+            return (null, ResourceAccess.DraftChanged, 409);
         return await StoreAndConfirmAsync(application, requiredDocumentId, fileName, fileStream, fileSizeBytes, issuedOn, reusedFromDocumentId: null, cancellationToken);
     }
 
@@ -102,6 +109,8 @@ public class ApplicationDocumentService : IApplicationDocumentService
         {
             return await _unitOfWork.ExecuteInTransactionAsync<(UploadApplicationDocumentResponse? Response, string? Error, int StatusCode)>(async ct =>
             {
+                // Participate in the draft's xmin check if another tab chooses a profile during the upload.
+                if (application.SubmittedAt is null) application.UpdatedAt = UtcNow;
                 var (document, error, statusCode) = await StoreDocumentAsync(
                     application, requiredDocumentId, fileName, fileStream, fileSizeBytes, uploadedByUserId: null, issuedOn, reusedFromDocumentId, ct);
                 if (document is null)
@@ -152,7 +161,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
                 }
 
                 // A draft of a parent does not exist for the organizer (404); the admin never writes in the name of a parent (D-050).
-                var access = ResourceAccess.ForApplicationAsOrganizer(application, new Caller(organizerUserId, isAdmin), AccessIntent.Write,
+                var access = ResourceAccess.ForApplicationAsOrganizer(application, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write,
                     "Nemáte oprávnění nahrávat dokumenty pro tuto přihlášku.");
                 if (access.IsDenied)
                 {
@@ -281,7 +290,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
             return ("Dokument nepatří k této přihlášce.", 404);
         }
 
-        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(organizerUserId, isAdmin), AccessIntent.Write,
+        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write,
             "Nemáte oprávnění odebírat dokumenty této přihlášky.", "Dokument nenalezen.");
         if (access.IsDenied)
         {
@@ -549,6 +558,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
             return ("Dokument odeslané přihlášky nelze odebrat.", 409);
         }
 
+        document.Application.UpdatedAt = UtcNow;
         _applicationDocumentRepository.Remove(document);
         await _applicationDocumentRepository.SaveChangesAsync(cancellationToken);
 
@@ -610,7 +620,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
 
         // Authorization: check organizer ownership or admin bypass
         // Neodeslaný draft pořadateli neexistuje ani pro kontrolu dokumentů (jen admin)
-        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(reviewerUserId, isAdmin), AccessIntent.Write, "Nemáte oprávnění kontrolovat dokumenty pro tuto přihlášku.");
+        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(reviewerUserId, isAdmin, _team), AccessIntent.Write, "Nemáte oprávnění kontrolovat dokumenty pro tuto přihlášku.");
         if (access.IsDenied)
         {
             return (null, access.Error, access.StatusCode);
@@ -769,7 +779,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
         }
 
         // Neodeslaný draft pořadateli neexistuje; admin do dokumentů nezapisuje (D-050)
-        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(organizerUserId, isAdmin), AccessIntent.Write,
+        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write,
             "Nemáte oprávnění měnit dokumenty této přihlášky.");
         if (access.IsDenied)
         {
@@ -819,7 +829,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
         }
 
         // A draft does not exist for the organizer; the admin does not write to documents (D-050)
-        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(organizerUserId, isAdmin), AccessIntent.Write,
+        var access = ResourceAccess.ForApplicationAsOrganizer(document.Application, new Caller(organizerUserId, isAdmin, _team), AccessIntent.Write,
             "Nemáte oprávnění měnit dokumenty této přihlášky.");
         if (access.IsDenied)
         {
@@ -891,7 +901,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
 
         // Documents are read with the caller's role: a Parent account as the parent, an Organizer account as the organizer.
         // Neodeslaný draft vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin),
+        var access = ResourceAccess.ForApplicationRead(application, new Caller(userId, isAdmin, _team),
             "Nemáte oprávnění zobrazit dokumenty pro tuto přihlášku.", actingRole: userRole);
         if (access.IsDenied)
         {
@@ -1035,7 +1045,9 @@ public class ApplicationDocumentService : IApplicationDocumentService
         Guid requiredDocumentId,
         Guid sourceDocumentId,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? draftProfileId = null,
+        bool draftOnly = false)
     {
         var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
         if (application is null)
@@ -1049,6 +1061,8 @@ public class ApplicationDocumentService : IApplicationDocumentService
             return (null, access.Error, access.StatusCode);
         }
 
+        if (application.DraftProfileId != draftProfileId || (draftOnly && application.SubmittedAt is not null))
+            return (null, ResourceAccess.DraftChanged, 409);
         var target = await _requiredDocumentRepository.GetByIdAsync(requiredDocumentId, cancellationToken);
         if (target is null || target.CampId != application.CampId)
         {
@@ -1126,7 +1140,7 @@ public class ApplicationDocumentService : IApplicationDocumentService
 
         // Authorization check: parent owner, organizer owner, or admin, each with the caller's role (as for the list)
         // Dokument neodeslaného draftu vidí jen rodič (a admin); pořadateli neexistuje
-        var access = ResourceAccess.ForApplicationRead(document.Application, new Caller(userId, isAdmin),
+        var access = ResourceAccess.ForApplicationRead(document.Application, new Caller(userId, isAdmin, _team),
             "Nemáte oprávnění stáhnout tento dokument.", "Dokument nenalezen.", actingRole: userRole);
         if (access.IsDenied)
         {

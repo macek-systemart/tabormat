@@ -40,6 +40,7 @@ public class CampParticipantsController : ControllerBase
         _proposals = proposals;
     }
 
+    [AllowTeam]
     [HttpGet("{campId}/participants")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Přihlášky akce s filtrem a stránkováním")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -241,6 +242,7 @@ public class CampParticipantsController : ControllerBase
         return File(zipData, "application/zip", "prihlasky.zip");
     }
 
+    [AllowTeam]
     [HttpPost("{campId}/participants/bulk-status")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Změnit stav více přihlášek")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -277,6 +279,7 @@ public class CampParticipantsController : ControllerBase
         return Ok(response);
     }
 
+    [AllowTeam]
     [HttpPost("{campId}/participants/bulk-email")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat hromadný e-mail rodičům")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -351,6 +354,7 @@ public class CampParticipantsController : ControllerBase
         proposalId is { } id ? _proposals.ReleaseBulkEmailDraftAsync(id, CancellationToken.None) : Task.CompletedTask;
 
     /// <summary>The applications of the event among the selected ones, as the form of the bulk e-mail offers them for the preview, and how many e-mails they make (D-126); sends nothing.</summary>
+    [AllowTeam]
     [HttpPost("{campId}/participants/bulk-email/recipients")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Příjemci hromadného e-mailu, nic se neodešle")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -381,6 +385,7 @@ public class CampParticipantsController : ControllerBase
     }
 
     /// <summary>What the urge of a missing document would do (W1, D-142): who gets the e-mail, how many e-mails it makes and what the first parent would read; sends nothing.</summary>
+    [AllowTeam]
     [HttpGet("{campId}/participants/missing-documents-reminder")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Kdo dostane upomínku chybějících dokumentů")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -408,6 +413,7 @@ public class CampParticipantsController : ControllerBase
     /// Urges the parents of the applications that miss a document with the e-mail <c>document_missing_reminder</c> of the event (W1, D-142). The text is the template, the recipients are chosen by the
     /// server, only the document is chosen here; the organizer sends it (D-017).
     /// </summary>
+    [AllowTeam]
     [HttpPost("{campId}/participants/missing-documents-reminder")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Poslat upomínku chybějících dokumentů")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]
@@ -438,6 +444,7 @@ public class CampParticipantsController : ControllerBase
     }
 
     /// <summary>What the parent of one application would get of a text with variables (D-125); sends nothing.</summary>
+    [AllowTeam]
     [HttpPost("{campId}/participants/bulk-email/preview")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Náhled hromadného e-mailu, nic se neodešle")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

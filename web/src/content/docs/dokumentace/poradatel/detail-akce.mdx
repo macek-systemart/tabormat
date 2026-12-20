@@ -9,7 +9,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
 
 V detailu akce otevřete registraci, nastavíte, co od rodičů potřebujete, a uvidíte, jak jste na akci připravení. Otevřete ho názvem akce v Přehledu nebo
-v seznamu akcí.
+v seznamu akcí. Nabídka záleží na [roli v týmu](/dokumentace/poradatel/tym/). Poštu, hromadné exporty a faktury má k dispozici jen majitel.
 
 <DemoScreenshot name="poradatel-detail-akce" alt="Detail letního tábora: hlavička s termínem a registrací, pod ní záložky a souhrn" />
 
@@ -37,7 +37,7 @@ Dokud je registrace zavřená, rodiče se přihlásit nemohou.
    <DemoScreenshot name="poradatel-detail-registrace" alt="Tábor s uzavřenou registrací a zvýrazněným přepínačem Registrace" />
 
 3. Pošlete rodičům odkaz. Klepněte na **Sdílet** a vyberte **Kopírovat link na tábor**, nebo rovnou **Kopírovat link na přihlášku**. Tlačítkem
-   **Stáhnout plakát** získáte PDF s termínem, cenou a věkem dětí k vyvěšení.
+   **Stáhnout plakát** vygenerujete PDF s termínem, cenou a věkem dětí k vyvěšení. Funguje i tehdy, když jste na veřejnou stránku akce [nahráli vlastní plakát](/dokumentace/poradatel/akce/#veřejné-fotky-a-plakát).
 
    <DemoScreenshot name="poradatel-detail-sdilet" alt="Nabídka Sdílet s odkazem na tábor a na přihlášku" />
 
@@ -89,15 +89,18 @@ Seznam, kdo jak přijede, stáhnete na záložce [Účastníci](/dokumentace/por
 
 ## Informace pro rodiče
 
-Co s sebou, kdy přijet, komu volat: napište to na záložku **Nastavení → Informace pro rodiče** a klepněte na **Uložit**.
+Na záložce **Nastavení → Informace pro rodiče** napište, kdy přijet a co vzít s sebou. Text uložte tlačítkem **Uložit**. Připojit můžete i společné přílohy (PDF, JPG nebo PNG), třeba mapku příjezdu. Přílohy fungují i bez textu.
 
-<DemoScreenshot name="poradatel-detail-informace" alt="Editor informací pro rodiče s tlačítkem Uložit" />
+<DemoScreenshot name="poradatel-detail-informace" alt="Editor informací pro rodiče s tlačítkem Uložit a částí pro společné přílohy" />
 
-Rodiče text najdou u své odeslané přihlášky v části **Informace k akci**. Uložení samo žádný e-mail nepošle. Chcete-li ho dostat i do e-mailů, vložte do
-[šablony](/dokumentace/poradatel/sablony-emailu/) zástupnou hodnotu `{{campParentInfo}}`.
+Rodič najde text i přílohy v detailu přihlášky na záložce **Pokyny pořadatelů**. Na rozdíl od [galerie a plakátu](/dokumentace/poradatel/akce/#veřejné-fotky-a-plakát) nejsou veřejné.
+Přístup má jen rodič, který má na tuto akci aspoň jednu přihlášku ve stavu **Nová**, **Čeká na doplnění** nebo **Schváleno**. Rozepsaná přihláška ani čekání na místo nestačí.
+Po zrušení nebo zamítnutí poslední takové přihlášky přestane fungovat i dříve získaný odkaz na přílohu.
+
+Uložením pokynů žádný e-mail neodejde. Chcete-li na ně rodiče upozornit, [napište jim](/dokumentace/poradatel/hromadne-emaily/). Zástupná hodnota `{{campParentInfo}}` v [šabloně](/dokumentace/poradatel/sablony-emailu/) vloží do e-mailu jen text, ne přílohy.
 
 <Aside type="caution">
-  Text čtou všichni přihlášení rodiče. Nepište do něj údaje jednotlivých dětí, hesla ani kódy od zámku.
+  Pokyny i přílohy jsou společné pro všechny přihlášené rodiny na akci. Neuvádějte v nich údaje jednotlivých dětí, hesla ani kódy od zámku.
 </Aside>
 
 ## Uzávěrka změn

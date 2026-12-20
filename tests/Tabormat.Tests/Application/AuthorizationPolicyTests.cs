@@ -52,7 +52,9 @@ public class AuthorizationPolicyTests
     {
         var options = new AuthorizationOptions();
         AuthorizationPolicyConfiguration.ConfigurePolicies(options);
-        return (RoleRequirement)options.GetPolicy(policyName)!.Requirements.Single();
+        var requirements = options.GetPolicy(policyName)!.Requirements;
+        Assert.That(requirements, Has.Exactly(1).InstanceOf<TeamRequirement>());
+        return requirements.OfType<RoleRequirement>().Single();
     }
 
     [TestCase(PolicyNames.RequireOrganizer, "Organizer", true)]

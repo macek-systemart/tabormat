@@ -1,0 +1,206 @@
+@page "/organizer/team"
+@layout AppShell
+@attribute [Authorize(Roles = "Organizer")]
+@inject ITabormatApiClient ApiClient
+@inject IInstanceFeatures Features
+@inject INotificationService Notifications
+@inject IJSRuntime JS
+
+<AppPageTitle Text="Tým" />
+
+<div class="max-w-3xl space-y-6" data-team-page>
+    <div class="space-y-2">
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Tým</h1>
+        <p class="text-sm md:text-base text-text-secondary">Každý člen se přihlašuje vlastním e-mailem a heslem. Přístupy spravuje jen majitel organizace.</p>
+    </div>
+    @if (_demo)
+    {
+        <Alert Variant="Alert.AlertVariant.Info" Message="@DemoTexts.Team" Note="true" />
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Title="Tým se nepodařilo načíst" Message="@_loadError" IsNetworkError="_networkError" OnRetry="LoadAsync" />
+    }
+    else if (_team is null)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" Count="2" />
+    }
+    else
+    {
+        <section class="bg-bg-card rounded-xl border border-border p-4 sm:p-6 space-y-4" aria-labelledby="team-invite">
+            <h2 id="team-invite" tabindex="-1" @ref="_inviteHeading" class="text-lg font-bold text-text-primary">Pozvat do týmu</h2>
+            <form class="space-y-4" @onsubmit="InviteAsync" @onsubmit:preventDefault novalidate>
+                <TextInput Label="E-mail" Type="email" Autocomplete="off" MaxLength="254" Required="true" Disabled="_busy"
+                           HelperText="Pokud má člen i účet rodiče, potřebuje pro tým jinou adresu."
+                           @ref="_emailField" @bind-Value="_email" ErrorMessage="@(_validateEmail && !ContactRules.IsValidEmail(_email?.Trim() ?? string.Empty) ? "Zadejte platnou e-mailovou adresu." : null)" />
+                <fieldset disabled="@_busy">
+                    <legend class="text-sm font-semibold text-text-primary">Role v týmu</legend>
+                    @foreach (var role in new[] { TeamRole.Viewer, TeamRole.Leader })
+                    {
+                        <label class="flex items-start gap-3 min-h-11 cursor-pointer py-2 text-sm text-text-secondary">
+                            <input type="radio" name="team-role" class="mt-1 shrink-0 size-4 accent-primary-strong" checked="@(_role == role)" @onchange="() => _role = role" />
+                            <span><strong class="block text-text-primary">@Label(role)</strong>@Description(role)</span>
+                        </label>
+                    }
+                </fieldset>
+                <div class="flex flex-wrap gap-3 items-center">
+                    <button class="inline-flex items-center min-h-11 px-5 bg-primary text-on-primary text-sm font-bold rounded-lg hover:brightness-90 disabled:opacity-50"
+                            type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_email))">Odeslat pozvánku</button>
+                    <span class="text-sm text-text-secondary">Odkaz platí 48 hodin.</span>
+                </div>
+            </form>
+        </section>
+
+        @if (_team.Invitations.Count > 0)
+        {
+            <section aria-labelledby="team-pending" class="space-y-2">
+                <h2 id="team-pending" class="text-lg font-bold text-text-primary">Čekající pozvánky</h2>
+                <ul class="divide-y divide-border">
+                    @foreach (var invitation in _team.Invitations)
+                    {
+                        <li class="@Row" @key="invitation.Id" data-team-invitation>
+                            <div class="min-w-0 flex-1 wrap-anywhere">
+                                <strong class="text-text-primary">@invitation.Email</strong>
+                                <p>@Label(invitation.Role) · platí do @PragueTime.FormatDateTime(invitation.ExpiresAt)</p>
+                            </div>
+                            <div class="flex flex-wrap gap-x-4">
+                                <button class="@Action" type="button" disabled="@_busy" @onclick="() => ResendAsync(invitation)">Poslat znovu</button>
+                                <button class="@Danger" type="button" disabled="@_busy" @onclick="() => AskToCancel(invitation)">Zrušit pozvánku</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <section aria-labelledby="team-members" class="space-y-2">
+            <h2 id="team-members" tabindex="-1" @ref="_membersHeading" class="text-lg font-bold text-text-primary">Členové týmu</h2>
+            <ul class="divide-y divide-border">
+                <li class="@Row">
+                    <div class="min-w-0 wrap-anywhere"><strong class="text-text-primary">Majitel organizace</strong><p>@_team.OwnerEmail</p></div>
+                </li>
+                @foreach (var member in _team.Members)
+                {
+                    <li class="@Row" @key="member.UserId" data-team-member>
+                        <div class="min-w-0 flex-1 wrap-anywhere">
+                            <strong class="text-text-primary">@member.FullName</strong> · @Label(member.Role)
+                            <p>@member.Email</p>
+                        </div>
+                        <div class="flex flex-wrap gap-x-4">
+                            <button class="@Action" type="button" disabled="@_busy" @ref="_roleButtons[member.UserId]" @onclick="() => AskToChange(member)">Změnit roli</button>
+                            <button class="@Danger" type="button" disabled="@_busy" @onclick="() => AskToRemove(member)">Odebrat z týmu</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+</div>
+
+<ConfirmDialog @bind-IsOpen="_open" Title="@_title" Message="@_message" ConfirmText="@_confirmText" Danger="_danger" OnConfirm="ConfirmAsync" />
+
+@code {
+    private const string Row = "flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1 py-3 text-sm text-text-secondary";
+    private const string Action = "min-h-11 font-semibold text-link hover:underline disabled:opacity-50";
+    private const string Danger = "min-h-11 font-semibold text-status-error-text hover:underline disabled:opacity-50";
+    private TeamResponse? _team;
+    private bool _demo, _busy, _networkError;
+    private string? _loadError, _email;
+    private TeamRole _role = TeamRole.Viewer;
+    private bool _open, _danger;
+    private string _title = "", _message = "", _confirmText = "";
+    private Func<Task>? _confirm;
+    private readonly Dictionary<Guid, ElementReference> _roleButtons = [];
+    private ElementReference _membersHeading, _inviteHeading;
+    private ElementReference? _restoreFocus;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_busy && _restoreFocus is { } target)
+        {
+            _restoreFocus = null;
+            if (_loadError is null) await JS.InvokeVoidAsync("Tabormat.focusIfLost", target);
+        }
+    }
+
+    private static string Label(TeamRole role) => role == TeamRole.Leader ? "Vedoucí" : "Náhled";
+    private static string Description(TeamRole role) => role == TeamRole.Leader
+        ? "Spravuje akce, odeslané přihlášky a dokumenty. Vidí osobní údaje a může psát rodinám."
+        : "Vidí akce a souhrnné počty bez osobních údajů. Nic nemění.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _demo = (await Features.GetAsync()).Demo is not null;
+        if (!_demo) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        try { _team = await ApiClient.GetTeamAsync(); }
+        catch (Exception ex) { (_loadError, _networkError) = ApiServerError.Describe(ex, "Zkuste to prosím znovu."); }
+    }
+
+    private TextInput? _emailField;
+    private bool _validateEmail;
+
+    private async Task InviteAsync()
+    {
+        var email = _email?.Trim() ?? string.Empty;
+        _validateEmail = !ContactRules.IsValidEmail(email);
+        if (_validateEmail)
+        {
+            if (_emailField is not null) await _emailField.FocusAsync();
+            return;
+        }
+        await SaveAsync(async () =>
+        {
+            await ApiClient.InviteTeamMemberAsync(new() { Email = email, Role = _role });
+            _email = null;
+            _role = TeamRole.Viewer;
+        }, "Pozvánka odeslána.", _inviteHeading);
+    }
+
+    private Task ResendAsync(TeamInvitationResponse invitation) => SaveAsync(
+        () => ApiClient.InviteTeamMemberAsync(new() { Email = invitation.Email, Role = invitation.Role }),
+        "Nová pozvánka odeslána. Původní odkaz už neplatí.");
+
+    private void AskToCancel(TeamInvitationResponse invitation) => Ask("Zrušit pozvánku?",
+        $"Odkaz zaslaný na adresu {invitation.Email} přestane platit.", "Zrušit pozvánku", true,
+        () => SaveAsync(() => ApiClient.CancelTeamInvitationAsync(invitation.Id), "Pozvánka zrušena.", _inviteHeading));
+
+    private void AskToRemove(TeamMemberResponse member) => Ask("Odebrat z týmu?",
+        $"{member.FullName} ({member.Email}) okamžitě ztratí přístup. Pro návrat bude potřebovat novou pozvánku a heslo původního účtu.",
+        "Odebrat z týmu", true, () => SaveAsync(() => ApiClient.RemoveTeamMemberAsync(member.UserId), "Přístup odebrán.", _membersHeading));
+
+    private void AskToChange(TeamMemberResponse member)
+    {
+        var next = member.Role == TeamRole.Leader ? TeamRole.Viewer : TeamRole.Leader;
+        Ask($"Změnit roli na {Label(next)}?",
+            $"{member.FullName} ({member.Email}) se bude muset znovu přihlásit. Nová role: {Label(next)}. {Description(next)}",
+            "Změnit roli", false, () => SaveAsync(() => ApiClient.ChangeTeamRoleAsync(member.UserId, new() { Role = next }), "Role změněna.", _roleButtons[member.UserId]));
+    }
+
+    private void Ask(string title, string message, string confirmText, bool danger, Func<Task> confirm) =>
+        (_title, _message, _confirmText, _danger, _confirm, _open) = (title, message, confirmText, danger, confirm, true);
+
+    private Task ConfirmAsync() => _confirm?.Invoke() ?? Task.CompletedTask;
+
+    private async Task SaveAsync(Func<Task> action, string success, ElementReference? restoreFocus = null)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await action();
+            Notifications.ShowSuccess(success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            var fallback = ex is ApiException { StatusCode: 429 } ? ApiServerError.AuthRateLimited : "Změnu se nepodařilo uložit. Zkuste to prosím znovu.";
+            Notifications.ShowError(ApiServerError.Describe(ex, fallback).Message);
+        }
+        finally { _busy = false; _restoreFocus = restoreFocus; }
+    }
+}

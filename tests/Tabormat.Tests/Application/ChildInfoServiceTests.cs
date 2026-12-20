@@ -64,6 +64,7 @@ public class ChildInfoServiceTests
             new DateOfBirthValidator(_clock),
             new BirthNumberValidator(),
             _changeLog,
+            Mock.Of<IChildProfileService>(),
             _clock);
 
         var camp = TestEntities.Camp(_campId, startDate: Now.AddMonths(3));
@@ -315,6 +316,8 @@ public class ChildInfoServiceTests
             "Rodné číslo nemá platný formát (očekávaný formát: YYMMDD/XXXX).");
         yield return Case("birth number with a wrong checksum", r => r.BirthNumber = (long.Parse(BirthNumberFor(TenYearsAgo)) + 1).ToString("D10"),
             "Rodné číslo nemá platný kontrolní součet (není dělitelné 11).");
+        yield return Case("foreign birth number over 20 characters", r => { Foreign(r); r.BirthNumber = new string('A', 21); },
+            "Rodné číslo je příliš dlouhé.");
         yield return Case("numeric nationality", r => r.Nationality = "123", "Státní občanství musí být platný ISO 3166-1 alpha-2 kód (např. CZ, SK, DE).");
         yield return Case("three-letter nationality", r => r.Nationality = "CZE", "Státní občanství musí být platný ISO 3166-1 alpha-2 kód (např. CZ, SK, DE).");
         yield return Case("unknown insurance company", r => r.HealthInsuranceCompanyId = Guid.NewGuid(),

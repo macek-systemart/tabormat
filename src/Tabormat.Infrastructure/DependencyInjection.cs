@@ -1,7 +1,11 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Tabormat.Application.Authorization;
+using Tabormat.Application.Authorization.Requirements;
 using Tabormat.Application.Interfaces;
+using Tabormat.Shared.Enums;
+using Microsoft.AspNetCore.Http;
 using Tabormat.Application.Settings;
 using Tabormat.Infrastructure.ApiKeys;
 using Tabormat.Infrastructure.Audit;
@@ -85,6 +89,7 @@ public static class DependencyInjection
         services.AddScoped<IWaitlistOfferRepository, WaitlistOfferRepository>();
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddScoped(sp => sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Features.Get<TeamAccess>() ?? TeamAccess.None);
         services.Configure<FileStorageSettings>(configuration.GetSection(FileStorageSettings.SectionName));
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
         services.AddSingleton<IFileContentExtractor, FileContentExtractor>();
@@ -207,6 +212,7 @@ public static class DependencyInjection
         // The audit of the instance: what a person did with the instance as a whole (backups, updates).
         services.AddInstanceAudit();
         services.AddScoped<IApiKeyService, ApiKeyService>();
+        services.AddScoped<ITeamService, TeamService>();
 
         // The check of a new version (latest.json, no telemetry) and the update of the instance by its owner (the deploy hook of Render).
         services.AddUpdates(configuration);
@@ -218,7 +224,9 @@ public static class DependencyInjection
 
         // GDPR: erasure of accounts and retention of operational records (gdpr-email#13)
         services.Configure<DataRetentionSettings>(configuration.GetSection(DataRetentionSettings.SectionName));
+        services.AddScoped<IChildProfileService, ChildProfileService>();
         services.AddScoped<IAccountDeletionService, AccountDeletionService>();
+        services.AddScoped<IParentProfileService, ParentProfileService>();
         services.AddScoped<IDataRetentionService, DataRetentionService>();
         services.AddHostedService<DataRetentionBackgroundService>();
 
@@ -278,15 +286,37 @@ public static class DependencyInjection
                         var db = context.HttpContext.RequestServices.GetRequiredService<TabormatDbContext>();
                         var user = await db.Users.AsNoTracking()
                             .Where(u => u.Id == userId)
-                            .Select(u => new { u.DeletedAt, u.SecurityStamp })
+                            .Select(u => new { u.DeletedAt, u.SecurityStamp, u.Role })
                             .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
-                        if (user is null)
+                        var principal = context.Principal!;
+                        if (user is null || user.DeletedAt is not null || principal.FindFirst(ClaimTypes.Role)?.Value != user.Role.ToString()
+                            || principal.FindFirst(JwtService.SecurityStampClaim)?.Value != user.SecurityStamp.ToString())
+                        {
+                            context.Fail("The account or its credentials have changed.");
+                            return;
+                        }
+
+                        if (user.Role != UserRole.Organizer)
                             return;
 
-                        if (user.DeletedAt is not null)
-                            context.Fail("The account has been deleted.");
-                        else if (context.Principal?.FindFirst(JwtService.SecurityStampClaim)?.Value != user.SecurityStamp.ToString())
-                            context.Fail("The account's credentials have changed since the token was issued.");
+                        var organizations = context.HttpContext.RequestServices.GetRequiredService<IOrganizerRepository>();
+                        var ct = context.HttpContext.RequestAborted;
+                        var role = principal.FindFirst(TeamRequirement.RoleClaim)?.Value;
+                        if (role is null)
+                        {
+                            if (!await organizations.ExistsByUserIdAsync(userId, ct))
+                                context.Fail("The account is not an owner.");
+                            return;
+                        }
+
+                        var member = await organizations.GetActiveMemberAsync(userId, ct);
+                        if (member is not { Role: TeamRole.Leader or TeamRole.Viewer } || role != member.Role.ToString()
+                            || principal.FindFirst("organizerId")?.Value != member.OrganizerId.ToString())
+                        {
+                            context.Fail("The team access has changed.");
+                            return;
+                        }
+                        context.HttpContext.Features.Set(new TeamAccess(userId, member.OrganizerId, member.Role));
                     }
                 };
             });

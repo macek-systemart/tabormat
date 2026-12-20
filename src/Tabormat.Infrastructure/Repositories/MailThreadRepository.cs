@@ -4,6 +4,7 @@ using Tabormat.Application.Models;
 using Tabormat.Application.Services.InboundMail;
 using Tabormat.Domain.Entities;
 using Tabormat.Infrastructure.Data;
+using Tabormat.Shared.Enums;
 
 namespace Tabormat.Infrastructure.Repositories;
 
@@ -115,7 +116,8 @@ public class MailThreadRepository : IMailThreadRepository
                 Source = MailThreadMessageSource.History,
                 ThreadId = l.ThreadKey,
                 At = l.SentAt,
-                Address = l.Application.Parent.Email,
+                Address = l.MailTarget == ParentMailTarget.Contact ? "Kontaktní e-mail rodiče" : l.Application.Parent.Email,
+                ContactFingerprint = l.ContactFingerprint,
                 Subject = l.Subject,
                 Text = l.BodyText == null ? string.Empty : l.BodyText.Length > TextHeadLength ? l.BodyText.Substring(0, TextHeadLength) + InboundPreview.Ellipsis : l.BodyText,
                 HasAttachments = l.AttachmentNames != null && l.AttachmentNames != string.Empty,
@@ -173,14 +175,18 @@ public class MailThreadRepository : IMailThreadRepository
             return [];
         }
 
+        // A verified contact mailbox may be shared by unrelated families. Exclude the whole thread, including replies and account copies.
+        var privateThreads = History(new MailThreadScope(organizerId)).Where(l => l.ContactFingerprint != null).Select(l => l.ThreadKey);
         var received = await _context.InboundEmails.AsNoTracking()
-            .Where(e => e.OrganizerId == organizerId && e.ThreadKey != exceptThreadId && e.FromAddress.ToLower() == counterparty)
+            .Where(e => e.OrganizerId == organizerId && e.ThreadKey != exceptThreadId && e.FromAddress.ToLower() == counterparty
+                && !privateThreads.Contains(e.ThreadKey))
             .OrderByDescending(e => e.ReceivedAt).ThenByDescending(e => e.Id)
             .Take(limit)
             .Select(e => new { e.ThreadKey, e.Subject, At = e.ReceivedAt })
             .ToListAsync(cancellationToken);
         var sent = await _context.ApplicationEmailLogs.AsNoTracking()
-            .Where(l => l.Application.Camp.OrganizerId == organizerId && l.ThreadKey != exceptThreadId && l.Application.Parent.Email.ToLower() == counterparty)
+            .Where(l => l.Application.Camp.OrganizerId == organizerId && l.ThreadKey != exceptThreadId && l.Application.Parent.Email.ToLower() == counterparty
+                && !privateThreads.Contains(l.ThreadKey))
             .OrderByDescending(l => l.SentAt).ThenByDescending(l => l.Id)
             .Take(limit)
             .Select(l => new { l.ThreadKey, l.Subject, At = l.SentAt })

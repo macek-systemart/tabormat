@@ -87,6 +87,25 @@ public class AuthEffectsTests
         Assert.That(_dispatcher.OfType<LoginSuccessAction>().Single().EventTypes, Is.EqualTo(new[] { EventType.Training }));
     }
 
+    [TestCase(TeamRole.Leader)]
+    [TestCase(TeamRole.Viewer)]
+    public async Task Login_KeepsTheTeamRoleOnTheIdentityAndInTheStore(TeamRole role)
+    {
+        _apiClient.LoginResult = new LoginResponse
+        {
+            UserId = Guid.NewGuid(), Email = "team@example.com", Role = UserRole.Organizer, OrganizerId = Guid.NewGuid(),
+            FullName = "Člen týmu", TeamRole = role
+        };
+
+        await _sut.HandleLoginAction(new LoginAction("team@example.com", "test"), _dispatcher);
+
+        var state = AuthReducers.ReduceLoginSuccessAction(new(), _dispatcher.OfType<LoginSuccessAction>().Single());
+        Assert.That(state.FullName, Is.EqualTo("Člen týmu"));
+        Assert.That(state.TeamRole, Is.EqualTo(role));
+        Assert.That(TabormatAuthStateProvider.TeamRoleOf(_notifiedStates.Single().User), Is.EqualTo(role));
+        Assert.That(AuthReducers.ReduceLogoutAction(state, new()).TeamRole, Is.Null);
+    }
+
     private static IEnumerable<TestCaseData> LoginFailures()
     {
         yield return new TestCaseData(Problem(400, "Vlastní chybová zpráva"), "Vlastní chybová zpráva").SetArgDisplayNames("ProblemDetails with detail");
@@ -323,6 +342,30 @@ public class AuthEffectsTests
             new SetUserAction(userId, "user@test.cz", "Organizer", organizerId, "Aktualizovaná organizace"),
             new AuthStoreInitializedAction()
         }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Reload_ShowsTheMemberNotTheOrganization_EvenWhenMeIsUnavailable(bool offline)
+    {
+        var userId = Guid.NewGuid();
+        var organizerId = Guid.NewGuid();
+        _localStorage.Seed("authToken", TestJwt.Create("team@example.com", userId, "Organizer", organizerId, "Člen", "Leader"));
+        if (offline)
+            _apiClient.MeException = new HttpRequestException();
+        else
+            _apiClient.MeResult = new CurrentUserResponse
+            {
+                UserId = userId, OrganizerId = organizerId, Role = UserRole.Organizer, OrganizerName = "Organizace",
+                TeamRole = TeamRole.Viewer, TeamMemberName = "Člen týmu"
+            };
+
+        await _sut.HandleStoreInitializedAction(_dispatcher);
+
+        var state = AuthReducers.ReduceSetUserAction(new(), _dispatcher.OfType<SetUserAction>().Single());
+        Assert.That(state.TeamRole, Is.EqualTo(offline ? TeamRole.Leader : TeamRole.Viewer));
+        Assert.That(state.FullName, Is.EqualTo(offline ? "Člen" : "Člen týmu"));
+        Assert.That(state.OrganizerId, Is.EqualTo(organizerId));
     }
 
     // After a reload the types come from GET api/auth/me (the JWT carries none).

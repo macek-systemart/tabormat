@@ -1,73 +1,53 @@
 @namespace Tabormat.Frontend.Components.Parent.ApplicationDetail
 
-@using Tabormat.Frontend.Components.Feedback
 @using Tabormat.Frontend.Components.Organizer.Inbox
-@using Tabormat.Shared.Enums
 
 @inject ITabormatApiClient ApiClient
 
-@* "Informace k akci" (D-123): what the organizer wrote for parents of the event (what to bring, when and where to come, the contact during the event).
-   Only a parent whose application was sent and is alive reads it (the server answers 404 to anybody else, and this section does not ask for it then): it
-   is no part of the public detail of the event. The text is the sanitized HTML of the server, shown in a sandboxed frame like every other HTML of the
-   application (no script, no same origin; a link opens in a new window). Nothing is shown while the organizer has written nothing. *@
-@if (_html is not null)
-{
-    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_titleId" data-event-info>
-        <h2 id="@_titleId" class="text-xl font-bold text-text-primary">Informace k akci</h2>
-        <iframe sandbox="@InboxMessageBody.LinkSandbox"
-                srcdoc="@InboxMessageBody.FrameDocument(_html)"
-                referrerpolicy="no-referrer"
-                title="Informace k akci"
-                class="w-full h-72 rounded-lg border border-border bg-white resize-y"
-                data-event-info-frame></iframe>
-    </section>
-}
-else if (_loadError is not null)
-{
-    <section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_titleId" data-event-info="error">
-        <h2 id="@_titleId" class="text-xl font-bold text-text-primary">Informace k akci</h2>
+@* Eligibility belongs to the event, not to the application opened here. The tab loads its own fresh copy. *@
+<section class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" aria-labelledby="@_titleId" data-event-info="@(_loadError is null ? "instructions" : "error")">
+    <h2 id="@_titleId" class="text-xl font-bold text-text-primary">Pokyny pořadatelů</h2>
+    @if (_loadError is not null)
+    {
         <ErrorState Message="@_loadError" IsNetworkError="_isNetworkError" OnRetry="LoadAsync" />
-    </section>
-}
+    }
+    else if (_info is null)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Text" Count="3" />
+    }
+    else
+    {
+        @if (!string.IsNullOrWhiteSpace(_info.Html))
+        {
+            <iframe sandbox="@InboxMessageBody.LinkSandbox"
+                    srcdoc="@InboxMessageBody.FrameDocument(_info.Html)"
+                    referrerpolicy="no-referrer"
+                    title="Pokyny pořadatelů"
+                    class="w-full h-72 rounded-lg border border-border bg-white resize-y"
+                    data-event-info-frame></iframe>
+        }
+        else if (_info.Attachments.Count == 0)
+        {
+            <p class="text-sm text-text-secondary">Pořadatelé zatím nepřidali žádné pokyny ani přílohy.</p>
+        }
+        @if (_info.Attachments.Count > 0)
+        {
+            <h3 class="font-semibold text-text-primary">Přílohy ke stažení</h3>
+            <ParentInfoAttachmentList CampId="CampId" Attachments="_info.Attachments" />
+        }
+    }
+</section>
 
 @code {
     private readonly string _titleId = $"event-info-title-{Guid.NewGuid():N}";
-
-    private string? _html;
+    private CampParentInfoResponse? _info;
     private string? _loadError;
     private bool _isNetworkError;
-    private Guid _loadedFor;
 
     [Parameter, EditorRequired]
     public Guid CampId { get; set; }
 
-    [Parameter, EditorRequired]
-    public ApplicationStatus Status { get; set; }
-
-    /// <summary>A draft (not sent) reads nothing: the server refuses it as well.</summary>
-    [Parameter]
-    public DateTime? SubmittedAt { get; set; }
-
-    /// <summary>The statuses of an application that is alive and was sent; the same list as the server's (<c>ExistsLiveSubmittedForParentAsync</c>).</summary>
-    public static bool Reads(ApplicationStatus status, DateTime? submittedAt) =>
-        submittedAt is not null && status is (ApplicationStatus.New or ApplicationStatus.PendingCompletion or ApplicationStatus.Approved);
-
-    protected override async Task OnParametersSetAsync()
-    {
-        if (!Reads(Status, SubmittedAt))
-        {
-            _html = null;
-            _loadError = null;
-            _loadedFor = Guid.Empty;
-            return;
-        }
-
-        if (_loadedFor != CampId)
-        {
-            _loadedFor = CampId;
-            await LoadAsync();
-        }
-    }
+    protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -75,13 +55,11 @@ else if (_loadError is not null)
         _isNetworkError = false;
         try
         {
-            var response = await ApiClient.GetParentInfoAsync(CampId);
-            _html = string.IsNullOrWhiteSpace(response.Html) ? null : response.Html;
+            _info = await ApiClient.GetParentInfoAsync(CampId);
         }
         catch (Exception ex)
         {
-            _html = null;
-            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Informace k akci se nepodařilo načíst.");
+            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Pokyny pořadatelů se nepodařilo načíst.");
         }
     }
 }

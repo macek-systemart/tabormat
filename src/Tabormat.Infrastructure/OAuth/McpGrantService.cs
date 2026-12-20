@@ -64,7 +64,8 @@ public sealed class McpGrantService(TabormatDbContext db, TimeProvider time, ILo
         }
 
         var now = UtcNow;
-        if (row.DeletedAt is not null || row.UserRole != row.Role || row.UserSecurityStamp != row.SecurityStamp)
+        if (row.DeletedAt is not null || row.UserRole != row.Role || row.UserSecurityStamp != row.SecurityStamp
+            || row.Role == UserRole.Organizer && !await db.Organizers.AnyAsync(o => o.UserId == row.UserId, cancellationToken))
         {
             if (row.RevokedAt is null)
             {

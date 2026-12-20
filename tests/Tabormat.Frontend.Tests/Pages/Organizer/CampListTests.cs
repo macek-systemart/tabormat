@@ -1,5 +1,6 @@
 using Bunit;
 using Tabormat.Frontend.ApiClient;
+using Tabormat.Frontend.Components.Ai;
 using Tabormat.Frontend.Pages.Organizer;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.Auth;
@@ -640,6 +641,32 @@ public class CampListTests
     // ============================================================
     // ROW CLICK NAVIGATION
     // ============================================================
+
+    [TestCase(TeamRole.Leader, "organizer", true)]
+    [TestCase(TeamRole.Viewer, "parent", false)]
+    public void TeamMember_RowAndKeyboardLinkOpenTheAllowedDetail(TeamRole role, string area, bool canCreate)
+    {
+        _authState.SetState(_authState.Value with { TeamRole = role });
+        var campId = Guid.NewGuid();
+        _apiClient.CampsResult = CreateCampsResponse(CreateCamp("Test", id: campId));
+        var cut = Render();
+
+        Assert.That(cut.FindComponents<McpProposals>(), Is.Empty);
+        Assert.That(cut.FindAll("a[href='/organizer/dashboard']"), Is.Empty);
+        Assert.That(cut.FindAll("a[href='/organizer/camps/create']").Any(), Is.EqualTo(canCreate));
+        Assert.That(cut.Find("[data-row-link]").GetAttribute("href"), Is.EqualTo($"/{area}/camps/{campId}"));
+        cut.Find("tbody tr").Click();
+        Assert.That(_ctx.Services.GetRequiredService<NavigationManager>().Uri, Does.EndWith($"/{area}/camps/{campId}"));
+    }
+
+    [Test]
+    public void Viewer_EmptyListDoesNotOfferCreation()
+    {
+        _authState.SetState(_authState.Value with { TeamRole = TeamRole.Viewer });
+        var cut = Render();
+        Assert.That(cut.FindAll("a[href='/organizer/camps/create']"), Is.Empty);
+        Assert.That(cut.Markup, Does.Not.Contain("Vytvořte"));
+    }
 
     [Test]
     public void ClickingCampRow_NavigatesToCampDetail()

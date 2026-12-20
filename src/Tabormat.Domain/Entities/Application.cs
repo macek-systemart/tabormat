@@ -14,6 +14,9 @@ public class Application
 
     public DateTime? SubmittedAt { get; set; }
 
+    // Not a foreign key: deleting the profile must not remove the review requirement from a saved draft.
+    public Guid? DraftProfileId { get; set; }
+
     /// <summary>
     /// The organizer rejected the application while it was waiting for a place (D-133), so it never held one: reopening it returns it to the waitlist, to the place in the line
     /// that <see cref="SubmittedAt"/> gives, and not to a decision about the child. Set when a waiting application is rejected, cleared when it leaves <c>Rejected</c>; false otherwise

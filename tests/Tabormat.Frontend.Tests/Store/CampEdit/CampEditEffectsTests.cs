@@ -82,7 +82,7 @@ public class CampEditEffectsTests
 
         await _sut.HandleRefreshCampEditPhotoAction(new RefreshCampEditPhotoAction(CampId), _dispatcher);
 
-        Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new SetEditCampPhotoUrlAction("/api/camps/photo-v2") }));
+        Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new SetEditCampPhotoUrlAction("/api/camps/photo-v2", _api.Camp.Media, CampId) }));
     }
 
     // The photo is uploaded; only its preview could not be refreshed – the form with unsaved edits stays as it is.

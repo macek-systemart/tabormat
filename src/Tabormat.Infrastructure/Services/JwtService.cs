@@ -2,7 +2,9 @@ using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Tabormat.Application.Authorization.Requirements;
 using Tabormat.Application.Interfaces;
+using Tabormat.Shared.Enums;
 using Tabormat.Application.Settings;
 using Tabormat.Domain.Entities;
 using Microsoft.Extensions.Options;
@@ -31,7 +33,7 @@ public class JwtService : IJwtService
         _jwtSettings = jwtSettings.Value;
     }
 
-    public string GenerateToken(User user, Guid? organizerId = null, string? fullName = null, DateTime? authenticatedAt = null)
+    public string GenerateToken(User user, Guid? organizerId = null, string? fullName = null, DateTime? authenticatedAt = null, TeamRole? teamRole = null)
     {
         if (user == null)
         {
@@ -59,6 +61,9 @@ public class JwtService : IJwtService
         {
             claims.Add(new Claim("organizerId", organizerId.Value.ToString()));
         }
+
+        if (teamRole is { } role)
+            claims.Add(new Claim(TeamRequirement.RoleClaim, role.ToString()));
 
         if (!string.IsNullOrWhiteSpace(fullName))
         {

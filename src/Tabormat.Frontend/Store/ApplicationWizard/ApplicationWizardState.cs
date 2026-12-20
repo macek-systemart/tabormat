@@ -1,3 +1,4 @@
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Fluxor;
 
@@ -38,6 +39,15 @@ public record ApplicationWizardState
 {
     public int CurrentStep { get; init; }
 
+    public long? DraftVersion { get; init; }
+    public ChildProfileSelection? Profile { get; init; }
+    public bool ProfileConfirmed { get; init; }
+    public bool NeedsProfileConfirmation => Profile is not null && !ProfileConfirmed;
+    public bool HasSavedChild { get; init; }
+    public bool HasFiles => UploadedDocuments.Count > 0 || CustomFieldValues.Values.Any(a => a.FileName is not null);
+    public IReadOnlyCollection<string> ImportedFields { get; init; } = [];
+    public IReadOnlyCollection<Guid> ImportedAnswers { get; init; } = [];
+
     // Step 1: Child info
     public string FirstName { get; init; } = string.Empty;
     public string LastName { get; init; } = string.Empty;
@@ -48,6 +58,7 @@ public record ApplicationWizardState
     public string? SavedNationality { get; init; }
     public string? BirthNumber { get; init; }
     public Guid? HealthInsuranceCompanyId { get; init; }
+    public string? HealthInsuranceCompanyOther { get; init; }
     public string? HealthRestrictions { get; init; }
 
     // Step 2: Guardians

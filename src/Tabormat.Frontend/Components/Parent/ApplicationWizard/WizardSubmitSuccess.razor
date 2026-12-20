@@ -6,7 +6,7 @@
     <div class="bg-bg-card rounded-xl border border-border p-8 space-y-6 shadow-sm">
         <div class="text-center space-y-3">
             <span class="material-symbols-outlined text-status-success-text text-5xl" aria-hidden="true">check_circle</span>
-            <h1 class="text-3xl font-black tracking-[-0.033em] text-text-primary">@(IsCompletion ? "Doplněná přihláška byla odeslána" : IsWaitlisted ? "Jste na čekací listině" : "Přihláška byla úspěšně odeslána")</h1>
+            <h1 tabindex="-1" @ref="_heading" class="text-3xl font-black tracking-[-0.033em] text-text-primary">@(IsCompletion ? "Doplněná přihláška byla odeslána" : IsWaitlisted ? "Jste na čekací listině" : "Přihláška byla úspěšně odeslána")</h1>
             <p class="text-text-secondary">
                 @if (Wizard.Camp is not null)
                 {
@@ -112,6 +112,13 @@
 </section>
 
 @code {
+    private ElementReference _heading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _heading.FocusAsync();
+    }
+
     /// <summary>The camp the application was sent to.</summary>
     [Parameter, EditorRequired]
     public ApplicationWizardContext Wizard { get; set; } = null!;

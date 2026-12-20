@@ -1,11 +1,16 @@
 using Tabormat.Application.Models;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared.DTOs;
 using CampApplication = Tabormat.Domain.Entities.Application;
 
 namespace Tabormat.Application.Interfaces;
 
 public interface IApplicationPrintFormService
 {
+    /// <summary>Owner only. Drafts may be viewed but not downloaded.</summary>
+    Task<(ParentApplicationFormResponse? Data, string? Error, int StatusCode)> GetParentFormAsync(
+        Guid applicationId, Guid userId, bool isAdmin, bool forPdf, CancellationToken cancellationToken = default);
+
     Task<(PrintFormPdfData? Data, string? Error, int StatusCode)> GetPrintFormDataAsync(
         Guid applicationId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default);
 

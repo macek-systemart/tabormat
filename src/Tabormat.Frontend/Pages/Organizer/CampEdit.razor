@@ -8,24 +8,24 @@
 @using Tabormat.Frontend.Components.Organizer.CampForm
 @using Tabormat.Frontend.Components.Special
 @using Tabormat.Frontend.Services
+@using Tabormat.Frontend.Store.Auth
 @using Tabormat.Frontend.Store.CampEdit
 @using Tabormat.Frontend.Store.CampForm
 @using Tabormat.Shared.Enums
 @using Fluxor
-@using Microsoft.AspNetCore.Components.Forms
 
+@inject IState<AuthState> AuthState
 @inject IState<CampFormState> FormState
 @inject IDispatcher Dispatcher
 @inject NavigationManager Navigation
 @inject INotificationService NotificationService
-@inject IFileUploadService FileUploadService
-@inject ApiUrlProvider ApiUrl
+@inject ITabormatApiClient ApiClient
 @inject TimeProvider TimeProvider
 @inject IJSRuntime JS
 
 <AppPageTitle Text="@($"Upravit {Label(CzechCase.Accusative)}")" />
 
-@if (Form.IsLoading)
+@if (Form.IsLoading || Form.CampId != CampId)
 {
     <div class="space-y-6 p-6">
         @* Wizard sidebar skeleton *@
@@ -47,11 +47,11 @@ else if (Form.LoadFailed)
 }
 else
 {
-    <LoadingOverlay IsLoading="_isUploadingPhoto" Message="Nahrávám fotku…" FullScreen="true" />
+    <LoadingOverlay IsLoading="Media.Busy" Message="Zpracovávám soubory…" FullScreen="true" />
     <WizardLayout Title="@WizardTitle"
                   Steps="CampFormSteps.WizardSteps"
                   CurrentStep="Form.CurrentStep"
-                  NextDisabled="@(Form.IsSubmitting || _isUploadingPhoto)"
+                  NextDisabled="@(Form.IsSubmitting || Media.Busy)"
                   LastStepLabel="Uložit změny"
                   ShowProgress="false"
                   AllowForwardSteps="true"
@@ -65,7 +65,7 @@ else
             {
                 <button type="button"
                         class="h-12 px-3 sm:px-5 rounded-lg border border-border text-text-primary text-sm font-semibold whitespace-nowrap hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        disabled="@(Form.IsSubmitting || _isUploadingPhoto)"
+                        disabled="@(Form.IsSubmitting || Media.Busy)"
                         data-save-any-step
                         @onclick="HandleSaveFromStep">
                     Uložit změny
@@ -90,9 +90,7 @@ else
             <div @ref="_formRoot">
                 <CampFormSteps Form="Form"
                                Mode="CampFormMode.Edit"
-                               ExistingPhotoUrl="@ApiUrl.ToAbsoluteUrl(Form.PhotoUrl)"
-                               PhotoError="@_photoUploadError"
-                               OnPhotosSelected="OnPhotosSelected" />
+                               Media="Media" OnMediaChanged="StateHasChanged" OnRetryMedia="RetryAsync" />
             </div>
 
             @* Phones: the wizard sidebar with the delete button is hidden below lg, so the camp could not be deleted there. *@
@@ -109,7 +107,7 @@ else
         </ChildContent>
     </WizardLayout>
 
-    <UnsavedChangesGuard HasUnsavedInput="() => Form.HasUnsavedChanges"
+    <UnsavedChangesGuard HasUnsavedInput="() => Form.HasUnsavedChanges || Media.HasChanges"
                          Title="Odejít bez uložení?"
                          Message="Změny, které jste tu udělali, se neuloží." />
 
@@ -133,9 +131,8 @@ else
     private string LabelCap(CzechCase c) => EventTypeLabelService.GetNameCapitalized(Form.EventType, c);
 
     private bool _showDeleteConfirm;
-    private List<IBrowserFile>? _selectedPhotos;
-    private string? _photoUploadError;
-    private bool _isUploadingPhoto;
+    private CampMediaDraft? _media;
+    private CampMediaDraft Media => _media ??= new CampMediaDraft(Form.Media);
 
     private void RetryLoadCamp() => Dispatcher.Dispatch(new LoadCampEditAction(CampId));
 
@@ -145,13 +142,27 @@ else
         Dispatcher.Dispatch(new ResetCampFormAction());
         Dispatcher.Dispatch(new LoadCampEditAction(CampId));
         // What still blocks opening the camp's registration (B-027), for the last step.
-        Dispatcher.Dispatch(new LoadCampFormReadinessAction(CampId, null));
+        if (AuthState.Value.TeamRole is null)
+            Dispatcher.Dispatch(new LoadCampFormReadinessAction(CampId, null));
     }
 
-    private void OnPhotosSelected(IReadOnlyList<IBrowserFile> files)
+    private async Task RetryAsync(CampMediaDraft.Item item) => await SaveMediaAsync(item);
+
+    private async Task<bool> SaveMediaAsync(CampMediaDraft.Item? retry = null)
     {
-        _selectedPhotos = files.ToList();
-        _photoUploadError = null;
+        if (Media.Busy) return false;
+        Media.Busy = true;
+        StateHasChanged();
+        try
+        {
+            var success = await Media.SaveAsync(ApiClient, CampId, retry);
+            Dispatcher.Dispatch(new RefreshCampEditPhotoAction(CampId));
+            return success;
+        }
+        finally
+        {
+            Media.Busy = false;
+        }
     }
 
     private const string DeleteButtonClass =
@@ -209,7 +220,7 @@ else
 
     private async Task HandleSaveFromStep()
     {
-        if (Form.IsSubmitting || _isUploadingPhoto) return;
+        if (Form.IsSubmitting || Media.Busy) return;
 
         _focusInvalidPending = !await LeaveCurrentStepAsync() || !SaveIfEveryStepIsValid();
     }
@@ -227,7 +238,7 @@ else
     /// <summary>Validates the current step and uploads a newly chosen photo when leaving the first step.</summary>
     private async Task<bool> LeaveCurrentStepAsync()
     {
-        if (Form.IsSubmitting || _isUploadingPhoto) return false;
+        if (Form.IsSubmitting || Media.Busy) return false;
 
         var errors = ValidateStep(Form.CurrentStep);
         if (errors.Count > 0)
@@ -238,35 +249,12 @@ else
 
         Dispatcher.Dispatch(new ClearValidationErrorsAction());
 
-        // Upload the photo when leaving the first step (basic info)
-        if (Form.CurrentStep == CampFormStep.BasicInfo && _selectedPhotos is { Count: > 0 })
+        if (Form.CurrentStep == CampFormStep.BasicInfo && Media.HasChanges)
         {
-            _photoUploadError = null;
-            _isUploadingPhoto = true;
-            StateHasChanged();
-
-            var result = await FileUploadService.UploadCampPhotoAsync(CampId, _selectedPhotos[0]);
-
-            _isUploadingPhoto = false;
-
-            // The refused photo is dropped: the next "Další" goes on with the current photo instead of sending the same
-            // file again (the organizer could not leave the step without picking another photo).
-            _selectedPhotos = null;
-
-            if (!result.Success)
-            {
-                _photoUploadError = result.ErrorMessage ?? "Nepodařilo se nahrát fotku.";
-                StateHasChanged();
-                return false;
-            }
-
-            // Refresh only the PhotoUrl – reloading the whole camp would overwrite unsaved form edits.
-            Dispatcher.Dispatch(new RefreshCampEditPhotoAction(CampId));
+            if (!await SaveMediaAsync()) return false;
+            // A second Next skips previous failures, never resends them. Reload only the saved media next time.
+            if (Media.Failed.Any()) _media = null;
         }
-
-        if (Form.CurrentStep == CampFormStep.BasicInfo)
-            _photoUploadError = null;
-
         return true;
     }
 

@@ -4,6 +4,7 @@ using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Domain.Entities;
 using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using CampApplication = Tabormat.Domain.Entities.Application;
 
@@ -20,6 +21,9 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
     private readonly IApplicationConsentsRepository _consentsRepository;
     private readonly ICustomFieldValueRepository _customFieldValueRepository;
     private readonly IHealthInsuranceCompanyRepository _healthInsuranceCompanyRepository;
+    private readonly ICampRequiredDocumentRepository _requiredDocuments;
+    private readonly IApplicationDocumentRepository _documents;
+    private readonly ILogisticsRepository _logistics;
 
     public ApplicationPrintFormService(
         IApplicationRepository applicationRepository,
@@ -28,7 +32,10 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         ISecondaryGuardianRepository secondaryGuardianRepository,
         IApplicationConsentsRepository consentsRepository,
         ICustomFieldValueRepository customFieldValueRepository,
-        IHealthInsuranceCompanyRepository healthInsuranceCompanyRepository)
+        IHealthInsuranceCompanyRepository healthInsuranceCompanyRepository,
+        ICampRequiredDocumentRepository requiredDocuments,
+        IApplicationDocumentRepository documents,
+        ILogisticsRepository logistics)
     {
         _applicationRepository = applicationRepository;
         _childInfoRepository = childInfoRepository;
@@ -37,6 +44,38 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         _consentsRepository = consentsRepository;
         _customFieldValueRepository = customFieldValueRepository;
         _healthInsuranceCompanyRepository = healthInsuranceCompanyRepository;
+        _requiredDocuments = requiredDocuments;
+        _documents = documents;
+        _logistics = logistics;
+    }
+
+    public async Task<(ParentApplicationFormResponse? Data, string? Error, int StatusCode)> GetParentFormAsync(
+        Guid applicationId, Guid userId, bool isAdmin, bool forPdf, CancellationToken cancellationToken = default)
+    {
+        var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
+        if (application is null)
+        {
+            return (null, ResourceAccess.ApplicationNotFound, 404);
+        }
+
+        // The same owner-only rule as for the parent's reusable documents: no organizer or admin bypass.
+        var access = ResourceAccess.ForApplicationWrite(application, new Caller(userId, isAdmin), ResourceAccess.AccessDenied);
+        if (access.IsDenied)
+        {
+            return (null, access.Error, access.StatusCode);
+        }
+        if (forPdf && application.SubmittedAt is null)
+        {
+            return (null, "PDF je dostupné až po odeslání přihlášky.", 404);
+        }
+
+        var data = await LoadFormAsync(application, isAdmin, isParentOwner: true, cancellationToken);
+        var required = await _requiredDocuments.GetByCampIdAsync(application.CampId, cancellationToken);
+        var documents = await _documents.GetByApplicationIdAsync(applicationId, cancellationToken);
+        // The bulk lookup deliberately does not load the adults authorized to collect the child.
+        var logistics = (await _logistics.GetByApplicationIdsAsync([applicationId], cancellationToken)).GetValueOrDefault(applicationId);
+        var options = await _logistics.GetOptionsByCampIdAsync(application.CampId, cancellationToken);
+        return (ParentApplicationForm.Build(data, required, documents, logistics, options), null, 200);
     }
 
     public async Task<(PrintFormPdfData? Data, string? Error, int StatusCode)> GetPrintFormDataAsync(
@@ -56,6 +95,13 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             return (null, access.Error, access.StatusCode);
         }
 
+        return (await LoadFormAsync(application, isAdmin, isParentOwner: false, cancellationToken), null, 200);
+    }
+
+    private async Task<PrintFormPdfData> LoadFormAsync(
+        CampApplication application, bool isAdmin, bool isParentOwner, CancellationToken cancellationToken)
+    {
+        var applicationId = application.Id;
         var childInfo = await _childInfoRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
         var primaryGuardian = await _primaryGuardianRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
         var secondaryGuardian = await _secondaryGuardianRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
@@ -74,10 +120,8 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             healthInsuranceCompanyName = childInfo.HealthInsuranceCompanyOther;
         }
 
-        var data = BuildPrintFormData(application.Camp, application, isAdmin,
-            childInfo, healthInsuranceCompanyName, primaryGuardian, secondaryGuardian, consents, customFieldValues);
-
-        return (data, null, 200);
+        return BuildPrintFormData(application.Camp, application, isAdmin,
+            childInfo, healthInsuranceCompanyName, primaryGuardian, secondaryGuardian, consents, customFieldValues, isParentOwner);
     }
 
     public async Task<List<(Guid ApplicationId, PrintFormPdfData Data)>> GetPrintFormDataForCampAsync(
@@ -133,7 +177,8 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         PrimaryGuardian? primaryGuardian,
         SecondaryGuardian? secondaryGuardian,
         ApplicationConsents? consents,
-        List<CustomFieldValue> customFieldValues)
+        List<CustomFieldValue> customFieldValues,
+        bool isParentOwner = false)
     {
         var data = new PrintFormPdfData
         {
@@ -147,7 +192,8 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             OrganizerContactEmail = camp.Organizer.ContactEmail,
             OrganizerContactPhone = camp.Organizer.ContactPhone,
 
-            // Application metadata
+            // A draft may have no child yet: do not infer a nationality from the print model's default.
+            ChildNationality = null,
             SubmittedAt = application.SubmittedAt,
 
             // Without a guardian (the event may not ask for one) the family is reached at the e-mail of the account
@@ -162,7 +208,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             data.ChildDateOfBirth = childInfo.DateOfBirth;
             data.ChildGender = CzechLabels.ForGender(childInfo.Gender);
             data.ChildNationality = ApplicationFieldRules.ShownNationality(camp.FieldModes(), childInfo.Nationality);
-            data.ChildBirthNumber = isAdmin || BirthNumberPolicy.IsVisibleToOrganizer(camp)
+            data.ChildBirthNumber = BirthNumberPolicy.IsVisible(camp, isParentOwner, isAdmin)
                 ? childInfo.BirthNumber
                 : null;
             data.ChildHealthInsuranceCompanyName = healthInsuranceCompanyName;

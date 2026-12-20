@@ -52,14 +52,17 @@
            from the select (B-199): there it reverses a decision and must not be the page's primary action. *@
         @{ var statusActions = GetAvailableStatusActions(); }
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button"
-                    class="inline-flex items-center gap-2 h-12 px-3 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-page dark:hover:bg-white/10 transition-colors disabled:opacity-50"
-                    title="Tisk přihlášky"
-                    disabled="@_isDownloadingPrintForm"
-                    @onclick="HandleDownloadPrintForm">
-                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
-                Tisk
-            </button>
+            @if (!TeamMember)
+            {
+                <button type="button"
+                        class="inline-flex items-center gap-2 h-12 px-3 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-page dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                        title="Tisk přihlášky"
+                        disabled="@_isDownloadingPrintForm"
+                        @onclick="HandleDownloadPrintForm">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
+                    Tisk
+                </button>
+            }
             @if (statusActions.Count > 0)
             {
                 <Select Label=""
@@ -135,6 +138,9 @@
 </div>
 
 @code {
+    [Parameter]
+    public bool TeamMember { get; set; }
+
     [Parameter, EditorRequired]
     public ApplicationDetailResponse Application { get; set; } = default!;
 

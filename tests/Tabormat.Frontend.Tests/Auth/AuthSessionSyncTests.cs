@@ -61,6 +61,24 @@ public class AuthSessionSyncTests
     }
 
     [Test]
+    public async Task Refresh_ChangedMembershipUpdatesTheStore()
+    {
+        var id = Guid.NewGuid();
+        _store.Value = new AuthState { IsAuthenticated = true, UserId = id, Role = "Organizer", Email = "team@example.com", TeamRole = TeamRole.Leader };
+        _ctx.Render<AuthSessionSync>();
+
+        await _provider.LoginAsync(new LoginResponse
+        {
+            Token = "t", RefreshToken = "r", UserId = id, Email = "team@example.com", Role = UserRole.Organizer,
+            TeamRole = TeamRole.Viewer, FullName = "Člen týmu"
+        });
+
+        var updated = _dispatcher.Actions.OfType<SetUserAction>().Single();
+        Assert.That(updated.TeamRole, Is.EqualTo(TeamRole.Viewer));
+        Assert.That(updated.FullName, Is.EqualTo("Člen týmu"));
+    }
+
+    [Test]
     public async Task SuccessfulRefresh_DispatchesNothing()
     {
         _store.Value = new AuthState { IsAuthenticated = true, Role = "Organizer" };
