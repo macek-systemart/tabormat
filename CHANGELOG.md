@@ -6,6 +6,8 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-20
+
 ### Upozornění
 
 - Přihlášení rodičů přes Google nastavuje pořadatel v aplikaci na stránce „Přihlášení rodičů“, ne v `.env`: potřebuje
