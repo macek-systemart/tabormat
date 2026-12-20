@@ -151,6 +151,35 @@ test.describe('úvodní stránka v režimu jedné akce', () => {
     problems.assertClean();
   });
 
+  // Režim je živá data (registrace se otevře, akce se naplní, pořadatel režim zapne), ale aplikace se ho dozví při startu: úvodní stránka se ho při návratu
+  // v aplikaci zeptá znovu, takže karta neukazuje stav z doby, kdy se záložka otevřela. Počet dotazů se tu nepočítá (hlídá ho test komponent se skutečným storem).
+  test('návrat na úvodní stránku v aplikaci načte režim znovu: karta ukáže novou odpověď', async ({ page, problems }) => {
+    let registrationOpen = false;
+    await page.route(CATALOG_REQUEST, async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response: real,
+        json: {
+          ...body,
+          singleEvent: { camp: campCard({ isRegistrationOpen: registrationOpen }), text: DEFAULT_TEXT, organizationName: 'Orlíci Brno z.s.', websiteUrl: null },
+        },
+      });
+    });
+    await openHome(page);
+    const status = page.locator('[data-single-event-card] [data-registration-status]');
+    await expect(status).toHaveText('Registrace uzavřena');
+
+    // Registrace se otevře, zatímco je záložka otevřená. Pryč a zpátky bez načtení stránky (Zpět vrací v aplikaci): karta ukáže novou odpověď.
+    registrationOpen = true;
+    await page.locator('[data-login-link]').click();
+    await expect(page).toHaveURL(/\/auth\/login/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(status).toHaveText('Registrace otevřena');
+    problems.assertClean();
+  });
+
   test('katalog rodiče ukáže totéž a karta vede na detail akce', async ({ page, problems, request }) => {
     const org = await api.seedOrganizerReadyToOpen(request);
     const camp = await api.seedOpenCamp(request, org);
@@ -219,7 +248,9 @@ test('záložka Úvodní stránka v profilu: nastavení se uloží, načte a uk�
     expect(await (await api.call(request, 'GET', `/api/organizers/${org.organizerId}/home-page`, { session: org })).json()).toMatchObject({ singleEventMode: true });
   });
 
-  await test.step('záložka nic neuloží do profilu: uložený Web hint zmizí až po uložení profilu', async () => {
+  await test.step('záložka nic neuloží do profilu: uložený Web hint zmizí až po uložení profilu a rozepsaný text zůstane', async () => {
+    // Rozepsaný, neuložený text: po uložení profilu se profil načte znovu a záložka o text nepřijde (nápověda k webu posílá pořadatele do jiné záložky).
+    await text.fill('Rozepsaný text, který se neuložil.');
     await page.getByRole('tab', { name: 'Základní údaje' }).click();
     await page.getByLabel('Web', { exact: true }).fill(WEBSITE);
     await page.locator('[data-save-profile]').click();
@@ -227,6 +258,7 @@ test('záložka Úvodní stránka v profilu: nastavení se uloží, načte a uk�
     await page.getByRole('tab', { name: 'Úvodní stránka' }).click();
     await expect(tab.locator('[data-home-page-website-hint]')).toHaveCount(0);
     await expect(tab.locator('[data-home-page-website-info]')).toBeVisible();
+    await expect(text).toHaveValue('Rozepsaný text, který se neuložil.');
   });
 
   problems.assertClean();
