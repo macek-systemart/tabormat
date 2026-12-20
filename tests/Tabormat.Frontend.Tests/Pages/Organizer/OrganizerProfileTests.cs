@@ -1402,6 +1402,37 @@ public class OrganizerProfileTests
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-home-page-website-hint]"), Is.Empty));
     }
 
+    // Saving the profile reads it again, and a real request takes time: the tabs must not give way to the skeleton for that time, or the tab Úvodní stránka is
+    // destroyed with what is typed in it (the web of the profile is filled in another tab, which is what the hint of the tab asks for).
+    [Test]
+    public async Task HomePageTab_KeepsTheDraft_WhileTheProfileIsReadAgainAfterTheSave()
+    {
+        SetupDefaultProfile();
+        var cut = Render();
+        await OpenHomePageTabAsync(cut);
+        cut.Find("[data-home-page-tab] input[role='switch']").Change(true);
+        cut.Find("[data-home-page-tab] textarea").Input("Rozepsaný text");
+        await cut.InvokeAsync(() => cut.Find("[data-tab='profile']").Click());
+        var reading = new TaskCompletionSource();
+        _apiClient.OrganizersGETGate = reading;
+
+        cut.Find("[data-save-profile]").Click();
+        var tabWhileReading = cut.FindAll("[data-home-page-tab]").Count;
+        var columnWhileReading = cut.FindAll("[data-profile-column]").Count;
+        reading.SetResult();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-save-profile]").HasAttribute("disabled"), Is.False));
+        await OpenHomePageTabAsync(cut);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tabWhileReading, Is.EqualTo(1), "the tab is not replaced by the skeleton while the profile is read again");
+            Assert.That(columnWhileReading, Is.EqualTo(1));
+            Assert.That(cut.Find("[data-home-page-tab] input[role='switch']").GetAttribute("aria-checked"), Is.EqualTo("true"));
+            Assert.That(cut.Find("[data-home-page-tab] textarea").TextContent, Is.EqualTo("Rozepsaný text"));
+            Assert.That(_apiClient.HomePageGETCalls, Is.EqualTo(1), "it is not loaded again over the draft");
+        });
+    }
+
     [Test]
     public async Task HomePageTab_Save_SendsTheSettings_ThroughItsOwnEndpoint_AndLeavesTheProfileAlone()
     {

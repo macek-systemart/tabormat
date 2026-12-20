@@ -312,6 +312,8 @@
     private bool _isSavingProfile;
     private bool _isSavingBilling;
     private bool _dataLoaded;
+    // The profile was read once: a later read (after saving it) keeps the tabs in place, since the skeleton would destroy the tab Úvodní stránka with its draft.
+    private bool _profileLoaded;
     private string? _logoUrl;
     private string? _logoError;
     private int _logoFieldKey;
@@ -365,7 +367,7 @@
 
     private async Task LoadProfile()
     {
-        _isLoading = true;
+        _isLoading = !_profileLoaded;
         _errorMessage = null;
         _isNetworkError = false;
         StateHasChanged();
@@ -412,6 +414,8 @@
                     _ibanAutoFilled = true;
                 }
             }
+
+            _profileLoaded = true;
         }
         catch (ApiException<ProblemDetails> ex) when (ex.Result != null)
         {
