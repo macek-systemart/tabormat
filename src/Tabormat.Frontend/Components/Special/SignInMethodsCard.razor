@@ -172,6 +172,12 @@
                 <p class="text-sm text-text-muted" data-passkeys-empty>Zatím žádný.</p>
             }
 
+            @* Next to the form and the list, not at the top of the card: on a phone the top is out of view when „Přidat“ or „Smazat“ fails. *@
+            @if (!string.IsNullOrEmpty(_passkeyError))
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_passkeyError" data-sign-in-methods-error />
+            }
+
             @* Nothing to offer until the browser said whether it can make passkeys. *@
             @if (Methods.PasskeysAvailable && !IsDemo && _passkeysSupported is { } supported)
             {
@@ -281,6 +287,7 @@
         "Přístupový klíč nahradí heslo: do aplikace se přihlásíte otiskem prstu, obličejem nebo zámkem obrazovky svého telefonu či počítače.";
 
     private readonly PasskeyNameModel _passkey = new();
+    private string? _passkeyError;
     private PasskeyBrowser? _browser;
     // Null until the browser answered whether it can make passkeys.
     private bool? _passkeysSupported;
@@ -349,7 +356,7 @@
         }
 
         _busy = true;
-        _error = null;
+        _error = _passkeyError = null;
         try
         {
             var session = await ApiClient.SetPasswordAsync(new SetPasswordRequest { NewPassword = _password.NewPassword });
@@ -373,7 +380,7 @@
     private async Task LinkAsync()
     {
         _busy = true;
-        _error = null;
+        _error = _passkeyError = null;
         GoogleSignInStartResponse start;
         try
         {
@@ -454,6 +461,7 @@
 
         _busy = true;
         _error = null;
+        _passkeyError = null;
         try
         {
             var options = await ApiClient.StartPasskeyRegistrationAsync();
@@ -464,9 +472,16 @@
                 return;
             }
 
+            if (answer.IsExisting)
+            {
+                // Another try on this device can never add one.
+                _passkeyError = ExistsText;
+                return;
+            }
+
             if (!answer.IsOk)
             {
-                _error = AddFailedText;
+                _passkeyError = AddFailedText;
                 return;
             }
 
@@ -484,19 +499,27 @@
         }
         catch (JSException)
         {
-            _error = AddFailedText;
+            _passkeyError = AddFailedText;
         }
         catch (Exception ex)
         {
-            _error = ApiServerError.Describe(ex, AddFailedText).Message;
+            _passkeyError = ApiServerError.Describe(ex, AddFailedText).Message;
         }
         finally
         {
             _busy = false;
+            // „Přidat“ was off during the ceremony, which took the focus from it: when the form stays, the focus goes back to it.
+            if (_addingPasskey)
+            {
+                _focusPending = FocusTarget.PasskeyForm;
+            }
         }
     }
 
     private const string AddFailedText = "Přístupový klíč se nepodařilo přidat. Zkuste to prosím znovu.";
+
+    /// <summary>The authenticator already holds a passkey of this account (the server excluded the ones it knows).</summary>
+    public const string ExistsText = "Toto zařízení už přístupový klíč k vašemu účtu má, přihlásíte se jím. Další klíč přidáte v jiném zařízení.";
 
     private void AskToDelete(PasskeyResponse passkey)
     {
@@ -513,6 +536,7 @@
 
         _busy = true;
         _error = null;
+        _passkeyError = null;
         try
         {
             await ApiClient.DeletePasskeyAsync(passkey.Id);
@@ -522,7 +546,9 @@
         }
         catch (Exception ex)
         {
-            _error = ApiServerError.Describe(ex, "Přístupový klíč se nepodařilo smazat. Zkuste to prosím znovu.").Message;
+            _passkeyError = ApiServerError.Describe(ex, "Přístupový klíč se nepodařilo smazat. Zkuste to prosím znovu.").Message;
+            // The dialog gave the focus back to „Smazat“, which was off during the request.
+            _focusPending = FocusTarget.PasskeysMethod;
         }
         finally
         {
@@ -538,7 +564,7 @@
     private async Task UnlinkAsync()
     {
         _busy = true;
-        _error = null;
+        _error = _passkeyError = null;
         try
         {
             await ApiClient.UnlinkGoogleAsync();

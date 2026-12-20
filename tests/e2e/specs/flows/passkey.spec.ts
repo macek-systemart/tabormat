@@ -57,6 +57,17 @@ test('rodič si v Heslo a účet přidá přístupový klíč, přihlásí se j�
     expect(credentials[0].rpId).toBe(new URL(E2E.baseUrl).hostname);
   });
 
+  await test.step('druhý klíč ve stejném zařízení: server ho vyloučí a aplikace řekne proč', async () => {
+    const passkeys = page.locator('[data-sign-in-method="passkeys"]');
+    await passkeys.getByRole('button', { name: 'Přidat přístupový klíč' }).click();
+    await passkeys.getByRole('button', { name: 'Přidat', exact: true }).click();
+    await expect(passkeys.locator('[data-sign-in-methods-error]')).toContainText('Toto zařízení už přístupový klíč k vašemu účtu má');
+    await expect(passkeys.locator('[data-passkey-name]')).toHaveText(['Notebook']);
+    const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+    expect(credentials).toHaveLength(1);
+    await passkeys.getByRole('button', { name: 'Zrušit' }).click();
+  });
+
   await test.step('odhlášení a přihlášení klíčem, bez e-mailu a hesla', async () => {
     await logoutViaMenu(page);
     await waitForAppReady(page);

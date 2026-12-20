@@ -56,11 +56,14 @@ public sealed class PasskeyBrowser(IJSRuntime js) : IAsyncDisposable
 
 /// <summary>
 /// The answer of the browser: <c>ok</c> with the JSON of the credential, <c>cancelled</c> when the person closed the dialog or had no passkey here (the browser
-/// does not tell the two apart on purpose), <c>error</c> for anything else.
+/// does not tell the two apart on purpose), <c>exists</c> when the authenticator already holds a passkey of this account (a registration only),
+/// <c>error</c> for anything else.
 /// </summary>
 public sealed record PasskeyBrowserResult(string Status, string? Json)
 {
     public bool IsOk => Status == "ok" && !string.IsNullOrEmpty(Json);
 
     public bool IsCancelled => Status == "cancelled";
+
+    public bool IsExisting => Status == "exists";
 }

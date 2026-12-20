@@ -67,6 +67,15 @@ public class PasskeyUiTests
     private void BrowserAnswers(string function, string status, string? json) =>
         _module.Setup<PasskeyBrowserResult>(function, _ => true).SetResult(new PasskeyBrowserResult(status, json));
 
+    private int Focuses => _ctx.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count;
+
+    // The element focused last after the first <paramref name="before"/> focuses (its blazor:elementReference), null when nothing was focused since.
+    private string? FocusedSince(int before)
+    {
+        var calls = _ctx.JSInterop.Invocations["Blazor._internal.domWrapper.focus"];
+        return calls.Count <= before ? null : ((ElementReference)calls[^1].Arguments[0]!).Id;
+    }
+
     // --- the sign-in -------------------------------------------------------------------------------------------------------------
 
     [Test]
@@ -164,6 +173,21 @@ public class PasskeyUiTests
             Assert.That(cut.Find("[data-passkey-sign-in-button]").HasAttribute("disabled"), Is.False);
             Assert.That(_dispatcher.Actions.OfType<EmailVerifiedAction>(), Is.Empty);
         });
+    }
+
+    // The button is off during the ceremony, which takes the focus from it: without a sign-in the focus goes back to it, not to the top of the page.
+    [TestCase("cancelled")]
+    [TestCase("error")]
+    public void Login_WithoutASignIn_TheFocusGoesBackToTheButton(string status)
+    {
+        BrowserAnswers("get", status, null);
+        var cut = _ctx.Render<Login>();
+        var button = cut.Find("[data-passkey-sign-in-button]").GetAttribute("blazor:elementReference");
+        var before = Focuses;
+
+        cut.Find("[data-passkey-sign-in-button]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(FocusedSince(before), Is.Not.Null.And.EqualTo(button)));
     }
 
     [Test]
@@ -293,6 +317,8 @@ public class PasskeyUiTests
         var cut = RenderAccount(Parent());
 
         cut.Find("[data-passkey-add-open]").Click();
+        var form = cut.Find("[data-passkey-form]").ParentElement!.GetAttribute("blazor:elementReference");
+        var before = Focuses;
         cut.Find("[data-passkey-form]").Submit();
 
         Assert.Multiple(() =>
@@ -300,6 +326,25 @@ public class PasskeyUiTests
             Assert.That(_api.Registered, Is.Empty);
             Assert.That(cut.FindAll("[data-passkey-form]"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("[data-sign-in-methods-error]"), Is.Empty);
+            Assert.That(FocusedSince(before), Is.Not.Null.And.EqualTo(form), "„Přidat“ was off during the ceremony: the focus goes back to the form");
+        });
+    }
+
+    // The server excludes the passkeys it knows, so an authenticator that holds one says so (InvalidStateError): another try on this device never adds one.
+    [Test]
+    public void Account_TheDeviceHasAPasskeyOfTheAccount_SaysSo_InTheSectionOfPasskeys()
+    {
+        BrowserAnswers("create", "exists", null);
+        var cut = RenderAccount(Parent(true, Passkey("Telefon")));
+
+        cut.Find("[data-passkey-add-open]").Click();
+        cut.Find("[data-passkey-form]").Submit();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.Registered, Is.Empty);
+            Assert.That(cut.Find("[data-sign-in-method='passkeys'] [data-sign-in-methods-error]").TextContent, Does.Contain(SignInMethodsCard.ExistsText));
+            Assert.That(cut.FindAll("[data-passkey-form]"), Has.Count.EqualTo(1));
         });
     }
 
@@ -312,9 +357,14 @@ public class PasskeyUiTests
         var cut = RenderAccount(Parent());
 
         cut.Find("[data-passkey-add-open]").Click();
+        var form = cut.Find("[data-passkey-form]").ParentElement!.GetAttribute("blazor:elementReference");
+        var before = Focuses;
         cut.Find("[data-passkey-form]").Submit();
 
-        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-sign-in-methods-error]").TextContent, Does.Contain("Tento přístupový klíč už je přidaný.")));
+        // In the section, next to the form: on a phone the top of the card is out of view.
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-sign-in-method='passkeys'] [data-sign-in-methods-error]").TextContent,
+            Does.Contain("Tento přístupový klíč už je přidaný.")));
+        Assert.That(FocusedSince(before), Is.Not.Null.And.EqualTo(form));
     }
 
     // Past the 15 minutes a passkey is added only after signing in again; the list and the deletion stay.
@@ -359,6 +409,22 @@ public class PasskeyUiTests
     }
 
     [Test]
+    public void Account_AFailedDeletion_SaysSoInTheSection_WithTheFocusThere()
+    {
+        _api.DeleteException = new ApiException("Internal Server Error", 500, "", new Dictionary<string, IEnumerable<string>>(), null!);
+        var cut = RenderAccount(Parent(true, Passkey("Telefon")));
+        var section = cut.Find("[data-sign-in-method='passkeys']").GetAttribute("blazor:elementReference");
+        cut.Find("[data-passkey-delete]").Click();
+        var before = Focuses;
+
+        cut.Find("[data-confirm]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-sign-in-method='passkeys'] [data-sign-in-methods-error]").TextContent,
+            Does.Contain("Přístupový klíč se nepodařilo smazat.")));
+        Assert.That(FocusedSince(before), Is.Not.Null.And.EqualTo(section));
+    }
+
+    [Test]
     public void Account_DeleteCancelled_DeletesNothing()
     {
         var cut = RenderAccount(Parent(true, Passkey("Telefon")));
@@ -388,6 +454,8 @@ public class PasskeyUiTests
         public Exception? SignInException { get; set; }
 
         public Exception? RegisterException { get; set; }
+
+        public Exception? DeleteException { get; set; }
 
         public override Task<SignInMethodsResponse> GetSignInMethodsAsync(CancellationToken cancellationToken = default)
         {
@@ -425,6 +493,11 @@ public class PasskeyUiTests
 
         public override Task DeletePasskeyAsync(Guid id, CancellationToken cancellationToken = default)
         {
+            if (DeleteException is not null)
+            {
+                throw DeleteException;
+            }
+
             Deleted.Add(id);
             return Task.CompletedTask;
         }

@@ -3,7 +3,8 @@
 // buffers) and checks every answer; this file only turns the JSON into what the browser takes and its answer back into JSON.
 //
 // Every function answers { status, json }: 'ok' with the JSON of the credential, 'cancelled' when the person closed the dialog of the browser or no
-// passkey was there (NotAllowedError, which the browser gives for both on purpose), 'error' for anything else.
+// passkey was there (NotAllowedError, which the browser gives for both on purpose), 'exists' when a registration found a passkey of this account
+// already on the authenticator (InvalidStateError for the excluded credentials), 'error' for anything else.
 
 const KNOWN_TRANSPORTS = ['usb', 'nfc', 'ble', 'smart-card', 'hybrid', 'internal'];
 
@@ -60,6 +61,10 @@ function ok(credential, registration) {
 function failure(error) {
     if (error && error.name === 'NotAllowedError') {
         return { status: 'cancelled', json: null };
+    }
+
+    if (error && error.name === 'InvalidStateError') {
+        return { status: 'exists', json: null };
     }
 
     return { status: 'error', json: null };

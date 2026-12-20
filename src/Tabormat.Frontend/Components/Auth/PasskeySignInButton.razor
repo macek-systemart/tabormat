@@ -37,6 +37,7 @@
                 class="w-full h-12 rounded-lg border border-border bg-bg-card text-text-primary font-semibold text-base cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5 focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-all flex items-center justify-center gap-3 disabled:opacity-60 disabled:cursor-not-allowed"
                 disabled="@_busy"
                 data-passkey-sign-in-button
+                @ref="_button"
                 @onclick="SignInAsync">
             <span class="material-symbols-outlined text-[22px]" aria-hidden="true">passkey</span>
             <span>@(_busy ? "Čekám na přístupový klíč…" : Text)</span>
@@ -55,6 +56,8 @@
     private bool _withDivider;
     private bool _busy;
     private string? _error;
+    private ElementReference _button;
+    private bool _focusButton;
 
     protected override async Task OnInitializedAsync()
     {
@@ -70,10 +73,20 @@
         _supported = await _browser.IsSupportedAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusButton)
+        {
+            _focusButton = false;
+            await _button.FocusAsync();
+        }
+    }
+
     private async Task SignInAsync()
     {
         _busy = true;
         _error = null;
+        var signedIn = false;
         try
         {
             var options = await ApiClient.StartPasskeySignInAsync();
@@ -93,6 +106,7 @@
             var response = await ApiClient.CompletePasskeySignInAsync(new PasskeySignInRequest { RequestId = options.RequestId, AssertionJson = answer.Json! });
             // Signs in like the verification of an e-mail: the tokens are stored and the page around follows the sign-in (the login goes on to its target).
             Dispatcher.Dispatch(new EmailVerifiedAction(response));
+            signedIn = true;
         }
         catch (ApiException ex) when (ex.StatusCode == 429)
         {
@@ -109,6 +123,8 @@
         finally
         {
             _busy = false;
+            // The button was off during the ceremony, which took the focus from it: without a sign-in the focus goes back to it, not to the top of the page.
+            _focusButton = !signedIn;
         }
     }
 
