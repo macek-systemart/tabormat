@@ -1,55 +1,121 @@
 ---
 title: Přihlášení rodičů přes Google
 description: Jak propojit aplikaci s projektem Google, aby se rodiče mohli přihlásit a zaregistrovat svým účtem Google.
+obrazovky:
+  - /organizer/sign-in
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Rodiče se kromě e-mailu a hesla mohou přihlásit a zaregistrovat svým účtem Google. Na přihlašovací a registrační stránce
-a v přihlášce dítěte pak uvidí tlačítko **Pokračovat přes Google**. Účty pořadatelů se přes Google nepřihlašují, vždy
-jen e-mailem a heslem.
+a v přihlášce dítěte pak uvidí tlačítko **Pokračovat přes Google**. Rodič, který Google nemá, se přihlašuje jako dřív.
+Účty pořadatelů se přes Google nepřihlašují, vždy jen e-mailem a heslem.
 
 Přihlášení zapnete na stránce **Přihlášení rodičů** v menu pořadatele. Potřebujete k němu vlastní projekt v Google Cloud
-Console, který vás nic nestojí.
+Console, který vás nic nestojí, a účet Google, kterým se do konzole přihlásíte. V aplikaci ani na serveru není třeba
+nic dalšího nastavovat: žádný soubor ani proměnná prostředí.
 
-<Aside type="caution" title="Instalace potřebuje klíč k tajným údajům">
-  Client secret se ukládá zašifrovaný stejným klíčem jako hesla pošty (`MailSecrets__Key`). Když na instalaci chybí,
-  stránka to řekne a přihlášení přes Google nastavit nejde. Šifrovaný secret je i v záloze databáze.
-</Aside>
+<DemoScreenshot name="sprava-prihlaseni-rodicu" alt="Stránka Přihlášení rodičů s postupem, zvýrazněnou adresou pro přesměrování a vyplněným Client ID a Client secret, pod nimi zvýrazněné tlačítko Uložit" />
+
+Postup má dvě půlky. V konzoli Googlu založíte projekt a v něm klienta, v aplikaci pak vložíte, co vám Google dal.
 
 ## Propojení s Googlem
 
 <Steps>
 
-1. V aplikaci otevřete **Přihlášení rodičů** a zkopírujte **Adresu pro přesměrování**.
+1. V aplikaci otevřete **Přihlášení rodičů** a zkopírujte **Adresu pro přesměrování**. Je to adresa vaší aplikace
+   zakončená `/api/auth/google/callback`. Nechte stránku otevřenou, vrátíte se na ni.
 
-2. V [Google Cloud Console](https://console.cloud.google.com/) založte projekt a vyplňte, jak se aplikace rodičům
-   představí: název, e-mail podpory a okruh uživatelů **Externí**. Aplikace od Googlu žádá jen e-mailovou adresu,
-   ne jméno ani fotku.
+2. Přihlaste se do [Google Cloud Console](https://console.cloud.google.com/) a založte projekt: v horní liště
+   klepněte na výběr projektu, zvolte **New project**, dejte mu jméno (třeba „Přihlášení rodičů“) a klepněte na **Create**.
+   Pak projekt vyberte.
 
-3. Přidejte přihlašovací údaje **ID klienta OAuth** typu **Webová aplikace**. Do pole **Autorizované identifikátory URI
-   přesměrování** vložte adresu z prvního kroku.
+3. Nastavte, jak se aplikace představí. V nabídce konzole otevřete **Google Auth platform** (ve starších projektech
+   **APIs & Services → OAuth consent screen**) a klepněte na **Get started**. Vyplňte:
 
-4. Google ukáže **Client ID** a **Client secret**. Zkopírujte je na stránku **Přihlášení rodičů** a klepněte na **Uložit**.
+   - **App name** – název aplikace, třeba název vaší organizace,
+   - **User support email** – e-mail, na který se mohou rodiče obrátit s dotazem k přihlášení,
+   - **Audience** – zvolte **External**, aby se mohl přihlásit kdokoli s účtem Google,
+   - **Contact information** – e-mail, na který Google píše o změnách projektu.
 
-5. Aplikaci v Google Cloud Console zveřejněte. Dokud je v testovacím režimu, přihlásí se přes Google jen účty, které do
-   ní zapíšete jako testovací.
+   Souhlaste s pravidly Googlu a klepněte na **Create**.
+
+4. Aplikace od Googlu žádá jen e-mailovou adresu (oprávnění `openid` a `email`), ne jméno ani fotku. Taková oprávnění
+   jsou základní, **ověření aplikace u Googlu nepotřebují** a nemusíte v **Data Access** nic přidávat. Google rodiče na
+   své stránce nijak nevaruje. Bez ověření značky ale na stránce výběru účtu nezobrazí název a logo vaší aplikace.
+
+5. Aplikaci zveřejněte: v části **Audience** klepněte na **Publish app** a potvrďte. Stav se změní z **Testing**
+   na **In production**. Dokud aplikace zůstává ve stavu **Testing**, může Google její používání omezit na testovací uživatele,
+   které tam zapíšete (nejvýš 100). U základních oprávnění, která aplikace žádá, se to podle Googlu nestává, zveřejněním
+   ale máte jistotu.
+
+6. Založte klienta: otevřete **Google Auth platform → Clients**, klepněte na **Create client** a jako **Application type**
+   zvolte **Web application**. Dejte klientovi jméno. V části **Authorized redirect URIs** klepněte na **Add URI** a vložte
+   adresu z prvního kroku. Musí být **přesně stejná**, jak ji ukazuje aplikace: začíná `https://`, nemá na konci
+   lomítko ani mezeru. Pole **Authorized JavaScript origins** nechte prázdné. Klepněte na **Create**.
+
+7. Google ukáže **Client ID** a **Client secret**. Zkopírujte oba hned. **Client secret Google ukáže jen jednou**, potom ho
+   v konzoli už nepřečtete; ztratíte-li ho, vytvořte pro klienta nový secret, případně nového klienta.
+
+8. V aplikaci vložte do **Client ID** a **Client secret** zkopírované hodnoty a klepněte na **Uložit**.
 
 </Steps>
 
-Přihlášení vyzkoušíte z anonymního okna prohlížeče: na přihlašovací stránce klepněte na **Pokračovat přes Google**.
+Aplikace ukáže **Přihlášení přes Google je zapnuté** a u nadpisu se objeví štítek **Zapnuto**. Rodiče mají tlačítko
+**Pokračovat přes Google** na přihlášení, registraci a v přihlášce dítěte okamžitě.
+
+<DemoScreenshot name="sprava-prihlaseni-rodicu-zapnuto" alt="Stránka Přihlášení rodičů po uložení: štítek Zapnuto, uložený Client ID a zvýrazněné tlačítko Vypnout přihlášení přes Google" />
+
+Přihlášení vyzkoušíte z anonymního okna prohlížeče: na přihlašovací stránce klepněte na **Pokračovat přes Google** a vyberte
+účet Google, který nepatří vám jako pořadateli.
+
+<Aside type="note" title="Názvy v konzoli Googlu">
+  Google konzoli čas od času předělává a v češtině nemusí mít všechny položky přeložené stejně. Hledejte položky podle
+  významu: projekt, obrazovka souhlasu (**Audience**), klient typu webová aplikace a jeho autorizované adresy
+  pro přesměrování.
+</Aside>
 
 ## Co se stane s účty rodičů
 
-- Rodič, který účet ještě nemá, ho přihlášením přes Google rovnou založí. Google musí jeho e-mail ověřit.
+- Rodič, který účet ještě nemá, ho přihlášením přes Google rovnou založí. Google musí jeho e-mail ověřit. Účet nemá heslo.
 - Rodič, který už má účet s heslem, se přes Google přihlásí, jen když jde o adresu Gmailu nebo pracovní účet Google.
   Jinak se nejdřív přihlásí heslem a Google si propojí v části **Heslo a účet**.
 - Rodič s účtem bez hesla si heslo nastaví v části **Heslo a účet**, nejpozději 15 minut po přihlášení. Smazání účtu
   a připojení AI asistenta potvrzuje stejně, novým přihlášením místo hesla. Zapomenuté heslo obnoví e-mailem jako
-  ostatní; obnova hesla zároveň odpojí účet Google.
+  ostatní; obnova hesla zároveň odpojí účet Google a smaže přístupové klíče.
 
-## Vypnutí
+Podrobně to z pohledu rodiče popisuje kapitola [Účet a přihlášení](/dokumentace/ucet/#přihlaste-se-přes-google).
+
+## Změna a vypnutí
+
+Nový Client secret (třeba po jeho ztrátě) vložte do pole **Client secret** a uložte. Prázdné pole znamená, že zůstává uložený
+secret. Uložený secret aplikace nikomu neukáže, ani vám.
 
 Tlačítkem **Vypnout přihlášení přes Google** smažete uložené Client ID i secret a tlačítko rodičům zmizí. Rodiče, kteří
 účet založili přes Google a heslo nemají, si ho nastaví přes **Zapomněli jste heslo?** na přihlašovací stránce. Propojení
-účtů Google zůstanou a po novém nastavení budou zase fungovat.
+účtů Google zůstanou a po novém nastavení budou zase fungovat. Chcete-li přihlášení zrušit i u Googlu, smažte klienta
+nebo projekt v konzoli.
+
+## Kde je Client secret uložený
+
+Client secret je v databázi **zašifrovaný** klíčem instance (`MailSecrets__Key`, tentýž jako u hesel pošty), v aplikaci se
+nezobrazuje a nejde ho přečíst ani přes REST API nebo AI asistenta. Je ale **součástí databáze, a tedy i jejích záloh**. Zálohu
+proto chraňte jako ostatní údaje, viz [Zálohy](/dokumentace/zalohy/). Obnovíte-li zálohu bez klíče instance, aplikace
+secret nepřečte a přihlášení přes Google vypne místo toho, aby selhávalo; nastavíte ho znovu.
+
+Chybí-li klíč k tajným údajům úplně, stránka to řekne a přihlášení nastavit nejde. Klíč si instance při prvním spuštění
+sama vytvoří, doplnit ho musí správce serveru jen u instalace, kde byl odstraněn.
+
+## Časté potíže
+
+- **Google ukáže chybu `redirect_uri_mismatch`.** Adresa v konzoli se liší od adresy na stránce **Přihlášení rodičů**: jiná
+  doména, `http` místo `https`, lomítko nebo mezera na konci. Opravte ji u klienta v konzoli. Po uložení může chvíli trvat,
+  než změna začne platit.
+- **Rodiče tlačítko nevidí.** Uložte obě hodnoty a ověřte, že u nadpisu stojí **Zapnuto**. Na [ukázce](/dokumentace/ukazka/)
+  se přihlášení přes Google nenastavuje.
+- **Google hlásí `invalid_client`.** Client ID v aplikaci nesedí s klientem v konzoli. Vložte ho znovu.
+- **Po návratu od Googlu aplikace řekne, že se přihlášení nepodařilo.** Nejčastěji nesedí Client secret. Vložte ho znovu,
+  případně si v konzoli vytvořte nový.
+- **Rodič po návratu od Googlu vidí hlášku na přihlášení.** Aplikace řekne důvod česky, například že účet s tímto e-mailem
+  už existuje a má se přihlásit heslem.

@@ -1,6 +1,6 @@
 ---
 title: Účet a přihlášení
-description: Registrace rodiče, přihlášení, zapomenuté heslo, změna hesla a smazání účtu.
+description: Registrace rodiče, přihlášení e-mailem, přes Google a přístupovým klíčem, účet bez hesla, zapomenuté heslo, změna hesla a smazání účtu.
 obrazovky:
   - /auth/login
   - /auth/register
@@ -13,9 +13,9 @@ obrazovky:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
-Do Tabormatu se přihlašujete e-mailem a heslem. Rodič si účet založí sám. Účet pořadatele vznikne při [prvním spuštění](/dokumentace/prvni-spusteni/) a je jen jeden.
+Do Tabormatu se přihlašujete e-mailem a heslem. Rodič se může přihlásit i svým [účtem Google](#přihlaste-se-přes-google), pokud to pořadatel zapnul, a [přístupovým klíčem](#přihlaste-se-přístupovým-klíčem), který heslo nahradí. Rodič si účet založí sám. Účet pořadatele vznikne při [prvním spuštění](/dokumentace/prvni-spusteni/) a je jen jeden; pořadatel se přihlašuje jen e-mailem a heslem.
 
-<DemoScreenshot name="ucet-prihlaseni" alt="Přihlašovací stránka s vyplněným e-mailem a heslem a zvýrazněným tlačítkem Přihlásit se" />
+<DemoScreenshot name="ucet-prihlaseni" alt="Přihlašovací stránka s vyplněným e-mailem a heslem a pod formulářem zvýrazněnými tlačítky Pokračovat přes Google a Přihlásit se přístupovým klíčem" />
 
 ## Založte si účet rodiče
 
@@ -39,6 +39,91 @@ Místo opisování můžete klepnout na odkaz v e-mailu. Kód se vyplní sám a 
 
 <DemoScreenshot name="ucet-odkaz" alt="Stránka Ověření e-mailu otevřená z odkazu: kód je už vyplněný, zvýrazněné je pole pro heslo" />
 
+Heslo si vymýšlet nemusíte: klepnete-li místo toho na **Pokračovat přes Google**, účet se založí rovnou, bez e-mailu s kódem a bez hesla.
+
+## Přihlaste se přes Google
+
+Tlačítko **Pokračovat přes Google** je pod formulářem přihlášení a registrace a také v [přihlášce dítěte](/dokumentace/rodic/prihlaska/). Uvidíte ho jen tehdy, když pořadatel přihlášení přes Google [nastavil](/dokumentace/prihlaseni-rodicu/); jinak se přihlašujete e-mailem a heslem.
+
+<Steps>
+
+1. Klepněte na **Pokračovat přes Google**. Otevře se stránka Googlu.
+
+2. Vyberte svůj účet Google a potvrďte. Do Tabormatu se vrátíte přihlášení.
+
+</Steps>
+
+Google aplikaci sdělí jen vaši e-mailovou adresu, ne jméno ani fotku. Co se stane dál, záleží na tom, jestli už u pořadatele účet máte:
+
+- **Účet ještě nemáte.** Přihlášením se rovnou založí a e-mail už nikdo nepotvrzuje, ověřil ho Google. Účet nemá heslo, viz [Účet bez hesla](#účet-bez-hesla).
+- **Účet s heslem máte a jde o adresu Gmailu nebo pracovní účet Google.** Přihlásí vás rovnou a Google se k účtu propojí.
+- **Účet s heslem máte a adresa je jiná** (třeba seznam.cz, kterou jste si k účtu Google přidali). Aplikace řekne **Účet s tímto e-mailem už existuje** a vy se přihlásíte heslem. Google si pak propojíte v části [Přihlašovací metody](#přihlašovací-metody).
+- **Google e-mail neověřil.** Použijte jiný účet Google, nebo se zaregistrujte e-mailem a heslem.
+
+Zrušíte-li výběr účtu u Googlu, vrátí vás aplikace na přihlášení a řekne to. Účet pořadatele se přes Google nepřihlásí nikdy.
+
+## Přihlaste se přístupovým klíčem
+
+Přístupový klíč nahradí heslo: do aplikace se přihlásíte otiskem prstu, obličejem nebo zámkem obrazovky svého telefonu či počítače. Klíč zůstává ve vašem zařízení a aplikace od něj dostane jen údaj, kterým ho příště pozná. Každé zařízení má vlastní klíč, takže telefon a notebook přidáte zvlášť.
+
+### Přidejte klíč
+
+<Steps>
+
+1. Přihlaste se. Otevřete nabídku svého účtu a vyberte **Heslo a účet**. V kartě **Přihlašovací metody** najděte **Přístupové klíče** a klepněte na **Přidat přístupový klíč**.
+
+2. Podle názvu klíč poznáte v seznamu, proto ho pojmenujte, třeba **Telefon** nebo **Notebook**. Název je nepovinný. Klepněte na **Přidat**.
+
+   <DemoScreenshot name="ucet-klic-pridani" alt="Sekce Přístupové klíče s vyplněným názvem Telefon a zvýrazněným tlačítkem Přidat" />
+
+3. Prohlížeč vás požádá o otisk prstu, obličej nebo zámek obrazovky. Potom se klíč objeví v seznamu s datem přidání.
+
+</Steps>
+
+Klíč jde přidat do 15 minut po přihlášení. Po delší době aplikace nabídne **Přihlásit se znovu**, viz [Proč se po čase žádá nové přihlášení](#proč-se-po-čase-žádá-nové-přihlášení). Má-li zařízení klíč k vašemu účtu už přidaný, aplikace to řekne: přihlásíte se jím a další klíč přidáte v jiném zařízení. Neumí-li prohlížeč přístupové klíče, tlačítko **Přidat přístupový klíč** chybí a aplikace to řekne; klíč přidáte v jiném prohlížeči nebo zařízení.
+
+### Přihlaste se klíčem
+
+Na přihlašovací stránce klepněte pod formulářem na **Přihlásit se přístupovým klíčem** a potvrďte otiskem, obličejem nebo zámkem obrazovky. E-mail ani heslo nezadáváte, klíč sám pozná váš účet. Totéž tlačítko je i v [přihlášce dítěte](/dokumentace/rodic/prihlaska/). Aplikace ho ukáže, jen když prohlížeč klíče umí. Nepodaří-li se přihlášení, aplikace řekne **Přihlášení klíčem se nepodařilo** a přihlásíte se heslem.
+
+### Smažte klíč
+
+V části **Přístupové klíče** klepněte u klíče na **Smazat** a potvrďte. Klíč pak do účtu nepřihlásí. Ze zařízení ho odstraníte v jeho nastavení; sám tam zůstane, ale už k ničemu nebude.
+
+## Přihlašovací metody
+
+Karta **Přihlašovací metody** na stránce **Heslo a účet** ukazuje, jak se do účtu přihlašujete, a nechá vás to změnit.
+
+<DemoScreenshot name="ucet-metody" alt="Karta Přihlašovací metody s nastaveným heslem, propojeným Googlem a zvýrazněným tlačítkem Odpojit Google a jedním přístupovým klíčem Telefon se zvýrazněným tlačítkem Smazat" />
+
+| Metoda | Co tu uděláte |
+|---|---|
+| **Heslo** | změníte ho ve formuláři nad kartou; účet bez hesla si tu nastaví první |
+| **Google** | **Propojit s Googlem**, nebo **Odpojit Google**; odpojit jde jen s nastaveným heslem, jinak byste se do účtu nepřihlásili |
+| **Přístupové klíče** | přidáte klíč, uvidíte, kdy byl přidaný a naposledy použitý, a smažete ho |
+
+Karta ukáže jen to, co instalace nabízí: bez nastaveného přihlášení přes Google v ní Google nebude. Na [ukázce](/dokumentace/ukazka/) se Google ani přístupové klíče nenabízejí.
+
+## Účet bez hesla
+
+Účet, který vznikl přihlášením přes Google, heslo nemá. Stránka se pak jmenuje **Heslo a účet**, formulář změny hesla na ní chybí a heslo si nastavíte v kartě **Přihlašovací metody** tlačítkem **Nastavit heslo**. Zadejte dvakrát heslo (aspoň 8 znaků) a klepněte na **Uložit heslo**. Přihlásíte se jím pak i bez Googlu.
+
+<DemoScreenshot name="ucet-bez-hesla" alt="Karta Přihlašovací metody účtu bez hesla: u Hesla stojí, že účet heslo zatím nemá, zvýrazněné je tlačítko Nastavit heslo, pod ním je propojený Google a prázdný seznam přístupových klíčů" />
+
+Heslo mít nemusíte, přihlašujete se přes Google nebo přístupovým klíčem. Nastavit si ho ale doporučujeme: dokud ho nemáte, nejde Google odpojit, protože byste se do účtu nepřihlásili. Ztratíte-li přístup ke svému účtu Google, použijte na přihlašovací stránce **Zapomněli jste heslo?**. E-mailem přijde odkaz a účet dostane heslo, viz [Obnovte zapomenuté heslo](#obnovte-zapomenuté-heslo).
+
+### Proč se po čase žádá nové přihlášení
+
+Kroky, kterými by do vašeho účtu mohl někdo vstoupit nebo které nejdou vzít zpět, chce aplikace potvrdit čerstvým přihlášením, ne starou relací, která mohla zůstat otevřená v cizím prohlížeči. Je to nastavení prvního hesla, propojení Googlu, přidání přístupového klíče, [smazání účtu](#smažte-účet-rodiče) a souhlas s připojením [AI aplikace](/dokumentace/ai-asistent/). Platí do 15 minut po přihlášení. Účet s heslem potvrdí smazání a připojení AI heslem; účet bez hesla na to heslo nemá, proto místo něj chce nové přihlášení.
+
+Je-li přihlášení starší, ukáže aplikace u kroku **Přihlásit se znovu**. Tlačítko vás odhlásí, přihlásíte se a vrátíte se na stejnou stránku, kde máte dalších 15 minut.
+
+<DemoScreenshot name="ucet-prihlasit-znovu" alt="Karta Smazání účtu pro účet bez hesla: text, že smazání se potvrdí novým přihlášením, a zvýrazněné tlačítko Přihlásit se znovu" />
+
+<Aside type="note">
+  Začali jste připojovat AI aplikaci a aplikace vás poslala na **Přihlásit se znovu**? Odhlášení žádost o připojení ukončí. Po přihlášení začněte připojení znovu v AI aplikaci.
+</Aside>
+
 ## Obnovte zapomenuté heslo
 
 <Steps>
@@ -54,6 +139,8 @@ Místo opisování můžete klepnout na odkaz v e-mailu. Kód se vyplní sám a 
 </Steps>
 
 Odkaz platí 24 hodin a použijete ho jen jednou. Nejvýš třikrát za hodinu si můžete poslat nový.
+
+Obnova hesla e-mailem zároveň **odpojí účet Google a smaže všechny přístupové klíče**: kdo drží schránku, drží účet. Účet pak má jen nové heslo; Google a klíče si můžete znovu přidat v části [Přihlašovací metody](#přihlašovací-metody). Obyčejná změna hesla Google ani klíče nechá.
 
 ## Změňte heslo
 
@@ -80,12 +167,13 @@ ty, které nepoznáváte.
 
 ## Smažte účet rodiče
 
-V nabídce účtu otevřete **Heslo a účet** a sjeďte na **Smazání účtu**. Zadejte heslo, zaškrtněte, že víte, že to nejde vrátit, a klepněte na **Smazat účet**.
+V nabídce účtu otevřete **Heslo a účet** a sjeďte na **Smazání účtu**. Zadejte heslo, zaškrtněte, že víte, že to nejde vrátit, a klepněte na **Smazat účet**. Účet bez hesla pole pro heslo nemá: smazání potvrdíte tím, že jste se přihlásili před méně než 15 minutami, jinak vás aplikace pošle na [**Přihlásit se znovu**](#proč-se-po-čase-žádá-nové-přihlášení).
 
 <DemoScreenshot name="ucet-smazani" alt="Karta Smazání účtu s heslem, zaškrtnutým potvrzením a zvýrazněným tlačítkem Smazat účet" />
 
 - Máte-li přihlášku na akci, která ještě neskončila, nejdřív ji [zrušte](/dokumentace/rodic/moje-prihlasky/#zrušte-přihlášku).
 - Odeslané přihlášky a faktury zůstanou pořadateli. Chcete-li smazat i údaje z přihlášek, napište mu o to.
+- Propojení s Googlem a přístupové klíče se smažou s účtem.
 
 <Aside type="note">
   Účet pořadatele v aplikaci smazat nejde.
@@ -97,3 +185,5 @@ V nabídce účtu otevřete **Heslo a účet** a sjeďte na **Smazání účtu**
 - **Přišel e-mail, že účet už máte.** S touto adresou jste se už někdy zaregistrovali. Přihlaste se, nebo si obnovte heslo.
 - **Po přihlášení vidíte „Ověřte svůj e-mail“.** Registraci jste nedokončili. Opište kód z e-mailu.
 - **Při registraci jste napsali špatný e-mail.** Klepněte na **Upravit registraci** a opravte ho.
+- **Tlačítko Pokračovat přes Google chybí.** Pořadatel přihlášení přes Google nenastavil, nebo ho vypnul. Přihlaste se e-mailem a heslem; účet bez hesla si heslo obnoví přes **Zapomněli jste heslo?**.
+- **Tlačítko Přihlásit se přístupovým klíčem chybí.** Prohlížeč přístupové klíče neumí, nebo je instalace nenabízí (ukázka ne). Zkuste jiný prohlížeč.

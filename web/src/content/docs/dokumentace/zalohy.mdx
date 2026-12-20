@@ -10,7 +10,9 @@ import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Záloha Tabormatu má tři části: **databázi**, **nahrané soubory** (dokumenty, faktury, logo, stažená pošta) a **klíče
 instance** (`secrets.json`, na vlastním serveru i `.env`). Bez klíče k heslům pošty nepůjdou po obnově přečíst uložená
-hesla SMTP a schránky.
+hesla SMTP a schránky ani Client secret [přihlášení přes Google](/dokumentace/prihlaseni-rodicu/#kde-je-client-secret-uložený):
+aplikace je v databázi drží zašifrované, takže jsou i v záloze databáze. Po obnově bez klíče se přihlášení přes Google
+vypne a nastavíte ho znovu.
 
 <Aside type="danger" title="Záloha obsahuje osobní údaje dětí">
   V záloze jsou všechny přihlášky včetně rodných čísel a zdravotních údajů, všechny dokumenty a klíče instance. Ukládejte

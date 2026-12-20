@@ -1,11 +1,11 @@
 ---
 title: Profil a vlastní značka
-description: Název, kontakt, logo, barva a fakturační údaje organizace – kde se nastavují a kde se projeví.
+description: Název, kontakt, logo, barva, fakturační údaje a úvodní stránka organizace – kde se nastavují a kde se projeví.
 obrazovky:
   - /organizer/profile
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 Tabormat vystupuje pod jménem vaší organizace. Rodiče vidí váš název, logo a barvu, „Tabormat“ zůstává jen jako
@@ -39,6 +39,7 @@ ve výchozím [podpisu vašich e-mailů](/dokumentace/posta/#podpis). Na kontakt
 | Název a zkratka organizace | profil pořadatele | zkratka se hodí pro krátká místa, třeba název pod ikonou na ploše telefonu |
 | Logo | průvodce prvním spuštěním (krok Logo a barva) a profil pořadatele | JPG nebo PNG; Tabormat ho zkontroluje, odstraní metadata a zmenší na 1024 px |
 | Hlavní barva | průvodce prvním spuštěním a profil pořadatele (sekce Vzhled) | libovolná barva `#RRGGBB` s náhledem |
+| Úvodní stránka | profil pořadatele, záložka Úvodní stránka | režim jedné akce a text, který rodiče uvidí, dokud žádná akce není |
 
 Z hlavní barvy Tabormat odvodí odstíny pro tlačítka, odkazy a zvýraznění ve světlém i tmavém režimu tak, aby text zůstal
 čitelný. U velmi světlé barvy profil upozorní, že bude na bílém pozadí málo výrazná. Ostatní barvy rozhraní zůstávají.
@@ -56,6 +57,46 @@ Pod nimi v části **Číslování faktur** určíte, jak vypadá číslo faktur
 [Faktury a platby](/dokumentace/poradatel/faktury/).
 
 <DemoScreenshot name="sprava-profil-cislovani" alt="Číslování faktur se šablonou čísla a ukázkou příštího čísla" />
+
+## Úvodní stránka a režim jedné akce
+
+Rodiče, kteří otevřou web aplikace, vidí ve výchozím stavu katalog akcí s hledáním a filtry. Pořádáte-li jen jednu akci,
+je katalog zbytečný. Na záložce **Úvodní stránka** v profilu zapněte **Režim jedné akce** a rodiče místo katalogu uvidí
+kartu té jedné akce. Stejnou stránku uvidí i přihlášený rodič v nabídce **Tábory** (nebo **Akce**), jak to
+[vypadá pro rodiče](/dokumentace/rodic/katalog/#úvodní-stránka-s-jednou-akcí).
+
+<Steps>
+
+1. V profilu otevřete záložku **Úvodní stránka** a zapněte **Režim jedné akce**.
+
+2. Do pole **Text, když není vypsaná žádná akce** napište, co se rodiče dozvědí, dokud žádnou akci nemáte, třeba kdy
+   otevřete přihlášky. Je to prostý text, nejvýš 2 000 znaků, odstavce se zachovají. Nenapíšete-li nic, ukáže se věta
+   z šedého zástupného textu: „Teď není vypsaná žádná akce, sledujte naše stránky.“
+
+3. Klepněte na **Uložit úvodní stránku**. Změna platí hned.
+
+   <DemoScreenshot name="sprava-uvodni-stranka" alt="Záložka Úvodní stránka se zapnutým přepínačem Režim jedné akce, vyplněným textem pro dobu bez akce a zvýrazněným tlačítkem Uložit úvodní stránku" />
+
+</Steps>
+
+**Kterou akci aplikace ukáže.** Vybírá ji sama, nic nevolíte. Ze všech vašich akcí, které rodiče už mohou vidět, a které ještě
+neskončily, ukáže tu, která začíná nejdřív. Rodiče akci vidí, když:
+
+- má otevřenou registraci,
+- má registraci naplánovanou na později (karta řekne „Registrace se otevře“ s datem a časem),
+- nebo na ni už přišla přihláška, takže akce s uzavřenou registrací zůstane na stránce, dokud neskončí.
+
+Rozpracovaná akce, která nemá otevřenou ani naplánovanou registraci a nemá přihlášky, se neukáže. Skončí-li akce, ukáže aplikace další. Nemáte-li žádnou,
+ukáže se váš text.
+
+**Odkaz na web.** Pod kartou i pod textem je nenápadný odkaz **Web organizace**. Vede na **Web**, který vyplníte v **Základních
+údajích** profilu. Není-li Web vyplněný, odkaz chybí a záložka to řekne. Pozor, Web se ukládá tlačítkem **Uložit profil**; uložení
+úvodní stránky ho neuloží.
+
+<Aside type="note">
+  Režim je jen vzhled úvodní stránky. Seznam akcí pro [REST API](/dokumentace/rest-api/) a [AI asistenta](/dokumentace/ai-asistent/) se nemění: oba dál
+  vrací akce s otevřenou registrací. Na [ukázce](/dokumentace/ukazka/) se záložka jen zobrazuje, nastavení změnit nejde.
+</Aside>
 
 ## Kde se značka projeví
 
