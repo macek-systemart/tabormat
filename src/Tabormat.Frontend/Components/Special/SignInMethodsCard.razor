@@ -370,12 +370,24 @@
         catch (Exception ex)
         {
             _error = ApiServerError.Describe(ex, "Heslo se nepodařilo nastavit. Zkuste to prosím znovu.").Message;
+            if (IsRefusedForAnOldSignIn(ex))
+            {
+                CancelPassword();
+                _focusPending = FocusTarget.PasswordMethod;
+                await OnChanged.InvokeAsync();
+            }
         }
         finally
         {
             _busy = false;
         }
     }
+
+    /// <summary>
+    /// The 15 minutes of a recent sign-in can pass while the page stays open: the server then refuses the step with a 403. The card reads the methods again
+    /// (<see cref="OnChanged"/>), so „Přihlásit se znovu“ takes the place of the form or the button that would only be refused again.
+    /// </summary>
+    private static bool IsRefusedForAnOldSignIn(Exception exception) => exception is ApiException { StatusCode: 403 };
 
     private async Task LinkAsync()
     {
@@ -390,6 +402,12 @@
         {
             _error = ApiServerError.Describe(ex, GoogleSignInErrors.FailedText).Message;
             _busy = false;
+            if (IsRefusedForAnOldSignIn(ex))
+            {
+                _focusPending = FocusTarget.GoogleMethod;
+                await OnChanged.InvokeAsync();
+            }
+
             return;
         }
 
@@ -504,6 +522,12 @@
         catch (Exception ex)
         {
             _passkeyError = ApiServerError.Describe(ex, AddFailedText).Message;
+            if (IsRefusedForAnOldSignIn(ex))
+            {
+                ClosePasskey();
+                _focusPending = FocusTarget.PasskeysMethod;
+                await OnChanged.InvokeAsync();
+            }
         }
         finally
         {

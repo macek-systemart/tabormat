@@ -297,6 +297,33 @@ public class PasskeyUiTests
         });
     }
 
+    // The 15 minutes can pass while the page stays open: the server refuses the start (403) before the dialog of the browser, and the card reads the methods
+    // again, so „Přihlásit se znovu“ takes the place of the form that would only be refused again.
+    [Test]
+    public void Account_AddingAPasskey_AfterTheWindowPassed_OffersToSignInAgain()
+    {
+        var cut = RenderAccount(Parent());
+        // bUnit prints the id of an ElementReference only in the render that created the element.
+        var passkeys = cut.Find("[data-sign-in-method='passkeys']").GetAttribute("blazor:elementReference");
+        cut.Find("[data-passkey-add-open]").Click();
+        var before = Focuses;
+        _api.StartRegistrationException = ApiErrorResponses.ServiceError(403, "Pro přidání přístupového klíče se přihlaste znovu.");
+        _api.Methods = Parent(recent: false);
+
+        cut.Find("[data-passkey-form]").Submit();
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-sign-in-methods] [data-sign-in-again]"), Has.Count.EqualTo(1)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-passkey-form]"), Is.Empty);
+            Assert.That(cut.FindAll("[data-passkey-add-open]"), Is.Empty);
+            Assert.That(cut.Find("[data-sign-in-method='passkeys'] [data-sign-in-methods-error]").TextContent, Does.Contain("Pro přidání přístupového klíče se přihlaste znovu."));
+            Assert.That(_module.Invocations.Where(i => i.Identifier == "create"), Is.Empty, "the dialog of the browser never opened");
+            Assert.That(_api.MethodReads, Is.EqualTo(2));
+            Assert.That(FocusedSince(before), Is.Not.Null.And.EqualTo(passkeys), "the form was removed: the focus goes to the passkeys");
+        });
+    }
+
     [Test]
     public void Account_AddWithoutAName_LeavesTheNameToTheServer()
     {
@@ -477,8 +504,12 @@ public class PasskeyUiTests
             return Task.FromResult(new LoginResponse { Token = "jwt", RefreshToken = "refresh", UserId = UserId, Email = "rodic@example.com", Role = UserRole.Parent });
         }
 
+        public Exception? StartRegistrationException { get; set; }
+
         public override Task<PasskeyOptionsResponse> StartPasskeyRegistrationAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PasskeyOptionsResponse { RequestId = "registration-request", OptionsJson = RegistrationOptions });
+            StartRegistrationException is not null
+                ? Task.FromException<PasskeyOptionsResponse>(StartRegistrationException)
+                : Task.FromResult(new PasskeyOptionsResponse { RequestId = "registration-request", OptionsJson = RegistrationOptions });
 
         public override Task<PasskeyResponse> RegisterPasskeyAsync(PasskeyRegisterRequest body, CancellationToken cancellationToken = default)
         {

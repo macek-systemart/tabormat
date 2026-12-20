@@ -346,6 +346,71 @@ public class GoogleSignInUiTests
         Assert.That(cut.FindAll("[data-account-deletion] input[type='password']"), Has.Count.EqualTo(1), "an account with a password deletes with it as before");
     }
 
+    // The 15 minutes can pass while the page stays open: the server then refuses the step (403) and the card reads the methods again, so „Přihlásit se znovu“
+    // takes the place of the form or the button that would only be refused again.
+    [Test]
+    public void Account_SettingTheFirstPassword_AfterTheWindowPassed_OffersToSignInAgain()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = false, GoogleLinked = true, GoogleAvailable = true, RecentSignIn = true });
+        var password = ReferenceOf(cut.Find("[data-sign-in-method='password']"));
+        cut.Find("[data-set-password-open]").Click();
+        var fields = cut.FindAll("[data-set-password-form] input[type='password']");
+        fields[0].Input("Nove-Heslo-123");
+        fields[1].Input("Nove-Heslo-123");
+        _api.SetPasswordFailure = ApiErrorResponses.ServiceError(403, "Pro nastavení hesla se přihlaste znovu.");
+        _api.Methods = new SignInMethodsResponse { HasPassword = false, GoogleLinked = true, GoogleAvailable = true, RecentSignIn = false };
+
+        cut.Find("[data-set-password-form]").Submit();
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-sign-in-methods] [data-sign-in-again]"), Has.Count.EqualTo(1)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-set-password-form]"), Is.Empty);
+            Assert.That(cut.Find("[data-sign-in-methods-error]").TextContent, Does.Contain("Pro nastavení hesla se přihlaste znovu."));
+            Assert.That(_api.PasswordsSet, Is.Empty);
+            Assert.That(_api.MethodReads, Is.EqualTo(2));
+            Assert.That(LastFocused(), Is.EqualTo(password), "the form was removed: the focus goes to the password");
+        });
+    }
+
+    [Test]
+    public void Account_LinkingGoogle_AfterTheWindowPassed_OffersToSignInAgain()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = true, GoogleLinked = false, GoogleAvailable = true, RecentSignIn = true });
+        var google = ReferenceOf(cut.Find("[data-sign-in-method='google']"));
+        _api.StartLinkFailure = ApiErrorResponses.ServiceError(403, "Pro propojení s Googlem se přihlaste znovu.");
+        _api.Methods = new SignInMethodsResponse { HasPassword = true, GoogleLinked = false, GoogleAvailable = true, RecentSignIn = false };
+
+        cut.Find("[data-google-link]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("[data-sign-in-methods] [data-sign-in-again]"), Has.Count.EqualTo(1)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-google-link]"), Is.Empty);
+            Assert.That(cut.Find("[data-sign-in-methods-error]").TextContent, Does.Contain("Pro propojení s Googlem se přihlaste znovu."));
+            Assert.That(_stash.Held, Is.Null, "nothing was kept for a way to Google that was not taken");
+            Assert.That(_api.MethodReads, Is.EqualTo(2));
+            Assert.That(LastFocused(), Is.EqualTo(google), "the button was removed: the focus goes to Google");
+        });
+    }
+
+    // Only the refusal of a recent sign-in reads the methods again: any other failure of the step leaves the card as it is.
+    [Test]
+    public void Account_LinkingGoogle_AnotherFailure_DoesNotReadTheMethodsAgain()
+    {
+        var cut = RenderAccount(new SignInMethodsResponse { HasPassword = true, GoogleLinked = false, GoogleAvailable = true, RecentSignIn = true });
+        _api.StartLinkFailure = ApiErrorResponses.ServiceError(409, "Přihlášení přes Google je na této instanci vypnuté.");
+
+        cut.Find("[data-google-link]").Click();
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-sign-in-methods-error]").TextContent, Does.Contain("vypnuté")));
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.FindAll("[data-google-link]"), Has.Count.EqualTo(1));
+            Assert.That(_api.MethodReads, Is.EqualTo(1));
+        });
+    }
+
     [Test]
     public void Account_WithAPassword_UnlinksGoogle_AfterConfirming()
     {
@@ -498,8 +563,14 @@ public class GoogleSignInUiTests
             return Task.FromResult(new GoogleSignInStartResponse { AuthorizationUrl = GooglePage, Binding = "the-binding" });
         }
 
+        public Exception? StartLinkFailure { get; set; }
+
+        public Exception? SetPasswordFailure { get; set; }
+
         public override Task<GoogleSignInStartResponse> StartGoogleLinkAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new GoogleSignInStartResponse { AuthorizationUrl = GooglePage, Binding = "the-binding" });
+            StartLinkFailure is not null
+                ? Task.FromException<GoogleSignInStartResponse>(StartLinkFailure)
+                : Task.FromResult(new GoogleSignInStartResponse { AuthorizationUrl = GooglePage, Binding = "the-binding" });
 
         public override Task<GoogleSignInCompleteResponse> CompleteGoogleSignInAsync(GoogleSignInCompleteRequest body, CancellationToken cancellationToken = default)
         {
@@ -529,6 +600,11 @@ public class GoogleSignInUiTests
 
         public override Task<ChangePasswordResponse> SetPasswordAsync(SetPasswordRequest body, CancellationToken cancellationToken = default)
         {
+            if (SetPasswordFailure is not null)
+            {
+                return Task.FromException<ChangePasswordResponse>(SetPasswordFailure);
+            }
+
             PasswordsSet.Add(body.NewPassword);
             return Task.FromResult(new ChangePasswordResponse { Token = "jwt-2", RefreshToken = "refresh-2" });
         }
