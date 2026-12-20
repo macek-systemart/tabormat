@@ -56,6 +56,15 @@
                 </div>
             }
 
+            @if (_settings.GoogleSecretUnreadable)
+            {
+                @* The key of the instance changed and does not read the saved secret any more: the sign-in is off until the secret is entered again. *@
+                <div data-sign-in-secret-unreadable>
+                    <Alert Variant="Alert.AlertVariant.Warning"
+                           Message="Uložený Client secret nejde přečíst, protože se změnil klíč instance, a přihlášení přes Google proto nefunguje. Zadejte Client secret znovu a uložte ho." />
+                </div>
+            }
+
             <ol class="list-decimal pl-5 space-y-1 text-sm text-text-secondary">
                 <li>V Google Cloud Console založte projekt a v něm přihlašovací údaje typu „ID klienta OAuth“ pro webovou aplikaci.</li>
                 <li>Do pole „Autorizované identifikátory URI přesměrování“ vložte adresu níže.</li>
@@ -81,12 +90,12 @@
                 <TextInput Label="Client secret"
                            Type="password"
                            Autocomplete="new-password"
-                           Placeholder="@(_settings.HasGoogleClientSecret ? "Uložený, zadejte jen nový" : "GOCSPX-…")"
-                           HelperText="@(_settings.HasGoogleClientSecret ? "Uložený secret se nezobrazuje. Nový zadejte, jen když ho chcete vyměnit." : "Aplikace ho uloží zašifrovaný a už ho nikomu neukáže.")"
+                           Placeholder="@(HasUsableSecret ? "Uložený, zadejte jen nový" : "GOCSPX-…")"
+                           HelperText="@(HasUsableSecret ? "Uložený secret se nezobrazuje. Nový zadejte, jen když ho chcete vyměnit." : "Aplikace ho uloží zašifrovaný a už ho nikomu neukáže.")"
                            MaxLength="200"
                            Value="@_clientSecret"
                            ValueChanged="@((string? v) => _clientSecret = v ?? string.Empty)"
-                           Required="@(!_settings.HasGoogleClientSecret)"
+                           Required="@(!HasUsableSecret)"
                            Disabled="@(_saving || !_settings.SecretsConfigured)" />
 
                 @if (!string.IsNullOrEmpty(_error))
@@ -152,9 +161,12 @@
     private ElementReference _saveButton;
     private Func<ElementReference>? _refocus;
 
+    // A stored secret that the key of the instance cannot read is none: keeping it would change nothing, so a new one is needed.
+    private bool HasUsableSecret => _settings is { HasGoogleClientSecret: true, GoogleSecretUnreadable: false };
+
     private bool CanSave =>
-        !_saving && _settings is { SecretsConfigured: true } settings && !string.IsNullOrWhiteSpace(_clientId)
-        && (settings.HasGoogleClientSecret || !string.IsNullOrWhiteSpace(_clientSecret));
+        !_saving && _settings is { SecretsConfigured: true } && !string.IsNullOrWhiteSpace(_clientId)
+        && (HasUsableSecret || !string.IsNullOrWhiteSpace(_clientSecret));
 
     protected override async Task OnInitializedAsync()
     {

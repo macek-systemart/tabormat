@@ -34460,6 +34460,9 @@
           },
           "googleEnabled": {
             "type": "boolean"
+          },
+          "googleSecretUnreadable": {
+            "type": "boolean"
           }
         }
       },

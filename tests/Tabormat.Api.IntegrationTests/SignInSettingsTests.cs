@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -197,6 +198,45 @@ public class SignInSettingsTests
             Assert.That((stored.GoogleClientId, stored.GoogleClientSecretCipher), Is.EqualTo(((string?)null, (string?)null)));
             Assert.That(await FeatureAsync(), Is.False);
             Assert.That(await AuditAfterAsync(mark), Is.EqualTo(new[] { (InstanceAuditActions.GoogleSignInOff, (string?)null) }), "turning off what is off records nothing");
+        });
+    }
+
+    // A secret the key of the instance cannot read (the key was replaced without listing the old one among the previous keys) cannot sign anybody in, so every
+    // place that says whether Google is on says no: the settings, the features of the login page and the methods of a parent. Saving the client again without
+    // a new secret would only keep the unreadable one and answer "saved" while the sign-in stays off, so it asks for the secret.
+    [Test]
+    public async Task ASecretOfAKeyThatIsGone_TurnsTheSignInOffEverywhere_AndOnlyANewSecretTurnsItOn()
+    {
+        await BodyAsync(await PutAsync(ClientId, Secret));
+        var foreign = new SecretProtector(Options.Create(new MailSecretsSettings { Key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }));
+        var foreignCipher = foreign.Encrypt(Secret);
+        await _factory.WithDbAsync(db => db.InstanceSignInSettings.ExecuteUpdateAsync(set => set.SetProperty(s => s.GoogleClientSecretCipher, foreignCipher)));
+        var parent = await _factory.RegisterParentAsync();
+
+        var settings = await BodyAsync(await _organizer.Client.GetAsync(Url));
+        var methods = await parent.Client.GetFromJsonAsync<SignInMethodsResponse>("/api/account/sign-in-methods");
+        var start = await _factory.CreateClient().PostAsJsonAsync("/api/auth/google/start", new GoogleSignInStartRequest());
+        var withoutASecret = await PutAsync(ClientId, null);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That((settings.GoogleClientId, settings.HasGoogleClientSecret, settings.GoogleEnabled), Is.EqualTo(((string?)ClientId, true, false)), "stored, but not on");
+            Assert.That(settings.GoogleSecretUnreadable, Is.True, "the page can ask for the secret again");
+            Assert.That(await FeatureAsync(), Is.False, "the login page offers no button");
+            Assert.That(methods!.GoogleAvailable, Is.False, "nor does the account of a parent offer the linking");
+            Assert.That(start.StatusCode, Is.EqualTo(HttpStatusCode.Conflict), "the start agrees with them");
+            Assert.That(withoutASecret.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await withoutASecret.ErrorAsync(), Is.EqualTo(SignInSettingsService.ClientSecretUnreadableText));
+            Assert.That((await StoredAsync()).GoogleClientSecretCipher, Is.EqualTo(foreignCipher), "nothing was written");
+        });
+
+        var renewed = await BodyAsync(await PutAsync(ClientId, Secret));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That((renewed.HasGoogleClientSecret, renewed.GoogleEnabled, renewed.GoogleSecretUnreadable), Is.EqualTo((true, true, false)));
+            Assert.That(await FeatureAsync(), Is.True);
+            Assert.That((await parent.Client.GetFromJsonAsync<SignInMethodsResponse>("/api/account/sign-in-methods"))!.GoogleAvailable, Is.True);
         });
     }
 

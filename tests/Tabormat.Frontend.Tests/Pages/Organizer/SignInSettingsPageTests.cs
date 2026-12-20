@@ -120,6 +120,35 @@ public class SignInSettingsPageTests
         });
     }
 
+    // A secret the key of the instance cannot read signs nobody in: the page says the sign-in is off and why, and a save needs the secret again (keeping the
+    // stored one would change nothing).
+    [Test]
+    public void ASecretTheKeyCannotRead_IsSaidSo_AndASaveNeedsANewOne()
+    {
+        _api.Settings = Stored();
+        _api.Settings.GoogleEnabled = false;
+        _api.Settings.GoogleSecretUnreadable = true;
+        var cut = RenderPage();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("[data-sign-in-google-state]").GetAttribute("data-sign-in-google-state"), Is.EqualTo("off"));
+            Assert.That(cut.Find("[data-sign-in-secret-unreadable]").TextContent, Does.Contain("Client secret").And.Contain("znovu"));
+            Assert.That(cut.Find("[data-sign-in-form] input[type='password']").GetAttribute("aria-required"), Is.EqualTo("true"));
+            Assert.That(cut.Find("[data-sign-in-save]").HasAttribute("disabled"), Is.True, "the stored secret cannot be kept");
+        });
+
+        Fill(cut, ClientId, "novy-smysleny-secret");
+        cut.Find("[data-sign-in-form]").Submit();
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("[data-sign-in-google-state]").GetAttribute("data-sign-in-google-state"), Is.EqualTo("on")));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_api.Saved.Select(r => r.GoogleClientSecret), Is.EqualTo(new[] { "novy-smysleny-secret" }));
+            Assert.That(cut.FindAll("[data-sign-in-secret-unreadable]"), Is.Empty);
+        });
+    }
+
     [Test]
     public void ARefusedSave_ShowsTheReasonOfTheServer()
     {

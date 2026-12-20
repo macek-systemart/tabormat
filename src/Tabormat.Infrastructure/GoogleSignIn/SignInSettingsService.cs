@@ -30,6 +30,8 @@ public sealed class SignInSettingsService(
 
     public const string ClientSecretRequiredText = "Vyplňte Client secret.";
 
+    public const string ClientSecretUnreadableText = "Uložený Client secret nejde přečíst, protože se změnil klíč instance. Zadejte Client secret znovu.";
+
     public const string ClientSecretTooLongText = "Client secret je příliš dlouhý. Zkopírujte ho z Google Cloud Console.";
 
     public const string GoogleClientIdSuffix = ".apps.googleusercontent.com";
@@ -81,9 +83,18 @@ public sealed class SignInSettingsService(
         }
 
         var stored = await db.InstanceSignInSettings.FirstOrDefaultAsync(s => s.Id == InstanceSignInSettings.SingleId, cancellationToken);
-        if (string.IsNullOrEmpty(secret) && stored?.GoogleClientSecretCipher is null)
+        if (string.IsNullOrEmpty(secret))
         {
-            return (null, ClientSecretRequiredText, 400);
+            if (stored?.GoogleClientSecretCipher is null)
+            {
+                return (null, ClientSecretRequiredText, 400);
+            }
+
+            // Keeping a secret the key of the instance cannot read would only answer "saved" while the sign-in stays off.
+            if (!SecretIsReadable(stored))
+            {
+                return (null, ClientSecretUnreadableText, 400);
+            }
         }
 
         if (stored is null)
@@ -92,7 +103,7 @@ public sealed class SignInSettingsService(
             db.InstanceSignInSettings.Add(stored);
         }
 
-        var wasOn = IsComplete(stored);
+        var wasOn = IsOn(stored);
         var clientIdChanged = !string.Equals(stored.GoogleClientId, clientId, StringComparison.Ordinal);
         stored.GoogleClientId = clientId;
         if (!string.IsNullOrEmpty(secret))
@@ -136,7 +147,7 @@ public sealed class SignInSettingsService(
     }
 
     public async Task<bool> IsGoogleOnAsync(CancellationToken cancellationToken = default) =>
-        !demo.IsEnabled && secrets.IsConfigured && IsComplete(await StoredAsync(cancellationToken));
+        IsOn(await StoredAsync(cancellationToken));
 
     /// <summary>
     /// The client of the instance with the secret in plain text, for the exchange of a code; null while the sign-in with Google is off. A secret the key of the
@@ -167,14 +178,38 @@ public sealed class SignInSettingsService(
     private static bool IsComplete(InstanceSignInSettings? stored) =>
         !string.IsNullOrEmpty(stored?.GoogleClientId) && !string.IsNullOrEmpty(stored.GoogleClientSecretCipher);
 
-    private SignInSettingsResponse Response(InstanceSignInSettings? stored) => new()
+    /// <summary>Both values are saved, the key of the instance is there and it reads the secret: what <see cref="GetGoogleClientAsync"/> hands out a client for.</summary>
+    private bool IsOn(InstanceSignInSettings? stored) =>
+        !demo.IsEnabled && secrets.IsConfigured && IsComplete(stored) && SecretIsReadable(stored!);
+
+    /// <summary>Whether the key of the instance reads the stored secret; without a log line, the answer is asked for by every anonymous read of the features.</summary>
+    private bool SecretIsReadable(InstanceSignInSettings stored)
     {
-        GoogleClientId = stored?.GoogleClientId,
-        HasGoogleClientSecret = !string.IsNullOrEmpty(stored?.GoogleClientSecretCipher),
-        GoogleRedirectUri = urls.Callback,
-        SecretsConfigured = secrets.IsConfigured,
-        GoogleEnabled = !demo.IsEnabled && secrets.IsConfigured && IsComplete(stored),
-    };
+        try
+        {
+            secrets.Decrypt(stored.GoogleClientSecretCipher!);
+            return true;
+        }
+        catch (SecretProtectionException)
+        {
+            return false;
+        }
+    }
+
+    private SignInSettingsResponse Response(InstanceSignInSettings? stored)
+    {
+        var complete = !demo.IsEnabled && secrets.IsConfigured && IsComplete(stored);
+        var readable = complete && SecretIsReadable(stored!);
+        return new()
+        {
+            GoogleClientId = stored?.GoogleClientId,
+            HasGoogleClientSecret = !string.IsNullOrEmpty(stored?.GoogleClientSecretCipher),
+            GoogleRedirectUri = urls.Callback,
+            SecretsConfigured = secrets.IsConfigured,
+            GoogleEnabled = readable,
+            GoogleSecretUnreadable = complete && !readable,
+        };
+    }
 }
 
 /// <summary>The OAuth client of the organization's Google project, the secret in plain text: kept in memory only for the exchange of one code.</summary>

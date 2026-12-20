@@ -17,6 +17,12 @@ public class SignInSettingsResponse
     /// <summary>False when the instance has no key for the secrets (<c>MailSecrets:Key</c>): nothing can be saved and the page says so.</summary>
     public bool SecretsConfigured { get; set; }
 
-    /// <summary>Parents can sign in with Google now: both values are saved, the key is there and the instance is not the public demo.</summary>
+    /// <summary>Parents can sign in with Google now: both values are saved, the key of the instance reads the secret and the instance is not the public demo.</summary>
     public bool GoogleEnabled { get; set; }
+
+    /// <summary>
+    /// A secret is saved but the key of the instance cannot read it (the key was replaced without listing the old one among the previous keys), so the sign-in is off
+    /// until the owner enters the secret again; the page says so and asks for it.
+    /// </summary>
+    public bool GoogleSecretUnreadable { get; set; }
 }
