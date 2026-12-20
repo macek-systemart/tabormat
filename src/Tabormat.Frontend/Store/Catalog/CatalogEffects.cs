@@ -12,9 +12,15 @@ public class CatalogEffects
         _apiClient = apiClient;
     }
 
-    // Once per app start, before anyone signs in (the endpoint is anonymous): the public and sign-in pages name the catalog too.
+    // At the app start, before anyone signs in (the endpoint is anonymous): the public and sign-in pages name the catalog too.
     [EffectMethod(typeof(StoreInitializedAction))]
-    public async Task HandleStoreInitializedAction(IDispatcher dispatcher)
+    public Task HandleStoreInitializedAction(IDispatcher dispatcher) => LoadAsync(dispatcher);
+
+    // The single event mode is live: the pages that show it ask again whenever they open (a failed read leaves what the store holds).
+    [EffectMethod(typeof(RefreshCatalogAction))]
+    public Task HandleRefreshCatalogAction(IDispatcher dispatcher) => LoadAsync(dispatcher);
+
+    private async Task LoadAsync(IDispatcher dispatcher)
     {
         try
         {

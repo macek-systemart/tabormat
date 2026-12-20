@@ -22,6 +22,7 @@
 @inject IState<AuthState> AuthState
 @inject IApiErrorHandler ApiErrorHandler
 @inject IState<CatalogState> CatalogState
+@inject IDispatcher Dispatcher
 @implements IDisposable
 
 @{
@@ -298,8 +299,19 @@
             }
         }
 
+        RefreshSingleEventMode();
         ReadFiltersFromQuery();
         await LoadDataAsync();
+    }
+
+    // The single event mode is live: over an answer the store already has, the page asks again and keeps the old one on screen until the new one comes.
+    // While the start of the app is still asking, its answer is the one to wait for.
+    private void RefreshSingleEventMode()
+    {
+        if (CatalogState.Value.IsResolved)
+        {
+            Dispatcher.Dispatch(new RefreshCatalogAction());
+        }
     }
 
     private async Task LoadDataAsync()

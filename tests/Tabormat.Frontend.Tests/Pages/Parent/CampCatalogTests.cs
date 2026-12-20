@@ -28,6 +28,7 @@ public class CampCatalogTests
         _notificationService = new FakeNotificationService();
 
         _ctx.Services.AddSingleton<ITabormatApiClient>(_apiClient);
+        _ctx.Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
         _ctx.Services.AddPlatformOfEvents();
         _ctx.Services.AddSingleton<INotificationService>(_notificationService);
         _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));

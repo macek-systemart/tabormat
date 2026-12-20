@@ -100,4 +100,21 @@ public class CatalogReducersTests
             Assert.That(result.CatalogEventType, Is.EqualTo(EventTypeLabelService.Neutral));
         });
     }
+
+    // A failed read of a page that asks again leaves what the store already holds: the old event is better than none.
+    [Test]
+    public void CatalogFailed_KeepsTheSingleEventAndTheTypesTheStoreHeld()
+    {
+        var home = new SingleEventHomeResponse { Text = "Teď nic nevypisujeme.", OrganizationName = "Orlíci z.s." };
+        var held = CatalogReducers.ReduceCatalogLoadedAction(new CatalogState(), new CatalogLoadedAction([EventType.Camp], home));
+
+        var result = CatalogReducers.ReduceCatalogFailedAction(held);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.SingleEvent, Is.SameAs(home));
+            Assert.That(result.CatalogEventType, Is.EqualTo(EventType.Camp));
+            Assert.That(result.IsResolved, Is.True);
+        });
+    }
 }

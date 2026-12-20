@@ -73,6 +73,35 @@ public class CatalogEffectsTests
         Assert.That(_dispatcher.OfType<CatalogLoadedAction>().Single().SingleEvent, Is.Null);
     }
 
+    // The single event mode is live (the registration opens, the event fills up): a page that shows it asks again and the new answer replaces the old one.
+    [Test]
+    public async Task Refresh_LoadsTheCatalogAgain_AndDispatchesTheNewAnswer()
+    {
+        var home = new SingleEventHomeResponse { Text = "Teď nic nevypisujeme.", OrganizationName = "Orlíci z.s." };
+        _apiClient.Result = new CatalogInfoResponse([EventType.Camp], home);
+
+        await _sut.HandleStoreInitializedAction(_dispatcher);
+        _apiClient.Result = new CatalogInfoResponse([EventType.Camp]);
+        await _sut.HandleRefreshCatalogAction(_dispatcher);
+
+        var loaded = _dispatcher.OfType<CatalogLoadedAction>().ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_apiClient.Calls, Is.EqualTo(2));
+            Assert.That(loaded.Select(l => l.SingleEvent), Is.EqualTo(new[] { home, null }), "the second answer says the instance left the mode");
+        });
+    }
+
+    [Test]
+    public async Task Refresh_ApiFails_SaysSoWithoutAToast_AndDoesNotThrow()
+    {
+        _apiClient.Failure = new HttpRequestException("Connection refused");
+
+        await _sut.HandleRefreshCatalogAction(_dispatcher);
+
+        Assert.That(_dispatcher.Actions, Is.EqualTo(new object[] { new CatalogFailedAction() }));
+    }
+
     // The label is cosmetic: an unreachable API or a 5xx leaves the app without it, silently; the catalog is then named "akce".
     [TestCase(typeof(HttpRequestException))]
     [TestCase(typeof(ApiException))]
