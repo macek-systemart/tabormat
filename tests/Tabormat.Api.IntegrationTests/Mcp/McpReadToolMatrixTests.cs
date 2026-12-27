@@ -22,6 +22,7 @@ public class McpReadToolMatrixTests
     public async Task SetUp()
     {
         _world = await McpReadWorld.BuildAsync();
+        await _world.AddMarkedConversationAsync();
         _logStart = _world.Sink.Events.Count;
     }
 
@@ -84,6 +85,7 @@ public class McpReadToolMatrixTests
         _world.UploadedInvoiceId.ToString(),
         _world.InboxEmailId.ToString(),
         _world.InboxAttachmentId.ToString(),
+        _world.FirstMessageId.ToString(), _world.LastMessageId.ToString(), _world.ConversationAttachmentId.ToString(),
         _world.Scenario.Shared("document"),
         McpReadWorld.MarkedChildFirstName,
         McpReadWorld.MarkedChildLastName,
@@ -141,7 +143,7 @@ public class McpReadToolMatrixTests
     [
         "get_application_child", "get_application_consents", "get_application_custom_fields", "get_application_guardians", "get_application_readiness", "get_event_parent_info", "get_invoice_document_link",
         "list_application_documents", "list_application_files", "list_camp_custom_fields", "list_camp_required_documents", "get_application_change_log", "get_application_edit_state",
-        "get_application_logistics", "list_camp_transport_options", "list_change_requests",
+        "get_application_logistics", "list_camp_transport_options", "list_change_requests", "get_application_conversation",
     ];
 
     private static readonly string[] ForParentsOnly = ["list_my_applications", "list_reusable_documents"];
@@ -156,7 +158,7 @@ public class McpReadToolMatrixTests
         "get_organizer_profile", "get_registration_readiness", "list_application_emails",
         "list_applications_not_ready", "list_camp_invoices", "list_camp_participants", "list_inbox_messages", "list_organizer_applications", "list_organizer_camps", "list_pending_documents",
         "list_reply_snippets", "list_unpaid_invoices", "preview_camp_email_template", "triage_inbox", "get_transport_overview", "list_camp_change_requests",
-        "list_waitlist",
+        "list_waitlist", "list_application_conversations", "get_application_conversation_counts",
     ];
 
     [Test]
@@ -420,6 +422,37 @@ public class McpReadToolMatrixTests
         Assert.Throws<AssertionException>(() => AssertWithinSchema("anyOf", JsonNode.Parse("""{ "c": { "secret": "s" } }"""), schema));
         Assert.Throws<AssertionException>(() => AssertWithinSchema("array", JsonNode.Parse("""{ "d": [ { "x": 1 }, { "secret": "s" } ] }"""), schema));
         Assert.Throws<AssertionException>(() => AssertWithinSchema("type", JsonNode.Parse("""{ "a": { "nested": 1 } }"""), schema));
+    }
+
+    [Test]
+    public async Task Conversations_TheQueuePagesAndCountsAgree_AndHistoryUsesExclusiveSequences()
+    {
+        async Task<JsonNode> Read(string tool, object arguments)
+        {
+            var reply = await _world.CallAsync(Actor.OrganizerA, tool, arguments);
+            Assert.That(McpReadWorld.IsError(reply), Is.False, reply.Body);
+            return McpReadWorld.StructuredOf(reply)!;
+        }
+
+        var campId = _world.CampId;
+        var counts = await Read("get_application_conversation_counts", new { campId });
+        Assert.That(counts["items"], Is.Null);
+        var page = await Read("list_application_conversations", new { campId, limit = 1 });
+        Assert.That(page["total"]!.GetValue<int>(), Is.EqualTo(counts["total"]!.GetValue<int>()));
+        var next = await Read("list_application_conversations", new { campId, cursor = page["nextCursor"]!.GetValue<string>() });
+        Assert.That(next["items"]![0]!["applicationId"]!.GetValue<Guid>(), Is.Not.EqualTo(page["items"]![0]!["applicationId"]!.GetValue<Guid>()));
+        var empty = await Read("list_application_conversations", new { campId, status = "Resolved" });
+        Assert.That(empty["items"]!.AsArray(), Is.Empty);
+
+        var applicationId = _world.MarkedApplicationId;
+        const string thread = "get_application_conversation";
+        var newest = await Read(thread, new { applicationId, limit = 1 });
+        Assert.That(newest["messages"]!.AsArray().Single()!["sequence"]!.GetValue<int>(), Is.EqualTo(2));
+        Assert.That(newest["hasOlder"]!.GetValue<bool>(), Is.True);
+        var both = await _world.CallAsync(Actor.OrganizerA, thread, new { applicationId, beforeSequence = 2, afterSequence = 1 });
+        Assert.That(McpReadWorld.IsError(both), Is.True);
+        var invalid = await _world.CallAsync(Actor.OrganizerA, thread, new { applicationId, limit = 51 });
+        Assert.That(McpReadWorld.TextOf(invalid), Is.EqualTo(McpPaging.BadLimitText));
     }
 
     [Test]

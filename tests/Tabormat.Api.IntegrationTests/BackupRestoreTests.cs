@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Tabormat.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -162,6 +164,17 @@ public class BackupRestoreTests
         var campId = await organizer.CreateOpenCampAsync();
         var parent = await source.RegisterParentAsync();
         var applicationId = await parent.SubmitNewApplicationAsync(campId);
+        var messagesUrl = $"/api/applications/{applicationId}/conversation/messages";
+        var map = TestImages.Png(28, 12);
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(Guid.NewGuid().ToString()), "clientMessageId" },
+            { new ByteArrayContent(map), "attachments", "mapa.png" },
+        };
+        var sent = await parent.Client.PostAsync(messagesUrl, form);
+        await CampFlow.EnsureAsync(sent, HttpStatusCode.OK, "send map");
+        var message = (await sent.Content.ReadFromJsonAsync<ConversationMessageResponse>())!;
+        var attachmentUrl = $"{messagesUrl}/{message.Id}/attachments/{message.Attachments.Single().Id}";
         var lastMigration = (await source.WithDbAsync(db => db.Database.GetAppliedMigrationsAsync())).Last();
 
         var backup = await BackupAsync(source);
@@ -175,6 +188,8 @@ public class BackupRestoreTests
         oldToken.DefaultRequestHeaders.Authorization = organizer.Client.DefaultRequestHeaders.Authorization;
         var me = await oldToken.GetAsync("/api/auth/me");
         var restoredLogo = await target.CreateClient().GetByteArrayAsync(logoUrl);
+        var restoredMap = await login.Client.GetByteArrayAsync(attachmentUrl);
+        Assert.That(restoredMap, Is.EqualTo(map));
         var restoredCipher = await target.WithDbAsync(db => db.OrganizerMailboxes.AsNoTracking().Where(m => m.OrganizerId == organizer.OrganizerId).Select(m => m.PasswordCipher).SingleAsync());
         var application = await target.WithDbAsync(db => db.Applications.AsNoTracking().AnyAsync(a => a.Id == applicationId));
         await using var zip = await ZipFile.OpenReadAsync(backup);
@@ -189,7 +204,7 @@ public class BackupRestoreTests
             Assert.That(application, Is.True);
             Assert.That(File.Exists(Path.Combine(target.DataPath, "secrets.json")), Is.True);
             Assert.That(zip.Entries.Select(e => e.FullName), Does.Contain("database.dump").And.Contain("manifest.json").And.Contain("secrets.json"));
-            Assert.That(zip.Entries.Count(e => e.FullName.StartsWith("uploads/", StringComparison.Ordinal)), Is.EqualTo(1), "the logo");
+            Assert.That(zip.Entries.Count(e => e.FullName.StartsWith("uploads/", StringComparison.Ordinal)), Is.EqualTo(2), "the logo and the private map");
         });
         await using var manifestStream = await zip.GetEntry("manifest.json")!.OpenAsync();
         var manifest = BackupManifest.Parse(await new StreamReader(manifestStream).ReadToEndAsync());

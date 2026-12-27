@@ -77,9 +77,7 @@ public static class ApplicationWizardProfile
             CustomFieldValues = answers,
             ImportedFields = imported,
             ImportedAnswers = importedAnswers,
-            DataProcessingConsent = false,
-            CampTermsConsent = false,
-            OrganizerPrivacyPolicyConsent = false
+            AcceptedConsents = []
         };
     }
 }

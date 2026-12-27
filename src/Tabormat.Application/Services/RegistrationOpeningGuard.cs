@@ -27,7 +27,9 @@ public class RegistrationOpeningGuard : IRegistrationOpeningGuard
         // The first unmet condition, in the order of the readiness box.
         if (!HasPrivacyPolicy(organizer))
             return MissingPrivacyPolicyError;
-        return OrganizerConsentTextsService.IsComplete(organizer?.ConsentTexts) ? null : MissingConsentTextsError;
+        if (CampConsents.Resolve(camp).Terms != ApplicationFieldMode.Hidden && string.IsNullOrWhiteSpace(camp.TermsText))
+            return "Před otevřením registrace vyplňte podmínky účasti v nastavení akce.";
+        return CampConsents.HasWording(camp, organizer?.ConsentTexts) ? null : MissingConsentTextsError;
     }
 
     public async Task<RegistrationReadinessResponse> GetReadinessAsync(
@@ -36,7 +38,7 @@ public class RegistrationOpeningGuard : IRegistrationOpeningGuard
         var organizer = await _organizerRepository.GetByIdWithLegalTextsAsync(organizerId, cancellationToken);
 
         var hasPolicy = HasPrivacyPolicy(organizer);
-        var hasConsentTexts = OrganizerConsentTextsService.IsComplete(organizer?.ConsentTexts);
+        var hasConsentTexts = CampConsents.HasWording(camp, organizer?.ConsentTexts);
 
         var conditions = new List<RegistrationConditionResponse>
         {
@@ -46,7 +48,7 @@ public class RegistrationOpeningGuard : IRegistrationOpeningGuard
                 IsMet = hasPolicy,
                 Message = hasPolicy
                     ? "Zásady ochrany osobních údajů jsou vyplněné."
-                    : "Vyplňte zásady ochrany osobních údajů, které rodiče odsouhlasí v přihlášce."
+                    : "Vyplňte zásady ochrany osobních údajů pořadatele."
             },
             new()
             {
@@ -54,7 +56,7 @@ public class RegistrationOpeningGuard : IRegistrationOpeningGuard
                 IsMet = hasConsentTexts,
                 Message = hasConsentTexts
                     ? "Texty souhlasů jsou vyplněné."
-                    : "Vyplňte texty souhlasů, které rodiče potvrdí v přihlášce (zpracování údajů, potvrzení zásad, samostatný odjezd)."
+                    : "Vyplňte znění všech zapnutých souhlasů v přihlášce."
             }
         };
 

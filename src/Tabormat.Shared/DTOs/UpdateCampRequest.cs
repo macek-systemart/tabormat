@@ -69,8 +69,10 @@ public class UpdateCampRequest
     [Range(WaitlistRules.MinOfferDays, WaitlistRules.MaxOfferDays, ErrorMessage = "Platnost nabídky místa musí být 1 až 14 dní")]
     public int? WaitlistOfferDays { get; set; }
 
-    public bool TermsEnabled { get; set; } = false;
+    public bool? TermsEnabled { get; set; }
 
     [StringLength(10000, ErrorMessage = "Text podmínek smí mít nejvýše 10 000 znaků")]
     public string? TermsText { get; set; }
+
+    public CampConsentSettings? ConsentSettings { get; set; }
 }

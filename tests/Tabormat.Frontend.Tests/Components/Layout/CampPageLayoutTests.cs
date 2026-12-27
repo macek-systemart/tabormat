@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Tabormat.Frontend.ApiClient;
 using Tabormat.Frontend.Components.Layout;
 using Tabormat.Frontend.Services;
 using Tabormat.Frontend.Store.Auth;
@@ -57,6 +58,7 @@ public class CampPageLayoutTests
         _ctx.Services.AddSingleton<IThemeService>(new FakeThemeService());
         _ctx.Services.AddSingleton<INotificationService>(new FakeNotificationService());
         _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
+        _ctx.Services.AddSingleton<ITabormatApiClient>(new FakeTabormatApiClientBase());
         _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/parent/camps/{Guid.NewGuid()}");
         _counter = new PageCounter();

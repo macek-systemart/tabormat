@@ -1,0 +1,61 @@
+@if (Legacy)
+{
+    <p class="text-sm text-text-secondary">Starší podání: zobrazujeme jen dochované údaje.</p>
+}
+@if (Answers.Count == 0 && !Legacy)
+{
+    <p class="text-sm text-text-secondary">V přihlášce nebyly zapnuté žádné souhlasy.</p>
+}
+@foreach (var answer in Answers)
+{
+    var item = answer.Definition;
+    var hidden = item.Mode == ApplicationFieldMode.Hidden;
+    <div class="space-y-2 [overflow-wrap:anywhere]" data-consent-answer="@item.Key">
+        <p class="font-semibold text-text-primary">@item.Name</p>
+        <p class="text-sm text-text-secondary">
+            @if (hidden)
+            {
+                <span>Vypnuto</span>
+            }
+            else
+            {
+                @if (!Legacy)
+                {
+                    <span>@(item.Mode == ApplicationFieldMode.Required ? "Povinné" : "Nepovinné") · </span>
+                }
+                <strong class="@(answer.Accepted ? "text-status-success-text" : "text-text-primary")">@(answer.Accepted ? "Ano" : "Ne")</strong>
+                @if (answer.AcceptedAt is { } given)
+                {
+                    <span> · @PragueTime.FormatDateTime(given)</span>
+                }
+                @if (item.Version > 0)
+                {
+                    <span> · verze @item.Version</span>
+                }
+                @if (item.PolicyVersion is > 0)
+                {
+                    <span> · zásady verze @item.PolicyVersion</span>
+                }
+            }
+        </p>
+        @if (!hidden)
+        {
+            @if (item.Description != item.Text)
+            {
+                <p class="text-sm whitespace-pre-wrap text-text-secondary">@item.Description</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(item.Text))
+            {
+                <details class="text-sm" data-consent-given-text="@(item.Key == ConsentKeys.DataProcessing ? "processing" : item.Key)">
+                    <summary class="cursor-pointer text-link font-semibold py-3 hover:underline">Znění při podání</summary>
+                    <p class="whitespace-pre-wrap text-text-primary">@item.Text</p>
+                </details>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ConsentAnswer> Answers { get; set; } = [];
+    [Parameter] public bool Legacy { get; set; }
+}

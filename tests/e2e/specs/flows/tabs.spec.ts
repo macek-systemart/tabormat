@@ -104,8 +104,7 @@ test('záložky akce: na notebooku se vejdou, na telefonu je aktivní záložka 
   problems.assertClean();
 });
 
-// Devět záložek detailu přihlášky (UX review W2): na notebooku i desktopu byla „E-maily“ a „Historie změn“ za okrajem řady,
-// aniž by na to cokoli upozornilo. Na notebooku se řada vejde bez posouvání; na telefonu je poslední záložka z odkazu celá vidět.
+// On a laptop every tab must fit; on a phone the linked tab must be fully visible even at the end of the row.
 test('záložky přihlášky: na notebooku se vejdou, na telefonu je aktivní záložka z odkazu celá vidět', async ({ page, problems, request }) => {
   const org = await api.seedOrganizerReadyToOpen(request);
   const camp = await api.seedOpenCamp(request, org);
@@ -119,6 +118,8 @@ test('záložky přihlášky: na notebooku se vejdou, na telefonu je aktivní z�
   await page.goto(url);
   await waitForAppReady(page);
   await expect(active).toContainText('Historie změn');
+  await expect(tablist.getByRole('tab', { name: 'Zprávy', exact: true })).toBeVisible();
+  await expect(tablist.getByRole('tab', { name: 'E-maily', exact: true })).toBeVisible();
   expect(await tablist.evaluate((el) => el.scrollWidth - el.clientWidth), 'řada záložek přihlášky se na notebooku neposouvá').toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 390, height: 844 });

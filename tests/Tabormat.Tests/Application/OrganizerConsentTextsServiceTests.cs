@@ -3,6 +3,7 @@ using Tabormat.Application.Interfaces;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
 using Tabormat.Shared.DTOs;
+using Tabormat.Tests.TestDoubles;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 
@@ -27,7 +28,7 @@ public class OrganizerConsentTextsServiceTests
         _organizers = new Mock<IOrganizerRepository>();
         _texts = new Mock<IOrganizerConsentTextsRepository>();
         _saved = null;
-        _service = new OrganizerConsentTextsService(_organizers.Object, _texts.Object, new FakeTimeProvider(new DateTimeOffset(Now)));
+        _service = new OrganizerConsentTextsService(_organizers.Object, _texts.Object, new FakeTimeProvider(new DateTimeOffset(Now)), new PassThroughUnitOfWork());
 
         _organizers.Setup(x => x.GetByIdAsync(_organizerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Organizer { Id = _organizerId, UserId = _userId, OrganizationName = "Test Org", ContactEmail = "org@test.cz" });
@@ -122,9 +123,18 @@ public class OrganizerConsentTextsServiceTests
         Assert.That((response!.DataProcessingVersion, response.PrivacyPolicyConsentVersion, response.SelfDepartureVersion), Is.EqualTo((1, 1, 1)));
     }
 
-    [TestCase("", "Ukázkový text potvrzení zásad (test).", "Ukázkový text odjezdu (test).")]
+    [Test]
+    public async Task PartialTextsOnlyVersionTheWordingActuallySaved()
+    {
+        var (response, _, status) = await _service.UpdateAsync(_organizerId, _userId, false, Request(policy: "", departure: ""));
+        Assert.That(status, Is.EqualTo(200));
+        Assert.That((response!.DataProcessingVersion, response.PrivacyPolicyConsentVersion, response.SelfDepartureVersion), Is.EqualTo((1, 0, 0)));
+        Assert.That(response.IsComplete, Is.False);
+    }
+
+    [TestCase("krátký", "Ukázkový text potvrzení zásad (test).", "Ukázkový text odjezdu (test).")]
     [TestCase("Ukázkový text souhlasu (test).", "   krátký ", "Ukázkový text odjezdu (test).")]
-    [TestCase("Ukázkový text souhlasu (test).", "Ukázkový text potvrzení zásad (test).", "")]
+    [TestCase("Ukázkový text souhlasu (test).", "Ukázkový text potvrzení zásad (test).", "krátký")]
     public async Task UpdateAsync_TextUnderTheMinimum_Is400AndSavesNothing(string processing, string policy, string departure)
     {
         var (response, error, status) = await _service.UpdateAsync(_organizerId, _userId, false, Request(processing, policy, departure));

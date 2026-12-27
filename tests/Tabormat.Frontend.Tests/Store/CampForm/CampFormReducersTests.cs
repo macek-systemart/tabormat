@@ -1,5 +1,6 @@
 using Tabormat.Frontend.Store.CampForm;
 using Tabormat.Shared.Enums;
+using Tabormat.Shared.DTOs;
 using R = Tabormat.Frontend.Store.CampForm.CampFormReducers;
 
 namespace Tabormat.Frontend.Tests.Store.CampForm;
@@ -112,7 +113,7 @@ public class CampFormReducersTests
         yield return Setter("description", s => R.ReduceSetCampDescriptionAction(s, new("Popis")), s => s with { Description = "Popis" }, "Description");
         yield return Setter("website", s => R.ReduceSetCampWebsiteUrlAction(s, new("https://bobri.cz")), s => s with { WebsiteUrl = "https://bobri.cz" }, "WebsiteUrl");
         yield return Setter("event type", s => R.ReduceSetCampEventTypeAction(s, new(EventType.Training)), s => s with { EventType = EventType.Training });
-        yield return Setter("terms enabled", s => R.ReduceSetCampTermsEnabledAction(s, new(true)), s => s with { TermsEnabled = true }, "TermsText");
+        yield return Setter("terms mode", s => R.ReduceSetCampConsentModeAction(s, new(ConsentKeys.Terms, ApplicationFieldMode.Optional)), s => s with { TermsMode = ApplicationFieldMode.Optional }, "TermsText");
         yield return Setter("terms text", s => R.ReduceSetCampTermsTextAction(s, new("Podmínky")), s => s with { TermsText = "Podmínky" }, "TermsText");
         yield return Setter("start date", s => R.ReduceSetCampStartDateAction(s, new(new DateOnly(2027, 7, 1))), s => s with { StartDate = new DateOnly(2027, 7, 1) }, "StartDate", "EndDate");
         yield return Setter("end date", s => R.ReduceSetCampEndDateAction(s, new(new DateOnly(2027, 7, 14))), s => s with { EndDate = new DateOnly(2027, 7, 14) }, "EndDate");

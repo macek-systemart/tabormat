@@ -42,11 +42,6 @@ public static class CampFormValidation
                     else if (form.WebsiteUrl.Length > 500)
                         errors["WebsiteUrl"] = "URL webu smí mít nejvýše 500 znaků";
                 }
-
-                if (form.TermsEnabled && string.IsNullOrWhiteSpace(form.TermsText))
-                    errors["TermsText"] = "Text podmínek je povinný, pokud jsou podmínky zapnuté";
-                else if (form.TermsText?.Length > 10000)
-                    errors["TermsText"] = "Text podmínek smí mít nejvýše 10 000 znaků";
                 break;
 
             case CampFormStep.Dates:
@@ -85,6 +80,13 @@ public static class CampFormValidation
 
                 if (form.AllowWaitlist && !WaitlistRules.IsValidOfferDays(form.WaitlistOfferDays))
                     errors["WaitlistOfferDays"] = $"Platnost nabídky místa musí být {WaitlistRules.MinOfferDays} až {WaitlistRules.MaxOfferDays} dní";
+                break;
+
+            case CampFormStep.Application:
+                if (form.TermsMode != ApplicationFieldMode.Hidden && string.IsNullOrWhiteSpace(form.TermsText))
+                    errors["TermsText"] = "Text podmínek je povinný, pokud jsou podmínky zapnuté";
+                else if (form.TermsText?.Length > 10000)
+                    errors["TermsText"] = "Text podmínek smí mít nejvýše 10 000 znaků";
                 break;
 
             case CampFormStep.Pricing:

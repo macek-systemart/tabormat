@@ -491,7 +491,7 @@ public class ApplicationWizardValidatorTests
     {
         var camp = CreateCamp(c => c.FieldSettings = Modes((ApplicationFieldCatalog.ParentNote, mode)));
 
-        var errors = ApplicationWizardValidator.ValidateConsents(CreateReviewReadyState(s => s with { ParentNote = note }), camp);
+        var errors = ApplicationWizardValidator.ValidateConsents(CreateReviewReadyState(s => s with { ParentNote = note }), camp, ConsentInfo());
 
         Assert.That(errors.GetValueOrDefault("ParentNote"), Is.EqualTo(expected));
     }
@@ -499,26 +499,17 @@ public class ApplicationWizardValidatorTests
     [Test]
     public void Consents_NothingConfirmed_NamesEveryRequiredConsent()
     {
-        var errors = ApplicationWizardValidator.ValidateConsents(
-            CreateValidState(s => s with { OrganizerPrivacyPolicyContent = "Zásady." }),
-            CreateCamp(c => { c.TermsEnabled = true; c.TermsText = "Podmínky."; }));
-
-        Assert.That(errors.Keys, Is.EquivalentTo(new[]
-        {
-            "DataProcessingConsent", "CampTermsConsent", "OrganizerPrivacyPolicyConsent"
-        }));
-        Assert.That(errors["CampTermsConsent"], Is.EqualTo("Pro pokračování musíte souhlasit s podmínkami tábora"));
-        Assert.That(errors["DataProcessingConsent"], Is.EqualTo("Pro pokračování potvrďte tento souhlas"), "the label is the organizer's own text");
-        Assert.That(errors["OrganizerPrivacyPolicyConsent"], Is.EqualTo("Pro pokračování potvrďte tento souhlas"));
+        var errors = ApplicationWizardValidator.ValidateConsents(CreateValidState(), CreateCamp(),
+            ConsentInfo(Processing, Terms, Policy, Cancellation with { Mode = ApplicationFieldMode.Required }));
+        Assert.That(errors.Keys, Is.EquivalentTo(new[] { Processing.Key, Terms.Key, Policy.Key, Cancellation.Key }));
+        Assert.That(errors.Values, Is.All.EqualTo("Pro pokračování potvrďte tento souhlas"));
     }
 
     // Without the organizer's texts there is nothing to confirm: the step names that, not the boxes it cannot show.
     [Test]
     public void Consents_WithoutTheOrganizersTexts_SayTheApplicationCannotBeSent()
     {
-        var errors = ApplicationWizardValidator.ValidateConsents(
-            CreateValidState(s => s with { OrganizerPrivacyPolicyContent = "Zásady.", DataProcessingText = null, PrivacyPolicyConsentText = null }),
-            CreateCamp());
+        var errors = ApplicationWizardValidator.ValidateConsents(CreateValidState(), CreateCamp(), new());
 
         Assert.That(errors, Is.EqualTo(new Dictionary<string, string>
         {
@@ -526,29 +517,21 @@ public class ApplicationWizardValidatorTests
         }));
     }
 
-    [Test]
-    public void Step4_Validation_RequiresCampTerms_WhenTermsEnabled()
+    [TestCase(ApplicationFieldMode.Required, true)]
+    [TestCase(ApplicationFieldMode.Optional, false)]
+    public void Consents_ActiveTermsFollowTheMode(ApplicationFieldMode mode, bool required)
     {
-        var errors = ApplicationWizardValidator.ValidateConsents(
-            CreateValidState(s => s with
-            {
-                CurrentStep = 3,
-                DataProcessingConsent = true,
-                CampTermsConsent = false
-            }),
-            CreateCamp(c => { c.TermsEnabled = true; c.TermsText = "Podmínky."; }));
-
-        Assert.That(errors, Is.Not.Empty);
-        Assert.That(errors.ContainsKey("CampTermsConsent"), Is.True);
+        var errors = ApplicationWizardValidator.ValidateConsents(CreateValidState(), CreateCamp(),
+            ConsentInfo(Terms with { Mode = mode }, Cancellation));
+        Assert.That(errors.ContainsKey(Terms.Key), Is.EqualTo(required));
+        Assert.That(errors.ContainsKey(Cancellation.Key), Is.False);
     }
 
     [Test]
-    public void Consents_TermsWithoutText_AreNotAsked()
+    public void Consents_NoActiveItems_IsValidEvenIfCampDetailsStillHaveTerms()
     {
-        var errors = ApplicationWizardValidator.ValidateConsents(
-            CreateValidState(s => s with { DataProcessingConsent = true }),
-            CreateCamp(c => { c.TermsEnabled = true; c.TermsText = "  "; }));
-
+        var errors = ApplicationWizardValidator.ValidateConsents(CreateValidState(),
+            CreateCamp(c => { c.TermsEnabled = true; c.TermsText = "Starší údaje."; }), ConsentInfo());
         Assert.That(errors, Is.Empty);
     }
 

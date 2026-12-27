@@ -1,5 +1,6 @@
 using Tabormat.Domain.Entities;
 using System.Text.Json;
+using Tabormat.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -66,6 +67,11 @@ public class CampConfiguration : IEntityTypeConfiguration<Camp>
                     (a, b) => a == b || (a != null && b != null && a.Count == b.Count && !a.Except(b).Any()),
                     settings => settings == null ? 0 : settings.Aggregate(0, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value)),
                     settings => settings == null ? null : new Dictionary<string, string>(settings)));
+
+        builder.Property(c => c.ConsentSettings).HasColumnType("jsonb").HasConversion(
+            settings => JsonSerializer.Serialize(settings, JsonSerializerOptions.Default),
+            json => JsonSerializer.Deserialize<CampConsentSettings>(json, JsonSerializerOptions.Default));
+        builder.Property(c => c.TermsVersion).HasDefaultValue(1);
 
         builder.Property(c => c.TermsEnabled)
             .IsRequired()

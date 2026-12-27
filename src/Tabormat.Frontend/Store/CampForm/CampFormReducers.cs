@@ -36,14 +36,6 @@ public static class CampFormReducers
     public static CampFormState ReduceSetCampEventTypeAction(CampFormState state, SetCampEventTypeAction action) =>
         state with { EventType = action.EventType };
 
-    [ReducerMethod]
-    public static CampFormState ReduceSetCampTermsEnabledAction(CampFormState state, SetCampTermsEnabledAction action) =>
-        state with { TermsEnabled = action.TermsEnabled, ValidationErrors = state.ValidationErrors.Without("TermsText") };
-
-    [ReducerMethod]
-    public static CampFormState ReduceSetCampTermsTextAction(CampFormState state, SetCampTermsTextAction action) =>
-        state with { TermsText = action.TermsText, ValidationErrors = state.ValidationErrors.Without("TermsText") };
-
     // Step 2: Dates & Logistics
     [ReducerMethod]
     public static CampFormState ReduceSetCampStartDateAction(CampFormState state, SetCampStartDateAction action) =>
@@ -100,6 +92,28 @@ public static class CampFormReducers
         state with { WaitlistOfferDays = action.WaitlistOfferDays, ValidationErrors = state.ValidationErrors.Without("WaitlistOfferDays") };
 
     // Step 4: Application
+    [ReducerMethod]
+    public static CampFormState ReduceSetCampConsentModeAction(CampFormState state, SetCampConsentModeAction action) =>
+        action.Key switch
+        {
+            ConsentKeys.DataProcessing => state with { DataProcessingMode = action.Mode },
+            ConsentKeys.PrivacyPolicy => state with { PrivacyPolicyMode = action.Mode },
+            ConsentKeys.Terms => state with { TermsMode = action.Mode, ValidationErrors = state.ValidationErrors.Without("TermsText") },
+            _ => state
+        };
+
+    [ReducerMethod]
+    public static CampFormState ReduceSetCampTermsTextAction(CampFormState state, SetCampTermsTextAction action) =>
+        state with { TermsText = action.TermsText, ValidationErrors = state.ValidationErrors.Without("TermsText") };
+
+    [ReducerMethod]
+    public static CampFormState ReduceSetCampCustomConsentsAction(CampFormState state, SetCampCustomConsentsAction action) =>
+        state with { CustomConsents = action.Consents, ValidationErrors = state.ValidationErrors.Without("ConsentSettings") };
+
+    [ReducerMethod]
+    public static CampFormState ReduceSetCampConsentTextsAction(CampFormState state, SetCampConsentTextsAction action) =>
+        state.CampId == action.CampId ? state with { ConsentTexts = action.Texts } : state;
+
     [ReducerMethod]
     public static CampFormState ReduceSetCampFieldModeAction(CampFormState state, SetCampFieldModeAction action) =>
         state with

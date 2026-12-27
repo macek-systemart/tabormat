@@ -87,7 +87,7 @@ public class WizardCompletionTests : ApplicationWizardTestBase
             Assert.That(restored.DraftApplicationId, Is.EqualTo(ApplicationId), "uploads and the resubmission go into this application");
             Assert.That(restored.FirstName, Is.EqualTo("Jan"));
             Assert.That(restored.UploadedDocuments[ConsentDocumentId].Status, Is.EqualTo(ApplicationDocumentStatus.PendingReview), "the newest upload counts");
-            Assert.That(restored.DataProcessingConsent, Is.False, "the consents are given again (D-024)");
+            Assert.That(restored.AcceptedConsents, Is.Empty, "the consents are given again (D-024)");
             Assert.That(_apiClient.MyApplicationsQuery, Is.Null, "no draft is looked for");
             Assert.That(_apiClient.CreateApplicationCalled, Is.False);
         });

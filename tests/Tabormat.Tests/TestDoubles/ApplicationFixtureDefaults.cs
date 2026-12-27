@@ -28,12 +28,14 @@ public static class ApplicationFixtureDefaults
         DataProcessingConsent = true,
         DataProcessingConsentAt = Now,
         DataProcessingConsentVersion = 1,
+        DataProcessingConsentText = CompleteConsentTexts(Guid.Empty).DataProcessingText,
         CampTermsConsent = true,
         CampTermsConsentAt = Now,
         OrganizerPrivacyPolicyConsent = true,
         OrganizerPrivacyPolicyConsentAt = Now,
         OrganizerPrivacyPolicyVersion = 1,
         OrganizerPrivacyPolicyConsentTextVersion = 1,
+        OrganizerPrivacyPolicyConsentText = CompleteConsentTexts(Guid.Empty).PrivacyPolicyConsentText,
         CreatedAt = Now
     };
 

@@ -17,4 +17,8 @@ public class UpsertConsentsRequest
 
     /// <summary>The version of the organizer's text of the confirmation of the privacy policy the parent was shown; only the current one is accepted.</summary>
     public int PrivacyPolicyConsentTextVersion { get; set; }
+
+    public string? ConsentFingerprint { get; set; }
+    /// <summary>One answer for every active custom definition, keyed by its Key. Built-ins use their existing booleans.</summary>
+    public Dictionary<string, bool> CustomAnswers { get; set; } = [];
 }

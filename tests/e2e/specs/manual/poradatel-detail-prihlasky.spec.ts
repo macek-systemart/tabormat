@@ -32,6 +32,8 @@ test('detail přihlášky: zamítnutá, e-maily a faktura', async ({ page, reque
   await shot(page, 'poradatel-prihlaska-zamitnuta', { mark: page.locator('[data-rejection-reason]') });
 
   const adam = (tab: string) => demo.application(EVENTS.summer, 'Horák', `?tab=${tab}`);
+  await demo.open(await adam('consents'));
+  await shot(page, 'poradatel-prihlaska-souhlasy', { of: page.locator('[data-consent-submission]').first() });
   await demo.open(await adam('emails'));
   await shot(page, 'poradatel-prihlaska-emaily');
   await demo.open(await adam('invoice'));

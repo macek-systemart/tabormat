@@ -115,8 +115,6 @@ test('pořadatel → tábor → rodič v průvodci → přihláška → faktura 
     await expect(org.getByRole('heading', { name: 'Základní informace' })).toBeVisible();
     await org.getByLabel(/^Název tábora/).fill(campName);
     await org.getByLabel(/^Popis/).fill('Týden v přírodě: hry, táboráky a výlety. Vytvořeno e2e testem.');
-    await org.getByLabel(/^Vyžadovat souhlas s podmínkami tábora/).check();
-    await org.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
     await nextCampStep(org, 'Termíny a logistika');
     await org.getByLabel(/^Datum zahájení/).fill(isoDate(start));
     await org.getByLabel(/^Datum ukončení/).fill(isoDate(end));
@@ -127,6 +125,8 @@ test('pořadatel → tábor → rodič v průvodci → přihláška → faktura 
       await org.getByLabel(label).press('Tab');
     }
     await nextCampStep(org, 'Přihláška');
+    await org.locator('[data-consent-mode="terms"]').getByText('Povinné', { exact: true }).click();
+    await org.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
     await nextCampStep(org, 'Cena');
     await org.getByLabel(/^Cena/).fill('4500');
     await org.getByLabel(/^Cena/).press('Tab');

@@ -1,0 +1,308 @@
+@using Fluxor
+@using Tabormat.Frontend.Store.Auth
+@using Tabormat.Frontend.Store.CampForm
+@inject IState<AuthState> Auth
+@inject IDispatcher Dispatcher
+@inject ITabormatApiClient ApiClient
+
+<div>
+    <section class="bg-bg-card dark:bg-[#152a1d] rounded-xl border border-border dark:border-white/10 p-5 md:p-8 shadow-sm" data-camp-consents>
+        <div class="flex items-center gap-2 mb-2">
+            <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">verified</span>
+            <h2 class="font-bold text-text-primary">Souhlasy</h2>
+        </div>
+        <p class="text-sm text-text-secondary">Vypnuté položky rodič neuvidí. Nepovinné může nechat nezaškrtnuté. Změny platí jen pro nová podání na tuto akci.</p>
+        <div class="divide-y divide-border">
+            <div class="py-4 space-y-3">
+                <ConsentModePicker Label="Zpracování osobních údajů" ConsentKey="@ConsentKeys.DataProcessing" Mode="Form.DataProcessingMode"
+                                   Hint="@WordingHint(Form.ConsentTexts?.DataProcessingVersion)" ModeChanged="mode => SetMode(ConsentKeys.DataProcessing, mode)" />
+                @if (Form.DataProcessingMode != ApplicationFieldMode.Required)
+                {
+                    <Alert Variant="Alert.AlertVariant.Warning" data-health-consent-warning
+                           Message="Sbíráte zdravotní údaje dítěte? Zkontrolujte i vlastní otázky a dokumenty. Bez povinného souhlasu může rodič odeslat přihlášku i bez něj. Potvrzení při registraci účtu ho nenahrazuje." />
+                }
+            </div>
+            <div class="py-4">
+                <ConsentModePicker Label="Seznámení se zásadami pořadatele" ConsentKey="@ConsentKeys.PrivacyPolicy" Mode="Form.PrivacyPolicyMode"
+                                   Hint="@WordingHint(Form.ConsentTexts?.PrivacyPolicyConsentVersion)" ModeChanged="mode => SetMode(ConsentKeys.PrivacyPolicy, mode)" />
+            </div>
+            <div class="py-4 space-y-3">
+                <ConsentModePicker Label="Podmínky účasti" ConsentKey="@ConsentKeys.Terms" Mode="Form.TermsMode"
+                                   Hint="Text platí jen pro tuto akci." ModeChanged="mode => SetMode(ConsentKeys.Terms, mode)" />
+                @if (Form.TermsMode != ApplicationFieldMode.Hidden)
+                {
+                    <div data-terms-text>
+                        <Textarea Label="Text podmínek" Value="@Form.TermsText" Required="true" MaxLength="10000" Rows="6"
+                                  ValueChanged="value => Dispatcher.Dispatch(new SetCampTermsTextAction(value))"
+                                  ErrorMessage="@Form.ValidationErrors.GetValueOrDefault("TermsText")" />
+                    </div>
+                }
+            </div>
+        </div>
+        <p class="text-sm text-text-secondary">Pro otevření registrace musí být zásady vždy zveřejněné a zapnuté souhlasy musí mít znění. Samostatný odjezd dítěte řeší rodič zvlášť v dopravě.</p>
+        @if (Owner)
+        {
+            <a class="inline-flex items-center min-h-11 text-sm text-link hover:underline" target="_blank" rel="noopener" href="/organizer/privacy-policy#consent-texts">Upravit zásady a texty souhlasů (nový panel)</a>
+        }
+        <h3 @ref="_customHeading" tabindex="-1" class="font-bold text-text-primary mt-5">Vlastní souhlasy</h3>
+        <p class="mt-1 text-sm text-text-secondary">Výběr z knihovny a povinnost uložíte s akcí. Nové znění se do ostatních akcí nepřenese.</p>
+        @if (Form.ValidationErrors.TryGetValue("ConsentSettings", out var error))
+        {
+            <p class="text-sm text-status-error-text" role="alert">@error</p>
+        }
+        @if (_loading)
+        {
+            <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="2" />
+        }
+        else if (_loadError is not null)
+        {
+            <ErrorState Message="@_loadError" OnRetry="LoadAsync" />
+        }
+        else
+        {
+            <ul class="divide-y divide-border">
+                @foreach (var selection in Form.CustomConsents)
+                {
+                    var item = _library.Single(r => r.RevisionId == selection.RevisionId);
+                    var versions = _library.Where(r => r.TemplateId == item.TemplateId).ToList();
+                    <li @key="item.TemplateId" class="py-4 space-y-2" data-custom-consent="@item.RevisionId">
+                        <ConsentModePicker Label="@item.Name" Hint="@($"Verze {item.Version} · {item.Description}")" ConsentKey="@item.RevisionId.ToString()"
+                                           Mode="selection.Mode" ModeChanged="mode => SelectRevision(selection, item, mode)" />
+                        <div class="flex flex-wrap gap-x-4 text-sm text-link font-medium">
+                            <button @ref="_addedButton" type="button" class="min-h-11 hover:underline" @onclick="() => Open(Dialog.Read, selection)">Přečíst celé znění</button>
+                            @if (versions.Count > 1)
+                            {
+                                <button type="button" class="min-h-11 hover:underline" @onclick="() => Open(Dialog.Pick, selection)">Změnit verzi</button>
+                            }
+                            @if (Owner && versions.Max(v => v.Version) == item.Version)
+                            {
+                                <button type="button" class="min-h-11 hover:underline" @onclick="() => Open(Dialog.Write, selection)">Upravit znění</button>
+                            }
+                            <button type="button" class="min-h-11 text-status-error-text hover:underline" @onclick="() => Remove(selection)">Odebrat</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (Form.CustomConsents.Count >= 30)
+            {
+                <p class="mt-3 text-sm text-text-secondary">Na jednu akci můžete vybrat nejvýše 30 vlastních souhlasů včetně vypnutých.</p>
+            }
+            else
+            {
+                <div class="mt-3 flex flex-wrap gap-3">
+                    @if (Available.Any())
+                    {
+                        <button type="button" class="min-h-11 px-4 rounded-lg border border-border text-sm font-semibold text-text-primary hover:bg-bg-input" @onclick="() => Open(Dialog.Pick)">Přidat z knihovny</button>
+                    }
+                    @if (Owner)
+                    {
+                        <button type="button" class="min-h-11 px-4 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90" @onclick="() => Open(Dialog.Write)">Nový souhlas</button>
+                    }
+                    else if (_library.Count == 0)
+                    {
+                        <p class="text-sm text-text-muted">Knihovna je prázdná. Nový souhlas může přidat majitel organizace.</p>
+                    }
+                </div>
+            }
+        }
+    </section>
+
+    @if (_dialog is not null)
+    {
+        <Modal IsOpen="true" IsOpenChanged="@(_ => Close())" Title="@DialogTitle" Size="Modal.ModalSize.Lg">
+            <ChildContent>
+                <fieldset disabled="@_saving" class="min-w-0 space-y-4">
+                    @if (_dialog == Dialog.Write)
+                    {
+                        <p class="text-sm text-text-secondary">Znění uložíte hned do knihovny organizace. Na této akci se použije až po jejím uložení.</p>
+                        <TextInput Label="Název" Required="true" MaxLength="120" Value="@_draft.Name" ValueChanged="v => _draft.Name = v ?? string.Empty" ErrorMessage="@_errors.GetValueOrDefault("Name")" />
+                        <Textarea Label="Krátký popisek" Placeholder="Text u zaškrtávacího políčka" Required="true" MaxLength="500" Rows="2" Value="@_draft.Description" ValueChanged="v => _draft.Description = v ?? string.Empty" ErrorMessage="@_errors.GetValueOrDefault("Description")" />
+                        <Textarea Label="Celé znění" Required="true" MaxLength="10000" Rows="6" Value="@_draft.Text" ValueChanged="v => _draft.Text = v ?? string.Empty" ErrorMessage="@_errors.GetValueOrDefault("Text")" />
+                    }
+                    else if (_revision is { } preview)
+                    {
+                        @if (_dialog == Dialog.Pick)
+                        {
+                            <Select Label="Souhlas a verze" Options="@Choices" Value="@preview.RevisionId.ToString()" ValueChanged="id => _revision = _library.Single(r => r.RevisionId.ToString() == id)" />
+                        }
+                        <div tabindex="0" class="space-y-3 [overflow-wrap:anywhere] text-sm text-text-primary focus-visible:ring-2 focus-visible:ring-primary-strong">
+                            <p class="font-bold">@preview.Name · verze @preview.Version</p>
+                            <p class="whitespace-pre-wrap text-text-secondary">@preview.Description</p>
+                            <p class="whitespace-pre-wrap">@preview.Text</p>
+                        </div>
+                    }
+                    @if (_dialog != Dialog.Read)
+                    {
+                        <ConsentModePicker Label="V přihlášce" ConsentKey="draft" @bind-Mode="_mode" />
+                    }
+                    @if (_saveError is not null)
+                    {
+                        <p class="text-sm text-status-error-text" role="alert">@_saveError</p>
+                    }
+                </fieldset>
+            </ChildContent>
+            <Footer>
+                <div class="flex flex-wrap justify-end gap-3 text-sm font-semibold">
+                    <button type="button" disabled="@_saving" class="px-3 text-text-primary hover:underline" @onclick="Close">@(_dialog == Dialog.Read ? "Zavřít" : "Zrušit")</button>
+                    @if (_dialog != Dialog.Read)
+                    {
+                        <button type="button" disabled="@_saving" class="px-4 rounded-lg bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-50" @onclick="SaveAsync">
+                            @(_saving ? "Ukládání…" : _dialog == Dialog.Pick ? "Použít v přihlášce" : _selection is null ? "Uložit do knihovny" : "Uložit novou verzi")
+                        </button>
+                    }
+                </div>
+            </Footer>
+        </Modal>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CampFormState Form { get; set; } = null!;
+
+    private enum Dialog { Pick, Write, Read }
+    private Dialog? _dialog;
+    private bool _saving;
+    private bool _loading;
+    private string? _loadError;
+    private string? _saveError;
+    private readonly Dictionary<string, string> _errors = [];
+    private readonly List<ConsentRevisionResponse> _library = [];
+    private CampCustomConsent? _selection;
+    private ConsentRevisionResponse? _revision;
+    private CreateConsentRevisionRequest _draft = new();
+    private ApplicationFieldMode _mode;
+    private bool Owner => Auth.Value.TeamRole is null;
+    private string DialogTitle => _dialog switch
+    {
+        Dialog.Read => "Celé znění souhlasu",
+        Dialog.Pick => _selection is null ? "Přidat z knihovny" : "Změnit verzi",
+        _ => _selection is null ? "Nový souhlas" : "Upravit znění"
+    };
+
+    private IEnumerable<ConsentRevisionResponse> Available => _library.Where(item => !_library.Any(r =>
+        r.TemplateId == item.TemplateId && Form.CustomConsents.Any(s => s.RevisionId == r.RevisionId)));
+    private List<Select.SelectOption> Choices => (_selection is null ? Available : _library.Where(r => r.TemplateId == _revision?.TemplateId))
+        .Select(r => new Select.SelectOption(r.RevisionId.ToString(), $"{r.Name} · verze {r.Version}")).ToList();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+        try
+        {
+            if (Auth.Value.OrganizerId is not { } organizerId)
+            {
+                _loadError = "Organizaci se nepodařilo určit.";
+                return;
+            }
+            if (Owner)
+            {
+                var texts = await ApiClient.GetOrganizerConsentTextsAsync(organizerId);
+                Dispatcher.Dispatch(new SetCampConsentTextsAction(Form.CampId, texts));
+            }
+            var items = await ApiClient.ListConsentRevisionsAsync(organizerId);
+            _library.Clear();
+            _library.AddRange(items.OrderByDescending(r => r.Version).ThenBy(r => r.Name));
+            if (Form.CustomConsents.Any(s => !_library.Any(r => r.RevisionId == s.RevisionId)))
+                _loadError = "V knihovně chybí vybraná verze souhlasu. Načtěte knihovnu znovu.";
+        }
+        catch (Exception ex)
+        {
+            _loadError = ApiServerError.MessageWithValidationOr(ex, "Souhlasy organizace se nepodařilo načíst. Výběr zůstane zachovaný.");
+        }
+        finally { _loading = false; }
+    }
+
+    private static string? WordingHint(int? version) => version switch
+    {
+        null => null,
+        0 => "Pořadatel ještě nevyplnil text.",
+        _ => $"Text pořadatele, verze {version}"
+    };
+
+    private void SetMode(string key, ApplicationFieldMode mode) => Dispatcher.Dispatch(new SetCampConsentModeAction(key, mode));
+
+    private ElementReference _addedButton;
+    private Guid? _addedRevision;
+    private ElementReference _customHeading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // A new selection is appended. Its opener disappears when the library has no more choices.
+        if (_dialog is null && _addedRevision is { } id && Form.CustomConsents.LastOrDefault()?.RevisionId == id)
+        {
+            _addedRevision = null;
+            await _addedButton.FocusAsync();
+        }
+    }
+
+    private async Task Remove(CampCustomConsent item)
+    {
+        Dispatcher.Dispatch(new SetCampCustomConsentsAction(Form.CustomConsents.Where(c => c != item).ToList()));
+        await _customHeading.FocusAsync();
+    }
+
+    private void SelectRevision(CampCustomConsent? previous, ConsentRevisionResponse revision, ApplicationFieldMode mode)
+    {
+        var selected = new CampCustomConsent(revision.RevisionId, mode);
+        var items = Form.CustomConsents.Select(c => c == previous ? selected : c).ToList();
+        if (previous is null) items.Add(selected);
+        Dispatcher.Dispatch(new SetCampCustomConsentsAction(items));
+    }
+
+    private void Open(Dialog dialog, CampCustomConsent? selection = null)
+    {
+        _errors.Clear();
+        _saveError = null;
+        _dialog = dialog;
+        _selection = selection;
+        _mode = selection?.Mode ?? ApplicationFieldMode.Optional;
+        _revision = selection is not null ? _library.Single(r => r.RevisionId == selection.RevisionId)
+            : dialog == Dialog.Pick ? Available.First() : null;
+        _draft = _revision is null ? new() : new()
+        {
+            PreviousRevisionId = _revision.RevisionId, Name = _revision.Name, Description = _revision.Description, Text = _revision.Text
+        };
+    }
+
+    private void Close()
+    {
+        if (!_saving) _dialog = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || Auth.Value.OrganizerId is not { } organizerId) return;
+        if (_dialog == Dialog.Write && Owner)
+        {
+            _saveError = null;
+            _errors.Clear();
+            if (string.IsNullOrWhiteSpace(_draft.Name)) _errors["Name"] = "Zadejte název souhlasu.";
+            if (string.IsNullOrWhiteSpace(_draft.Description)) _errors["Description"] = "Napište text k zaškrtávacímu políčku.";
+            if (_draft.Text.Trim().Length < 10) _errors["Text"] = "Celé znění musí mít alespoň 10 znaků.";
+            if (_errors.Count > 0)
+            {
+                _saveError = "Zkontrolujte označená pole.";
+                return;
+            }
+            _saving = true;
+            try
+            {
+                _revision = await ApiClient.CreateConsentRevisionAsync(organizerId, _draft);
+                _library.Insert(0, _revision);
+            }
+            catch (Exception ex)
+            {
+                _saveError = ApiServerError.MessageWithValidationOr(ex, "Znění se nepodařilo uložit. Zkuste to znovu.");
+                return;
+            }
+            finally { _saving = false; }
+        }
+        if (_revision is null) return;
+        if (_selection is null) _addedRevision = _revision.RevisionId;
+        SelectRevision(_selection, _revision, _mode);
+        Close();
+    }
+}

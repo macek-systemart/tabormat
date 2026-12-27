@@ -37,7 +37,7 @@ public class ConsentsServiceTests
     private UpsertConsentsRequest _validRequest = null!;
 
     [SetUp]
-    public void Setup()
+    public async Task Setup()
     {
         _applicationRepositoryMock = new Mock<IApplicationRepository>();
         _consentsRepositoryMock = new Mock<IApplicationConsentsRepository>();
@@ -63,12 +63,15 @@ public class ConsentsServiceTests
             _consentsRepositoryMock.Object,
             _privacyPolicyRepositoryMock.Object,
             _consentTextsRepositoryMock.Object,
-            _clock);
+            _clock, new PassThroughUnitOfWork());
 
         _validApplication = TestEntities.Application(_applicationId, TestEntities.Camp(_campId, startDate: Now.AddMonths(3)), _parentUserId);
 
+        _validApplication.Camp.TermsEnabled = true;
+        _validApplication.Camp.TermsText = "Podmínky v1";
         _validRequest = new UpsertConsentsRequest
         {
+            ConsentFingerprint = await FingerprintAsync(),
             DataProcessingConsent = true,
             DataProcessingVersion = CurrentDataProcessingVersion,
             CampTermsConsent = true,
@@ -81,6 +84,16 @@ public class ConsentsServiceTests
             .ReturnsAsync((ApplicationConsents?)null);
         _consentsRepositoryMock.Setup(r => r.AddAsync(It.IsAny<ApplicationConsents>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((ApplicationConsents c, CancellationToken _) => c);
+    }
+
+    private async Task<string?> FingerprintAsync()
+    {
+        var camps = new Mock<ICampRepository>();
+        var camp = _validApplication.Camp;
+        camp.Organizer ??= new Organizer { Id = camp.OrganizerId };
+        camps.Setup(r => r.GetByIdWithOrganizerAsync(_campId, It.IsAny<CancellationToken>())).ReturnsAsync(camp);
+        var privacy = new OrganizerPrivacyPolicyService(Mock.Of<IOrganizerRepository>(), _privacyPolicyRepositoryMock.Object, camps.Object, _consentTextsRepositoryMock.Object, _clock);
+        return (await privacy.GetCampPrivacyInfoAsync(_campId)).Response!.ConsentFingerprint;
     }
 
     private void SetCurrentOrganizerPolicyVersion(int version) =>
@@ -102,6 +115,7 @@ public class ConsentsServiceTests
             DataProcessingConsentText = given ? _texts!.DataProcessingText : null,
             CampTermsConsent = given,
             CampTermsConsentAt = given ? at : null,
+            CampTermsSnapshot = given ? _validApplication.Camp.TermsText : null,
             OrganizerPrivacyPolicyConsent = given,
             OrganizerPrivacyPolicyConsentAt = given ? at : null,
             OrganizerPrivacyPolicyVersion = given ? CurrentOrganizerPolicyVersion : 0,
@@ -115,8 +129,9 @@ public class ConsentsServiceTests
         return existing;
     }
 
-    private static UpsertConsentsRequest AllConsents(bool given) => new()
+    private UpsertConsentsRequest AllConsents(bool given) => new()
     {
+        ConsentFingerprint = _validRequest.ConsentFingerprint,
         DataProcessingConsent = given,
         DataProcessingVersion = given ? CurrentDataProcessingVersion : 0,
         CampTermsConsent = given,
@@ -194,6 +209,7 @@ public class ConsentsServiceTests
             .ReturnsAsync((ApplicationConsents c, CancellationToken _) => c);
         var request = new UpsertConsentsRequest
         {
+            ConsentFingerprint = _validRequest.ConsentFingerprint,
             DataProcessingConsent = dataProcessing,
             DataProcessingVersion = CurrentDataProcessingVersion,
             CampTermsConsent = campTerms,
@@ -549,6 +565,7 @@ public class ConsentsServiceTests
         var (response, error, statusCode) = await _service.UpsertConsentsAsync(_applicationId, _parentUserId, new UpsertConsentsRequest
         {
             DataProcessingConsent = true, DataProcessingVersion = CurrentDataProcessingVersion,
+            ConsentFingerprint = _validRequest.ConsentFingerprint,
             OrganizerPrivacyPolicyConsent = true, OrganizerPrivacyPolicyVersion = CurrentOrganizerPolicyVersion,
             PrivacyPolicyConsentTextVersion = CurrentPolicyConsentTextVersion
         });
@@ -568,7 +585,7 @@ public class ConsentsServiceTests
         _consentsRepositoryMock.Setup(r => r.AddAsync(It.IsAny<ApplicationConsents>(), It.IsAny<CancellationToken>()))
             .Callback<ApplicationConsents, CancellationToken>((c, _) => stored = c)
             .ReturnsAsync((ApplicationConsents c, CancellationToken _) => c);
-        var request = new UpsertConsentsRequest { DataProcessingConsent = true, DataProcessingVersion = CurrentDataProcessingVersion, CampTermsConsent = true };
+        var request = _validRequest;
 
         await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request);
         Assert.That(stored!.CampTermsSnapshot, Is.EqualTo("Podmínky v1"));
@@ -579,10 +596,46 @@ public class ConsentsServiceTests
         _consentsRepositoryMock.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(stored);
         _clock.Advance(TimeSpan.FromHours(1));
+        var stale = await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request);
+        Assert.That(stale.StatusCode, Is.EqualTo(400));
+        Assert.That(stored.CampTermsSnapshot, Is.EqualTo("Podmínky v1"));
+        request.ConsentFingerprint = await FingerprintAsync();
         await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request);
 
         Assert.That(stored.CampTermsSnapshot, Is.EqualTo("Podmínky v2"));
         Assert.That(stored.CampTermsConsentAt, Is.EqualTo(Now.AddHours(1)));
+    }
+
+    [Test]
+    public async Task MissingFingerprintOrChangedModeCannotGrantConsent()
+    {
+        var request = AllConsents(true);
+        request.ConsentFingerprint = null;
+        Assert.That((await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request)).StatusCode, Is.EqualTo(400));
+        request = AllConsents(true);
+        _validApplication.Camp.ConsentSettings = new() { Terms = ApplicationFieldMode.Optional };
+        Assert.That((await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request)).StatusCode, Is.EqualTo(400));
+        AssertNothingSaved();
+    }
+
+    [Test]
+    public async Task HiddenBuiltInsCannotBeAcceptedAndAnEmptySetCanBeSaved()
+    {
+        _validApplication.Camp.ConsentSettings = new()
+        {
+            Terms = ApplicationFieldMode.Hidden, DataProcessing = ApplicationFieldMode.Hidden, PrivacyPolicy = ApplicationFieldMode.Hidden,
+        };
+        _texts = null;
+        var request = AllConsents(false);
+        request.ConsentFingerprint = await FingerprintAsync();
+        Assert.That(request.ConsentFingerprint, Is.Not.Empty);
+        request.DataProcessingConsent = true;
+        Assert.That((await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request)).StatusCode, Is.EqualTo(400));
+        AssertNothingSaved();
+        request.DataProcessingConsent = false;
+        var saved = await _service.UpsertConsentsAsync(_applicationId, _parentUserId, request);
+        Assert.That(saved.StatusCode, Is.EqualTo(200), saved.Error);
+        Assert.That(saved.Response!.Answers, Is.Empty);
     }
 
     // ===== The organizer's consent texts: Tabormat ships no wording, the parent confirms the organizer's own =====
@@ -674,6 +727,8 @@ public class ConsentsServiceTests
         {
             OrganizerPrivacyPolicyVersion = CurrentOrganizerPolicyVersion,
             DataProcessingConsentVersion = CurrentDataProcessingVersion,
+            DataProcessingConsentText = _texts!.DataProcessingText,
+            OrganizerPrivacyPolicyConsentText = _texts.PrivacyPolicyConsentText,
             OrganizerPrivacyPolicyConsentTextVersion = CurrentPolicyConsentTextVersion,
         };
         var policy = noPolicy ? null : new OrganizerPrivacyPolicy { Version = CurrentOrganizerPolicyVersion + (policyChanged ? 1 : 0) };
@@ -683,6 +738,35 @@ public class ConsentsServiceTests
         }
 
         Assert.That(ConsentsService.CurrentWordingError(consents, policy, noTexts ? null : _texts), Is.EqualTo(expected));
+    }
+
+    [TestCase("Původní znění zásad.")]
+    [TestCase(null)]
+    public async Task LegacySubmission_ShowsOnlyTheRecordedPolicyRevision_AndKeepsItDuringCompletion(string? wording)
+    {
+        _validApplication.Status = ApplicationStatus.PendingCompletion;
+        _validApplication.SubmittedAt = Earlier;
+        _applicationRepositoryMock.Setup(r => r.GetByIdWithCampAndOrganizerAsync(_applicationId, default)).ReturnsAsync(_validApplication);
+        var row = SetupExistingConsents(true, Earlier);
+        row.OrganizerPrivacyPolicyVersion = 1;
+        var organizerId = _validApplication.Camp.OrganizerId;
+        if (wording is not null)
+            _privacyPolicyRepositoryMock.Setup(r => r.GetRevisionAsync(organizerId, 1, default))
+                .ReturnsAsync(new OrganizerPrivacyPolicyRevision { OrganizerId = organizerId, Version = 1, Content = wording });
+
+        var (response, error, status) = await _service.GetConsentsAsync(_applicationId, _parentUserId, "Parent", false);
+        Assert.That(status, Is.EqualTo(200), error);
+        var first = response!.Submissions.Single();
+        var policy = first.Answers.Single(a => a.Definition.Key == ConsentKeys.PrivacyPolicy).Definition;
+        Assert.That(first.IsLegacy, Is.True);
+        Assert.That(policy.PolicyVersion, Is.EqualTo(1));
+        Assert.That(policy.Text, Is.EqualTo(wording ?? ""));
+        Assert.That(row.Evidence, Is.Null, "A read must not change the stored evidence.");
+
+        var (_, saveError, saveStatus) = await _service.UpsertConsentsAsync(_applicationId, _parentUserId, AllConsents(true));
+        Assert.That(saveStatus, Is.EqualTo(200), saveError);
+        Assert.That(row.Evidence!.Submissions.Single().Answers, Is.EqualTo(first.Answers));
+        Assert.That(row.OrganizerPrivacyPolicyVersion, Is.EqualTo(CurrentOrganizerPolicyVersion));
     }
 
     [Test]

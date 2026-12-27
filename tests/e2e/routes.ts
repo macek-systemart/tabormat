@@ -75,6 +75,7 @@ export const ROUTES: RouteSpec[] = [
   // Přehledy napříč tábory (B-032): přihlášky (menu), dokumenty ke kontrole, žádosti o opravu (D-144) a neuhrazené faktury (dlaždice přehledu).
   { template: '/organizer/applications', role: 'organizer', title: 'Přihlášky napříč tábory' },
   { template: '/organizer/documents', role: 'organizer', title: 'Dokumenty ke kontrole' },
+  { template: '/organizer/messages', role: 'organizer', title: 'Zprávy' },
   { template: '/organizer/change-requests', role: 'organizer', title: 'Žádosti o opravu' },
   { template: '/organizer/invoices', role: 'organizer', title: 'Neuhrazené faktury' },
   { template: '/organizer/profile', role: 'organizer', title: 'Profil pořadatele' },

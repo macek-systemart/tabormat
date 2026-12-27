@@ -29,4 +29,6 @@ public class UpdateCampResponse
     public int WaitlistOfferDays { get; set; }
     public bool TermsEnabled { get; set; }
     public string? TermsText { get; set; }
+
+    public CampConsentSettings ConsentSettings { get; set; } = new();
 }

@@ -54,6 +54,11 @@ test('tým: pozvánka z e-mailu, přihlášení, změna role a odebrání člena
   await waitForAppReady(page);
   await expect(page.locator('[data-registration-state]')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Faktury' })).toHaveCount(0);
+  await expect(page.locator('a[href="/organizer/inbox"]')).toHaveCount(0);
+  await expect(page.locator('aside a[href="/organizer/messages"]')).toHaveCount(1);
+  await page.goto('/organizer/messages');
+  await waitForAppReady(page);
+  await expect(page.locator('[data-conversation-queue] [data-overview-empty]')).toBeVisible();
   await logoutViaMenu(page);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('refreshToken'))).toBeNull();
   const leader = await apiLogin(request, email, E2E.password);
@@ -79,6 +84,7 @@ test('tým: pozvánka z e-mailu, přihlášení, změna role a odebrání člena
   await loginViaForm(page, email, E2E.password, '/organizer/camps');
   await expect(row).toHaveAttribute('href', `/parent/camps/${camp.campId}`);
   await expect(page.locator('a[href="/organizer/camps/create"]')).toHaveCount(0);
+  await expect(page.locator('aside a[href="/organizer/messages"]')).toHaveCount(0);
   await logoutViaMenu(page);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('refreshToken'))).toBeNull();
   await openTeam();

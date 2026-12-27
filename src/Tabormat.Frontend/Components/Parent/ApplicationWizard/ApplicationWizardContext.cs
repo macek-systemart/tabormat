@@ -61,6 +61,10 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     /// <summary>The organizer's privacy policy and consent texts could not be loaded (not: the organizer has none, that is no error).</summary>
     public string? LegalTextsLoadError { get; private set; }
 
+    public CampPrivacyInfoResponse ConsentInfo { get; private set; } = new();
+    public bool IsLoadingConsents { get; private set; }
+    public bool NoteOnly => ConsentInfo is { ConsentFingerprint: not null, Definitions.Count: 0 };
+
     public bool IsLoading { get; private set; } = true;
     public string? LoadError { get; private set; }
     // Network failures and server errors can be retried; signing in with the wrong role cannot.
@@ -99,9 +103,22 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
     // camp's flags; once the lists are loaded for the signed-in parent, the lists decide (as before).
     private bool _applicationListsLoaded;
 
-    public ApplicationWizardSteps Steps => _applicationListsLoaded
-        ? new(CustomFields.Count > 0, RequiredDocuments.Count > 0, Camp?.HasTransportOptions == true, ApplicationWizardFields.HasGuardians(Fields))
-        : new(Camp?.HasCustomFields == true, Camp?.HasRequiredDocuments == true, Camp?.HasTransportOptions == true, ApplicationWizardFields.HasGuardians(Fields));
+    public ApplicationWizardSteps Steps
+    {
+        get
+        {
+            var noBoxes = _applicationListsLoaded ? NoteOnly : Camp?.ConsentSettings is
+            {
+                DataProcessing: ApplicationFieldMode.Hidden, PrivacyPolicy: ApplicationFieldMode.Hidden, Terms: ApplicationFieldMode.Hidden
+            } settings && settings.Custom?.Any(c => c.Mode != ApplicationFieldMode.Hidden) != true;
+            return new(
+                _applicationListsLoaded ? CustomFields.Count > 0 : Camp?.HasCustomFields == true,
+                _applicationListsLoaded ? RequiredDocuments.Count > 0 : Camp?.HasRequiredDocuments == true,
+                Camp?.HasTransportOptions == true,
+                ApplicationWizardFields.HasGuardians(Fields),
+                !noBoxes || !Fields.IsHidden(ApplicationFieldCatalog.ParentNote), noBoxes);
+        }
+    }
 
     /// <summary>
     /// B-056: the submitted application the parent completes after "Vyžádat doplnění" (its detail with the organizer's
@@ -134,7 +151,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         ApplicationWizardSteps.ChildInfo => ApplicationWizardValidator.ValidateChild(state, Camp, today),
         ApplicationWizardSteps.Guardians => ApplicationWizardValidator.ValidateGuardians(state, Fields),
         ApplicationWizardSteps.CustomFields => ApplicationWizardValidator.ValidateCustomFields(state, CustomFields, CustomFieldUploadErrors),
-        ApplicationWizardSteps.Consents => ApplicationWizardValidator.ValidateConsents(state, Camp),
+        ApplicationWizardSteps.Consents => ApplicationWizardValidator.ValidateConsents(state, Camp, ConsentInfo),
         ApplicationWizardSteps.Documents => ApplicationWizardValidator.ValidateDocuments(state, RequiredDocuments),
         _ => new Dictionary<string, string>()
     };
@@ -198,7 +215,7 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
                 LoadRequiredDocumentsAsync(campId),
                 LoadCustomFieldsAsync(campId),
                 TryPrefillPrimaryGuardianAsync(accountEmail()),
-                LoadOrganizerPrivacyPolicyAsync(campId));
+                LoadConsentsAsync(campId));
             _applicationListsLoaded = true;
         }
         catch (Exception ex)
@@ -396,33 +413,35 @@ public sealed class ApplicationWizardContext(ITabormatApiClient apiClient, IDisp
         }
     }
 
-    private async Task LoadOrganizerPrivacyPolicyAsync(Guid campId)
+    // Refresh only the definitions. Reusing the whole wizard load here would discard the parent's work and uploads.
+    public async Task LoadConsentsAsync(Guid campId)
     {
         var revision = DraftRevision;
+        var previous = ConsentInfo;
+        IsLoadingConsents = true;
+        LegalTextsLoadError = null;
         try
         {
             var response = await apiClient.GetCampPrivacyPolicyAsync(campId);
             if (revision != DraftRevision) return;
-            if (!string.IsNullOrWhiteSpace(response.OrganizerPrivacyPolicyContent))
-            {
-                dispatcher.Dispatch(new SetOrganizerPrivacyPolicyContentAction(
-                    response.OrganizerPrivacyPolicyContent,
-                    response.OrganizerPrivacyPolicyVersion));
-            }
-
-            // The parent confirms the organizer's own wording; without it the consents step says the application cannot be sent yet.
-            dispatcher.Dispatch(new SetOrganizerConsentTextsAction(
-                response.DataProcessingText, response.DataProcessingVersion,
-                response.PrivacyPolicyConsentText, response.PrivacyPolicyConsentTextVersion));
-        }
-        catch (ApiException ex) when (ex.StatusCode == 404)
-        {
-            // The organizer has no privacy policy (and so no consent texts) yet: the consents step says so.
-            if (revision == DraftRevision) dispatcher.Dispatch(new SetOrganizerConsentTextsAction(null, 0, null, 0));
+            ConsentInfo = response;
         }
         catch (Exception)
         {
-            LegalTextsLoadError = "Texty souhlasů pořadatele se nepodařilo načíst. Načtěte stránku znovu.";
+            if (revision != DraftRevision) return;
+            ConsentInfo = new();
+            LegalTextsLoadError = "Texty souhlasů pořadatele se nepodařilo načíst. Zkuste to znovu.";
+        }
+        finally
+        {
+            IsLoadingConsents = false;
+        }
+
+        if (previous.ConsentFingerprint is not null && previous.ConsentFingerprint != ConsentInfo.ConsentFingerprint)
+        {
+            // Record equality includes the wording, versions and mode, not just the stable keys of the built-ins.
+            var unchanged = previous.Definitions.Intersect(ConsentInfo.Definitions).Select(d => d.Key).ToHashSet();
+            dispatcher.Dispatch(new RefreshConsentAnswersAction(unchanged));
         }
     }
 

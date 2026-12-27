@@ -39,11 +39,8 @@ public record SetSecondaryGuardianPhoneAction(string? Phone);
 public record SetSecondaryGuardianAddressAction(string? Address);
 
 // Step 3: Consents
-public record SetDataProcessingConsentAction(bool Value);
-public record SetCampTermsConsentAction(bool Value);
-public record SetOrganizerPrivacyPolicyConsentAction(bool Value);
-public record SetOrganizerPrivacyPolicyContentAction(string? Content, int Version);
-public record SetOrganizerConsentTextsAction(string? DataProcessingText, int DataProcessingVersion, string? PrivacyPolicyConsentText, int PrivacyPolicyConsentTextVersion);
+public record SetConsentAnswerAction(string Key, bool Accepted);
+public record RefreshConsentAnswersAction(IReadOnlySet<string> UnchangedKeys);
 public record SetParentNoteAction(string? Value);
 
 // Step 4: Documents

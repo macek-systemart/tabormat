@@ -1,0 +1,148 @@
+@page "/organizer/messages"
+@layout AppShell
+@attribute [Authorize(Roles = "Organizer")]
+@inherits Tabormat.Frontend.Components.Organizer.Overview.OverviewListPage<ConversationQueueItemResponse>
+
+@using Tabormat.Frontend.Components.Organizer.Overview
+@using Tabormat.Frontend.Store.ApplicationNavigation
+
+<AppPageTitle Text="Zprávy" />
+
+<div class="space-y-6" data-conversation-queue>
+    <div>
+        <h1 class="text-3xl md:text-4xl font-black tracking-[-0.033em] text-text-primary">Zprávy</h1>
+        <p class="text-sm text-text-muted mt-1">Stav odpovědi je společný pro tým. Nepřečtené zprávy vidí každý podle toho, co už četl.</p>
+    </div>
+
+    <OverviewFilterBar Camps="@Camps" EventType="@ContextEventType" CampId="@CampId" OnCampChanged="OnCampChanged"
+                       SortOptions="@Order" HasActiveFilters="@HasActiveFilters" OnClear="ClearFilters">
+        <div class="relative w-full sm:w-auto">
+            <select class="@OverviewFilterBar.SelectClass" aria-label="Stav konverzace" data-conversation-status-filter
+                    value="@(_status?.ToString() ?? string.Empty)" @onchange="OnStatusChanged">
+                <option value="">Všechny stavy</option>
+                @foreach (var status in Enum.GetValues<ConversationStatus>())
+                {
+                    <option value="@status">@ConversationState.Label(status)</option>
+                }
+            </select>
+            <span class="material-symbols-outlined pointer-events-none absolute right-2 top-3" aria-hidden="true">keyboard_arrow_down</span>
+        </div>
+        <label class="inline-flex min-h-11 items-center gap-2 text-sm text-text-primary font-medium cursor-pointer">
+            <input type="checkbox" class="size-5 accent-primary-strong" data-conversation-unread-filter
+                   @bind="_unread" @bind:after="FilterChanged" />
+            Jen nepřečtené
+        </label>
+    </OverviewFilterBar>
+
+    @if (ErrorMessage is not null)
+    {
+        <ErrorState Message="@ErrorMessage" IsNetworkError="IsNetworkError" OnRetry="RetryAsync" />
+    }
+    else if (IsLoading)
+    {
+        <LoadingSkeleton Type="LoadingSkeleton.SkeletonType.TableRow" Count="5" />
+    }
+    else if (Items.Count == 0)
+    {
+        <div class="bg-bg-card rounded-xl border border-border" data-overview-empty>
+            <EmptyState Icon="forum" TitleLevel="2" Title="Žádné zprávy"
+                        Description="@(HasActiveFilters ? "Žádná konverzace neodpovídá filtrům. Zkuste jiné nastavení." : "První zprávu můžete poslat ze záložky Zprávy v detailu přihlášky.")" />
+        </div>
+    }
+    else
+    {
+        <div class="rounded-xl bg-bg-card border border-border shadow-sm">
+            <ul class="divide-y divide-border">
+                @foreach (var row in Items)
+                {
+                    <li @key="row.ApplicationId">
+                        <a href="@ApplicationDetailLink.For(row.CampId, row.ApplicationId, "messages")" @onclick="RememberOrder"
+                           class="group grid grid-cols-2 sm:grid-cols-[1fr_auto_auto] gap-x-3 gap-y-2 items-center px-4 py-4 sm:px-6 text-sm rounded-lg hover:bg-primary/5 focus-visible:ring-inset"
+                           data-conversation-row data-application-id="@row.ApplicationId">
+                            <div class="min-w-0 col-span-2 sm:col-span-1 [overflow-wrap:anywhere]">
+                                <div class="flex flex-wrap gap-x-3 gap-y-1 items-baseline">
+                                    <span class="font-bold text-text-primary group-hover:underline">@(row.ChildName ?? "Přihláška")</span>
+                                    @if (row.UnreadCount > 0)
+                                    {
+                                        <span class="text-primary-strong text-xs font-bold" data-conversation-unread>
+                                            @CzechPlural.Format(row.UnreadCount, "nepřečtená zpráva", "nepřečtené zprávy", "nepřečtených zpráv")
+                                        </span>
+                                    }
+                                </div>
+                                <div class="mt-0.5 text-text-secondary">@row.CampName</div>
+                            </div>
+                            <div class="sm:text-right">
+                                @if (row.CanSend || row.Status == ConversationStatus.Resolved)
+                                {
+                                    <ConversationState Status="row.Status" />
+                                }
+                                @if (!row.CanSend)
+                                {
+                                    <span class="block text-xs text-text-secondary mt-1">Jen ke čtení</span>
+                                }
+                            </div>
+                            <span class="text-right text-xs sm:text-sm text-text-secondary tabular-nums sm:pl-3">
+                                <span class="sr-only">Poslední zpráva </span>@PragueTime.FormatDateTime(row.LastMessageAt)
+                            </span>
+                        </a>
+                    </li>
+                }
+            </ul>
+            @if (TotalPages > 1)
+            {
+                <div class="px-4 py-3 border-t border-border">
+                    <Pagination CurrentPage="CurrentPage" TotalPages="TotalPages" TotalItems="TotalCount" PageSize="PageSize" OnPageChanged="OnPageChanged" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "unread")] public string? UnreadQuery { get; set; }
+
+    private static readonly OverviewFilterBar.SortOption[] Order = [new(null, "Řazení: Poslední aktivita")];
+    private ConversationStatus? _status;
+    private bool _unread;
+    protected override string NavigationLabel => "Zprávy";
+    protected override string LoadErrorMessage => "Nepodařilo se načíst zprávy.";
+    protected override ApplicationNavigationItem NavigationItemOf(ConversationQueueItemResponse item) => new(item.CampId, item.ApplicationId);
+    protected override bool HasActiveFilters => base.HasActiveFilters || _status.HasValue || _unread;
+    protected override string OwnQuery => $"{StatusQuery}|{UnreadQuery}";
+
+    private static ConversationStatus? Parse(string? value) =>
+        Enum.TryParse<ConversationStatus>(value, out var status) && Enum.IsDefined(status) ? status : null;
+
+    protected override void ReadOwnQuery()
+    {
+        _status = Parse(StatusQuery);
+        _unread = bool.TryParse(UnreadQuery, out var unread) && unread;
+    }
+
+    protected override void WriteOwnQuery(IDictionary<string, object?> query)
+    {
+        query["status"] = _status?.ToString();
+        query["unread"] = _unread ? "true" : null;
+    }
+
+    protected override void ClearOwnFilters() => (_status, _unread) = (null, false);
+
+    private void OnStatusChanged(ChangeEventArgs args)
+    {
+        _status = Parse(args.Value?.ToString());
+        FilterChanged();
+    }
+
+    private void FilterChanged()
+    {
+        ResetPage();
+        NavigateToFilters();
+    }
+
+    protected override async Task<PaginatedResponse<ConversationQueueItemResponse>> FetchAsync(Guid organizerId)
+    {
+        var result = await ApiClient.ListApplicationConversationsAsync(organizerId, CampId, _status, _unread, CurrentPage, PageSize);
+        return new() { Items = result.Items, Page = result.Page, PageSize = result.PageSize, TotalCount = result.Total };
+    }
+}

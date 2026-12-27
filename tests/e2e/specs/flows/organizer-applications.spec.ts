@@ -120,9 +120,12 @@ test.describe('seznam a detail přihlášek', () => {
     await expect(page.getByText('Nováková')).toBeVisible();
     await expect(page.getByText(a.parent.email)).toBeVisible();
     await detailTab(page, 'Souhlasy').click();
-    await expect(page.getByText('Souhlas se zpracováním osobních údajů')).toBeVisible();
+    await expect(page.locator('[data-consent-answer="dataProcessing"]')).toContainText(/zpracování osobních údajů/i);
     // U souhlasu je znění textu pořadatele, se kterým rodič souhlasil (pořadatel ho může později změnit).
-    await expect(page.locator('[data-consent-given-text="processing"]')).toContainText(api.E2E_LEGAL.dataProcessing);
+    const wording = page.locator('[data-consent-given-text="processing"]');
+    await wording.locator('summary').click();
+    await expect(wording.locator('p')).toBeVisible();
+    await expect(wording).toContainText(api.E2E_LEGAL.dataProcessing);
     await expect(page.getByText('Poznámka z e2e seedu.')).toBeVisible();
     await detailTab(page, 'Vlastní pole').click();
     await expect(page.getByText('Velikost trička')).toBeVisible();

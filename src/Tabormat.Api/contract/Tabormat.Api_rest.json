@@ -19025,6 +19025,66 @@
           }
         }
       },
+      "CampConsentSettings": {
+        "type": "object",
+        "properties": {
+          "dataProcessing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApplicationFieldMode"
+              }
+            ]
+          },
+          "privacyPolicy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApplicationFieldMode"
+              }
+            ]
+          },
+          "terms": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApplicationFieldMode"
+              }
+            ]
+          },
+          "custom": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CampCustomConsent"
+            }
+          }
+        }
+      },
+      "CampCustomConsent": {
+        "required": [
+          "revisionId",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ApplicationFieldMode"
+          }
+        }
+      },
       "CampDetailResponse": {
         "type": "object",
         "properties": {
@@ -19252,6 +19312,9 @@
                 "$ref": "#/components/schemas/GenderBreakdownResponse"
               }
             ]
+          },
+          "consentSettings": {
+            "$ref": "#/components/schemas/CampConsentSettings"
           }
         }
       },
@@ -19660,6 +19723,18 @@
               "string"
             ],
             "format": "int32"
+          },
+          "consentFingerprint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "definitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentDefinition"
+            }
           }
         }
       },
@@ -20142,6 +20217,105 @@
           }
         }
       },
+      "ConsentAnswer": {
+        "required": [
+          "definition",
+          "accepted",
+          "acceptedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/ConsentDefinition"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "acceptedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentDefinition": {
+        "required": [
+          "key",
+          "mode",
+          "name",
+          "description",
+          "text",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ApplicationFieldMode"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "policyVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ConsentSubmission": {
+        "required": [
+          "submittedAt",
+          "submittedBy",
+          "answers"
+        ],
+        "type": "object",
+        "properties": {
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentAnswer"
+            }
+          },
+          "isLegacy": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "CreateCampRequest": {
         "required": [
           "name",
@@ -20300,6 +20474,16 @@
               "null",
               "string"
             ]
+          },
+          "consentSettings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CampConsentSettings"
+              }
+            ]
           }
         }
       },
@@ -20345,6 +20529,9 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ApplicationFieldMode"
             }
+          },
+          "consentSettings": {
+            "$ref": "#/components/schemas/CampConsentSettings"
           }
         }
       },
@@ -21332,6 +21519,30 @@
               "string"
             ]
           },
+          "campTermsSnapshot": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "consentFingerprint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentAnswer"
+            }
+          },
+          "submissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentSubmission"
+            }
+          },
           "hiddenFields": {
             "type": "array",
             "items": {
@@ -21964,6 +22175,9 @@
           "passkeys": {
             "type": "boolean"
           },
+          "registrationNoticeRequired": {
+            "type": "boolean"
+          },
           "demo": {
             "oneOf": [
               {
@@ -22031,6 +22245,20 @@
           },
           "content": {
             "type": "string"
+          },
+          "registrationNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "registrationNoticeVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -23249,6 +23477,20 @@
         "properties": {
           "content": {
             "type": "string"
+          },
+          "registrationNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "registrationNoticeVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -25772,7 +26014,10 @@
             "format": "int32"
           },
           "termsEnabled": {
-            "type": "boolean"
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "termsText": {
             "maxLength": 10000,
@@ -25780,6 +26025,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "consentSettings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CampConsentSettings"
+              }
             ]
           }
         }
@@ -25905,6 +26160,9 @@
               "null",
               "string"
             ]
+          },
+          "consentSettings": {
+            "$ref": "#/components/schemas/CampConsentSettings"
           }
         }
       },
@@ -26085,11 +26343,6 @@
         }
       },
       "UpdateOrganizerConsentTextsRequest": {
-        "required": [
-          "dataProcessingText",
-          "privacyPolicyConsentText",
-          "selfDepartureText"
-        ],
         "type": "object",
         "properties": {
           "dataProcessingText": {

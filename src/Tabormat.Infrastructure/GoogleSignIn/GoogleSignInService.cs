@@ -33,6 +33,7 @@ public sealed class GoogleSignInService(
     IOptions<GoogleSignInSettings> settings,
     IOptions<InstanceSettings> instance,
     IAuthService auth,
+    IOrganizerRepository organizers,
     IPasswordHasher passwords,
     IEmailVerificationService verification,
     TimeProvider time,
@@ -198,7 +199,7 @@ public sealed class GoogleSignInService(
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var (failure, userId) = request.LinkUserId is { } linkUserId
                 ? await CheckLinkAsync(linkUserId, request.UserSecurityStamp, identity, cancellationToken)
-                : await ResolveAccountAsync(identity, now, cancellationToken);
+                : await ResolveAccountAsync(request, identity, now, cancellationToken);
             if (failure is not null)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
@@ -207,14 +208,15 @@ public sealed class GoogleSignInService(
 
             var ticket = OAuthTokens.NewRequestId();
             await db.SaveChangesAsync(cancellationToken);
-            // The stamp of the account the ticket opens, as the callback left it (a takeover has just given it a new one); the redemption compares it.
-            var stamp = request.LinkUserId is null
+            // A change to the account between the callback and redemption must invalidate the ticket.
+            var stamp = request.LinkUserId is null && userId is not null
                 ? await db.Users.Where(u => u.Id == userId).Select(u => (Guid?)u.SecurityStamp).SingleAsync(cancellationToken)
                 : request.UserSecurityStamp;
             await db.ExternalSignInRequests.Where(r => r.Id == request.Id).ExecuteUpdateAsync(set => set
                 .SetProperty(r => r.CodeVerifier, (string?)null)
                 .SetProperty(r => r.Nonce, (string?)null)
                 .SetProperty(r => r.ResultUserId, userId)
+                .SetProperty(r => r.PendingRegistrationEmail, request.PendingRegistrationEmail)
                 .SetProperty(r => r.ResultSubject, identity.Subject)
                 .SetProperty(r => r.UserSecurityStamp, stamp)
                 .SetProperty(r => r.TicketHash, OAuthTokens.Hash(ticket))
@@ -231,7 +233,7 @@ public sealed class GoogleSignInService(
     }
 
     /// <summary>The account of a sign-in (see the remarks of the class); the change is in the context, saved by the caller in its transaction.</summary>
-    private async Task<(string? Failure, Guid? UserId)> ResolveAccountAsync(GoogleIdentity identity, DateTime now, CancellationToken cancellationToken)
+    private async Task<(string? Failure, Guid? UserId)> ResolveAccountAsync(ExternalSignInRequest request, GoogleIdentity identity, DateTime now, CancellationToken cancellationToken)
     {
         var linked = await db.ExternalLogins.Include(l => l.User)
             .FirstOrDefaultAsync(l => l.Provider == ExternalLogin.Google && l.Subject == identity.Subject, cancellationToken);
@@ -259,58 +261,19 @@ public sealed class GoogleSignInService(
 
         var email = AccountEmail.Normalize(identity.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
-        if (user is null)
-        {
-            // Before the first-run setup nobody registers (the address of the owner, the server of the owner), Google or not.
-            if (!instance.Value.AllowMultipleOrganizers && !await db.Organizers.AnyAsync(cancellationToken))
-            {
-                return (GoogleSignInErrors.NotSetUp, null);
-            }
-
-            user = new User
-            {
-                Id = Guid.NewGuid(),
-                Email = email,
-                Role = UserRole.Parent,
-                CreatedAt = now,
-                EmailVerifiedAt = now,
-            };
-            WithoutPassword(user, now);
-            db.Users.Add(user);
-            Link(user.Id, identity.Subject, now);
-            return (null, user.Id);
-        }
-
-        if (user.DeletedAt is not null)
-        {
+        if (user?.DeletedAt is not null)
             return (GoogleSignInErrors.Failed, null);
-        }
 
-        if (user.EmailVerifiedAt is null && user.Role is UserRole.Parent or UserRole.Organizer)
+        if (user is null || user.EmailVerifiedAt is null && user.Role is UserRole.Parent or UserRole.Organizer)
         {
-            // Nobody proved this mailbox until Google did: whoever registered it first loses the registration exactly as to a newer registration
-            // (AuthService.ReplaceRegistrationAsync: its password, its codes, the profile of an organization it asked for, the date it was made), and the
-            // account is the Google account's, a parent's. An unverified account never signed in, so that is all it has; should one hold anything a
-            // session makes all the same (seeded or imported data), it is not handed over: its owner verifies the address and links Google himself.
-            if (await OwnsDataAsync(user.Id, cancellationToken))
-            {
+            if (!instance.Value.AllowMultipleOrganizers && !await db.Organizers.AnyAsync(cancellationToken))
+                return (GoogleSignInErrors.NotSetUp, null);
+            if (user is not null && await OwnsDataAsync(user.Id, cancellationToken))
                 return (GoogleSignInErrors.LinkRequired, null);
-            }
 
-            WithoutPassword(user, now);
-            user.Role = UserRole.Parent;
-            user.CreatedAt = now;
-            user.EmailVerifiedAt = now;
-            await verification.RevokeCodesAsync(user, cancellationToken);
-            await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAt == null).ExecuteUpdateAsync(set => set.SetProperty(t => t.RevokedAt, now), cancellationToken);
-            var profile = await db.Organizers.FirstOrDefaultAsync(o => o.UserId == user.Id, cancellationToken);
-            if (profile is not null)
-            {
-                db.Organizers.Remove(profile);
-            }
-
-            Link(user.Id, identity.Subject, now);
-            return (null, user.Id);
+            // The notice may be enabled or changed before the original tab redeems the ticket.
+            request.PendingRegistrationEmail = email;
+            return (null, user?.Id);
         }
 
         if (user.Role != UserRole.Parent)
@@ -330,6 +293,32 @@ public sealed class GoogleSignInService(
 
         Link(user.Id, identity.Subject, now);
         return (null, user.Id);
+    }
+
+    private async Task<User> RegisterParentAsync(User? user, string email, string subject, OrganizerPrivacyPolicy? policy,
+        DateTime now, CancellationToken cancellationToken)
+    {
+        if (user is null)
+        {
+            user = new User { Id = Guid.NewGuid(), Email = email };
+            db.Users.Add(user);
+        }
+        else
+        {
+            await verification.RevokeCodesAsync(user, cancellationToken);
+            await db.RefreshTokens.Where(t => t.UserId == user.Id && t.RevokedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.RevokedAt, now), cancellationToken);
+            var profile = await db.Organizers.FirstOrDefaultAsync(o => o.UserId == user.Id, cancellationToken);
+            if (profile is not null)
+                db.Organizers.Remove(profile);
+        }
+        WithoutPassword(user, now);
+        user.Role = UserRole.Parent;
+        user.CreatedAt = now;
+        user.EmailVerifiedAt = now;
+        RegistrationNotice.Record(user, policy, now);
+        Link(user.Id, subject, now);
+        return user;
     }
 
     /// <summary>
@@ -368,23 +357,52 @@ public sealed class GoogleSignInService(
     public async Task<(GoogleSignInCompleteResponse? Response, string? Error, int StatusCode)> CompleteAsync(
         GoogleSignInCompleteRequest request, CancellationToken cancellationToken = default)
     {
+        // A missing or stale confirmation rolls the redemption back. A successful registration consumes the ticket in the same transaction.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var redeemed = await RedeemAsync(request, linkUserId: null, cancellationToken);
-        if (redeemed is null)
-        {
+        if (redeemed?.ResultSubject is not { } subject)
             return (null, TicketGoneText, 400);
-        }
 
-        // The account as it is now: in the two minutes since the callback it may have been deleted or become something else, its password reset or changed
-        // (a new stamp), or the Google account unlinked (a reset unlinks them all).
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == redeemed.ResultUserId && u.DeletedAt == null, cancellationToken);
-        if (user is null || user.Role != UserRole.Parent || user.EmailVerifiedAt is null || user.SecurityStamp != redeemed.UserSecurityStamp
-            || !await db.ExternalLogins.AnyAsync(l => l.UserId == user.Id && l.Provider == ExternalLogin.Google && l.Subject == redeemed.ResultSubject, cancellationToken))
+        User? user;
+        if (redeemed.PendingRegistrationEmail is { } email)
         {
-            return (null, TicketGoneText, 400);
+            var policy = await organizers.GetRegistrationPolicyAsync(cancellationToken);
+            if (!RegistrationNotice.Matches(policy, request.Confirmation))
+                return (null, RegistrationNotice.ConfirmationRequired, 409);
+            if (await signInSettings.GetGoogleClientAsync(cancellationToken) is null)
+                return (null, TicketGoneText, 400);
+
+            user = await db.Users.FromSql($"""SELECT * FROM "Users" WHERE "Email" = {email} FOR UPDATE""")
+                .SingleOrDefaultAsync(cancellationToken);
+            if (user?.Id != redeemed.ResultUserId || user?.SecurityStamp != redeemed.UserSecurityStamp ||
+                user is not null && (user.DeletedAt is not null || user.EmailVerifiedAt is not null ||
+                    user.Role is not (UserRole.Parent or UserRole.Organizer) || await OwnsDataAsync(user.Id, cancellationToken)))
+                return (null, TicketGoneText, 400);
+
+            user = await RegisterParentAsync(user, email, subject, policy, UtcNow, cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                return (null, TicketGoneText, 400);
+            }
+            await db.ExternalSignInRequests.Where(r => r.Id == redeemed.Id).ExecuteUpdateAsync(set => set
+                .SetProperty(r => r.ResultUserId, user.Id)
+                .SetProperty(r => r.PendingRegistrationEmail, (string?)null), cancellationToken);
+        }
+        else
+        {
+            user = await db.Users.FirstOrDefaultAsync(u => u.Id == redeemed.ResultUserId && u.DeletedAt == null, cancellationToken);
+            if (user is null || user.Role != UserRole.Parent || user.EmailVerifiedAt is null || user.SecurityStamp != redeemed.UserSecurityStamp
+                || !await db.ExternalLogins.AnyAsync(l => l.UserId == user.Id && l.Provider == ExternalLogin.Google && l.Subject == subject, cancellationToken))
+                return (null, TicketGoneText, 400);
         }
 
         var session = await auth.StartSessionAsync(user, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (new GoogleSignInCompleteResponse
         {
             Token = session.Token,
@@ -459,7 +477,8 @@ public sealed class GoogleSignInService(
         var now = UtcNow;
         var ticketHash = OAuthTokens.Hash(request.Ticket);
         var found = await db.ExternalSignInRequests.AsNoTracking().FirstOrDefaultAsync(r => r.TicketHash == ticketHash, cancellationToken);
-        if (found is null || found.ConsumedAt is not null || found.ResultError is not null || found.ResultUserId is null || !(found.TicketExpiresAt > now)
+        if (found is null || found.ConsumedAt is not null || found.ResultError is not null || !(found.TicketExpiresAt > now)
+            || (found.ResultUserId is null && found.PendingRegistrationEmail is null)
             || found.LinkUserId != linkUserId
             || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(found.BindingHash), Encoding.ASCII.GetBytes(OAuthTokens.Hash(request.Binding))))
         {

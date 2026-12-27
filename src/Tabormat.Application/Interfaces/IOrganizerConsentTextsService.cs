@@ -11,7 +11,13 @@ public interface IOrganizerConsentTextsService
     Task<(OrganizerConsentTextsResponse? Response, string? Error, int StatusCode)> GetAsync(
         Guid organizerId, Guid userId, bool isAdmin, CancellationToken cancellationToken = default);
 
-    /// <summary>Saves all three texts (10–4 000 characters each); only a text whose wording changed gets a new version.</summary>
+    Task<(List<ConsentRevisionResponse>? Response, string? Error, int StatusCode)> ListRevisionsAsync(
+        Guid organizerId, Guid userId, bool isAdmin, CancellationToken cancellationToken);
+
+    Task<(ConsentRevisionResponse? Response, string? Error, int StatusCode)> CreateRevisionAsync(
+        Guid organizerId, Guid userId, bool isAdmin, CreateConsentRevisionRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Saves the supplied texts (10–4 000 characters each); only a text whose wording changed gets a new version.</summary>
     Task<(OrganizerConsentTextsResponse? Response, string? Error, int StatusCode)> UpdateAsync(
         Guid organizerId, Guid userId, bool isAdmin, UpdateOrganizerConsentTextsRequest request, CancellationToken cancellationToken = default);
 }

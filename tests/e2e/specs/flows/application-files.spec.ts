@@ -243,13 +243,12 @@ test.describe('e-mail rodiče s přílohami u přihlášky', () => {
     await page.goto(`/parent/applications/${m.app.applicationId}`);
     await waitForAppReady(page);
     const tab = page.locator('[data-tab-content="documents"]');
-    const openDocuments = async () => {
-      // Sekce se načítá s tabem; až po odpovědi se dá říct, že „není nic k ukázání“.
-      const filesLoaded = page.waitForResponse((r) => r.url().endsWith(`/api/applications/${m.app.applicationId}/files`) && r.request().method() === 'GET');
-      await page.getByRole('tablist', { name: 'Záložky' }).getByRole('tab', { name: /Dokumenty/ }).click();
-      expect((await filesLoaded).status()).toBe(200);
-    };
-    await openDocuments();
+    const documentsTab = page.getByRole('tablist', { name: 'Záložky' }).getByRole('tab', { name: /Dokumenty/ });
+    const waitForFiles = () => page.waitForResponse((r) => r.url().endsWith(`/api/applications/${m.app.applicationId}/files`) && r.request().method() === 'GET');
+    const initialFiles = waitForFiles();
+    await documentsTab.click();
+    expect((await initialFiles).status()).toBe(200);
+    await expect(page).toHaveURL(/\?tab=documents$/);
 
     await test.step('bez uložených příloh nabízí sekce „Další soubory“ jen přidání vlastního souboru', async () => {
       await expect(tab.locator(`article[data-required-document-id="${m.vaccination.id}"]`)).toBeVisible();
@@ -260,9 +259,11 @@ test.describe('e-mail rodiče s přílohami u přihlášky', () => {
     });
 
     await saveAttachments(request, m);
+    const updatedFiles = waitForFiles();
     await page.reload();
     await waitForAppReady(page);
-    await openDocuments();
+    expect((await updatedFiles).status()).toBe(200);
+    await expect(documentsTab).toHaveAttribute('aria-selected', 'true');
 
     await test.step('dokument uložený pořadatelem je u požadovaného dokumentu', async () => {
       const article = tab.locator(`article[data-required-document-id="${m.vaccination.id}"]`);

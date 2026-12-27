@@ -16,6 +16,7 @@ public static class ApiKeyCoverage
     private const string MailPassword = "Saves or uses the password of the mail server or of the mailbox.";
     private const string Erasure = "Deleting an account or erasing a parent is irreversible and stays with a person in the application.";
     private const string Parent = "An operation of a parent; a key belongs to the organizer.";
+    private const string Conversation = "Private messages, files and read positions belong to the family and individual team members, never to an API key.";
     private const string Demo = "A tool of the public demo, where no key can be created.";
     private const string Browser = "A file of the web application for the browser.";
     private const string ParentSignIn = "The Google client signs the parents in; a key that read or changed it could send their sign-in to another project.";
@@ -23,6 +24,15 @@ public static class ApiKeyCoverage
     /// <summary>Action name → why no key reaches it.</summary>
     public static readonly IReadOnlyDictionary<string, string> Closed = new Dictionary<string, string>
     {
+        ["ListConsentRevisions"] = "The private library of legal texts belongs to the organizer and the leaders, not a program with a key.",
+        ["CreateConsentRevision"] = "Only the owner writes the legal texts in the application.",
+        ["GetApplicationConversation"] = Conversation,
+        ["ListApplicationConversations"] = Conversation,
+        ["GetParentConversationUnread"] = Conversation,
+        ["SendConversationMessage"] = Conversation,
+        ["GetConversationAttachment"] = Conversation,
+        ["MarkConversationRead"] = Conversation,
+        ["ResolveConversation"] = Conversation,
         ["GetTeam"] = Team,
         ["InviteTeamMember"] = Team,
         ["CancelTeamInvitation"] = Team,
@@ -117,6 +127,7 @@ public static class ApiKeyCoverage
         ["UpdateMcpTools"] = Ai,
         ["UpdateOrganizerMailSettings"] = MailPassword,
         ["UpdateOrganizerMailbox"] = MailPassword,
+        ["UpdateRegistrationNotice"] = ParentSignIn,
         ["UpdateSignInSettings"] = ParentSignIn,
         ["UploadCustomFieldFile"] = Parent,
         ["UploadDocument"] = Parent,

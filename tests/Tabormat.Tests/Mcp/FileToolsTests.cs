@@ -21,6 +21,7 @@ public class FileToolsTests
     private static readonly Guid OrganizerId = Guid.NewGuid();
     private static readonly Guid ApplicationId = Guid.NewGuid();
     private static readonly Guid EmailId = Guid.NewGuid();
+    private static readonly Guid MessageId = Guid.NewGuid();
     private static readonly Guid FileId = Guid.NewGuid();
     private static readonly byte[] Bytes = [1, 2, 3];
 
@@ -28,6 +29,7 @@ public class FileToolsTests
     private Mock<IApplicationFileService> _files = null!;
     private Mock<ICustomFieldValueService> _customFields = null!;
     private Mock<IInboxService> _inbox = null!;
+    private Mock<IApplicationConversationService> _conversations = null!;
     private Mock<IFileContentExtractor> _extractor = null!;
     private FileTools _tools = null!;
     private IDisposable _access = null!;
@@ -39,10 +41,11 @@ public class FileToolsTests
         _files = new Mock<IApplicationFileService>(MockBehavior.Strict);
         _customFields = new Mock<ICustomFieldValueService>(MockBehavior.Strict);
         _inbox = new Mock<IInboxService>(MockBehavior.Strict);
+        _conversations = new Mock<IApplicationConversationService>(MockBehavior.Strict);
         _extractor = new Mock<IFileContentExtractor>(MockBehavior.Strict);
         var organizers = new Mock<IOrganizerRepository>();
         organizers.Setup(r => r.GetByUserIdAsync(UserId, It.IsAny<CancellationToken>())).ReturnsAsync(new Organizer { Id = OrganizerId, UserId = UserId });
-        _tools = new FileTools(_documents.Object, _files.Object, _customFields.Object, _inbox.Object, _extractor.Object, new McpToolHost(organizers.Object));
+        _tools = new FileTools(_documents.Object, _files.Object, _customFields.Object, _inbox.Object, _conversations.Object, _extractor.Object, new McpToolHost(organizers.Object));
         _access = McpDataAccess.Open(true);
     }
 
@@ -81,15 +84,31 @@ public class FileToolsTests
         Stored(Bytes);
         _customFields.Setup(s => s.GetFileAsync(ApplicationId, FileId, UserId, false, It.IsAny<CancellationToken>())).ReturnsAsync((Bytes, "odpověď", "application/pdf", null, 200));
         _inbox.Setup(s => s.GetAttachmentAsync(OrganizerId, UserId, false, EmailId, FileId, It.IsAny<CancellationToken>())).ReturnsAsync((new InboxDownload(Bytes, "application/pdf", "příloha"), null, 200));
+        _conversations.Setup(s => s.GetAttachmentAsync(ApplicationId, MessageId, FileId, UserId, false, It.IsAny<CancellationToken>())).ReturnsAsync((Bytes, "zpráva", "application/pdf", null, 200));
         Extracted(new(FileContentKind.Other));
 
         var names = new List<string>();
         foreach (var source in Enum.GetValues<FileSource>())
         {
-            names.Add(PropertyOf(await _tools.GetFileContent(User(), source, FileId, ApplicationId, EmailId), "untrustedFileName"));
+            names.Add(PropertyOf(await _tools.GetFileContent(User(), source, FileId, ApplicationId, EmailId, messageId: MessageId), "untrustedFileName"));
         }
 
-        Assert.That(names, Is.EqualTo(new[] { "dokument", "soubor.bin", "odpověď", "příloha" }));
+        Assert.That(names, Is.EqualTo(new[] { "dokument", "soubor.bin", "odpověď", "příloha", "zpráva" }));
+    }
+
+    [Test]
+    public async Task ConversationAttachments_RequireAllDataAndTheMessageId_AndShareTheFileLimit()
+    {
+        Task<CallToolResult> Read(Guid? messageId) => _tools.GetFileContent(User("Parent"), FileSource.ConversationAttachment, FileId, ApplicationId, messageId: messageId);
+        using (McpDataAccess.Open(false))
+        {
+            Assert.That(TextOf(await Read(MessageId)), Is.EqualTo(McpToolSwitches.AllDataText));
+        }
+
+        Assert.That(TextOf(await Read(null)), Does.Contain("messageId"));
+        var bytes = new byte[FileTools.MaxFileBytes + 1];
+        _conversations.Setup(s => s.GetAttachmentAsync(ApplicationId, MessageId, FileId, UserId, false, It.IsAny<CancellationToken>())).ReturnsAsync((bytes, "zpráva", "application/pdf", null, 200));
+        Assert.That(TextOf(await Read(MessageId)), Is.EqualTo(FileTools.TooLargeText(bytes.LongLength)));
     }
 
     [Test]

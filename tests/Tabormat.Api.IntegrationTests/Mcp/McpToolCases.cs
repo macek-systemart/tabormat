@@ -130,6 +130,9 @@ public static class McpToolCases
         Case("get_current_user", (_, _) => new { }, (w, actor) => w.SessionOf(actor).Email),
 
         Fixed("list_my_applications", _ => new { }, w => w.ApplicationId.ToString()),
+        Fixed("get_application_conversation", w => new { applicationId = w.MarkedApplicationId }, w => w.ConversationAttachmentId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("list_application_conversations", _ => new { }, w => w.MarkedApplicationId.ToString()),
+        Checked("get_application_conversation_counts", _ => new { }, (_, n) => AtLeast(n, "needsReply", 1)),
         Case("get_application", (w, full) => new { applicationId = w.MarkedApplicationId, detail = Detail(full) }, (w, _) => w.MarkedApplicationId.ToString(), Refusal.StrangersOfAnyRole),
         Fixed("get_application_child", w => new { applicationId = w.MarkedApplicationId }, _ => McpReadWorld.MarkedChildFirstName, Refusal.StrangersOfAnyRole),
         Fixed("get_application_guardians", w => new { applicationId = w.MarkedApplicationId }, _ => "Testovací", Refusal.StrangersOfAnyRole),
@@ -200,6 +203,13 @@ public static class McpToolCases
     /// </summary>
     public static IReadOnlyList<McpToolCase> Variants { get; } =
     [
+        Fixed("get_application_conversation", w => new { applicationId = w.MarkedApplicationId, beforeSequence = 2, limit = 1 }, w => w.FirstMessageId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("get_application_conversation", w => new { applicationId = w.MarkedApplicationId, afterSequence = 1, limit = 1 }, w => w.LastMessageId.ToString(), Refusal.StrangersOfAnyRole),
+        Fixed("list_application_conversations", w => new { campId = w.CampId, status = "NeedsReply", unreadOnly = true }, w => w.MarkedApplicationId.ToString(), Refusal.OrganizerStrangers),
+        Checked("get_application_conversation_counts", w => new { campId = w.CampId }, (_, n) => AtLeast(n, "unreadThreads", 1), Refusal.OrganizerStrangers),
+        Fixed("get_file_content", w => new { source = "ConversationAttachment", applicationId = w.MarkedApplicationId, messageId = w.FirstMessageId, fileId = w.ConversationAttachmentId },
+            w => w.ConversationAttachmentId.ToString(), Refusal.StrangersOfAnyRole),
+
         // The marked application: its document, its file, its invoice and its mail are the data the sweeps look for the bytes and the names of.
         Fixed("list_application_documents", w => new { applicationId = w.MarkedApplicationId }, w => w.MarkedDocumentId.ToString(), Refusal.StrangersOfAnyRole),
         Fixed("get_application_readiness", w => new { applicationId = w.MarkedApplicationId }, w => w.MarkedApplicationId.ToString(), Refusal.StrangersOfAnyRole),

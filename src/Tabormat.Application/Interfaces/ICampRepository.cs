@@ -7,6 +7,7 @@ namespace Tabormat.Application.Interfaces;
 
 public interface ICampRepository
 {
+    Task<bool> OwnsDistinctConsentRevisionsAsync(Guid organizerId, Guid[] revisionIds, CancellationToken cancellationToken);
     Task LoadPhotosAsync(Camp camp, CancellationToken cancellationToken);
     Task ExecuteWithMediaLockAsync(Guid campId, Func<Camp?, Task> action, CancellationToken cancellationToken);
 

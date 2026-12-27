@@ -43,6 +43,12 @@ public class TabormatDbContext : DbContext
 
     public DbSet<ApplicationFile> ApplicationFiles => Set<ApplicationFile>();
 
+    public DbSet<ApplicationConversation> ApplicationConversations => Set<ApplicationConversation>();
+    public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
+    public DbSet<ConversationAttachment> ConversationAttachments => Set<ConversationAttachment>();
+    public DbSet<ConversationReader> ConversationReaders => Set<ConversationReader>();
+    public DbSet<ConversationDraft> ConversationDrafts => Set<ConversationDraft>();
+
     public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
 
     public DbSet<CampEmailTemplate> CampEmailTemplates => Set<CampEmailTemplate>();
@@ -89,6 +95,8 @@ public class TabormatDbContext : DbContext
     public DbSet<OrganizerPrivacyPolicy> OrganizerPrivacyPolicies => Set<OrganizerPrivacyPolicy>();
 
     public DbSet<OrganizerPrivacyPolicyRevision> OrganizerPrivacyPolicyRevisions => Set<OrganizerPrivacyPolicyRevision>();
+
+    public DbSet<OrganizerConsentRevision> OrganizerConsentRevisions => Set<OrganizerConsentRevision>();
 
     public DbSet<OrganizerConsentTexts> OrganizerConsentTexts => Set<OrganizerConsentTexts>();
 

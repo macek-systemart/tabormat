@@ -4,15 +4,14 @@
 @inject IJSRuntime JS
 
 @* The wording a parent confirms by ticking a box (api/organizers/{id}/consent-texts): two texts in the step „Souhlasy“ of the application wizard, the third
-   on the card of the transport when a minor child leaves alone. Tabormat ships no wording, so the card starts empty and the registration does not open until
-   all three are saved (the readiness box links to #consent-texts). Loads its own data and saves it by itself (D-063); the page asks before leaving while the
+   on the card of the transport when a minor child leaves alone. Tabormat ships no wording, so the card starts empty and each camp needs only the texts it uses (the readiness box links to #consent-texts). Loads its own data and saves it by itself (D-063); the page asks before leaving while the
    card holds unsaved changes (DirtyChanged). *@
 <section @ref="_section" id="consent-texts" class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-5 scroll-mt-24" aria-labelledby="@_headingId" data-consent-texts-card>
     <div class="space-y-2">
         <h2 id="@_headingId" class="text-lg font-bold text-text-primary">Texty souhlasů v přihlášce</h2>
         <p class="text-sm text-text-secondary">
             Tyto texty rodič potvrzuje zaškrtnutím. Aplikace žádné výchozí znění nedodává: napište vlastní, jako správce osobních údajů za ně odpovídáte.
-            Dokud nejsou vyplněné všechny tři, nejde otevřít registraci.
+            Vyplňte jen texty, které používáte. Prázdné pole ponechá dříve uložené znění. V kroku Přihláška u každé akce určíte, které souhlasy jsou povinné, nepovinné nebo vypnuté.
         </p>
     </div>
 
@@ -27,15 +26,14 @@
     else
     {
         <div class="space-y-2" data-consent-text="processing">
-            <Textarea Label="Souhlas se zpracováním osobních údajů"
-                      Required="true"
+            <Textarea @key="_saved" Label="Souhlas se zpracováním osobních údajů"
                       Rows="4"
                       MaxLength="OrganizerConsentTextsLimits.MaxLength"
                       Value="@_processing"
                       ValueChanged="@((string? v) => OnChanged(() => _processing = v ?? string.Empty))"
                       ErrorMessage="@ErrorOf(Field.Processing)" />
             <p class="text-xs text-text-muted">
-                Rodič ho zaškrtává v kroku Souhlasy průvodce přihláškou. Patří sem i výslovný souhlas se zpracováním zdravotních údajů dítěte
+                Pokud souhlas zapnete, rodič ho uvidí v kroku Souhlasy. Patří sem i výslovný souhlas se zpracováním zdravotních údajů dítěte
                 (zdravotní pojišťovna, omezení, alergie), pokud se na ně v přihlášce ptáte.
             </p>
             @if (_saved.DataProcessingVersion > 0)
@@ -45,14 +43,13 @@
         </div>
 
         <div class="space-y-2" data-consent-text="privacy-policy">
-            <Textarea Label="Potvrzení zásad ochrany osobních údajů"
-                      Required="true"
+            <Textarea @key="_saved" Label="Potvrzení zásad ochrany osobních údajů"
                       Rows="3"
                       MaxLength="OrganizerConsentTextsLimits.MaxLength"
                       Value="@_policy"
                       ValueChanged="@((string? v) => OnChanged(() => _policy = v ?? string.Empty))"
                       ErrorMessage="@ErrorOf(Field.Policy)" />
-            <p class="text-xs text-text-muted">Rodič ho zaškrtává v kroku Souhlasy vedle odkazu na vaše zásady ochrany osobních údajů.</p>
+            <p class="text-xs text-text-muted">Potvrzení lze v přihlášce vypnout. Samotné zásady ale musíte zveřejnit vždy.</p>
             @if (_saved.PrivacyPolicyConsentVersion > 0)
             {
                 <p class="text-xs text-text-muted" data-consent-text-version>Verze @_saved.PrivacyPolicyConsentVersion</p>
@@ -60,14 +57,13 @@
         </div>
 
         <div class="space-y-2" data-consent-text="self-departure">
-            <Textarea Label="Souhlas se samostatným odjezdem dítěte"
-                      Required="true"
+            <Textarea @key="_saved" Label="Souhlas se samostatným odjezdem dítěte"
                       Rows="4"
                       MaxLength="OrganizerConsentTextsLimits.MaxLength"
                       Value="@_departure"
                       ValueChanged="@((string? v) => OnChanged(() => _departure = v ?? string.Empty))"
                       ErrorMessage="@ErrorOf(Field.Departure)" />
-            <p class="text-xs text-text-muted">Rodič nezletilého dítěte ho zaškrtává v kartě Doprava a předání, když dítě po akci odchází samo.</p>
+            <p class="text-xs text-text-muted">Patří jen do části Doprava a předání. Bez tohoto textu nemůže rodič povolit samostatný odjezd nezletilého dítěte. Otevření registrace tím neomezíte.</p>
             @if (_saved.SelfDepartureVersion > 0)
             {
                 <p class="text-xs text-text-muted" data-consent-text-version>Verze @_saved.SelfDepartureVersion</p>
@@ -76,7 +72,7 @@
 
         <Alert Variant="Alert.AlertVariant.Info"
                Note="true"
-               Message="Změněný text dostane novou verzi: rozepsané přihlášky ho musí potvrdit znovu, odeslané přihlášky si drží znění, se kterým rodič souhlasil." />
+               Message="Změněný text dostane novou verzi. V rozepsaných přihláškách ho rodiče uvidí nezaškrtnutý. Odeslané přihlášky si zachovají původní znění." />
 
         @if (_saveError is not null)
         {
@@ -225,7 +221,7 @@
         _errors.Clear();
         foreach (var (field, text) in new[] { (Field.Processing, _processing), (Field.Policy, _policy), (Field.Departure, _departure) })
         {
-            if (Normalize(text).Length < OrganizerConsentTextsLimits.MinLength)
+            if (Normalize(text).Length is > 0 and < OrganizerConsentTextsLimits.MinLength)
             {
                 _errors[field] = "Text musí mít alespoň 10 znaků.";
             }

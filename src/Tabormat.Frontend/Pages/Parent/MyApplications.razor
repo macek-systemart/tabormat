@@ -108,6 +108,7 @@
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <StatusPill ApplicationStatus="@application.Status" WaitlistPosition="@application.WaitlistPosition" IsDraft="@(application.SubmittedAt is null)" DotIndicator="true" />
                                     <ReadinessBadge MissingCount="@application.ReadinessMissingCount" />
+                                    @MessagesLink(application)
                                 </td>
                                 <td class="px-6 py-4 text-text-secondary whitespace-nowrap">@FormatSubmittedDate(application.SubmittedAt)</td>
                                 <td class="px-6 py-4 text-right whitespace-nowrap">
@@ -138,6 +139,7 @@
                         </div>
                         <StatusPill ApplicationStatus="@application.Status" WaitlistPosition="@application.WaitlistPosition" IsDraft="@(application.SubmittedAt is null)" DotIndicator="true" />
                     </div>
+                    @MessagesLink(application)
                     <div class="flex items-center justify-between gap-3 text-sm">
                         @* A draft was never submitted: its pill says so, no "Podáno —". *@
                         <span class="flex flex-wrap items-center gap-2 text-text-muted">
@@ -176,6 +178,33 @@
 
     private const int PageSize = 100;
 
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+    private Dictionary<Guid, int> _unread = [];
+
+    private RenderFragment MessagesLink(ParentApplicationListItemResponse row) => @<text>
+        @if (row.SubmittedAt is not null && _unread.TryGetValue(row.ApplicationId, out var count) && count > 0)
+        {
+            <a class="relative z-10 flex items-center gap-1 min-h-11 w-fit rounded-lg text-sm font-bold text-link hover:underline"
+               href="@(GetDetailUrl(row.ApplicationId) + "?tab=messages")" data-parent-messages>
+                <Icon Name="forum" Class="text-[18px]" />
+                @CzechPlural.Format(count, "nová zpráva", "nové zprávy", "nových zpráv")
+            </a>
+        }
+    </text>;
+
+    private async Task LoadUnreadAsync()
+    {
+        if (AuthenticationStateTask is null || !(await AuthenticationStateTask).User.IsInRole("Parent")) return;
+        try
+        {
+            _unread = (await ApiClient.GetParentConversationUnreadAsync()).ToDictionary(x => x.ApplicationId, x => x.UnreadCount);
+        }
+        catch (Exception)
+        {
+            _unread.Clear(); // Missing badges must not hide applications.
+        }
+    }
+
     private readonly Dictionary<Guid, string> _childNames = new();
     private List<ParentApplicationListItemResponse> _applications = new();
     private bool _isLoading = true;
@@ -211,7 +240,7 @@
             _totalCount = response.TotalCount;
             _totalPages = response.TotalPages;
 
-            await LoadChildNamesAsync(_applications);
+            await Task.WhenAll(LoadChildNamesAsync(_applications), LoadUnreadAsync());
         }
         catch (Exception ex)
         {

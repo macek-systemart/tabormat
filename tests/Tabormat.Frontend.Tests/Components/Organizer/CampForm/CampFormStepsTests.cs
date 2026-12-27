@@ -1,3 +1,4 @@
+using Tabormat.Frontend.Store.Auth;
 using Bunit;
 using Fluxor;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,8 @@ public class CampFormStepsTests
         _ctx = new BunitContext();
         _dispatcher = new RecordingDispatcher();
         _ctx.Services.AddSingleton<IDispatcher>(_dispatcher);
+        _ctx.Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>(new() { OrganizerId = Guid.NewGuid() }));
+        _ctx.Services.AddSingleton<ITabormatApiClient>(new FakeCampConsentsApi());
         _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
         _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
     }
@@ -478,112 +481,46 @@ public class CampFormStepsTests
     }
 
     // ============================================================
-    // STEP 1 - TERMS & CONDITIONS
+    // STEP 4 - CONSENTS
     // ============================================================
 
     [TestCase(Create)]
     [TestCase(Edit)]
-    public void Step1_RendersTermsEnabledCheckbox(CampFormMode mode)
+    public void Step1_NoLongerHasTheOldTermsToggle(CampFormMode mode)
     {
         var cut = Render(mode);
-
-        Assert.That(cut.Markup, Does.Contain("Vyžadovat souhlas s podmínkami tábora"));
+        Assert.That(cut.FindAll("[data-terms-enabled], [data-terms-text], [data-camp-consents]"), Is.Empty);
     }
 
-    // Create: unchecked by default; edit: as the loaded camp has it.
-    [TestCase(Create, false)]
-    [TestCase(Edit, false)]
-    [TestCase(Edit, true)]
-    public void Step1_TermsEnabledCheckbox_ShowsTheStateValue(CampFormMode mode, bool termsEnabled)
+    [TestCase(ApplicationFieldMode.Required)]
+    [TestCase(ApplicationFieldMode.Optional)]
+    [TestCase(ApplicationFieldMode.Hidden)]
+    public void Application_TermsModeControlsItsTextAndDispatchesChanges(ApplicationFieldMode mode)
     {
-        var form = mode == Create ? new CampFormState() : Loaded() with { TermsEnabled = termsEnabled };
-        var cut = Render(mode, form);
-
-        var container = cut.Find("[data-terms-enabled]");
-        var checkbox = container.QuerySelector("input[type='checkbox']");
-        Assert.That(checkbox, Is.Not.Null);
-        Assert.That(checkbox!.HasAttribute("checked"), Is.EqualTo(termsEnabled));
+        var form = StateFor(Create, CampFormStep.Application) with { TermsMode = mode, TermsText = "Text podmínek účasti" };
+        var cut = Render(Create, form);
+        Assert.That(cut.Find("[data-camp-consents] h2").TextContent, Is.EqualTo("Souhlasy"));
+        Assert.That(cut.Find("[data-consent-mode='terms'] input:checked").GetAttribute("value"), Is.EqualTo(mode.ToString()));
+        Assert.That(cut.FindAll("[data-terms-text]").Count, Is.EqualTo(mode == ApplicationFieldMode.Hidden ? 0 : 1));
+        if (mode != ApplicationFieldMode.Hidden)
+        {
+            var field = cut.Find("[data-terms-text] textarea");
+            Assert.That(field.TextContent, Is.EqualTo("Text podmínek účasti"));
+            field.Input("Nový text podmínek");
+            Assert.That(_dispatcher.DispatchedActions.OfType<SetCampTermsTextAction>().Single().TermsText, Is.EqualTo("Nový text podmínek"));
+        }
+        cut.Find("[data-consent-mode='terms'] input[value='Optional']").Change("Optional");
+        Assert.That(_dispatcher.DispatchedActions.OfType<SetCampConsentModeAction>().Last(), Is.EqualTo(new SetCampConsentModeAction(ConsentKeys.Terms, ApplicationFieldMode.Optional)));
     }
 
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step1_TermsEnabledCheckbox_DispatchesAction(CampFormMode mode)
+    [TestCase(ApplicationFieldMode.Required, false)]
+    [TestCase(ApplicationFieldMode.Optional, true)]
+    [TestCase(ApplicationFieldMode.Hidden, true)]
+    public void Application_WarnsWhenTheParentCouldSubmitHealthDataWithoutConsent(ApplicationFieldMode mode, bool warn)
     {
-        var cut = Render(mode);
-        _dispatcher.DispatchedActions.Clear();
-
-        var container = cut.Find("[data-terms-enabled]");
-        var checkbox = container.QuerySelector("input[type='checkbox']");
-        checkbox!.Change(true);
-
-        Assert.That(_dispatcher.DispatchedActions, Has.Some.TypeOf<SetCampTermsEnabledAction>());
-        var action = _dispatcher.DispatchedActions.OfType<SetCampTermsEnabledAction>().Last();
-        Assert.That(action.TermsEnabled, Is.True);
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step1_TermsTextarea_HiddenWhenTermsDisabled(CampFormMode mode)
-    {
-        var cut = Render(mode, StateFor(mode) with { TermsEnabled = false });
-
-        var termsText = cut.FindAll("[data-terms-text]");
-        Assert.That(termsText, Is.Empty);
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step1_TermsTextarea_VisibleWhenTermsEnabled(CampFormMode mode)
-    {
-        var cut = Render(mode, StateFor(mode) with { TermsEnabled = true });
-
-        var termsText = cut.Find("[data-terms-text]");
-        Assert.That(termsText, Is.Not.Null);
-        Assert.That(cut.Markup, Does.Contain("Text podmínek"));
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step1_TermsTextarea_DispatchesAction(CampFormMode mode)
-    {
-        var cut = Render(mode, StateFor(mode) with { TermsEnabled = true });
-        _dispatcher.DispatchedActions.Clear();
-
-        var container = cut.Find("[data-terms-text]");
-        var textarea = container.QuerySelector("textarea");
-        textarea!.Input("Test podmínky tábora");
-
-        Assert.That(_dispatcher.DispatchedActions, Has.Some.TypeOf<SetCampTermsTextAction>());
-        var action = _dispatcher.DispatchedActions.OfType<SetCampTermsTextAction>().Last();
-        Assert.That(action.TermsText, Is.EqualTo("Test podmínky tábora"));
-    }
-
-    [Test]
-    public void Step1_TermsTextarea_PrefilledWithExistingText()
-    {
-        var cut = Render(Edit, Loaded() with { TermsEnabled = true, TermsText = "Existující podmínky" });
-
-        var container = cut.Find("[data-terms-text]");
-        var textarea = container.QuerySelector("textarea");
-        Assert.That(textarea, Is.Not.Null);
-        Assert.That(textarea!.GetAttribute("value") ?? textarea.TextContent, Does.Contain("Existující podmínky"));
-    }
-
-    [TestCase(Create)]
-    [TestCase(Edit)]
-    public void Step1_TermsSection_HasSectionHeader(CampFormMode mode)
-    {
-        var cut = Render(mode);
-
-        Assert.That(cut.Markup, Does.Contain("Podmínky tábora"));
-    }
-
-    [Test]
-    public void Step1_TermsSection_HasHelperText()
-    {
-        var cut = Render(Create);
-
-        Assert.That(cut.Markup, Does.Contain("Při přihlášce bude nutné odsouhlasit podmínky tábora"));
+        var cut = Render(Create, StateFor(Create, CampFormStep.Application) with { DataProcessingMode = mode });
+        Assert.That(cut.FindAll("[data-health-consent-warning]").Count, Is.EqualTo(warn ? 1 : 0));
+        if (warn) Assert.That(cut.Markup, Does.Contain("vlastní otázky a dokumenty"));
     }
 
     // ============================================================
@@ -1407,7 +1344,7 @@ public class CampFormStepsTests
         });
     }
 
-    private sealed class CustomFieldsApi : FakeTabormatApiClientBase
+    private sealed class CustomFieldsApi : FakeCampConsentsApi
     {
         public Guid? AskedFor { get; private set; }
 

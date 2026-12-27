@@ -152,7 +152,8 @@ public class ApiKeyRedactionTests
         Assert.That(marked, Is.Not.Empty);
         foreach (var type in marked)
         {
-            Assert.DoesNotThrow(() => Write(Activator.CreateInstance(type)!), type.Name);
+            // Also exercise positional response records, which have no parameterless constructor.
+            Assert.DoesNotThrow(() => Write(JsonSerializer.Deserialize("{}", type)!), type.Name);
         }
     }
 

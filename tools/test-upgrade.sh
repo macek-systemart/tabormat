@@ -348,7 +348,8 @@ const privacy = await call('GET', `/api/camps/${camp.campId}/privacy-policy`);
 await call('PUT', `/api/applications/${application.applicationId}/consents`, {
   token: parent.token,
   body: {
-    dataProcessingConsent: true, campTermsConsent: true, organizerPrivacyPolicyConsent: true, organizerPrivacyPolicyVersion: privacy.organizerPrivacyPolicyVersion,
+    dataProcessingConsent: true, campTermsConsent: false, organizerPrivacyPolicyConsent: true, organizerPrivacyPolicyVersion: privacy.organizerPrivacyPolicyVersion,
+    consentFingerprint: privacy.consentFingerprint,
     // The versions of the consent texts the parent saw; an older image sends none and ignores these.
     dataProcessingVersion: privacy.dataProcessingVersion ?? 0, privacyPolicyConsentTextVersion: privacy.privacyPolicyConsentTextVersion ?? 0,
   },

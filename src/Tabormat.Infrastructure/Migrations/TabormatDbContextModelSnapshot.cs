@@ -307,6 +307,9 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
+                    b.Property<string>("Evidence")
+                        .HasColumnType("jsonb");
+
                     b.Property<bool>("OrganizerPrivacyPolicyConsent")
                         .HasColumnType("boolean");
 
@@ -340,6 +343,37 @@ namespace Tabormat.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ApplicationConsents", (string)null);
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ApplicationConversation", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LastSequence")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("OrganizerNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ParentNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("ApplicationId");
+
+                    b.HasIndex("LastMessageAt", "ApplicationId");
+
+                    b.HasIndex("Status", "LastMessageAt", "ApplicationId");
+
+                    b.ToTable("ApplicationConversations");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.ApplicationDocument", b =>
@@ -716,6 +750,9 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<int>("Capacity")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ConsentSettings")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -833,6 +870,11 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<string>("TermsText")
                         .HasMaxLength(10000)
                         .HasColumnType("character varying(10000)");
+
+                    b.Property<int>("TermsVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1170,6 +1212,126 @@ namespace Tabormat.Infrastructure.Migrations
                     b.HasIndex("SourceApplicationId");
 
                     b.ToTable("ChildProfileLinks");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("ConversationAttachments");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationDraft", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LastSequence")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ApplicationId");
+
+                    b.ToTable("ConversationDrafts");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<Guid>("ClientMessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("FromOrganizer")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("ApplicationId", "AuthorId", "ClientMessageId")
+                        .IsUnique();
+
+                    b.ToTable("ConversationMessages");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationReader", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("LastReadSequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ApplicationId", "UserId");
+
+                    b.ToTable("ConversationReaders");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.CustomField", b =>
@@ -2041,6 +2203,9 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Property<string>("Nonce")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<string>("PendingRegistrationEmail")
+                        .HasColumnType("text");
 
                     b.Property<string>("ResultError")
                         .HasMaxLength(40)
@@ -3387,6 +3552,47 @@ namespace Tabormat.Infrastructure.Migrations
                     b.ToTable("OrganizerBillingInfos", (string)null);
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerConsentRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("OrganizerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizerId", "TemplateId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("OrganizerConsentRevisions", (string)null);
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerConsentTexts", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3693,6 +3899,12 @@ namespace Tabormat.Infrastructure.Migrations
 
                     b.Property<Guid>("OrganizerId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("RegistrationNotice")
+                        .HasColumnType("text");
+
+                    b.Property<int>("RegistrationNoticeVersion")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -4261,6 +4473,21 @@ namespace Tabormat.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<DateTime?>("RegistrationConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RegistrationNotice")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("RegistrationNoticeVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("RegistrationOrganizerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("RegistrationPolicyVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -4386,6 +4613,17 @@ namespace Tabormat.Infrastructure.Migrations
                     b.HasOne("Tabormat.Domain.Entities.Application", "Application")
                         .WithOne()
                         .HasForeignKey("Tabormat.Domain.Entities.ApplicationConsents", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ApplicationConversation", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Application", "Application")
+                        .WithOne()
+                        .HasForeignKey("Tabormat.Domain.Entities.ApplicationConversation", "ApplicationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -4628,6 +4866,46 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("Profile");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationAttachment", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.ConversationMessage", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationDraft", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.ApplicationConversation", null)
+                        .WithOne("Draft")
+                        .HasForeignKey("Tabormat.Domain.Entities.ConversationDraft", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationMessage", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.ApplicationConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationReader", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.ApplicationConversation", null)
+                        .WithMany("Readers")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.CustomField", b =>
@@ -4995,6 +5273,15 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Navigation("Organizer");
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerConsentRevision", b =>
+                {
+                    b.HasOne("Tabormat.Domain.Entities.Organizer", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.OrganizerConsentTexts", b =>
                 {
                     b.HasOne("Tabormat.Domain.Entities.Organizer", "Organizer")
@@ -5211,6 +5498,15 @@ namespace Tabormat.Infrastructure.Migrations
                     b.Navigation("OfferedByUser");
                 });
 
+            modelBuilder.Entity("Tabormat.Domain.Entities.ApplicationConversation", b =>
+                {
+                    b.Navigation("Draft");
+
+                    b.Navigation("Messages");
+
+                    b.Navigation("Readers");
+                });
+
             modelBuilder.Entity("Tabormat.Domain.Entities.ApplicationLogistics", b =>
                 {
                     b.Navigation("AuthorizedPersons");
@@ -5219,6 +5515,11 @@ namespace Tabormat.Infrastructure.Migrations
             modelBuilder.Entity("Tabormat.Domain.Entities.Camp", b =>
                 {
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("Tabormat.Domain.Entities.ConversationMessage", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("Tabormat.Domain.Entities.CustomField", b =>

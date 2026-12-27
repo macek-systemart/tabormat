@@ -43,7 +43,7 @@ public class CampCreateEffectsTests
         Description = "Týden pod stany",
         WebsiteUrl = "https://sazava.cz",
         EventType = EventType.Camp,
-        TermsEnabled = true,
+        TermsMode = ApplicationFieldMode.Required,
         TermsText = "Storno do 30 dnů zdarma.",
         StartDate = new DateOnly(2027, 7, 1),
         EndDate = new DateOnly(2027, 7, 14),
@@ -72,6 +72,7 @@ public class CampCreateEffectsTests
             Assert.That(sent.WebsiteUrl, Is.EqualTo("https://sazava.cz"));
             Assert.That(sent.EventType, Is.EqualTo(EventType.Camp));
             Assert.That(sent.TermsEnabled, Is.True);
+            Assert.That(sent.ConsentSettings!.Terms, Is.EqualTo(ApplicationFieldMode.Required));
             Assert.That(sent.TermsText, Is.EqualTo("Storno do 30 dnů zdarma."));
             Assert.That(sent.StartDate, Is.EqualTo(new DateTime(2027, 7, 1)));
             Assert.That(sent.EndDate, Is.EqualTo(new DateTime(2027, 7, 14)));

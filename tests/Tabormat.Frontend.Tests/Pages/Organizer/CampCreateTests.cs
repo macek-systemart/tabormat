@@ -39,7 +39,7 @@ public class CampCreateTests
         _ctx.Services.AddSingleton<TimeProvider>(_clock);
         _ctx.Services.AddSingleton(new ApiUrlProvider("http://localhost:5269"));
         _ctx.Services.AddSingleton<IInstanceFeatures>(new FakeInstanceFeatures());
-        _ctx.Services.AddSingleton<ITabormatApiClient>(new FakeTabormatApiClientBase());
+        _ctx.Services.AddSingleton<ITabormatApiClient>(new FakeCampConsentsApi());
         _campCreateState = new FakeState<CampFormState>(new());
         _dispatcher = new RecordingDispatcher();
         _notificationService = new FakeNotificationService();
@@ -369,7 +369,7 @@ public class CampCreateTests
     }
 
     // ============================================================
-    // STEP 1 - TERMS & CONDITIONS
+    // STEP 4 - TERMS & CONDITIONS
     // ============================================================
 
     [Test]
@@ -377,14 +377,14 @@ public class CampCreateTests
     {
         _campCreateState.SetState(new CampFormState
         {
-            Name = "Tábor",
-            TermsEnabled = true,
+            CurrentStep = CampFormStep.Application,
+            TermsMode = ApplicationFieldMode.Optional,
             TermsText = null
         });
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
 
-        var nextButton = cut.Find("button.bg-primary");
+        var nextButton = cut.Find("[data-wizard-next]");
         nextButton.Click();
 
         var validationAction = _dispatcher.DispatchedActions.OfType<SetValidationErrorsAction>().FirstOrDefault();
@@ -398,14 +398,14 @@ public class CampCreateTests
     {
         _campCreateState.SetState(new CampFormState
         {
-            Name = "Tábor",
-            TermsEnabled = false,
+            CurrentStep = CampFormStep.Application,
+            TermsMode = ApplicationFieldMode.Hidden,
             TermsText = null
         });
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
 
-        var nextButton = cut.Find("button.bg-primary");
+        var nextButton = cut.Find("[data-wizard-next]");
         nextButton.Click();
 
         var validationAction = _dispatcher.DispatchedActions.OfType<SetValidationErrorsAction>().FirstOrDefault();
@@ -418,14 +418,14 @@ public class CampCreateTests
     {
         _campCreateState.SetState(new CampFormState
         {
-            Name = "Tábor",
-            TermsEnabled = true,
+            CurrentStep = CampFormStep.Application,
+            TermsMode = ApplicationFieldMode.Optional,
             TermsText = "Podmínky tábora"
         });
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
 
-        var nextButton = cut.Find("button.bg-primary");
+        var nextButton = cut.Find("[data-wizard-next]");
         nextButton.Click();
 
         var validationAction = _dispatcher.DispatchedActions.OfType<SetValidationErrorsAction>().FirstOrDefault();

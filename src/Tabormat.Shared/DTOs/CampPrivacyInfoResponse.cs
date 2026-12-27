@@ -17,4 +17,8 @@ public class CampPrivacyInfoResponse
     public string? PrivacyPolicyConsentText { get; set; }
 
     public int PrivacyPolicyConsentTextVersion { get; set; }
+
+    /// <summary>Null only if active wording is missing; an empty set still has a fingerprint.</summary>
+    public string? ConsentFingerprint { get; set; }
+    public List<ConsentDefinition> Definitions { get; set; } = [];
 }

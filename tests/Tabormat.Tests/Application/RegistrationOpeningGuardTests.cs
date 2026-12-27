@@ -60,12 +60,31 @@ public class RegistrationOpeningGuardTests
     }
 
     [TestCase(false, Description = "no consent texts")]
-    [TestCase(true, Description = "texts without the self-departure one")]
+    [TestCase(true, Description = "texts without the policy confirmation")]
     public async Task EnsureCanOpenAsync_WithoutAllConsentTexts_ReturnsError(bool textsExist)
     {
-        _organizer.ConsentTexts = textsExist ? new OrganizerConsentTexts { DataProcessingText = "Ukázkový text A (test).", PrivacyPolicyConsentText = "Ukázkový text B (test)." } : null;
+        _organizer.ConsentTexts = textsExist ? new OrganizerConsentTexts { DataProcessingText = "Ukázkový text A (test).", SelfDepartureText = "Ukázkový text C (test)." } : null;
 
         Assert.That(await _guard.EnsureCanOpenAsync(_camp), Is.EqualTo(MissingConsentTextsError));
+    }
+
+    [Test]
+    public async Task SelfDepartureIsIndependentAndOnlyActiveWordingBlocksOpening()
+    {
+        _organizer.ConsentTexts!.SelfDepartureText = string.Empty;
+        Assert.That(await _guard.EnsureCanOpenAsync(_camp), Is.Null);
+        _organizer.ConsentTexts = null;
+        _camp.ConsentSettings = new() { DataProcessing = ApplicationFieldMode.Hidden, PrivacyPolicy = ApplicationFieldMode.Hidden };
+        Assert.That((await _guard.GetReadinessAsync(_organizer.Id, _camp)).CanOpen, Is.True);
+        _camp.ConsentSettings.Terms = ApplicationFieldMode.Optional;
+        Assert.That(await _guard.EnsureCanOpenAsync(_camp), Is.Not.Null);
+        _camp.TermsText = "Ukázkové podmínky akce.";
+        Assert.That(await _guard.EnsureCanOpenAsync(_camp), Is.Null);
+        _camp.ConsentSettings.PrivacyPolicy = ApplicationFieldMode.Optional;
+        Assert.That(await _guard.EnsureCanOpenAsync(_camp), Is.EqualTo(MissingConsentTextsError));
+        _camp.ConsentSettings.PrivacyPolicy = ApplicationFieldMode.Hidden;
+        _organizer.PrivacyPolicy = null;
+        Assert.That(await _guard.EnsureCanOpenAsync(_camp), Is.EqualTo(MissingPolicyError));
     }
 
     // ===== GetReadinessAsync (B-027) =====
@@ -97,8 +116,8 @@ public class RegistrationOpeningGuardTests
         Assert.That(readiness.CanOpen, Is.False);
         Assert.That(readiness.Conditions.Select(c => (c.Condition, c.IsMet, c.Message)), Is.EqualTo(new[]
         {
-            (RegistrationCondition.PrivacyPolicy, false, "Vyplňte zásady ochrany osobních údajů, které rodiče odsouhlasí v přihlášce."),
-            (RegistrationCondition.ConsentTexts, false, "Vyplňte texty souhlasů, které rodiče potvrdí v přihlášce (zpracování údajů, potvrzení zásad, samostatný odjezd)."),
+            (RegistrationCondition.PrivacyPolicy, false, "Vyplňte zásady ochrany osobních údajů pořadatele."),
+            (RegistrationCondition.ConsentTexts, false, "Vyplňte znění všech zapnutých souhlasů v přihlášce."),
         }));
     }
 

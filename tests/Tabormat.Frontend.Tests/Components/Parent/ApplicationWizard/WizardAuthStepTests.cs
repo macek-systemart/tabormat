@@ -126,6 +126,32 @@ public class WizardAuthStepTests : ApplicationWizardTestBase
     }
 
     [Test]
+    public void RegistrationInWizard_RequiresNoticeAndSendsDisplayedVersions()
+    {
+        _authState.SetState(new AuthState());
+        _features.RegistrationNoticeRequired = true;
+        _apiClient.RegistrationPolicy = new InstancePrivacyPolicyResponse
+        {
+            Content = "Zásady pořadatele", Version = 3,
+            RegistrationNotice = "Seznámil/a jsem se se zásadami.", RegistrationNoticeVersion = 2
+        };
+        var cut = Render();
+        cut.Find("[data-auth-tab-register]").Click();
+        var inputs = cut.FindAll("[data-step='auth'] input");
+        inputs[0].Input("test@email.cz");
+        inputs[1].Input("Password1!");
+        inputs[2].Input("Password1!");
+        _dispatcher.DispatchedActions.Clear();
+        cut.Find("[data-register-submit]").Click();
+        Assert.That(_dispatcher.DispatchedActions.OfType<RegisterAction>(), Is.Empty);
+        cut.Find("[data-registration-notice] input").Change(true);
+        cut.Find("[data-register-submit]").Click();
+        var confirmation = _dispatcher.DispatchedActions.OfType<RegisterAction>().Single().Confirmation;
+        Assert.That(confirmation!.NoticeVersion, Is.EqualTo(2));
+        Assert.That(confirmation.PolicyVersion, Is.EqualTo(3));
+    }
+
+    [Test]
     public void AnonymousUser_AuthStep_RegisterDispatchesRegisterActionWithParentRole()
     {
         _authState.SetState(new AuthState());

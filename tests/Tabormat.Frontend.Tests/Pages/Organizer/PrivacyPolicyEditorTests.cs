@@ -100,6 +100,31 @@ public class PrivacyPolicyEditorTests
         });
     }
 
+    [Test]
+    public void RegistrationNotice_SaveUsesItsOwnVersionAndPreservesPolicyDraft()
+    {
+        var cut = RenderLoadedEditor(Guid.NewGuid());
+        cut.Find("#privacy-policy-content").Input("Neuložené zásady pořadatele");
+        cut.Find("#registration-notice").Input("Ukázkový text potvrzení");
+        cut.Find("[data-registration-notice-editor] button").Click();
+        Assert.That(_api.LastNoticeRequest!.ExpectedVersion, Is.Zero);
+        Assert.That(_api.LastNoticeRequest.Text, Is.EqualTo("Ukázkový text potvrzení"));
+        Assert.That(cut.Find("#privacy-policy-content").GetAttribute("value"), Is.EqualTo("Neuložené zásady pořadatele"));
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+        Assert.That(Dialog(cut).TextContent, Does.Contain("Odejít bez uložení?"));
+    }
+
+    [Test]
+    public void RegistrationNotice_UnsavedTextBlocksNavigation()
+    {
+        var cut = RenderLoadedEditor(Guid.NewGuid());
+        cut.Find("#registration-notice").Input("Ukázkový text potvrzení");
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        cut.InvokeAsync(() => navigation.NavigateTo("/organizer/camps"));
+        Assert.That(Dialog(cut).TextContent, Does.Contain("Odejít bez uložení?"));
+    }
+
     // ============================================================
     // LEAVING WITH UNSAVED CHANGES (O7)
     // ============================================================
@@ -478,6 +503,13 @@ public class PrivacyPolicyEditorTests
         public OrganizerPrivacyPolicyResponse? SavedPolicy { get; set; }
         public Exception? SaveFailure { get; set; }
         public UpdateOrganizerPrivacyPolicyRequest? LastSaveRequest { get; private set; }
+        public UpdateRegistrationNoticeRequest? LastNoticeRequest { get; private set; }
+
+        public override Task<OrganizerPrivacyPolicyResponse> UpdateRegistrationNoticeAsync(Guid organizerId, UpdateRegistrationNoticeRequest body, CancellationToken cancellationToken = default)
+        {
+            LastNoticeRequest = body;
+            return Task.FromResult(new OrganizerPrivacyPolicyResponse { RegistrationNotice = body.Text, RegistrationNoticeVersion = body.ExpectedVersion + 1 });
+        }
         /// <summary>Every call as "Operation organizerId".</summary>
         public List<string> Requests { get; } = new();
 

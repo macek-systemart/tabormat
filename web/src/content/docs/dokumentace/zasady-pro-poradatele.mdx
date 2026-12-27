@@ -27,7 +27,7 @@ import DemoScreenshot from '../../../components/DemoScreenshot.astro';
 
 ## Vložte zásady a texty souhlasů
 
-Dokud je nevložíte, nejde otevřít registrace na žádnou akci. Znění si nechte připravit nebo schválit od odborníka.
+Bez uložených zásad nejde otevřít registraci. U zapnutých souhlasů se zpracováním údajů a seznámením se zásadami jsou potřeba i jejich texty. Znění si nechte připravit nebo schválit od odborníka.
 
 <Steps>
 
@@ -35,7 +35,7 @@ Dokud je nevložíte, nejde otevřít registrace na žádnou akci. Znění si ne
 
    <DemoScreenshot name="sprava-zasady-editor" alt="Stránka Ochrana údajů s editorem zásad ochrany osobních údajů" />
 
-2. Níž vyplňte všechny tři **Texty souhlasů v přihlášce** a klepněte na **Uložit texty souhlasů**.
+2. Níž vyplňte potřebné **Texty souhlasů v přihlášce** a klepněte na **Uložit texty souhlasů**. Samostatný odjezd dítěte se nastavuje zvlášť v dopravě.
 
    <DemoScreenshot name="sprava-zasady-souhlasy" alt="Tři texty souhlasů v přihlášce se zvýrazněným tlačítkem Uložit texty souhlasů" />
 
@@ -45,7 +45,15 @@ Dokud je nevložíte, nejde otevřít registrace na žádnou akci. Znění si ne
 
 </Steps>
 
-Rodič si texty přečte v [přihlášce](/dokumentace/rodic/prihlaska/) a potvrdí je. Když je později změníte, dřív odeslané přihlášky zůstanou se zněním, se kterým rodič souhlasil.
+Rodič si zapnuté texty přečte v [přihlášce](/dokumentace/rodic/prihlaska/) a rozhodne o nepovinných souhlasech. Když texty později změníte, historie odeslané přihlášky zachová tehdejší znění a odpovědi.
+
+## Potvrzení při registraci rodiče
+
+Na stránce **Ochrana údajů** můžete po uložení zásad vyplnit **Potvrzení při registraci rodiče** a klepnout na **Uložit potvrzení**. Neprázdný text má 10 až 4 000 znaků. Když text vymažete a uložíte, potvrzení vypnete.
+
+<DemoScreenshot name="sprava-zasady-registrace" alt="Nastavení textu potvrzení při registraci rodiče s tlačítkem Uložit potvrzení" />
+
+Nový rodič pak při založení účtu informace potvrdí; k dispozici má i celé zásady. Platí to i pro založení účtu přes Google po návratu z Googlu. Potvrzení se týká registrace účtu, nikoli každého přihlášení nebo souhlasů v přihlášce dítěte.
 
 ## Co v aplikaci nastavit
 
@@ -56,8 +64,7 @@ Rodič si texty přečte v [přihlášce](/dokumentace/rodic/prihlaska/) a potvr
   instance.
 - **Texty souhlasů v přihlášce** na téže stránce: souhlas se zpracováním osobních údajů (včetně výslovného souhlasu se
   zdravotními údaji dítěte, pokud je sbíráte), potvrzení zásad a souhlas se samostatným odjezdem dítěte. Ani tady
-  Tabormat žádné výchozí znění nemá a bez všech tří textů nejde otevřít registrace. U každé přihlášky se uloží verze
-  a znění, se kterým rodič souhlasil; změněný text potvrdí rodiče rozepsaných přihlášek znovu.
+  Tabormat žádné výchozí znění nemá. Pro otevření registrace jsou potřeba texty těchto souhlasů, pokud jsou na akci zapnuté; samostatný odjezd se nastavuje zvlášť. U každé přihlášky se uloží verze a znění; změněné souhlasy musí rodiče rozepsaných přihlášek znovu zkontrolovat.
 - **Vlastní pole s citlivými údaji** v přihlášce označte jako citlivá; skryjí se před AI asistenty, dokud jim nepovolíte
   přístup ke všem údajům.
 - **Přístup AI ke všem údajům** (**AI asistent** → **Nástroje a nastavení**) je ve výchozím stavu vypnutý. Když ho zapnete, čtou připojené AI

@@ -118,6 +118,34 @@ public class ConsentTextsCardTests
     }
 
     [Test]
+    public void AnOrganizerCanSaveOnlyOneTextWithoutDepartureOrPolicyConfirmation()
+    {
+        var cut = Render();
+        Field(cut, "Souhlas se zpracováním osobních údajů").Input("Ukázkový souhlas pro test.");
+        cut.Find("[data-consent-texts-save]").Click();
+        Assert.That(_api.SavedRequest!.DataProcessingText, Is.EqualTo("Ukázkový souhlas pro test."));
+        Assert.That(_api.SavedRequest.SelfDepartureText, Is.Empty);
+        Assert.That(_api.SavedRequest.PrivacyPolicyConsentText, Is.Empty);
+        Assert.That(_dirty.Last(), Is.False);
+    }
+
+    [Test]
+    public void ClearingAnExistingText_DoesNotBlockUpdatingTheOthers_AndKeepsItsWording()
+    {
+        _api.Texts = Saved();
+        var cut = Render();
+        Field(cut, "Souhlas se zpracováním osobních údajů").Input("   ");
+        Field(cut, "Potvrzení zásad ochrany osobních údajů").Input("Ukázkový text B, nové znění (test).");
+
+        cut.Find("[data-consent-texts-save]").Click();
+
+        Assert.That(_api.SavedRequest!.DataProcessingText, Is.Empty);
+        Assert.That(_api.SavedRequest.PrivacyPolicyConsentText, Is.EqualTo("Ukázkový text B, nové znění (test)."));
+        Assert.That(Field(cut, "Souhlas se zpracováním osobních údajů").TextContent, Is.EqualTo(_api.Texts.DataProcessingText));
+        Assert.That(_dirty.Last(), Is.False);
+    }
+
+    [Test]
     public void ATextUnderTenCharacters_IsNotSent()
     {
         var cut = Render();
@@ -182,11 +210,11 @@ public class ConsentTextsCardTests
             SavedRequest = body;
             return Task.FromResult(new OrganizerConsentTextsResponse
             {
-                DataProcessingText = body.DataProcessingText,
+                DataProcessingText = string.IsNullOrEmpty(body.DataProcessingText) ? Texts.DataProcessingText : body.DataProcessingText,
                 DataProcessingVersion = 1,
-                PrivacyPolicyConsentText = body.PrivacyPolicyConsentText,
+                PrivacyPolicyConsentText = string.IsNullOrEmpty(body.PrivacyPolicyConsentText) ? Texts.PrivacyPolicyConsentText : body.PrivacyPolicyConsentText,
                 PrivacyPolicyConsentVersion = 4,
-                SelfDepartureText = body.SelfDepartureText,
+                SelfDepartureText = string.IsNullOrEmpty(body.SelfDepartureText) ? Texts.SelfDepartureText : body.SelfDepartureText,
                 SelfDepartureVersion = 2,
                 UpdatedAt = DateTime.UtcNow,
                 IsComplete = true,

@@ -20,21 +20,19 @@ public class ConsentsService : IConsentsService
     public const string ConsentTextsChangedError =
         "Texty souhlasů pořadatele se mezitím změnily. Načtěte stránku znovu a potvrďte souhlasy v aktuálním znění.";
 
-    /// <summary>
-    /// Whether the given consents cover the organizer's privacy policy and consent texts as they stand now: the submission and its checklist (the parity of MCP)
-    /// ask the same. Null when they do; otherwise the reason. The approval of a sent application asks only whether the consents were given, so a later
-    /// change of a text never blocks the applications that were sent.
-    /// </summary>
+    /// <summary>Evidence predating the event-specific sets can only cover the original built-in wording.</summary>
     public static string? CurrentWordingError(ApplicationConsents consents, OrganizerPrivacyPolicy? policy, OrganizerConsentTexts? texts)
     {
         if (policy is null)
             return OrganizerPolicyMissingError;
         if (consents.OrganizerPrivacyPolicyVersion != policy.Version)
             return OrganizerPolicyChangedError;
-        if (!OrganizerConsentTextsService.IsComplete(texts))
+        if (!CampConsents.HasWording(null, texts))
             return ConsentTextsMissingError;
         return consents.DataProcessingConsentVersion != texts!.DataProcessingVersion
             || consents.OrganizerPrivacyPolicyConsentTextVersion != texts.PrivacyPolicyConsentVersion
+            || consents.DataProcessingConsentText != texts.DataProcessingText
+            || consents.OrganizerPrivacyPolicyConsentText != texts.PrivacyPolicyConsentText
             ? ConsentTextsChangedError
             : null;
     }
@@ -44,6 +42,7 @@ public class ConsentsService : IConsentsService
     private readonly IOrganizerPrivacyPolicyRepository _privacyPolicyRepository;
     private readonly IOrganizerConsentTextsRepository _consentTextsRepository;
     private readonly TimeProvider _timeProvider;
+    private readonly IUnitOfWork _unitOfWork;
 
     public ConsentsService(
         IApplicationRepository applicationRepository,
@@ -51,6 +50,7 @@ public class ConsentsService : IConsentsService
         IOrganizerPrivacyPolicyRepository privacyPolicyRepository,
         IOrganizerConsentTextsRepository consentTextsRepository,
         TimeProvider timeProvider,
+        IUnitOfWork unitOfWork,
         TeamAccess? team = null)
     {
         _team = team;
@@ -59,6 +59,7 @@ public class ConsentsService : IConsentsService
         _privacyPolicyRepository = privacyPolicyRepository;
         _consentTextsRepository = consentTextsRepository;
         _timeProvider = timeProvider;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<(GetConsentsResponse? Response, string? Error, int StatusCode)> GetConsentsAsync(
@@ -87,6 +88,10 @@ public class ConsentsService : IConsentsService
         {
             Id = consents?.Id ?? Guid.Empty,
             ApplicationId = applicationId,
+            CampTermsSnapshot = consents?.CampTermsSnapshot,
+            ConsentFingerprint = consents?.Evidence is { } evidence ? CampConsents.Fingerprint(application.CampId, evidence.Answers.Select(a => a.Definition)) : null,
+            Answers = consents?.Evidence?.Answers ?? [],
+            Submissions = await ConsentHistory.SubmissionsAsync(consents, application, _privacyPolicyRepository, cancellationToken),
             DataProcessingConsent = consents?.DataProcessingConsent ?? false,
             CampTermsConsent = consents?.CampTermsConsent ?? false,
             ParentNote = consents?.ParentNote,
@@ -104,14 +109,18 @@ public class ConsentsService : IConsentsService
         return (response, null, 200);
     }
 
-    public async Task<(UpsertConsentsResponse? Response, string? Error, int StatusCode)> UpsertConsentsAsync(
+    public Task<(UpsertConsentsResponse? Response, string? Error, int StatusCode)> UpsertConsentsAsync(
         Guid applicationId,
         Guid parentUserId,
         UpsertConsentsRequest request,
         bool isAdmin = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _unitOfWork.ExecuteInTransactionAsync(ct => UpsertCoreAsync(applicationId, parentUserId, request, isAdmin, ct), cancellationToken);
+
+    private async Task<(UpsertConsentsResponse? Response, string? Error, int StatusCode)> UpsertCoreAsync(
+        Guid applicationId, Guid parentUserId, UpsertConsentsRequest request, bool isAdmin, CancellationToken cancellationToken)
     {
-        // Load application
+        await _consentsRepository.LockForParentAsync(applicationId, parentUserId, cancellationToken);
         var application = await _applicationRepository.GetByIdWithCampAsync(applicationId, cancellationToken);
         if (application is null)
         {
@@ -145,38 +154,19 @@ public class ConsentsService : IConsentsService
             return (null, ApplicationFieldRules.MissingMessage(ApplicationFieldCatalog.ParentNote), 400);
         }
 
-        // The consented policy version comes from the server, never from the client. The client's value only
-        // states which version the parent was shown - consent to anything but the current text is rejected.
-        OrganizerPrivacyPolicy? currentPolicy = null;
-        if (request.OrganizerPrivacyPolicyConsent)
+        var camp = application.Camp;
+        var policy = await _privacyPolicyRepository.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
+        var texts = await _consentTextsRepository.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
+        var definitions = await CampConsents.DefinitionsAsync(camp, policy, texts, _consentTextsRepository, cancellationToken);
+        if (definitions is null)
         {
-            currentPolicy = await _privacyPolicyRepository.GetByOrganizerIdAsync(application.Camp.OrganizerId, cancellationToken);
-            if (currentPolicy is null)
-            {
-                return (null, OrganizerPolicyMissingError, 400);
-            }
-
-            if (request.OrganizerPrivacyPolicyVersion != currentPolicy.Version)
-            {
-                return (null, OrganizerPolicyChangedError, 400);
-            }
+            // A withdrawal or a note can still be saved when the organizer has not published the wording. It cannot grant anything.
+            if (request.DataProcessingConsent || request.OrganizerPrivacyPolicyConsent || request.CampTermsConsent || request.CustomAnswers is not { Count: 0 })
+                return (null, policy is null ? OrganizerPolicyMissingError : ConsentTextsMissingError, 400);
         }
-
-        // The parent confirms the organizer's own wording (Tabormat ships none): only the version shown is accepted and the consent keeps the wording.
-        OrganizerConsentTexts? texts = null;
-        if (request.DataProcessingConsent || request.OrganizerPrivacyPolicyConsent)
+        else if (CampConsents.RequestError(request, camp.Id, definitions) is { } error)
         {
-            texts = await _consentTextsRepository.GetByOrganizerIdAsync(application.Camp.OrganizerId, cancellationToken);
-            if (!OrganizerConsentTextsService.IsComplete(texts))
-            {
-                return (null, ConsentTextsMissingError, 400);
-            }
-
-            if ((request.DataProcessingConsent && request.DataProcessingVersion != texts!.DataProcessingVersion)
-                || (request.OrganizerPrivacyPolicyConsent && request.PrivacyPolicyConsentTextVersion != texts!.PrivacyPolicyConsentVersion))
-            {
-                return (null, ConsentTextsChangedError, 400);
-            }
+            return (null, error, 400);
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -194,59 +184,8 @@ public class ConsentsService : IConsentsService
             await _consentsRepository.AddAsync(consents, cancellationToken);
         }
 
-        // Handle DataProcessingConsent timestamp + the version and the wording of the organizer's text. A consent given to an older text is
-        // re-recorded against the current one; confirming the same text again keeps the time.
-        if (request.DataProcessingConsent && (!consents.DataProcessingConsent || consents.DataProcessingConsentVersion != texts!.DataProcessingVersion))
-        {
-            consents.DataProcessingConsentAt = now;
-            consents.DataProcessingConsentVersion = texts!.DataProcessingVersion;
-            consents.DataProcessingConsentText = texts.DataProcessingText;
-        }
-        else if (!request.DataProcessingConsent && consents.DataProcessingConsent)
-        {
-            // Changing consent from true to false - clear timestamp
-            consents.DataProcessingConsentAt = null;
-            consents.DataProcessingConsentVersion = 0;
-            consents.DataProcessingConsentText = null;
-        }
-
-        // Handle CampTermsConsent timestamp + snapshot of the terms text the parent agreed to.
-        // A consent given to an older text is re-recorded against the current one.
-        var termsText = application.Camp.TermsText;
-        if (request.CampTermsConsent && (!consents.CampTermsConsent || consents.CampTermsSnapshot != termsText))
-        {
-            consents.CampTermsConsentAt = now;
-            consents.CampTermsSnapshot = termsText;
-        }
-        else if (!request.CampTermsConsent && consents.CampTermsConsent)
-        {
-            // Changing consent from true to false - clear timestamp
-            consents.CampTermsConsentAt = null;
-            consents.CampTermsSnapshot = null;
-        }
-
-        // Handle OrganizerPrivacyPolicyConsent timestamp + server-side versions of the policy and of the text of the confirmation, and its wording
-        if (currentPolicy is not null &&
-            (!consents.OrganizerPrivacyPolicyConsent || consents.OrganizerPrivacyPolicyVersion != currentPolicy.Version
-             || consents.OrganizerPrivacyPolicyConsentTextVersion != texts!.PrivacyPolicyConsentVersion))
-        {
-            consents.OrganizerPrivacyPolicyConsentAt = now;
-            consents.OrganizerPrivacyPolicyVersion = currentPolicy.Version;
-            consents.OrganizerPrivacyPolicyConsentTextVersion = texts!.PrivacyPolicyConsentVersion;
-            consents.OrganizerPrivacyPolicyConsentText = texts.PrivacyPolicyConsentText;
-        }
-        else if (!request.OrganizerPrivacyPolicyConsent && consents.OrganizerPrivacyPolicyConsent)
-        {
-            consents.OrganizerPrivacyPolicyConsentAt = null;
-            consents.OrganizerPrivacyPolicyVersion = 0;
-            consents.OrganizerPrivacyPolicyConsentTextVersion = 0;
-            consents.OrganizerPrivacyPolicyConsentText = null;
-        }
-
-        // Update consent fields
-        consents.DataProcessingConsent = request.DataProcessingConsent;
-        consents.CampTermsConsent = request.CampTermsConsent;
-        consents.OrganizerPrivacyPolicyConsent = request.OrganizerPrivacyPolicyConsent;
+        var previous = await ConsentHistory.SubmissionsAsync(consents, application, _privacyPolicyRepository, cancellationToken);
+        ConsentHistory.SaveDraft(consents, previous, request, definitions ?? [], now);
         if (asksForNote)
         {
             consents.ParentNote = request.ParentNote?.Trim();
@@ -261,6 +200,8 @@ public class ConsentsService : IConsentsService
         {
             Id = consents.Id,
             ApplicationId = consents.ApplicationId,
+            ConsentFingerprint = definitions is null ? null : CampConsents.Fingerprint(camp.Id, definitions),
+            Answers = consents.Evidence!.Answers,
             DataProcessingConsent = consents.DataProcessingConsent,
             CampTermsConsent = consents.CampTermsConsent,
             ParentNote = consents.ParentNote,

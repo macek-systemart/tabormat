@@ -153,6 +153,15 @@ public sealed class AuthzScenario
         scenario._shared["application"] = applicationId.ToString();
         scenario._shared["document"] = (await UploadDocumentAsync(parentA, applicationId, requiredDocumentId)).ToString();
         scenario._shared["applicationFile"] = (await scenario.SeedApplicationFileAsync(applicationId)).ToString();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var (message, error, _) = await scope.ServiceProvider.GetRequiredService<IApplicationConversationService>().SendAsync(
+                applicationId, parentA.UserId, false, new SendConversationMessageRequest { ClientMessageId = Guid.NewGuid() },
+                [new("dotaz.pdf", "application/pdf", Pdf.Length, () => new MemoryStream(Pdf))]);
+            if (message is null) throw new InvalidOperationException($"Seeding a conversation failed: {error}");
+            scenario._shared["conversationMessage"] = message.Id.ToString();
+            scenario._shared["conversationAttachment"] = message.Attachments.Single().Id.ToString();
+        }
         await CampFlow.EnsureAsync(
             await organizerA.SetStatusResponseAsync(applicationId, ApplicationStatus.Approved), HttpStatusCode.OK, "approve");
         scenario._shared["invoice"] = (await organizerA.GenerateInvoiceAsync(applicationId)).InvoiceId.ToString();

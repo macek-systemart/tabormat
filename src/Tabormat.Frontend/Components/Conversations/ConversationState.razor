@@ -1,0 +1,23 @@
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap @Colors" data-conversation-status>
+    @Label(Status, ForParent)
+</span>
+
+@code {
+    [Parameter, EditorRequired] public ConversationStatus Status { get; set; }
+    [Parameter] public bool ForParent { get; set; }
+
+    public static string Label(ConversationStatus status, bool forParent = false) => status switch
+    {
+        ConversationStatus.NeedsReply => forParent ? "Čeká na pořadatele" : "K odpovědi",
+        ConversationStatus.WaitingForParent => forParent ? "Čeká na vás" : "Čeká na rodiče",
+        ConversationStatus.Resolved => "Vyřízeno",
+        _ => "Neznámý stav"
+    };
+
+    private string Colors => Status switch
+    {
+        ConversationStatus.NeedsReply => "bg-status-warning-bg text-status-warning-text",
+        ConversationStatus.WaitingForParent => "bg-status-info-bg text-status-info-text",
+        _ => "bg-status-neutral-bg text-status-neutral-text"
+    };
+}

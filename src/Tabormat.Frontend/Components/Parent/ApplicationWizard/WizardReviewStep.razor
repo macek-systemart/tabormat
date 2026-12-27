@@ -188,45 +188,37 @@
         </article>
     }
 
-    <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="consents">
-        <div class="flex items-center justify-between gap-3">
-            <h2 class="text-xl font-bold text-text-primary">Souhlasy</h2>
-            <button type="button"
-                    class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
-                    data-edit-step="consents"
-                    disabled="@IsSubmitting"
-                    @onclick="@(() => OnEditStep.InvokeAsync(ApplicationWizardSteps.Consents))">
-                Upravit
-            </button>
-        </div>
-        <dl class="grid gap-3 text-sm sm:grid-cols-2">
-            <div class="space-y-1">
-                <dt class="text-text-muted">Souhlas se zpracováním údajů</dt>
-                <dd class="font-medium text-text-primary">@(WizardState.Value.DataProcessingConsent ? "Ano" : "Ne")</dd>
+    @if (!Wizard.Steps.IsSkipped(ApplicationWizardSteps.Consents))
+    {
+        <article class="bg-bg-card rounded-xl border border-border p-6 space-y-4" data-review-section="consents">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-xl font-bold text-text-primary">@(Wizard.NoteOnly ? "Poznámka rodiče" : "Souhlasy")</h2>
+                <button type="button"
+                        class="h-11 sm:h-9 px-3 rounded-lg border border-border text-sm font-medium text-text-primary hover:bg-bg-input transition-colors"
+                        data-edit-step="consents"
+                        disabled="@IsSubmitting"
+                        @onclick="@(() => OnEditStep.InvokeAsync(ApplicationWizardSteps.Consents))">
+                    Upravit
+                </button>
             </div>
-            @if (ShouldShowCampTermsConsent())
-            {
-                <div class="space-y-1">
-                    <dt class="text-text-muted">Souhlas s podmínkami @Wizard.EventGenitive</dt>
-                    <dd class="font-medium text-text-primary">@(WizardState.Value.CampTermsConsent ? "Ano" : "Ne")</dd>
-                </div>
-            }
-            @if (!string.IsNullOrWhiteSpace(WizardState.Value.OrganizerPrivacyPolicyContent))
-            {
-                <div class="space-y-1">
-                    <dt class="text-text-muted">Zásady ochrany osobních údajů pořadatele</dt>
-                    <dd class="font-medium text-text-primary">@(WizardState.Value.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne")</dd>
-                </div>
-            }
-            @if (Shows(ApplicationFieldCatalog.ParentNote))
-            {
-                <div class="space-y-1 sm:col-span-2">
-                    <dt class="text-text-muted">Poznámka rodiče</dt>
-                    <dd class="font-medium text-text-primary">@GetValueOrDash(WizardState.Value.ParentNote)</dd>
-                </div>
-            }
-        </dl>
-    </article>
+            <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                @foreach (var item in Wizard.ConsentInfo.Definitions)
+                {
+                    <div class="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                        <dt class="text-text-muted">@item.Name (@(item.Mode == ApplicationFieldMode.Required ? "povinné" : "nepovinné"))</dt>
+                        <dd class="font-medium text-text-primary">@(WizardState.Value.AcceptedConsents.Contains(item.Key) ? "Ano" : "Ne")</dd>
+                    </div>
+                }
+                @if (Shows(ApplicationFieldCatalog.ParentNote))
+                {
+                    <div class="space-y-1 sm:col-span-2">
+                        <dt class="text-text-muted">Poznámka rodiče</dt>
+                        <dd class="font-medium text-text-primary whitespace-pre-wrap [overflow-wrap:anywhere]">@GetValueOrDash(WizardState.Value.ParentNote)</dd>
+                    </div>
+                }
+            </dl>
+        </article>
+    }
 
     @if (Wizard.RequiredDocuments.Count > 0)
     {
@@ -299,9 +291,6 @@
     /// <summary>„Upravit“ of a section: go back to that step (logical index).</summary>
     [Parameter]
     public EventCallback<int> OnEditStep { get; set; }
-
-    private bool ShouldShowCampTermsConsent()
-        => ApplicationWizardValidator.ShowsCampTermsConsent(Wizard.Camp);
 
     private bool Shows(string key) => !Wizard.Fields.IsHidden(key);
 

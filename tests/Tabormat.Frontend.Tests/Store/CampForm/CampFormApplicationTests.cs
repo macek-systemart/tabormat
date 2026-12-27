@@ -81,6 +81,48 @@ public class CampFormApplicationTests
         });
     }
 
+    [Test]
+    public void Consents_RoundTripEveryModeAndKeepTheSelectedRevisionUntilRemoved()
+    {
+        var settings = new CampConsentSettings
+        {
+            DataProcessing = Hidden, PrivacyPolicy = Optional, Terms = Required,
+            Custom = [new(Guid.NewGuid(), Hidden), new(Guid.NewGuid(), Optional)]
+        };
+        var form = new CampFormState().WithCamp(new CampDetailResponse { ConsentSettings = settings, TermsText = "Podmínky" });
+        form = form with { Saved = form.Input() };
+        Assert.That(form.HasUnsavedChanges, Is.False);
+        foreach (var request in new[] { form.ToCreateRequest().ConsentSettings!, form.ToUpdateRequest().ConsentSettings! })
+        {
+            Assert.That(request.DataProcessing, Is.EqualTo(Hidden));
+            Assert.That(request.PrivacyPolicy, Is.EqualTo(Optional));
+            Assert.That(request.Terms, Is.EqualTo(Required));
+            Assert.That(request.Custom, Is.EqualTo(settings.Custom));
+        }
+        var changed = R.ReduceSetCampCustomConsentsAction(form, new([]));
+        Assert.That(changed.HasUnsavedChanges, Is.True);
+        Assert.That(changed.ToUpdateRequest().ConsentSettings!.Custom, Is.Empty);
+        Assert.That(R.ReduceSetCampCustomConsentsAction(changed, new(settings.Custom!.ToList())).HasUnsavedChanges, Is.False);
+        Assert.That((form with { TermsMode = Hidden }).ToUpdateRequest().TermsText, Is.EqualTo("Podmínky"));
+    }
+
+    [TestCase(Required, Hidden, true)]
+    [TestCase(Optional, Hidden, true)]
+    [TestCase(Hidden, Optional, false)]
+    [TestCase(Hidden, Hidden, true)]
+    public void OpeningReadiness_UsesOnlyEnabledWording_NotTheSelfDepartureText(ApplicationFieldMode processing, ApplicationFieldMode policy, bool ready)
+    {
+        var form = new CampFormState
+        {
+            DataProcessingMode = processing, PrivacyPolicyMode = policy,
+            ConsentTexts = new() { DataProcessingText = "Ukázkové znění" },
+            Readiness = new() { Conditions = [new() { Condition = RegistrationCondition.ConsentTexts }] }
+        };
+        Assert.That(form.OpeningReadiness!.CanOpen, Is.EqualTo(ready));
+        form.Readiness.Conditions.Add(new() { Condition = RegistrationCondition.PrivacyPolicy });
+        Assert.That(form.OpeningReadiness!.CanOpen, Is.False, "the published policy is always required");
+    }
+
     // ===== To the API =====
 
     // The API refuses a locked key and forgets the fields of a hidden section.

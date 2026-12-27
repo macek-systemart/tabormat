@@ -51,7 +51,7 @@
             <div class="text-sm text-text-secondary space-y-2" data-policy-info>
                 <p>Jako pořadatel jste <strong>správcem osobních údajů</strong> účastníků svých @(EventTypeLabelService.GetPluralName(_et, CzechCase.Genitive)). Poskytovatel hostingu a e-mailových služeb pro vás údaje zpracovává jako váš <strong>zpracovatel</strong> ve smyslu GDPR.</p>
                 <p>Zde můžete vytvořit a spravovat své zásady ochrany osobních údajů, které budou zobrazeny rodičům při registraci na vaše @(EventTypeLabelService.GetPluralName(_et, CzechCase.Accusative)).</p>
-                <p>Před otevřením registrace na @(EventTypeLabelService.GetName(_et, CzechCase.Accusative)) musíte mít vyplněné zásady ochrany osobních údajů i texty souhlasů.</p>
+                <p>Před otevřením registrace na @(EventTypeLabelService.GetName(_et, CzechCase.Accusative)) musíte mít vyplněné zásady ochrany osobních údajů a texty těch souhlasů, které v přihlášce používáte. Potvrzení při založení účtu je samostatné a nenahrazuje souhlas se zpracováním zdravotních údajů.</p>
             </div>
         </div>
     </div>
@@ -159,6 +159,24 @@
             </div>
         </div>
 
+        <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4" data-registration-notice-editor>
+            <h2 class="heading-2">Potvrzení při registraci rodiče</h2>
+            <p class="text-sm text-text-secondary">Volitelný text zobrazíme rodiči při založení účtu s odkazem na celé zásady. Prázdný text potvrzení vypne.</p>
+            @if (_version == 0)
+            {
+                <p class="text-sm text-text-secondary">Nejdříve uložte zásady ochrany osobních údajů.</p>
+            }
+            <label for="registration-notice" class="block text-sm font-medium text-text-primary">Text potvrzení</label>
+            <textarea id="registration-notice" class="w-full min-h-32 p-4 bg-white dark:bg-white/5 border border-border rounded-lg text-sm text-text-primary"
+                      value="@_notice" @oninput="OnNoticeInput" maxlength="4000" disabled="@(_version == 0 || _isSavingNotice)"></textarea>
+            <p class="text-xs text-text-muted">Neprázdný text musí mít alespoň 10 znaků. @(_notice?.Length ?? 0) / 4 000 znaků</p>
+            @if (_noticeError is not null)
+            {
+                <Alert Variant="Alert.AlertVariant.Error" Message="@_noticeError" />
+            }
+            <button type="button" class="inline-flex min-h-11 items-center px-6 rounded-lg bg-primary text-on-primary text-sm font-semibold disabled:opacity-50" disabled="@(_version == 0 || _isSavingNotice)" @onclick="SaveNotice">Uložit potvrzení</button>
+        </div>
+
         @* Preview section *@
         @if (_showPreview && !string.IsNullOrWhiteSpace(_content))
         {
@@ -186,6 +204,11 @@
     private string? _content;
     // The text as stored on the server: what "unsaved changes" is measured against.
     private string? _savedContent;
+    private string? _notice;
+    private string? _savedNotice;
+    private string? _noticeError;
+    private int _noticeVersion;
+    private bool _isSavingNotice;
     private int _version;
     // No policy saved and nothing typed: the empty state.
     private bool IsBlank => _version == 0 && string.IsNullOrWhiteSpace(_content);
@@ -226,6 +249,9 @@
             var policy = await ApiClient.GetOrganizerPrivacyPolicyAsync(OrganizerId);
             _content = policy.Content;
             _savedContent = policy.Content;
+            _notice = policy.RegistrationNotice;
+            _savedNotice = policy.RegistrationNotice;
+            _noticeVersion = policy.RegistrationNoticeVersion;
             _version = policy.Version;
             _updatedAt = policy.UpdatedAt;
         }
@@ -244,11 +270,49 @@
     // The card of the consent texts saves by itself and reports whether it holds unsaved changes.
     private bool _consentTextsDirty;
 
-    private bool IsDirty => Normalize(_content) != Normalize(_savedContent) || _consentTextsDirty;
+    private bool IsDirty => Normalize(_content) != Normalize(_savedContent) || Normalize(_notice) != Normalize(_savedNotice) || _consentTextsDirty;
 
     private static string Normalize(string? text) => (text ?? string.Empty).Replace("\r\n", "\n").Trim();
 
     private void OnContentInput(ChangeEventArgs e) => _content = e.Value?.ToString();
+    private void OnNoticeInput(ChangeEventArgs e) => _notice = e.Value?.ToString();
+
+    private async Task SaveNotice()
+    {
+        _noticeError = null;
+        var text = Normalize(_notice);
+        if (text.Length is > 0 and < 10)
+        {
+            _noticeError = "Text potvrzení musí mít alespoň 10 znaků.";
+            return;
+        }
+
+        _isSavingNotice = true;
+        try
+        {
+            var result = await ApiClient.UpdateRegistrationNoticeAsync(OrganizerId, new UpdateRegistrationNoticeRequest
+            {
+                ExpectedVersion = _noticeVersion,
+                Text = text.Length == 0 ? null : text
+            });
+            _notice = result.RegistrationNotice;
+            _savedNotice = result.RegistrationNotice;
+            _noticeVersion = result.RegistrationNoticeVersion;
+            NotificationService.ShowSuccess("Potvrzení při registraci uloženo");
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            _noticeError = "Text mezitím změnil někdo jiný. Zkopírujte své úpravy a načtěte stránku znovu.";
+        }
+        catch
+        {
+            _noticeError = "Potvrzení při registraci se nepodařilo uložit.";
+        }
+        finally
+        {
+            _isSavingNotice = false;
+        }
+    }
 
     // Leaving with unsaved changes asks first; saving (or loading) makes the text the stored one, so nothing is lost.
     private bool _isLeaveDialogOpen;

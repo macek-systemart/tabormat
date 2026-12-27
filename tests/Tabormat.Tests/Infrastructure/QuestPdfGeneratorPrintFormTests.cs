@@ -19,6 +19,21 @@ public class QuestPdfGeneratorPrintFormTests
     private string Text(PrintFormPdfData data) => PdfText.Of(_service.GeneratePrintFormPdf(data));
 
     [Test]
+    public void SubmittedConsentSectionsReplaceTheFixedListAndIncludeEveryRevision()
+    {
+        var data = FullForm();
+        data.ConsentSections =
+        [
+            new("Souhlasy – první podání", [new("Storno", "Ne, nepovinné, verze 1"), new("Znění", "Ukázka první verze.")]),
+            new("Souhlasy – doplnění", [new("Storno", "Ano, povinné, verze 2"), new("Znění", "Ukázka druhé verze.")]),
+        ];
+        var text = Text(data);
+        Assert.That(text, Does.Contain("Storno: Ne, nepovinné, verze 1").And.Contain("Ukázka první verze."));
+        Assert.That(text, Does.Contain("Storno: Ano, povinné, verze 2").And.Contain("Ukázka druhé verze."));
+        Assert.That(text, Does.Not.Contain("Souhlas s podmínkami"));
+    }
+
+    [Test]
     public void ParentForm_PrintsTheCurrentValuesAndPragueSubmissionTime_WithoutASignatureLine()
     {
         var data = FullForm();

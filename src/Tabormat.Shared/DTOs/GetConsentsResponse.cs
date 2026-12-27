@@ -19,4 +19,9 @@ public class GetConsentsResponse
     public int OrganizerPrivacyPolicyConsentTextVersion { get; set; }
     /// <summary>The wording of the confirmation of the privacy policy the parent agreed to (null for a consent from before the texts of the organizer).</summary>
     public string? OrganizerPrivacyPolicyConsentText { get; set; }
+
+    public string? CampTermsSnapshot { get; set; }
+    public string? ConsentFingerprint { get; set; }
+    public List<ConsentAnswer> Answers { get; set; } = [];
+    public List<ConsentSubmission> Submissions { get; set; } = [];
 }

@@ -39,18 +39,18 @@ public class WizardReviewStepTests : ApplicationWizardTestBase
         var cut = Render();
 
         var consentsSection = cut.Find("[data-review-section='consents']");
-        Assert.That(consentsSection.InnerHtml, Does.Not.Contain("Souhlas s podmínkami tábora"));
+        Assert.That(consentsSection.InnerHtml, Does.Not.Contain("Podmínky účasti"));
     }
 
     [Test]
     public void Step4_ReviewStep_ShowsCampTerms_WhenTermsEnabled()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => { c.TermsEnabled = true; c.TermsText = "Podmínky."; });
+        _apiClient.CampPrivacyResult = ConsentInfo(Processing, Terms);
         _wizardState.SetState(CreateValidState(s => s with { CurrentStep = ApplicationWizardSteps.Review }));
         var cut = Render();
 
         var consentsSection = cut.Find("[data-review-section='consents']");
-        Assert.That(consentsSection.InnerHtml, Does.Contain("Souhlas s podmínkami tábora"));
+        Assert.That(consentsSection.InnerHtml, Does.Contain("Podmínky účasti"));
     }
 
     [Test]

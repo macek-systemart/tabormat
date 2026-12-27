@@ -90,4 +90,6 @@ public class CampDetailResponse
     /// </summary>
     public int? WaitlistWithoutOfferCount { get; set; }
     public GenderBreakdownResponse? GenderBreakdown { get; set; }
+
+    public CampConsentSettings ConsentSettings { get; set; } = new();
 }

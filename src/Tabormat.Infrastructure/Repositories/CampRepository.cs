@@ -19,6 +19,10 @@ public class CampRepository : ICampRepository
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    public async Task<bool> OwnsDistinctConsentRevisionsAsync(Guid organizerId, Guid[] revisionIds, CancellationToken cancellationToken) =>
+        await _context.OrganizerConsentRevisions.Where(r => r.OrganizerId == organizerId && revisionIds.Contains(r.Id))
+            .Select(r => r.TemplateId).Distinct().CountAsync(cancellationToken) == revisionIds.Length;
+
     public Task LoadPhotosAsync(Camp camp, CancellationToken cancellationToken) =>
         _context.Entry(camp).Collection(c => c.Photos).LoadAsync(cancellationToken);
 

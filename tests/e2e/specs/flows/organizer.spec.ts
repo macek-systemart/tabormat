@@ -166,6 +166,13 @@ test.describe('zásady ochrany osobních údajů pořadatele', () => {
     const texts = await (await api.call(request, 'GET', `/api/organizers/${org.organizerId}/consent-texts`, { session: org })).json();
     expect(texts).toMatchObject({ dataProcessingText: api.E2E_LEGAL.dataProcessing, dataProcessingVersion: 1, selfDepartureVersion: 1 });
 
+    const processing = card.getByLabel('Souhlas se zpracováním osobních údajů');
+    await processing.fill('');
+    await card.getByLabel('Potvrzení zásad ochrany osobních údajů').fill(`${api.E2E_LEGAL.privacyPolicyConsent} Nové znění.`);
+    await card.locator('[data-consent-texts-save]').click();
+    await expect(card.locator('[data-consent-text="privacy-policy"] [data-consent-text-version]')).toHaveText('Verze 2');
+    await expect(processing).toHaveValue(api.E2E_LEGAL.dataProcessing);
+
     // Žádná výchozí šablona ani na API.
     await api.call(request, 'GET', `/api/organizers/${org.organizerId}/privacy-policy/default-template`, { session: org, expectStatus: 404 });
     problems.assertClean();
@@ -261,8 +268,6 @@ test.describe('tábory', () => {
     ]);
     await expect(page.locator('[data-gallery-photo] img')).toHaveCount(2);
     await expect(page.getByAltText('tabor.png')).toBeVisible();
-    await page.getByLabel(/^Vyžadovat souhlas s podmínkami tábora/).check();
-    await page.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
     await nextCampStep(page, 'Termíny a logistika');
     await page.getByLabel(/^Datum zahájení/).fill(isoDate(start));
     await page.getByLabel(/^Datum ukončení/).fill(isoDate(end));
@@ -277,6 +282,8 @@ test.describe('tábory', () => {
 
     // Přihláška ve výchozím nastavení: to, co se ptala verze 1.0.0.
     await nextCampStep(page, 'Přihláška');
+    await page.locator('[data-consent-mode="terms"]').getByText('Povinné', { exact: true }).click();
+    await page.getByLabel(/^Text podmínek/).fill('Dítě musí mít s sebou kartičku pojišťovny a pevnou obuv.');
     await expect(applicationField(page, 'child.birthNumber').getByRole('radio', { name: 'Povinné', exact: true })).toBeChecked();
 
     // Cena (B-027: nic nepublikuje). Pořadatel se zásadami splňuje všechny podmínky otevření registrace,
@@ -370,14 +377,6 @@ test.describe('tábory', () => {
       await waitForAppReady(page);
       await expect(page.getByLabel(/^Název tábora/)).toHaveValue(camp.name);
 
-      // Podmínky zapnuté: krok má i jejich text, takže je delší než obrazovka.
-      await page.getByLabel(/^Vyžadovat souhlas s podmínkami/).check();
-      await expect(page.getByLabel(/^Text podmínek/)).toBeVisible();
-      // Pořadatel si pole podmínek roztáhl (resize: vertical) na 560 px: do výhledu se vejde ve všech třech šířkách, ale prohlížeč by po Tabu
-      // odkryl jen řádek s kurzorem a spodek pole nechal pod lištou (o 126–289 px); celé ho ukáže až wwwroot/js/tabormat.js.
-      await page.getByLabel(/^Text podmínek/).evaluate((el) => {
-        (el as HTMLTextAreaElement).style.height = '560px';
-      });
       await expectTabKeepsFieldsVisible(page, page.getByLabel(/^Název tábora/), `Základní informace ${size}`);
 
       await page.getByRole('button', { name: 'Další' }).click();
@@ -394,6 +393,14 @@ test.describe('tábory', () => {
       await page.getByLabel(/^Místo konání/).fill('Sázava');
       await nextCampStep(page, 'Publikum a kapacita');
       await nextCampStep(page, 'Přihláška');
+      // Podmínky zapnuté: krok má i jejich text, takže je delší než obrazovka.
+      await page.locator('[data-consent-mode="terms"]').getByText('Povinné', { exact: true }).click();
+      await expect(page.getByLabel(/^Text podmínek/)).toBeVisible();
+      // Pořadatel si pole podmínek roztáhl (resize: vertical) na 560 px: do výhledu se vejde ve všech třech šířkách, ale prohlížeč by po Tabu
+      // odkryl jen řádek s kurzorem a spodek pole nechal pod lištou (o 126–289 px); celé ho ukáže až wwwroot/js/tabormat.js.
+      await page.getByLabel(/^Text podmínek/).evaluate((el) => {
+        (el as HTMLTextAreaElement).style.height = '560px';
+      });
       await expectTabKeepsFieldsVisible(page, applicationField(page, 'child.dateOfBirth').getByRole('radio', { checked: true }), `Přihláška ${size}`);
     }
     problems.assertClean();
@@ -720,7 +727,7 @@ test.describe('tábory', () => {
     await expect(box.locator('li')).toHaveCount(2);
     await expect(box.locator('[data-readiness-condition="PrivacyPolicy"]')).toContainText('Vyplňte zásady ochrany osobních údajů');
     await expect(box.getByRole('link', { name: 'Vyplnit zásady' })).toHaveAttribute('href', '/organizer/privacy-policy');
-    await expect(box.locator('[data-readiness-condition="ConsentTexts"]')).toContainText('Vyplňte texty souhlasů');
+    await expect(box.locator('[data-readiness-condition="ConsentTexts"]')).toContainText('Vyplňte znění všech zapnutých souhlasů v přihlášce.');
     await expect(box.getByRole('link', { name: 'Vyplnit texty souhlasů' })).toHaveAttribute('href', '/organizer/privacy-policy#consent-texts');
 
     await clickRegistrationToggle(page);

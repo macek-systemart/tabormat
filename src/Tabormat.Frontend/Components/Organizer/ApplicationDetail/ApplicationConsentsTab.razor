@@ -23,49 +23,71 @@ else if (_consents is not null)
     <div class="bg-bg-card rounded-xl border border-border shadow-sm p-6 space-y-4">
         <h2 class="text-xl font-bold text-text-primary">Souhlasy</h2>
         <div class="space-y-3">
-            <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-[20px] @(_consents.DataProcessingConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.DataProcessingConsent ? "Ano" : "Ne")">
-                    @(_consents.DataProcessingConsent ? "check_circle" : "cancel")
-                </span>
-                <span class="text-text-primary">Souhlas se zpracováním osobních údajů</span>
-                @if (_consents.DataProcessingConsentAt.HasValue)
-                {
-                    <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.DataProcessingConsentAt.Value))</span>
-                }
-            </div>
-            @if (_consents.DataProcessingConsent && _consents.DataProcessingConsentText is { } dataProcessingText)
+            @if (_consents.Submissions.Count > 0)
             {
-                <GivenWording Version="_consents.DataProcessingConsentVersion" Text="@dataProcessingText" Key="processing" />
+                @foreach (var submission in _consents.Submissions)
+                {
+                    <section class="space-y-3 border-t border-border pt-4" data-consent-submission>
+                        <h3 class="font-semibold text-text-primary">Podání @PragueTime.FormatDateTime(submission.SubmittedAt)</h3>
+                        <ConsentAnswers Answers="submission.Answers" Legacy="submission.IsLegacy" />
+                    </section>
+                }
             }
-            <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-[20px] @(_consents.CampTermsConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.CampTermsConsent ? "Ano" : "Ne")">
-                    @(_consents.CampTermsConsent ? "check_circle" : "cancel")
-                </span>
-                <span class="text-text-primary">Souhlas s podmínkami @EventTypeLabelService.GetName(EventType, CzechCase.Genitive)</span>
-                @if (_consents.CampTermsConsentAt.HasValue)
-                {
-                    <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.CampTermsConsentAt.Value))</span>
-                }
-            </div>
-            <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-[20px] @(_consents.OrganizerPrivacyPolicyConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne")">
-                    @(_consents.OrganizerPrivacyPolicyConsent ? "check_circle" : "cancel")
-                </span>
-                <span class="text-text-primary">Zásady ochrany osobních údajů pořadatele@(_consents.OrganizerPrivacyPolicyVersion > 0 ? $" (verze {_consents.OrganizerPrivacyPolicyVersion})" : "")</span>
-                @if (_consents.OrganizerPrivacyPolicyConsentAt.HasValue)
-                {
-                    <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.OrganizerPrivacyPolicyConsentAt.Value))</span>
-                }
-            </div>
-            @if (_consents.OrganizerPrivacyPolicyConsent && _consents.OrganizerPrivacyPolicyConsentText is { } policyConsentText)
+            else if (_consents.ConsentFingerprint is not null || _consents.Answers.Count > 0)
             {
-                <GivenWording Version="_consents.OrganizerPrivacyPolicyConsentTextVersion" Text="@policyConsentText" Key="organizer-privacy" />
+                <ConsentAnswers Answers="_consents.Answers" />
+            }
+            else
+            {
+                <p class="text-sm text-text-secondary">Starší přihláška: zobrazujeme jen dochované údaje. Neudělený souhlas mohl být vypnutý.</p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="material-symbols-outlined text-[20px] @(_consents.DataProcessingConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.DataProcessingConsent ? "Ano" : "Ne")">
+                        @(_consents.DataProcessingConsent ? "check_circle" : "cancel")
+                    </span>
+                    <span class="text-text-primary">Souhlas se zpracováním osobních údajů</span>
+                    @if (_consents.DataProcessingConsentAt.HasValue)
+                    {
+                        <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.DataProcessingConsentAt.Value))</span>
+                    }
+                </div>
+                @if (_consents.DataProcessingConsent && _consents.DataProcessingConsentText is { } dataProcessingText)
+                {
+                    <GivenWording Version="_consents.DataProcessingConsentVersion" Text="@dataProcessingText" Key="processing" />
+                }
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="material-symbols-outlined text-[20px] @(_consents.CampTermsConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.CampTermsConsent ? "Ano" : "Ne")">
+                        @(_consents.CampTermsConsent ? "check_circle" : "cancel")
+                    </span>
+                    <span class="text-text-primary">Souhlas s podmínkami @EventTypeLabelService.GetName(EventType, CzechCase.Genitive)</span>
+                    @if (_consents.CampTermsConsentAt.HasValue)
+                    {
+                        <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.CampTermsConsentAt.Value))</span>
+                    }
+                </div>
+                @if (_consents.CampTermsConsent && _consents.CampTermsSnapshot is { } terms)
+                {
+                    <GivenWording Text="@terms" Key="terms" />
+                }
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="material-symbols-outlined text-[20px] @(_consents.OrganizerPrivacyPolicyConsent ? "text-status-success-text" : "text-status-error-text")" role="img" aria-label="@(_consents.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne")">
+                        @(_consents.OrganizerPrivacyPolicyConsent ? "check_circle" : "cancel")
+                    </span>
+                    <span class="text-text-primary">Zásady ochrany osobních údajů pořadatele@(_consents.OrganizerPrivacyPolicyVersion > 0 ? $" (verze {_consents.OrganizerPrivacyPolicyVersion})" : "")</span>
+                    @if (_consents.OrganizerPrivacyPolicyConsentAt.HasValue)
+                    {
+                        <span class="text-text-muted text-sm">(@PragueTime.FormatDateTime(_consents.OrganizerPrivacyPolicyConsentAt.Value))</span>
+                    }
+                </div>
+                @if (_consents.OrganizerPrivacyPolicyConsent && _consents.OrganizerPrivacyPolicyConsentText is { } policyConsentText)
+                {
+                    <GivenWording Version="_consents.OrganizerPrivacyPolicyConsentTextVersion" Text="@policyConsentText" Key="organizer-privacy" />
+                }
             }
             @if (!string.IsNullOrEmpty(_consents.ParentNote))
             {
                 <div class="mt-4 p-4 bg-bg-input rounded-lg">
                     <p class="text-sm font-medium text-text-secondary mb-1">Poznámka rodiče</p>
-                    <p class="text-text-primary">@_consents.ParentNote</p>
+                    <p class="text-text-primary whitespace-pre-wrap [overflow-wrap:anywhere]">@_consents.ParentNote</p>
                 </div>
             }
         </div>

@@ -40,10 +40,9 @@ public static class ApplicationWizardDraft
     }
 
     /// <summary>
-    /// The wizard state with what the server holds of <paramref name="draft"/>, at the first step. What the wizard loaded
-    /// for the account and the camp stays from <paramref name="current"/>: the primary guardian's e-mail (the account's)
-    /// and the organizer's privacy policy and consent texts. The consents are not ticked again: they are given at the submission, to the
-    /// texts valid then (D-024), only the parent's note comes back. Answers of fields the camp no longer has are dropped.
+    /// The wizard state with what the server holds of <paramref name="draft"/>, at the first step. Keep the primary
+    /// guardian's e-mail from the account. Never restore consent answers (D-024), only the parent's note. The current
+    /// wording lives in the wizard context. Answers of fields the camp no longer has are dropped.
     /// </summary>
     public static ApplicationWizardState Restore(
         ApplicationWizardState current, Saved draft, IEnumerable<CustomFieldResponse> customFields)
@@ -95,12 +94,6 @@ public static class ApplicationWizardDraft
             SecondaryGuardianAddress = secondary?.Address,
 
             ParentNote = draft.Consents.ParentNote,
-            OrganizerPrivacyPolicyContent = current.OrganizerPrivacyPolicyContent,
-            OrganizerPrivacyPolicyVersion = current.OrganizerPrivacyPolicyVersion,
-            DataProcessingText = current.DataProcessingText,
-            DataProcessingVersion = current.DataProcessingVersion,
-            PrivacyPolicyConsentText = current.PrivacyPolicyConsentText,
-            PrivacyPolicyConsentTextVersion = current.PrivacyPolicyConsentTextVersion,
 
             // A submitted application keeps a rejected document next to the one uploaded again: the latest one counts.
             UploadedDocuments = draft.Documents
@@ -119,12 +112,6 @@ public static class ApplicationWizardDraft
     public static ApplicationWizardState StartOver(ApplicationWizardState current) => new()
     {
         PrimaryGuardianEmail = current.PrimaryGuardianEmail,
-        OrganizerPrivacyPolicyContent = current.OrganizerPrivacyPolicyContent,
-        OrganizerPrivacyPolicyVersion = current.OrganizerPrivacyPolicyVersion,
-        DataProcessingText = current.DataProcessingText,
-        DataProcessingVersion = current.DataProcessingVersion,
-        PrivacyPolicyConsentText = current.PrivacyPolicyConsentText,
-        PrivacyPolicyConsentTextVersion = current.PrivacyPolicyConsentTextVersion,
     };
 
     // A File answer is on the server already: the wizard shows its name and does not upload it again.

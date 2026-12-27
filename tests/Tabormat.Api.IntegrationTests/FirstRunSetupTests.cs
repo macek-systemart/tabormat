@@ -173,6 +173,8 @@ public class FirstRunSetupTests
 
         public Task<Organizer?> GetInstanceOrganizerAsync(CancellationToken cancellationToken = default) => inner.GetInstanceOrganizerAsync(cancellationToken);
 
+        public Task<OrganizerPrivacyPolicy?> GetRegistrationPolicyAsync(CancellationToken cancellationToken = default) => inner.GetRegistrationPolicyAsync(cancellationToken);
+
         public Task<Organizer?> GetOnlyAsync(CancellationToken cancellationToken = default) => inner.GetOnlyAsync(cancellationToken);
 
         public Task LockForSetupAsync(CancellationToken cancellationToken = default) => inner.LockForSetupAsync(cancellationToken);

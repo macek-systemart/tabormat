@@ -134,6 +134,7 @@ public class InstanceFeaturesTests
             Assert.That(failed.Demo, Is.Null, "no banner and no demo accounts on a guess");
             Assert.That(failed.AiReadsAllData, Is.True, "nobody is promised that the AI does not see the sensitive values on a guess");
             Assert.That(failed.GoogleSignIn, Is.False, "no button of a sign-in with Google that may be off");
+            Assert.That(failed.RegistrationNoticeRequired, Is.True, "registration must not skip an unknown requirement");
             Assert.That(later.Demo, Is.Not.Null, "the failure is not kept: the server is asked again");
             Assert.That(client.Reads, Is.EqualTo(2 + InstanceFeatures.RetryDelays.Count));
         });

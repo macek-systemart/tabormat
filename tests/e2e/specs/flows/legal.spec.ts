@@ -52,7 +52,7 @@ test('veřejná stránka zásad ukáže uložené zásady organizace, která ins
   const policy = (await res.json()) as InstancePolicy;
   expect(policy.content.length).toBeGreaterThan(100);
   expect(policy.version, 'jen uložené zásady mají verzi').toBeGreaterThanOrEqual(1);
-  expect(Object.keys(policy).sort()).toEqual(['content', 'organizationName', 'updatedAt', 'version']);
+  expect(Object.keys(policy).sort()).toEqual(['content', 'organizationName', 'registrationNotice', 'registrationNoticeVersion', 'updatedAt', 'version']);
 
   await waitForAppReady(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Zásady ochrany osobních údajů' })).toBeVisible();
@@ -144,9 +144,10 @@ test('průvodce přihláškou: zásady OÚ a texty souhlasů pořadatele, na zá
 
   await expect(page.getByRole('heading', { level: 1, name: 'Souhlasy' })).toBeVisible();
   await page.locator('[data-show-privacy-policy]').click();
-  const modal = page.getByRole('dialog', { name: 'Zásady ochrany osobních údajů pořadatele' });
+  const modal = page.getByRole('dialog', { name: 'Celé znění souhlasu' });
+  await expect(modal.locator('[data-consent-document]')).toContainText('zásady verze');
   // Zásady jsou celý text, který pořadatel uložil (ve světě e2e smyšlený, api.E2E_LEGAL).
-  await expect(modal.locator('[data-privacy-policy-modal-content]')).toHaveText(api.E2E_LEGAL.privacyPolicy);
+  await expect(modal.locator('[data-consent-full-text]')).toHaveText(api.E2E_LEGAL.privacyPolicy);
   await modal.getByRole('button', { name: 'Zavřít' }).last().click();
   await expect(modal).toBeHidden();
 

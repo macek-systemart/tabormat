@@ -1,3 +1,6 @@
+using Tabormat.Shared.DTOs;
+using Tabormat.Shared.Enums;
+
 namespace Tabormat.Frontend.Store.CampForm;
 
 // Step navigation
@@ -10,8 +13,6 @@ public record SetCampNameAction(string Name);
 public record SetCampDescriptionAction(string? Description);
 public record SetCampWebsiteUrlAction(string? WebsiteUrl);
 public record SetCampEventTypeAction(Tabormat.Shared.Enums.EventType EventType);
-public record SetCampTermsEnabledAction(bool TermsEnabled);
-public record SetCampTermsTextAction(string? TermsText);
 
 // Step 2: Dates & Logistics
 public record SetCampStartDateAction(DateOnly? StartDate);
@@ -29,6 +30,10 @@ public record SetCampAllowWaitlistAction(bool AllowWaitlist);
 public record SetCampWaitlistOfferDaysAction(int WaitlistOfferDays);
 
 // Step 4: Application
+public record SetCampConsentModeAction(string Key, ApplicationFieldMode Mode);
+public record SetCampTermsTextAction(string? TermsText);
+public record SetCampCustomConsentsAction(IReadOnlyList<CampCustomConsent> Consents);
+public record SetCampConsentTextsAction(Guid? CampId, OrganizerConsentTextsResponse? Texts);
 public record SetCampFieldModeAction(string Key, Tabormat.Shared.Enums.ApplicationFieldMode Mode);
 // The questions of a new camp (one of an edited camp is saved at once and never comes here), by their place in the list.
 public record AddCampCustomFieldAction(Tabormat.Shared.DTOs.CreateCustomFieldRequest Question);

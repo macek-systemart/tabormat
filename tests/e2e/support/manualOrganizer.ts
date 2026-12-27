@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { call, consentVersions, type CampPrivacyInfo } from './api';
+import { call, consentAnswers, type CampPrivacyInfo } from './api';
 import { useSession, type Session } from './auth';
 import { E2E } from './env';
 import { DEMO, openDemo } from './manual';
@@ -168,7 +168,7 @@ export async function sendApplication(
   const privacy = (await (await call(request, 'GET', url(`/api/camps/${campId}/privacy-policy`))).json()) as CampPrivacyInfo;
   await call(request, 'PUT', application('consents'), {
     session: parent,
-    data: { dataProcessingConsent: true, campTermsConsent: true, organizerPrivacyPolicyConsent: true, ...consentVersions(privacy) },
+    data: consentAnswers(privacy),
   });
   await call(request, 'POST', application('submit'), { session: parent });
   return applicationId;

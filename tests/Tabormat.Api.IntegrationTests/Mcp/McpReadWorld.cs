@@ -30,6 +30,9 @@ public sealed class McpReadWorld : IDisposable
     public const string HealthMarker = "ZDRAVOTNI-MARKER-ORECHY-4711";
     public const string SecretAnswerMarker = "TAJNA-ODPOVED-MARKER-4711";
     public const string OrdinaryAnswerMarker = "OBYCEJNA-ODPOVED-4711";
+    public const string ConversationMarker = "ZPRAVA-MARKER-4711";
+    public const string ConversationFileName = "zprava-marker-4711.pdf";
+    public const string ConversationDraftMarker = "KONCEPT-ZPRAVY-MARKER-4711";
     public const string ParentInfoMarker = "INFO-PRO-RODICE-MARKER-4711";
     public const string MarkedChildFirstName = "Zdenka";
     public const string MarkedChildLastName = "Markerova";
@@ -56,6 +59,7 @@ public sealed class McpReadWorld : IDisposable
     public static readonly byte[] CustomFieldFileBytes = "%PDF-1.4 POLE-SOUBOR-OBSAH-MARKER-4711"u8.ToArray();
     public static readonly byte[] InvoiceFileBytes = "%PDF-1.4 FAKTURA-OBSAH-MARKER-4711"u8.ToArray();
     public static readonly byte[] AttachmentBytes = "%PDF-1.4 PRILOHA-OBSAH-MARKER-4711"u8.ToArray();
+    public static readonly byte[] ConversationBytes = "%PDF-1.4 ZPRAVA-SOUBOR-MARKER-4711"u8.ToArray();
 
     /// <summary>
     /// Everything that must not be in the answer of any tool, whoever asks, while the owner of the instance has not given the AI applications access to every value: the birth numbers (with and without the slash) of both applications, the insurer, the health
@@ -73,6 +77,9 @@ public sealed class McpReadWorld : IDisposable
         LogisticsNoteMarker,
         PickupReasonMarker,
         RequestedInsurerMarker,
+        ConversationMarker,
+        ConversationFileName,
+        ConversationDraftMarker,
         "%PDF-1.4",
         Convert.ToBase64String(AuthzScenario.Pdf),
         Convert.ToBase64String("%PDF-1.4\n% IT faktura\n%%EOF\n"u8.ToArray()),
@@ -80,7 +87,7 @@ public sealed class McpReadWorld : IDisposable
         SecretDateText,
         "JVBERi0", // "%PDF-" in base64: the start of any PDF a tool would hand out as text
         "%PDF-",
-        .. new[] { DocumentBytes, ApplicationFileBytes, CustomFieldFileBytes, InvoiceFileBytes, AttachmentBytes }
+        .. new[] { DocumentBytes, ApplicationFileBytes, CustomFieldFileBytes, InvoiceFileBytes, AttachmentBytes, ConversationBytes }
             .SelectMany(bytes => new[] { Encoding.UTF8.GetString(bytes), Convert.ToBase64String(bytes) }),
     ];
 
@@ -131,6 +138,10 @@ public sealed class McpReadWorld : IDisposable
     public Guid MarkedApplicationId { get; private set; }
 
     public Guid UploadedInvoiceId { get; private set; }
+
+    public Guid FirstMessageId { get; private set; }
+    public Guid LastMessageId { get; private set; }
+    public Guid ConversationAttachmentId { get; private set; }
 
     /// <summary>The document of the marked application (the bytes are <see cref="DocumentBytes"/>).</summary>
     public Guid MarkedDocumentId { get; private set; }
@@ -270,6 +281,30 @@ public sealed class McpReadWorld : IDisposable
         });
         await CampFlow.EnsureAsync(request, HttpStatusCode.Created, "a request for a correction of the marked application");
         ChangeRequestId = (await request.Content.ReadFromJsonAsync<ChangeRequestResponse>())!.Id;
+    }
+
+    /// <summary>Two consecutive messages so the read sweeps can test both exclusive cursors and a file under the wrong message.</summary>
+    public async Task AddMarkedConversationAsync()
+    {
+        var first = await SendParentMessageAsync(MarkedApplicationId, ConversationMarker + "\u200b", withAttachment: true);
+        FirstMessageId = first.Id;
+        ConversationAttachmentId = first.Attachments.Single().Id;
+        LastMessageId = (await SendParentMessageAsync(MarkedApplicationId, ConversationMarker + "-2")).Id;
+    }
+
+    public async Task<ConversationMessageResponse> SendParentMessageAsync(Guid applicationId, string body, bool withAttachment = false)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(Guid.NewGuid().ToString()), "clientMessageId");
+        form.Add(new StringContent(body), "body");
+        if (withAttachment)
+        {
+            form.Add(Pdf(ConversationBytes), "attachments", ConversationFileName);
+        }
+
+        using var response = await Scenario.ParentA.Client.PostAsync($"/api/applications/{applicationId}/conversation/messages", form);
+        await CampFlow.EnsureAsync(response, HttpStatusCode.OK, "a parent message in the application");
+        return (await response.Content.ReadFromJsonAsync<ConversationMessageResponse>())!;
     }
 
     private static ByteArrayContent Pdf(byte[] bytes)

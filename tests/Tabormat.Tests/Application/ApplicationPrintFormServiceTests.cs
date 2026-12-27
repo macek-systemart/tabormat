@@ -17,6 +17,7 @@ public class ApplicationPrintFormServiceTests
     private Mock<IPrimaryGuardianRepository> _mockPrimaryGuardianRepo = null!;
     private Mock<ISecondaryGuardianRepository> _mockSecondaryGuardianRepo = null!;
     private Mock<IApplicationConsentsRepository> _mockConsentsRepo = null!;
+    private Mock<IOrganizerPrivacyPolicyRepository> _policies = null!;
     private Mock<ICustomFieldValueRepository> _mockCustomFieldValueRepo = null!;
     private Mock<IHealthInsuranceCompanyRepository> _mockHealthInsuranceRepo = null!;
     private Mock<ICampRequiredDocumentRepository> _required = null!;
@@ -38,6 +39,7 @@ public class ApplicationPrintFormServiceTests
         _mockPrimaryGuardianRepo = new Mock<IPrimaryGuardianRepository>();
         _mockSecondaryGuardianRepo = new Mock<ISecondaryGuardianRepository>();
         _mockConsentsRepo = new Mock<IApplicationConsentsRepository>();
+        _policies = new Mock<IOrganizerPrivacyPolicyRepository>();
         _mockCustomFieldValueRepo = new Mock<ICustomFieldValueRepository>();
         _mockHealthInsuranceRepo = new Mock<IHealthInsuranceCompanyRepository>();
         _required = new Mock<ICampRequiredDocumentRepository>();
@@ -53,6 +55,7 @@ public class ApplicationPrintFormServiceTests
             _mockPrimaryGuardianRepo.Object,
             _mockSecondaryGuardianRepo.Object,
             _mockConsentsRepo.Object,
+            _policies.Object,
             _mockCustomFieldValueRepo.Object,
             _mockHealthInsuranceRepo.Object,
             _required.Object, _documents.Object, _logistics.Object);
@@ -216,6 +219,24 @@ public class ApplicationPrintFormServiceTests
         Assert.That(viewStatus, Is.EqualTo(200));
         Assert.That(form!.SubmittedAt, Is.Null);
         Assert.That(form.Sections.Any(s => s.Title == "Dítě"), Is.False);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ParentForm_NoConsentRecord_DoesNotPrintRefusals(bool submitted)
+    {
+        SetupDefaultMocks();
+        var application = CreateTestApplication();
+        if (!submitted) application.SubmittedAt = null;
+        _mockApplicationRepo.Setup(r => r.GetByIdWithCampAndOrganizerAsync(_applicationId, default)).ReturnsAsync(application);
+        _mockConsentsRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, default)).ReturnsAsync((ApplicationConsents?)null);
+
+        var (form, error, status) = await _service.GetParentFormAsync(_applicationId, _parentUserId, false, forPdf: submitted);
+
+        Assert.That(status, Is.EqualTo(200), error);
+        var sections = form!.Sections.Where(s => s.Title.StartsWith("Souhlasy", StringComparison.Ordinal)).ToList();
+        Assert.That(sections.SelectMany(s => s.Fields).Select(f => f.Value), Does.Not.Contain("Ne"));
+        if (!submitted) Assert.That(sections, Is.Empty);
     }
 
     [TestCase(true)]
@@ -703,6 +724,25 @@ public class ApplicationPrintFormServiceTests
             });
 
         return (first, second);
+    }
+
+    [Test]
+    public async Task GetPrintFormDataForCampAsync_LooksUpLegacyPolicyVersionsOnceForTheWholeCamp()
+    {
+        var (first, second) = SetupBatch();
+        _mockConsentsRepo.Setup(r => r.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), default)).ReturnsAsync([
+            new() { ApplicationId = first.Id, OrganizerPrivacyPolicyConsent = true, OrganizerPrivacyPolicyVersion = 2 },
+            new() { ApplicationId = second.Id, OrganizerPrivacyPolicyConsent = true, OrganizerPrivacyPolicyVersion = 1 }
+        ]);
+        _policies.Setup(r => r.GetRevisionTextsAsync(_organizerId, It.IsAny<int[]>(), default))
+            .ReturnsAsync(new Dictionary<int, string> { [1] = "Starší zásady", [2] = "Novější zásady" });
+
+        var result = await _service.GetPrintFormDataForCampAsync(first.Camp, [first, second], false);
+
+        Assert.That(result.Select(r => r.Data.ConsentSections.Single().Fields.Single(f => f.Label == "Znění").Value),
+            Is.EqualTo(new[] { "Novější zásady", "Starší zásady" }));
+        _policies.Verify(r => r.GetRevisionTextsAsync(_organizerId, It.Is<int[]>(v => v.Length == 2 && v.Contains(1) && v.Contains(2)), default), Times.Once);
+        _policies.VerifyNoOtherCalls();
     }
 
     [Test]

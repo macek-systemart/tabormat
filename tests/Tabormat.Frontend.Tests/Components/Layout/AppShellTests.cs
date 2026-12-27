@@ -56,6 +56,7 @@ public class AppShellTests
         _ctx.Services.AddSingleton<IThemeService>(_fakeThemeService);
         _ctx.Services.AddSingleton<INotificationService>(new FakeNotificationService());
         _ctx.Services.AddSingleton<IInstanceFeatures>(_features);
+        _ctx.Services.AddSingleton<Tabormat.Frontend.ApiClient.ITabormatApiClient>(new FakeTabormatApiClientBase());
     }
 
     [TearDown]
@@ -140,9 +141,42 @@ public class AppShellTests
         Assert.That(paragraph.TextContent, Is.EqualTo("Test body content"));
     }
 
+    private sealed class BadgeApi : FakeTabormatApiClientBase
+    {
+        public List<int?> PageSizes { get; } = [];
+
+        public override Task<ConversationQueueResponse> ListApplicationConversationsAsync(Guid organizerId, Guid? campId = null,
+            ConversationStatus? status = null, bool? unreadOnly = null, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default)
+        {
+            PageSizes.Add(pageSize);
+            return Task.FromResult(new ConversationQueueResponse([], 9, 1, 1, 2, 6));
+        }
+    }
+
+    [TestCase(null)]
+    [TestCase(TeamRole.Leader)]
+    [TestCase(TeamRole.Viewer)]
+    public void ConversationBadge_UsesUnreadThreadsNotNeedsReply_AndNeverQueriesAsViewer(TeamRole? role)
+    {
+        var api = new BadgeApi();
+        _ctx.Services.AddSingleton<Tabormat.Frontend.ApiClient.ITabormatApiClient>(api);
+        _fakeAuthState.SetState(_fakeAuthState.Value with { OrganizerId = Guid.NewGuid(), TeamRole = role });
+        var cut = RenderAppShellWithDefaultSidebar();
+        if (role == TeamRole.Viewer)
+        {
+            Assert.That(api.PageSizes, Is.Empty);
+            Assert.That(cut.FindAll("a[href='/organizer/messages']"), Is.Empty);
+            return;
+        }
+        Assert.That(api.PageSizes, Is.EqualTo(new int?[] { 1 }));
+        var link = cut.Find("a[href='/organizer/messages']");
+        Assert.That(link.QuerySelector("[data-nav-badge]")!.TextContent, Is.EqualTo("2"));
+        Assert.That(link.TextContent, Does.Contain("2 nepřečtené konverzace"));
+    }
+
     [TestCase(TeamRole.Leader, "Vedoucí")]
     [TestCase(TeamRole.Viewer, "Náhled")]
-    public void TeamMember_HasOnlyCampsAndPassword_AndNeverAsksForMail(TeamRole role, string label)
+    public void TeamMember_OnlyLeaderHasMessages_AndNeverAsksForMail(TeamRole role, string label)
     {
         _fakeAuthState.SetState(_fakeAuthState.Value with { OrganizerId = Guid.NewGuid(), TeamRole = role });
         var cut = RenderAppShellWithDefaultSidebar();
@@ -151,7 +185,8 @@ public class AppShellTests
 
         Assert.That(cut.Find("[data-user-role]").TextContent, Is.EqualTo(label));
         Assert.That(cut.Find("[data-sidebar-logo]").GetAttribute("href"), Is.EqualTo("/organizer/camps"));
-        Assert.That(cut.FindAll("nav a").Select(a => a.GetAttribute("href")), Is.EqualTo(new[] { "/organizer/camps" }));
+        Assert.That(cut.FindAll("nav a").Select(a => a.GetAttribute("href")), Is.EqualTo(role == TeamRole.Leader
+            ? new[] { "/organizer/camps", "/organizer/messages" } : new[] { "/organizer/camps" }));
         Assert.That(cut.FindAll("a[role='menuitem']").Select(a => a.GetAttribute("href")), Is.EqualTo(new[] { "/auth/change-password" }));
         Assert.That(_fakeDispatcher.Actions.OfType<InboxUnreadCountRequestedAction>(), Is.Empty);
     }
@@ -164,6 +199,7 @@ public class AppShellTests
     [TestCase(typeof(AppPages.Organizer.CampEdit), true, false)]
     [TestCase(typeof(AppPages.Organizer.CustomFieldBuilder), true, false)]
     [TestCase(typeof(AppPages.Organizer.ApplicationDetail), true, false)]
+    [TestCase(typeof(AppPages.Organizer.Messages), true, false)]
     [TestCase(typeof(AppPages.Organizer.Dashboard), false, false)]
     [TestCase(typeof(AppPages.Organizer.InvoiceManagement), false, false)]
     [TestCase(typeof(AppPages.Organizer.EmailTemplateEditor), false, false)]
@@ -557,6 +593,7 @@ public class AppShellTests
     [TestCase("/organizer/privacy-policy", "Ochrana osobních údajů")]
     [TestCase("/organizer/mail-settings", "Nastavení pošty")]
     [TestCase("/organizer/inbox", "Pošta")]
+    [TestCase("/organizer/messages", "Zprávy")]
     [TestCase("/organizer/backups", "Zálohy")]
     [TestCase("/organizer/api", "REST API")]
     [TestCase("/organizer/sign-in", "Přihlášení rodičů")]

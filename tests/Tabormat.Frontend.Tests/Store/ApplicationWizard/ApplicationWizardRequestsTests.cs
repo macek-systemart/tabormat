@@ -58,10 +58,28 @@ public class ApplicationWizardRequestsTests
             Assert.That(child.Nationality, Is.EqualTo("CZ"), "nobody was asked: the default of the contract");
             Assert.That(guardians.PrimaryGuardian, Is.Null);
             Assert.That(guardians.SecondaryGuardian, Is.Null);
-            Assert.That(ApplicationWizardRequests.Consents(state, camp).ParentNote, Is.Null);
+            Assert.That(ApplicationWizardRequests.Consents(state, camp, ConsentInfo()).ParentNote, Is.Null);
         });
     }
 
+    [Test]
+    public void Consents_SendsOnlyTheDisplayedItems_IncludingNegativeAnswersAndTheEmptySetFingerprint()
+    {
+        var other = Cancellation with { Key = Guid.NewGuid().ToString() };
+        var info = ConsentInfo(Cancellation, other, Policy with { Mode = ApplicationFieldMode.Optional });
+        var state = CreateReviewReadyState() with { AcceptedConsents = [ConsentKeys.DataProcessing, ConsentKeys.Terms, other.Key] };
+        var sent = ApplicationWizardRequests.Consents(state, CreateCamp(), info);
+        Assert.That(sent.ConsentFingerprint, Is.EqualTo(info.ConsentFingerprint));
+        Assert.That(sent.CustomAnswers, Is.EqualTo(new Dictionary<string, bool> { [Cancellation.Key] = false, [other.Key] = true }));
+        Assert.That(sent.DataProcessingConsent || sent.CampTermsConsent || sent.OrganizerPrivacyPolicyConsent, Is.False);
+        Assert.That(sent.DataProcessingVersion, Is.Zero);
+        Assert.That(sent.OrganizerPrivacyPolicyVersion, Is.EqualTo(Policy.PolicyVersion));
+        Assert.That(sent.PrivacyPolicyConsentTextVersion, Is.EqualTo(Policy.Version));
+        var empty = ConsentInfo();
+        var none = ApplicationWizardRequests.Consents(state, CreateCamp(), empty);
+        Assert.That(none.ConsentFingerprint, Is.EqualTo(empty.ConsentFingerprint));
+        Assert.That(none.CustomAnswers, Is.Empty);
+    }
     // The first guardian without some of its fields still goes with the account's e-mail; a hidden field of the second one is left out.
     [Test]
     public void HiddenFieldsOfAShownGuardian_GoEmpty_TheRestStays()

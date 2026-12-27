@@ -10,7 +10,7 @@ namespace Tabormat.Api.Controllers;
 
 /// <summary>
 /// The consent texts of the organizer that a parent confirms in an application (the processing of personal data, the privacy policy, the self-departure of a
-/// child). Tabormat ships no wording; the registration does not open until all three are saved.
+/// child). Only the texts used by a registration are required.
 /// </summary>
 [ApiController]
 [Route("api/organizers/{organizerId:guid}/consent-texts")]
@@ -42,8 +42,35 @@ public class OrganizerConsentTextsController : ControllerBase
         return response is null ? this.ServiceError(error, statusCode) : Ok(response);
     }
 
+    [HttpGet("~/api/organizers/{organizerId:guid}/consent-library")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [AllowTeam]
+    [ProducesResponseType(typeof(List<ConsentRevisionResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListConsentRevisions(Guid organizerId, CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is not { } userId) return Forbid();
+        var (response, error, status) = await _consentTextsService.ListRevisionsAsync(organizerId, userId, _currentUserService.IsAdmin, cancellationToken);
+        return response is null ? this.ServiceError(error, status) : Ok(response);
+    }
+
+    [HttpPost("~/api/organizers/{organizerId:guid}/consent-library")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(ConsentRevisionResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateConsentRevision(Guid organizerId, [FromBody] CreateConsentRevisionRequest body, CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is not { } userId) return Forbid();
+        var (response, error, status) = await _consentTextsService.CreateRevisionAsync(organizerId, userId, _currentUserService.IsAdmin, body, cancellationToken);
+        return response is null ? this.ServiceError(error, status) : Ok(response);
+    }
+
     /// <summary>
-    /// Saves all three texts (10–4 000 characters each). Only a text whose wording changed gets a new version: the consents given to its old wording must be
+    /// Saves non-blank texts (10–4 000 characters each). Only a text whose wording changed gets a new version: the consents given to its old wording must be
     /// confirmed again in drafts, while a sent application keeps the wording it agreed to. The admin does not act for the organizer (403).
     /// </summary>
     [HttpPut]

@@ -25,6 +25,12 @@ public static class ApplicationFileRateLimits
     public const string UploadError = "Přidáváte soubory příliš rychle. Zkuste to znovu za chvíli.";
 }
 
+public static class ConversationRateLimits
+{
+    public const string Send = "conversation-message";
+    public const string Download = "conversation-download";
+}
+
 /// <summary>The passkeys a parent starts to add: every start keeps the options of a ceremony on the server.</summary>
 public static class PasskeyRateLimits
 {

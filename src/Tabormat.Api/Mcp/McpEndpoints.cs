@@ -65,6 +65,7 @@ public static class McpEndpoints
             .WithTools<AccountTools>()
             .WithTools<PublicTools>()
             .WithTools<ApplicationTools>()
+            .WithTools<ApplicationConversationTools>()
             .WithTools<CampTools>()
             .WithTools<CampWriteTools>()
             .WithTools<ParentWriteTools>()

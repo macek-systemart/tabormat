@@ -175,6 +175,35 @@ public class EmailOutboxAtomicityTests
         Assert.That(await EmailHistoryAsync(scenario.ApplicationId), Is.Empty);
     }
 
+    [Test]
+    public async Task Conversation_CrashAfterQueuing_RollsBackTheFirstMessageNotificationAndPrivateFile()
+    {
+        var scenario = await _factory.SeedInvoiceScenarioAsync();
+        _factory.Crash.AfterWriteTo = scenario.Parent.Email;
+        var id = scenario.ApplicationId;
+        var path = $"/api/applications/{id}/conversation/messages";
+        var clientId = Guid.NewGuid().ToString();
+        var directory = Path.Combine(_factory.UploadsPath, "conversation-files", id.ToString());
+        MultipartFormDataContent Form() => new()
+        {
+            { new StringContent(clientId), "ClientMessageId" },
+            { new ByteArrayContent("%PDF-1.4 example"u8.ToArray()), "attachments", "doklad.pdf" }
+        };
+        using var form = Form();
+        AssertCrashed(await scenario.Organizer.Client.PostAsync(path, form));
+        Assert.That(_factory.Crash.StoredTemplates, Does.Contain(ApplicationConversationService.NotificationCode));
+        Assert.That(await OutboxTemplatesToAsync(scenario.Parent.Email), Is.Empty);
+        Assert.That(await _factory.WithDbAsync(db => db.ApplicationConversations.AnyAsync(t => t.ApplicationId == id)), Is.False);
+        Assert.That(Directory.Exists(directory) && Directory.EnumerateFiles(directory).Any(), Is.False);
+
+        _factory.Crash.Reset();
+        using var retry = Form();
+        Assert.That((await scenario.Organizer.Client.PostAsync(path, retry)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await OutboxTemplatesToAsync(scenario.Parent.Email), Is.EqualTo(new[] { ApplicationConversationService.NotificationCode }));
+        Assert.That(await EmailHistoryAsync(id), Is.Empty);
+        Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(1));
+    }
+
     // === Every other flow that queues an e-mail together with a change ===
 
     [Test]

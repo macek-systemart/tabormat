@@ -103,9 +103,9 @@ public class McpOutputTextTests
         "OrganizerCampSummary.Currency", "PublicCampSummary.Currency", "CampDetail.Currency",
         "ApplicationCustomFields.Notice", "InboxMessagePage.Notice", "InboxMessageView.Notice", "InboxTriage.Notice", "DocumentLink.Note", "FileContentView.Notice",
         // Why a sent e-mail has no text (McpTextBudget.NotStoredNote).
-        "MailThreadView.Notice", "MailThreadMessageView.TextNote", "SentEmailView.TextNote",
+        "MailThreadView.Notice", "MailThreadMessageView.TextNote", "SentEmailView.TextNote", "ApplicationConversationView.Notice",
         // The type of an uploaded file comes from its extension, which the server checks against its own list (ApplicationFileTypes, DocumentFileTypes).
-        "ApplicationDocumentView.ContentType", "ApplicationFileView.ContentType", "RequiredDocumentView.AllowedFileTypes",
+        "ApplicationDocumentView.ContentType", "ApplicationFileView.ContentType", "ConversationAttachmentView.ContentType", "RequiredDocumentView.AllowedFileTypes",
         "ReadinessCondition.Message", "ReadinessIssue.Code", "ReadinessIssue.Summary",
         // The warnings of a quick reply an assistant wrote (C3 of the independent review of W7): the code and the Czech sentence of the guard that judges a draft, both made by the server.
         "ReplySnippetWarningView.Code", "ReplySnippetWarningView.Message",

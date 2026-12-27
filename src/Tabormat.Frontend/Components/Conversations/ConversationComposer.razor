@@ -1,0 +1,78 @@
+@implements IDisposable
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject IInstanceFeatures Features
+
+<div class="border-t border-border p-4 sm:px-6 space-y-3">
+    @if (_draftVersion.HasValue)
+    {
+        <div class="flex flex-wrap gap-2 items-center justify-between text-sm" data-conversation-adopted>
+            @if (DraftOutdated)
+            {
+                <p role="alert" class="text-status-error-text">Návrh už není aktuální. Zkontrolujte poslední zprávy a napište vlastní odpověď.</p>
+            }
+            else
+            {
+                <p class="text-text-secondary">Převzatý návrh AI před odesláním zkontrolujte a upravte.</p>
+            }
+            <button type="button" class="min-h-11 font-semibold text-link hover:underline" disabled="@Busy" @onclick="DiscardDraft">Zahodit převzatý návrh</button>
+        </div>
+    }
+    else if (_showDraft && Draft is not null && Draft.LastSequence == LastSequence && !HasNewer)
+    {
+        <aside class="rounded-lg border border-border p-4 text-sm bg-bg-page" data-conversation-draft>
+            <h3 class="font-bold">Soukromý návrh AI</h3>
+            <p class="text-text-secondary">Vidíte ho jen vy. Převzetím návrh neodešlete.</p>
+            <p class="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">@Draft.Body</p>
+            <button type="button" class="mt-2 min-h-11 text-link font-semibold hover:underline disabled:opacity-50" data-conversation-use-draft
+                    disabled="@(Busy || _body.Length > 0)" @onclick="UseDraft">Převzít návrh</button>
+            @if (_body.Length > 0)
+            {
+                <p class="text-text-secondary">Pro převzetí návrhu nejdřív vyprázdněte pole zprávy.</p>
+            }
+        </aside>
+    }
+    <div>
+        <div class="flex justify-between gap-2 items-baseline mb-1">
+            <label for="conversation-body" class="text-sm font-bold">Zpráva</label>
+            <span class="text-xs tabular-nums text-text-muted" id="conversation-length">@_body.Length / 10 000 znaků</span>
+        </div>
+        <textarea @ref="_editor" id="conversation-body" data-conversation-body rows="3" maxlength="@ConversationLimits.BodyLength"
+                  class="block w-full px-3 py-2 min-h-20 rounded-lg bg-bg-input border border-border-input text-base sm:text-sm text-text-primary focus:border-primary-strong focus:ring-2 focus:ring-primary"
+                  aria-describedby="conversation-length conversation-file-hint" readonly="@(_sending || DraftOutdated)"
+                  @bind="_body" @bind:event="oninput" @bind:after="Edited"></textarea>
+    </div>
+    @if (_attachments.Count > 0)
+    {
+        <ul class="divide-y divide-border text-sm">
+            @foreach (var file in _attachments)
+            {
+                <li class="flex items-center justify-between gap-2" @key="file" data-conversation-file>
+                    <span class="min-w-0 [overflow-wrap:anywhere]">@file.FileName <span class="text-text-secondary">(@FileSize.Format(file.Data.Length))</span></span>
+                    <button class="shrink-0 size-11 rounded-lg hover:bg-bg-page" type="button" disabled="@Busy"
+                            aria-label="@($"Odebrat přílohu {file.FileName}")" @onclick="() => Remove(file)">
+                        <Icon Name="close" Class="text-[20px]" />
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    @if (_error is not null)
+    {
+        <p role="alert" class="text-sm text-status-error-text" data-conversation-error>@_error</p>
+    }
+    <div class="flex flex-wrap gap-x-3 gap-y-2 items-center justify-between">
+        <label class="relative inline-flex items-center gap-1 min-h-11 rounded-lg px-2 text-link text-sm font-semibold hover:underline focus-within:ring-2 focus-within:ring-primary-strong">
+            <Icon Name="attach_file" Class="text-[18px]" /> Přiložit soubory
+            <InputFile @key="_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" multiple data-conversation-attachments
+                       disabled="@(Busy || _attachments.Count == ConversationLimits.MaxAttachments)" accept="@Accept" OnChange="PickFilesAsync" />
+        </label>
+        <p class="order-last sm:order-none w-full sm:flex-1 text-xs text-text-muted" id="conversation-file-hint">
+            I bez textu. Nejvýše 5 souborů, celkem 8 MB.@(_demo ? " V ukázce jen PDF, JPEG nebo PNG do 2 MB každý." : null)
+        </p>
+        <button type="button" class="min-h-11 inline-flex gap-2 items-center justify-center rounded-lg px-4 font-bold text-sm bg-primary text-on-primary disabled:opacity-50"
+                data-conversation-send disabled="@(!CanSend)" @onclick="SendAsync">
+            <Icon Name="send" Class="text-[18px]" /> @(_sending ? "Odesílám…" : "Odeslat")
+        </button>
+    </div>
+</div>

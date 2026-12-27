@@ -125,6 +125,7 @@ public class McpWriteToolMatrixTests
         "send_invoice_reminder", "send_invoices", "send_missing_documents_reminder", "set_camp_registration_open", "set_inbox_message_state", "update_application_status", "update_camp_custom_field",
         "update_camp_required_document", "update_reply_snippet",
         "confirm_early_pickup", "delete_camp_transport_option", "propose_transport_option", "review_change_request", "update_application_logistics",
+        "draft_application_conversation_reply",
     ];
 
     [Test]
@@ -206,6 +207,11 @@ public class McpWriteToolMatrixTests
         ["CustomFieldValues"] = await RowsAsync<CustomFieldValue>(db),
         ["ApplicationDocuments"] = await RowsAsync<ApplicationDocument>(db),
         ["ApplicationFiles"] = await RowsAsync<ApplicationFile>(db),
+        ["ApplicationConversations"] = await RowsAsync<ApplicationConversation>(db),
+        ["ConversationMessages"] = await RowsAsync<ConversationMessage>(db),
+        ["ConversationAttachments"] = await RowsAsync<ConversationAttachment>(db),
+        ["ConversationReaders"] = await RowsAsync<ConversationReader>(db),
+        ["ConversationDrafts"] = await RowsAsync<ConversationDraft>(db),
         ["Invoices"] = await RowsAsync<Invoice>(db),
         ["Payments"] = await RowsAsync<Payment>(db),
         ["InvoiceNumberCounters"] = await RowsAsync<InvoiceNumberCounter>(db),
@@ -246,6 +252,7 @@ public class McpWriteToolMatrixTests
         ["save_inbox_attachment_as_document"] = new(["InboxMessage"], ["ApplicationDocuments"]),
         ["save_inbox_attachment_as_file"] = new(["InboxMessage"], ["ApplicationFiles"]),
         ["reply_to_inbox_message"] = new(["InboxMessage"], ["InboxReplyDrafts"]),
+        ["draft_application_conversation_reply"] = new(["Application"], ["ConversationDrafts"]),
         ["create_reply_snippet"] = new(["ReplySnippet"], ["OrganizerReplySnippets"]),
         ["update_reply_snippet"] = new(["ReplySnippet"], ["OrganizerReplySnippets"]),
         ["delete_reply_snippet"] = new(["ReplySnippet"], ["OrganizerReplySnippets"]),
@@ -333,7 +340,9 @@ public class McpWriteToolMatrixTests
             }
             else
             {
-                Assert.That(entry.Reason, Is.EqualTo(tool == "reply_to_inbox_message" ? McpAuditReasons.Draft : (tool.StartsWith("propose_", StringComparison.Ordinal) || tool == "draft_bulk_email") ? McpAuditReasons.Proposal : null), $"{tool} as {actor}");
+                var reason = tool is "reply_to_inbox_message" or "draft_application_conversation_reply" ? McpAuditReasons.Draft
+                    : tool.StartsWith("propose_", StringComparison.Ordinal) || tool == "draft_bulk_email" ? McpAuditReasons.Proposal : null;
+                Assert.That(entry.Reason, Is.EqualTo(reason), $"{tool} as {actor}");
                 Assert.That(entry.Affected, answer["affected"] is { } affected ? Is.EqualTo(affected.GetValue<int>()) : Is.GreaterThanOrEqualTo(1), $"{tool} as {actor}: how many things changed");
                 Assert.That(differing.Intersect(expected.Tables), Is.Not.Empty, $"{tool} as {actor}: a call that writes changed none of {string.Join(", ", expected.Tables)} (changed: {string.Join(", ", differing)})");
             }

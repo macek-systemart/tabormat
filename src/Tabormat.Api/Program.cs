@@ -204,6 +204,10 @@ try
         // controller asks (the reply an AI assistant writes is a draft that a person sends there, D-120), so it is a singleton, not a policy here.
         options.AddPolicy(InboxRateLimits.Download, UserRateLimiterPolicy.Concurrency(
             InboxRateLimits.Download, inboxDownloadConcurrency, InboxRateLimits.DownloadError));
+        options.AddPolicy(ConversationRateLimits.Send, UserRateLimiterPolicy.FixedWindow(
+            ConversationRateLimits.Send, 60, TimeSpan.FromHours(1), "Odesíláte příliš mnoho zpráv. Zkuste to znovu za chvíli."));
+        options.AddPolicy(ConversationRateLimits.Download, UserRateLimiterPolicy.Concurrency(
+            ConversationRateLimits.Download, 6, InboxRateLimits.DownloadError));
         options.AddPolicy(ApplicationFileRateLimits.Upload, UserRateLimiterPolicy.FixedWindow(
             ApplicationFileRateLimits.Upload, applicationFileUploadPermitLimit, TimeSpan.FromHours(1), ApplicationFileRateLimits.UploadError));
         // The start of the registration of a passkey keeps a ceremony on the server: 10 per 15 minutes of one parent, apart from the budget of the passwords.

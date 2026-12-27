@@ -543,6 +543,7 @@ public class AccessibilityAuditTests : BunitContext
         Services.AddSingleton<IState<AuthState>>(new FakeState<AuthState>());
         Services.AddSingleton<IState<CampDetailState>>(new FakeState<CampDetailState>());
         Services.AddSingleton<IState<CatalogState>>(new FakeState<CatalogState>());
+        Services.AddSingleton<Tabormat.Frontend.ApiClient.ITabormatApiClient>(new FakeTabormatApiClientBase());
         Services.AddSingleton<IState<InboxState>>(new FakeState<InboxState>());
         Services.AddSingleton<IDispatcher>(new RecordingDispatcher());
         Services.AddSingleton<IThemeService>(new FakeThemeService());

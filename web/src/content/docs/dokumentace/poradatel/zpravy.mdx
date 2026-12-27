@@ -1,0 +1,26 @@
+---
+title: Zprávy k přihláškám
+description: Fronta konverzací s rodiči, nepřečtené zprávy a vyřízení.
+obrazovky:
+  - /organizer/messages
+---
+
+import DemoScreenshot from '../../../../components/DemoScreenshot.astro';
+
+V menu otevřete **Zprávy**. Majitel a vedoucí tu najdou konverzace k přihláškám, naposledy aktivní nahoře. Číslo v menu ukazuje počet konverzací, ve kterých máte nepřečtenou zprávu. Majitel na Přehledu vidí také počet **Zpráv k odpovědi**, pokud některé čekají.
+
+<DemoScreenshot name="poradatel-zpravy-fronta" alt="Fronta zpráv k přihláškám s filtry akce, stavu a nepřečtených zpráv" />
+
+Seznam omezíte výběrem akce, stavu nebo volbou **Jen nepřečtené**. Stavy znamenají:
+
+- **K odpovědi** – poslední zprávu napsal rodič.
+- **Čeká na rodiče** – poslední zprávu napsal někdo z týmu.
+- **Vyřízeno** – člen týmu konverzaci ručně označil za vyřízenou.
+
+Otevřete konverzaci klepnutím na řádek. Na záložce **Zprávy** v detailu přihlášky napište odpověď, případně přiložte soubory a klepněte na **Odeslat**. Lze poslat i samotnou přílohu; nejvýš pět souborů o celkové velikosti 8 MB a text do 10 000 znaků. Na ukázce platí přísnější limit: PDF, JPEG nebo PNG, každý do 2 MB. Starší zprávy zobrazíte tlačítkem **Načíst starší zprávy**.
+
+<DemoScreenshot name="poradatel-zpravy-konverzace" alt="Konverzace s rodičem v detailu přihlášky a pole pro odpověď" />
+
+Je-li věc hotová, klepněte na **Označit jako vyřízené**. Samotné přečtení stav nemění; po nové zprávě se vyřízená konverzace znovu otevře. U zrušené nebo zamítnuté přihlášky lze zprávy pouze číst. Rozepsaná přihláška záložku nemá. Přístup k vláknu má rodič, majitel a vedoucí, nikoli role Náhled.
+
+Jde o zprávy v aplikaci, nikoli o [běžnou poštu](/dokumentace/poradatel/posta/). Do zpráv nepište rodná čísla ani zdravotní údaje dítěte; patří do přihlášky.

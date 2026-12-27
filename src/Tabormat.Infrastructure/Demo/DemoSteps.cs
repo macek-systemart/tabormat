@@ -136,7 +136,19 @@ internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organiz
         (await sp.GetRequiredService<IHealthInsuranceCompanyRepository>().GetAllAsync(cancellationToken: cancellationToken))
         .ToDictionary(i => i.Code, i => i.Id));
 
-    public async Task<DemoMadeEvent> CreateEventAsync(DemoEvent definition, CancellationToken cancellationToken)
+    public async Task StartConversationsAsync(IReadOnlyDictionary<string, DemoMadeApplication> applications, CancellationToken cancellationToken)
+    {
+        Task<ConversationMessageResponse> Send(string key, bool fromOrganizer, string body) =>
+            Step($"{key}: zpráva", sp => sp.GetRequiredService<IApplicationConversationService>().SendAsync(
+                applications[key].ApplicationId, fromOrganizer ? _organizer : organization.ParentOf(DemoData.Applications.Single(row => row.Key == key)),
+                false, Valid(new SendConversationMessageRequest { ClientMessageId = Guid.NewGuid(), Body = body }), null, cancellationToken));
+
+        await Send("summer-tereza", false, "Dobrý den, máme přibalit i karimatku?");
+        await Send("summer-tereza", true, "Dobrý den, karimatky máme na místě. Stačí si vzít spacák.");
+        await Send("summer-adam", false, "Dobrý den, kde bude sraz při cestě vlakem? Děkuji.");
+    }
+
+    public async Task<DemoMadeEvent> CreateEventAsync(DemoEvent definition, CancellationToken cancellationToken, Guid? cancellationRevision = null)
     {
         var (start, end) = calendar.Times(definition.Key, whenMade: true);
         var created = await Step($"akce {definition.Key}", sp => sp.GetRequiredService<ICampService>().CreateCampAsync(_organizer, false, Valid(new CreateCampRequest
@@ -155,6 +167,11 @@ internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organiz
             ShowCapacity = true,
             TermsEnabled = definition.Terms is not null,
             TermsText = definition.Terms,
+            ConsentSettings = cancellationRevision is { } revision ? new CampConsentSettings
+            {
+                Terms = definition.Terms is null ? ApplicationFieldMode.Hidden : ApplicationFieldMode.Required,
+                Custom = [new(revision, definition.Key == DemoEventKey.Summer ? ApplicationFieldMode.Required : ApplicationFieldMode.Optional)],
+            } : null,
         }), cancellationToken));
         var campId = created.CampId;
 
@@ -276,6 +293,8 @@ internal sealed class DemoSteps(IDemoStepRunner runner, DemoOrganization organiz
             OrganizerPrivacyPolicyVersion = privacy.OrganizerPrivacyPolicyVersion,
             DataProcessingVersion = privacy.DataProcessingVersion,
             PrivacyPolicyConsentTextVersion = privacy.PrivacyPolicyConsentTextVersion,
+            ConsentFingerprint = privacy.ConsentFingerprint,
+            CustomAnswers = privacy.Definitions.Where(d => Guid.TryParse(d.Key, out _)).ToDictionary(d => d.Key, d => d.Mode == ApplicationFieldMode.Required),
             ParentNote = row.Note,
         }), false, cancellationToken));
 

@@ -292,6 +292,14 @@ internal static partial class AuthzMatrix
         Org("POST api/changerequests/{changeRequest!}/approve") with { Note = "D-144: the values go to the application and the history; the parent gets an e-mail" },
         Org("POST api/changerequests/{changeRequest!}/reject", Json(new RejectChangeRequestRequest { Note = "Nesedí s dokladem." })),
         Par("POST api/changerequests/{changeRequest!}/withdraw") with { Note = "D-144: the parent takes back a request nobody has decided" },
+        Any("GET api/applications/{application}/conversation", [OrganizerA, ParentA]) with { AdminRefusal = ResourceAccess.AccessDenied },
+        Org("GET api/organizers/{organizer}/conversations") with { AdminRefusal = ResourceAccess.AccessDenied },
+        Par("GET api/applications/conversations/unread") with { Allowed = [ParentA, ParentB], AdminRefusal = ResourceAccess.AccessDenied },
+        Any("POST api/applications/{application!}/conversation/messages", [OrganizerA, ParentA],
+            Multipart("dotaz.pdf", "application/pdf", AuthzScenario.Pdf, ("ClientMessageId", Guid.NewGuid().ToString()), ("Body", "Dotaz"))) with { AdminRefusal = ResourceAccess.AccessDenied },
+        Any("GET api/applications/{application}/conversation/messages/{conversationMessage}/attachments/{conversationAttachment}", [OrganizerA, ParentA]) with { AdminRefusal = ResourceAccess.AccessDenied },
+        Any("POST api/applications/{application}/conversation/read", [OrganizerA, ParentA], Json(new ConversationPositionRequest { Sequence = 1 })) with { AdminRefusal = ResourceAccess.AccessDenied },
+        Org("POST api/applications/{application}/conversation/resolve", Json(new ConversationPositionRequest { Sequence = 1 })) with { AdminRefusal = ResourceAccess.AccessDenied },
         Any("GET api/applications/{application}/logistics", [OrganizerA, ParentA]) with
         {
             AdminRefusal = ResourceAccess.HandoverAdminDenied,
@@ -337,15 +345,7 @@ internal static partial class AuthzMatrix
             },
         })),
         Any("GET api/applications/{application}/consents", [OrganizerA, ParentA, Admin]),
-        Par("PUT api/applications/{application}/consents", Json(new UpsertConsentsRequest
-        {
-            DataProcessingConsent = true,
-            CampTermsConsent = true,
-            OrganizerPrivacyPolicyConsent = true,
-            OrganizerPrivacyPolicyVersion = 1,
-            DataProcessingVersion = 1,
-            PrivacyPolicyConsentTextVersion = 1,
-        })),
+        Par("PUT api/applications/{application}/consents", JsonWith(async c => await c.Scenario.Anonymous.ConsentRequestAsync(await c.IdAsync("camp")))),
         Org("POST api/applications/{approvedApplication!}/invoices/generate", Json(new GenerateInvoiceRequest())),
         Par("POST api/applications/{application!}/custom-fields/{fileField}/file",
             Multipart("posudek.pdf", "application/pdf", AuthzScenario.Pdf)),
@@ -520,7 +520,13 @@ internal static partial class AuthzMatrix
         })),
         Org("POST api/organizers/{organizer}/logo", Multipart("logo.png", "image/png", Png)),
         Any("GET api/organizers/{organizer}/privacy-policy", [OrganizerA, Admin]),
+        Org("PUT api/organizers/{organizer}/registration-notice", Json(new UpdateRegistrationNoticeRequest())),
         Org("PUT api/organizers/{organizer}/privacy-policy", Json(new UpdateOrganizerPrivacyPolicyRequest { Content = new string('Z', 150) })),
+        Org("GET api/organizers/{organizer}/consent-library"),
+        Org("POST api/organizers/{organizer}/consent-library", Json(new CreateConsentRevisionRequest
+        {
+            Name = "Storno", Description = "Souhlasím s podmínkami.", Text = "Ukázkové storno podmínky (matice).",
+        })),
         Any("GET api/organizers/{organizer}/consent-texts", [OrganizerA, Admin]),
         Org("PUT api/organizers/{organizer}/consent-texts", Json(new UpdateOrganizerConsentTextsRequest
         {
@@ -741,10 +747,17 @@ internal static partial class AuthzMatrix
     // The single-item rows need no control row: the owner's call of the same endpoint with the same body is in Rows.
     public static readonly IReadOnlyList<AuthzNestedRow> NestedIdRows =
     [
+        Attack(Leader, "GET organizers/{organizerB}/consent-library", Expectation.Refusal(403)),
         Attack(Leader, "GET organizers/{organizerB}/camps", Expectation.Refusal(403)),
         Attack(Viewer, "GET organizers/{organizerB}/camps", Expectation.Refusal(403)),
         Attack(Leader, "GET camps/{campB}/participants", Expectation.Refusal(403)),
         Attack(Leader, "GET applications/{applicationB}/child", Expectation.Refusal(403)),
+        Attack(Leader, "GET applications/{applicationB}/conversation", Expectation.Refusal(403)),
+        Attack(Leader, "GET organizers/{organizer}/conversations?campId={campB}", Expectation.Refusal(404)),
+        Attack(ParentA, "GET applications/{draft!}/conversation", Expectation.Refusal(404)),
+        Attack(ParentB, "GET applications/{applicationB}/conversation/messages/{conversationMessage}/attachments/{conversationAttachment}", Expectation.Refusal(404)),
+        Attack(OrganizerA, "GET applications/{application}/conversation/messages/{inboxEmail}/attachments/{conversationAttachment}", Expectation.Refusal(404)),
+        Attack(ParentA, "GET applications/{application}/conversation/messages/{conversationMessage}/attachments/{applicationFile}", Expectation.Refusal(404)),
         Attack(Leader, "GET applications/{draft!}", Expectation.Refusal(404)),
         Attack(Leader, "GET camps/{camp}/participants?isPaid=false", Expectation.Refusal(403)),
         Attack(Leader, "GET applications/{applicationB}/documents/{document}/file", Expectation.Refusal(404)),

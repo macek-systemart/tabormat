@@ -31,6 +31,19 @@ public static class ApplicationWizardTestData
 
     public const string PrivacyPolicyConsentText = "Ukázkový text potvrzení zásad (bUnit) – není právní vzor.";
 
+    public static readonly ConsentDefinition Processing = new(ConsentKeys.DataProcessing, ApplicationFieldMode.Required,
+        "Zpracování osobních údajů", DataProcessingText, DataProcessingText, 1);
+    public static readonly ConsentDefinition Policy = new(ConsentKeys.PrivacyPolicy, ApplicationFieldMode.Required,
+        "Zásady pořadatele", PrivacyPolicyConsentText, "Zásady zpracování osobních údajů pořadatele.", 1, 3);
+    public static readonly ConsentDefinition Terms = new(ConsentKeys.Terms, ApplicationFieldMode.Required,
+        "Podmínky účasti", "Souhlasím s podmínkami tábora.", "Plné znění podmínek tábora.", 2);
+    public static readonly ConsentDefinition Cancellation = new(Guid.NewGuid().ToString(), ApplicationFieldMode.Optional,
+        "Storno podmínky", "Souhlasím se stornem.", "Ukázkové storno podmínky.", 4);
+
+    public static CampPrivacyInfoResponse ConsentInfo(params ConsentDefinition[] definitions) => new()
+    {
+        ConsentFingerprint = Guid.NewGuid().ToString(), Definitions = definitions.ToList()
+    };
     public static CampDetailResponse CreateCamp(Action<CampDetailResponse>? customize = null)
     {
         var camp = new CampDetailResponse
@@ -80,12 +93,6 @@ public static class ApplicationWizardTestData
             PrimaryGuardianEmail = "jana.novakova@example.cz",
             PrimaryGuardianPhone = "+420 777 888 999",
             PrimaryGuardianAddress = "U Lesa 12, Praha",
-            DataProcessingConsent = false,
-            CampTermsConsent = false,
-            DataProcessingText = DataProcessingText,
-            DataProcessingVersion = 1,
-            PrivacyPolicyConsentText = PrivacyPolicyConsentText,
-            PrivacyPolicyConsentTextVersion = 1,
             ParentNote = null
         };
 
@@ -97,8 +104,7 @@ public static class ApplicationWizardTestData
         var state = CreateValidState(s => s with
         {
             CurrentStep = ApplicationWizardSteps.Review,
-            DataProcessingConsent = true,
-            CampTermsConsent = true,
+            AcceptedConsents = [ConsentKeys.DataProcessing, ConsentKeys.Terms],
             ParentNote = "Bez doplňujících poznámek.",
             HasSecondaryGuardian = true,
             SecondaryGuardianFirstName = "Petr",

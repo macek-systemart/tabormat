@@ -76,15 +76,16 @@ public class ApplicationSubmissionChecklist(
 
         var policy = await privacyPolicies.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
         var texts = await consentTexts.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
+        var definitions = await CampConsents.DefinitionsAsync(camp, policy, texts, consentTexts, cancellationToken);
         // Without the organizer's policy or consent texts the parent cannot give the consents: say whose step it is, not the parent's.
         var organizerTextMissing = policy is null ? ConsentsService.OrganizerPolicyMissingError
-            : !OrganizerConsentTextsService.IsComplete(texts) ? ConsentsService.ConsentTextsMissingError
+            : definitions is null ? ConsentsService.ConsentTextsMissingError
             : null;
         if (organizerTextMissing is not null)
         {
             gaps.Add(new("consents", $"{organizerTextMissing} Doplní je pořadatel; rodič souhlasy udělí až potom.", []));
         }
-        else if (given is null || !ApplicationLifecycleService.HasRequiredConsents(given, camp) || ConsentsService.CurrentWordingError(given, policy, texts) is not null)
+        else if (CampConsents.SubmissionError(camp, given, definitions!, policy!, texts) is not null)
         {
             gaps.Add(new("consents", "Chybí povinné souhlasy. Uděluje je rodič v aplikaci.", []));
         }

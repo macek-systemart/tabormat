@@ -54,6 +54,8 @@ public class ResourceAccessTests
             Assert.That(ResourceAccess.ForCampWork(camp, caller with { UserId = Guid.NewGuid() }, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
             Assert.That(ResourceAccess.ForApplicationRead(application, caller, Forbidden), Is.EqualTo(expected));
             Assert.That(ResourceAccess.ForApplicationHandover(application, caller, Forbidden), Is.EqualTo(expected));
+            Assert.That(ResourceAccess.ForApplicationConversation(application, caller).StatusCode, Is.EqualTo(expected.StatusCode));
+            Assert.That(ResourceAccess.ForApplicationConversation(application, caller with { UserId = Guid.NewGuid() }).StatusCode, Is.EqualTo(403));
             Assert.That(ResourceAccess.ForApplicationWrite(application, caller, Forbidden), Is.EqualTo(Refused403));
             Assert.That(ResourceAccess.ForCamp(camp, caller, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
             Assert.That(ResourceAccess.ForOrganizer(camp.Organizer, caller, AccessIntent.Read, Forbidden), Is.EqualTo(Refused403));
@@ -62,6 +64,19 @@ public class ResourceAccessTests
         });
         application.SubmittedAt = null;
         Assert.That(ResourceAccess.ForApplicationRead(application, caller, Forbidden), Is.EqualTo(role == TeamRole.Leader ? Refused404 : Refused403));
+    }
+
+    [TestCase(Who.Parent, 200, 404)]
+    [TestCase(Who.Organizer, 200, 404)]
+    [TestCase(Who.Admin, 403, 403)]
+    [TestCase(Who.ForeignParent, 403, 403)]
+    [TestCase(Who.ForeignOrganizer, 403, 403)]
+    public void ForApplicationConversation_OnlyTheTwoSidesOfASubmittedApplication(Who who, int submitted, int draft)
+    {
+        var caller = CallerOf(who);
+        Assert.That(ResourceAccess.ForApplicationConversation(ApplicationOf(true), caller).StatusCode, Is.EqualTo(submitted));
+        Assert.That(ResourceAccess.ForApplicationConversation(ApplicationOf(false), caller).StatusCode, Is.EqualTo(draft));
+        Assert.That(ResourceAccess.ForApplicationConversation(ApplicationOf(true), caller with { IsAdmin = true }).StatusCode, Is.EqualTo(403));
     }
 
     private static AccessCheck Allowed => AccessCheck.Allowed;

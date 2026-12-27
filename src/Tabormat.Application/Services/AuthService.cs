@@ -164,12 +164,17 @@ public class AuthService : IAuthService
 
         try
         {
-            await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
+            var accepted = await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
             {
+                var policy = request.Role == UserRole.Parent ? await _organizerRepository.GetRegistrationPolicyAsync(innerCt) : null;
+                if (!RegistrationNotice.Matches(policy, request.Confirmation))
+                    return false;
+
                 var existing = await _userRepository.GetByEmailAsync(email, innerCt);
                 if (existing is null)
                 {
                     var user = new User { Id = Guid.NewGuid(), Email = email, CreatedAt = UtcNow() };
+                    RegistrationNotice.Record(user, policy, user.CreatedAt);
                     ApplyRegistration(user, request, passwordHash);
                     await _userRepository.AddAsync(user, innerCt);
                     await _userRepository.SaveChangesAsync(innerCt);
@@ -181,6 +186,7 @@ public class AuthService : IAuthService
                     // Nobody has proven this mailbox yet: the newest registration replaces the previous one (password,
                     // role, profile) and gets a new code. Otherwise a password chosen by whoever registered someone
                     // else's address first would survive the owner's verification.
+                    RegistrationNotice.Record(existing, policy, UtcNow());
                     await ReplaceRegistrationAsync(existing, request, passwordHash, innerCt);
                     await _emailVerification.TrySendCodeAsync(existing, innerCt);
                 }
@@ -196,6 +202,8 @@ public class AuthService : IAuthService
 
                 return true;
             }, cancellationToken);
+            if (!accepted)
+                return (null, RegistrationNotice.ConfirmationRequired, 400);
         }
         catch (DuplicateAccountEmailException)
         {

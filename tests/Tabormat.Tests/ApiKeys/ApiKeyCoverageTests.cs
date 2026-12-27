@@ -7,6 +7,7 @@ using Tabormat.Api.ApiKeys;
 using Tabormat.Api.Controllers;
 using Tabormat.Application.Authorization;
 using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Tabormat.Tests.TestDoubles;
 
@@ -150,7 +151,12 @@ public class ApiKeyCoverageTests
             .Select(schema => schema.Name);
         var marked = typeof(SensitiveDataAttribute).Assembly.GetTypes().Where(type => type.GetProperties().Any(property => property.GetCustomAttribute<SensitiveDataAttribute>() is not null)).Select(type => type.Name);
 
-        Assert.That(withList, Is.EquivalentTo(marked));
+        // A private conversation has marked properties too, but its schemas must not occur in the public document at all.
+        string[] privateSchemas = [nameof(ConversationAttachmentResponse), nameof(ConversationMessageResponse), nameof(ConversationDraftResponse),
+            nameof(ApplicationConversationResponse), nameof(ConversationQueueItemResponse)];
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        Assert.That(schemas.EnumerateObject().Select(s => s.Name).Intersect(privateSchemas), Is.Empty);
+        Assert.That(withList.Concat(privateSchemas), Is.EquivalentTo(marked));
     }
 
     private static bool ReturnsFile(MethodInfo action) =>

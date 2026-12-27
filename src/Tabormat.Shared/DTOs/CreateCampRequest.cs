@@ -75,4 +75,6 @@ public class CreateCampRequest
 
     [StringLength(10000, ErrorMessage = "Text podmínek smí mít nejvýše 10 000 znaků")]
     public string? TermsText { get; set; }
+
+    public CampConsentSettings? ConsentSettings { get; set; }
 }

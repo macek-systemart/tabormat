@@ -239,6 +239,8 @@ public class AccountDeletionService : IAccountDeletionService
         await _db.CustomFieldValues.Where(v => applicationIds.Contains(v.ApplicationId)).ExecuteDeleteAsync(cancellationToken);
         await _db.ApplicationDocuments.Where(d => applicationIds.Contains(d.ApplicationId)).ExecuteDeleteAsync(cancellationToken);
         await _db.ApplicationFiles.Where(f => applicationIds.Contains(f.ApplicationId)).ExecuteDeleteAsync(cancellationToken);
+        // Messages, private drafts, read positions and attachment metadata cascade with the thread.
+        await _db.ApplicationConversations.Where(t => applicationIds.Contains(t.ApplicationId)).ExecuteDeleteAsync(cancellationToken);
         await _db.ApplicationEmailLogs.Where(l => applicationIds.Contains(l.ApplicationId)).ExecuteDeleteAsync(cancellationToken);
         // The history names the request it came from, so it goes first.
         await _db.ApplicationChangeLogs.Where(l => applicationIds.Contains(l.ApplicationId)).ExecuteDeleteAsync(cancellationToken);
@@ -265,6 +267,7 @@ public class AccountDeletionService : IAccountDeletionService
     {
         var now = DateTime.UtcNow;
         user.Email = AnonymizedAccount.EmailFor(user.Id);
+        RegistrationNotice.Record(user, null, now);
         // Nobody knows this password; the account can never be signed in to again.
         user.PasswordHash = _passwordHasher.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         user.DeletedAt = now;
@@ -305,7 +308,11 @@ public class AccountDeletionService : IAccountDeletionService
             .Where(f => applicationIds.Contains(f.ApplicationId))
             .Select(f => f.StoragePath)
             .ToListAsync(cancellationToken);
-        return documents.Concat(customFieldFiles).Concat(applicationFiles).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        var conversationFiles = await _db.ConversationAttachments
+            .Where(f => applicationIds.Contains(f.Message.ApplicationId))
+            .Select(f => f.StoragePath)
+            .ToListAsync(cancellationToken);
+        return documents.Concat(customFieldFiles).Concat(applicationFiles).Concat(conversationFiles).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
     }
 
     private async Task DeleteFilesAsync(IEnumerable<string> files, CancellationToken cancellationToken)

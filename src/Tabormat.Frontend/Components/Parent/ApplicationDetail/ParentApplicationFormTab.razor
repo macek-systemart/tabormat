@@ -34,9 +34,9 @@
                 <dl class="grid gap-4 sm:grid-cols-2">
                     @foreach (var field in section.Fields)
                     {
-                        <div class="min-w-0 break-words">
+                        <div class="min-w-0 [overflow-wrap:anywhere] @(field.Value.Length > 120 ? "sm:col-span-2" : null)">
                             <dt class="text-sm font-medium text-text-secondary">@field.Label</dt>
-                            <dd class="text-text-primary whitespace-pre-line">@field.Value</dd>
+                            <dd class="text-text-primary whitespace-pre-wrap">@field.Value</dd>
                         </div>
                     }
                 </dl>

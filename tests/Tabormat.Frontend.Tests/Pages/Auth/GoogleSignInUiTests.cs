@@ -209,6 +209,25 @@ public class GoogleSignInUiTests
     }
 
     [Test]
+    public void Complete_ConfirmationConflict_RequiresExplicitCheckAndRetriesSameTicket()
+    {
+        _stash.Held = new GoogleSignInStashed("the-binding", false);
+        _api.CompleteException = ApiErrorResponses.ServiceError(409, "Potvrďte informace.");
+        Navigation.NavigateTo("/auth/google#ticket=the-ticket");
+        var cut = _ctx.Render<GoogleCallback>();
+        Assert.That(cut.Find("[data-registration-notice] input").HasAttribute("checked"), Is.False);
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Pokračovat").Click();
+        Assert.That(_api.Completed, Is.Empty);
+        Assert.That(_dispatcher.Actions.OfType<EmailVerifiedAction>(), Is.Empty);
+        _api.CompleteException = null;
+        cut.Find("[data-registration-notice] input").Change(true);
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Pokračovat").Click();
+        Assert.That(_api.Completed.Single(), Is.EqualTo(("the-ticket", "the-binding")));
+        Assert.That(_api.LastConfirmation!.NoticeVersion, Is.EqualTo(2));
+        Assert.That(_api.LastConfirmation.PolicyVersion, Is.EqualTo(3));
+    }
+
+    [Test]
     public void Complete_InATabWithoutTheBinding_SaysSo_AndAsksTheServerNothing()
     {
         Navigation.NavigateTo("/auth/google#ticket=the-ticket");
@@ -546,6 +565,10 @@ public class GoogleSignInUiTests
         public List<(string Ticket, string Binding)> Linked { get; } = [];
 
         public Exception? CompleteException { get; set; }
+        public RegistrationConfirmation? LastConfirmation { get; private set; }
+
+        public override Task<InstancePrivacyPolicyResponse> GetInstancePrivacyPolicyAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new InstancePrivacyPolicyResponse { Content = "Zásady pořadatele", Version = 3, RegistrationNotice = "Seznámil/a jsem se se zásadami.", RegistrationNoticeVersion = 2 });
 
         public SignInMethodsResponse Methods { get; set; } = new() { HasPassword = true };
 
@@ -580,6 +603,7 @@ public class GoogleSignInUiTests
             }
 
             Completed.Add((body.Ticket, body.Binding));
+            LastConfirmation = body.Confirmation;
             return Task.FromResult(new GoogleSignInCompleteResponse
             {
                 Token = "jwt", RefreshToken = "refresh", UserId = UserId, Email = "rodic@gmail.com", Role = UserRole.Parent, ReturnUrl = "/parent/applications",

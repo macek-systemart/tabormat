@@ -20,6 +20,8 @@ public class InstanceFeaturesResponse
     /// <summary>Whether parents can sign in with a passkey (and add one to the account): on every instance but the public demo, nothing to set up.</summary>
     public bool Passkeys { get; set; }
 
+    public bool RegistrationNoticeRequired { get; set; }
+
     /// <summary>The public demo, or null on every other instance.</summary>
     public DemoInfoResponse? Demo { get; set; }
 }

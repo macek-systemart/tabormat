@@ -91,7 +91,7 @@ public class WizardChildProfileTests : ApplicationWizardTestBase
         var state = new ApplicationWizardState
         {
             CustomFieldValues = new() { [answered] = new(answered, CustomFieldType.ShortText, "vlastní"), [blank] = new(blank, CustomFieldType.Number) },
-            DataProcessingConsent = true, CampTermsConsent = true, OrganizerPrivacyPolicyConsent = true
+            AcceptedConsents = [Processing.Key, Policy.Key, Terms.Key, Cancellation.Key]
         };
         var action = new ChooseChildProfileAction(Child("Jana"), new ChildPrefillResponse
         {
@@ -111,7 +111,7 @@ public class WizardChildProfileTests : ApplicationWizardTestBase
         Assert.That(selected.CustomFieldValues[answered].StringValue, Is.EqualTo("vlastní"));
         Assert.That(selected.CustomFieldValues[blank].NumberValue, Is.EqualTo(15));
         Assert.That(selected.ImportedAnswers, Is.EquivalentTo(new[] { blank }));
-        Assert.That(selected.DataProcessingConsent || selected.CampTermsConsent || selected.OrganizerPrivacyPolicyConsent, Is.False);
+        Assert.That(selected.AcceptedConsents, Is.Empty);
         var confirmed = ApplicationWizardReducers.ConfirmProfile(selected, new(true));
         Assert.That(confirmed.NeedsProfileConfirmation, Is.False);
         Assert.That(ApplicationWizardReducers.ReduceSetChildFirstNameAction(confirmed, new("Jan")).NeedsProfileConfirmation, Is.True);

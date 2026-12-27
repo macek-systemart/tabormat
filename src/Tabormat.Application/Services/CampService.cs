@@ -249,6 +249,9 @@ public class CampService : ICampService
             UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime
         };
 
+        if (request.ConsentSettings is { } settings && await CampConsents.ApplyAsync(camp, settings, _campRepository, cancellationToken) is { } consentError)
+            return (null, consentError, 400);
+
         // The questions made with the event: the same check as adding them one by one, and one save with the event, so a wrong question leaves no event behind.
         var customFields = new List<CustomField>();
         foreach (var question in request.CustomFields ?? [])
@@ -285,6 +288,7 @@ public class CampService : ICampService
             Capacity = camp.Capacity,
             Price = camp.Price,
             Currency = camp.Currency,
+            ConsentSettings = CampConsents.Resolve(camp),
             FieldSettings = camp.FieldModes().ToDictionary()
         };
 
@@ -340,6 +344,27 @@ public class CampService : ICampService
             return (null, fieldSettingsError, 400);
         }
 
+        // Validate before touching the tracked event: another operation (for example an MCP proposal) may still save its own changes.
+        var proposed = new Camp
+        {
+            Id = camp.Id, OrganizerId = camp.OrganizerId, ConsentSettings = camp.ConsentSettings,
+            TermsText = camp.TermsText, TermsEnabled = camp.TermsEnabled,
+        };
+        if (request.ConsentSettings is { } settings)
+        {
+            if (await CampConsents.ApplyAsync(proposed, settings, _campRepository, cancellationToken) is { } consentError)
+                return (null, consentError, 400);
+            proposed.TermsText = request.TermsText ?? camp.TermsText;
+        }
+        else if (camp.ConsentSettings is null && request.TermsEnabled is { } enabled)
+        {
+            // Legacy toggle works only on events that still use it. Omission never clears an existing selection.
+            proposed.TermsEnabled = enabled;
+            proposed.TermsText = enabled ? request.TermsText ?? camp.TermsText : request.TermsText;
+        }
+        if (camp.IsRegistrationOpen && await _registrationOpeningGuard.EnsureCanOpenAsync(proposed, cancellationToken) is { } openingError)
+            return (null, openingError, 400);
+
         // Update camp fields
         var previousCapacity = camp.Capacity;
         camp.Name = request.Name;
@@ -361,8 +386,13 @@ public class CampService : ICampService
         // that updates an event as a whole since D-121, the proposal of a change from W7 will carry them, B-450).
         camp.AllowWaitlist = request.AllowWaitlist ?? camp.AllowWaitlist;
         camp.WaitlistOfferDays = request.WaitlistOfferDays ?? camp.WaitlistOfferDays;
-        camp.TermsEnabled = request.TermsEnabled;
-        camp.TermsText = request.TermsText;
+        camp.ConsentSettings = proposed.ConsentSettings;
+        camp.TermsEnabled = proposed.TermsEnabled;
+        if (camp.TermsText != proposed.TermsText)
+        {
+            camp.TermsText = proposed.TermsText;
+            camp.TermsVersion++;
+        }
         camp.RegistrationOpenFrom = ToUtc(request.RegistrationOpenFrom);
         camp.RegistrationOpenTo = ToUtc(request.RegistrationOpenTo);
         camp.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
@@ -391,6 +421,7 @@ public class CampService : ICampService
             MinAge = camp.MinAge,
             MaxAge = camp.MaxAge,
             RequireBirthNumber = camp.RequireBirthNumber,
+            ConsentSettings = CampConsents.Resolve(camp),
             FieldSettings = camp.FieldModes().ToDictionary(),
             ShowCapacity = camp.ShowCapacity,
             AllowWaitlist = camp.AllowWaitlist,
@@ -451,12 +482,13 @@ public class CampService : ICampService
             AllowWaitlist = camp.AllowWaitlist,
             WaitlistOfferDays = camp.WaitlistOfferDays,
             RequireBirthNumber = camp.RequireBirthNumber,
+            ConsentSettings = CampConsents.Resolve(camp),
             FieldSettings = camp.FieldModes().ToDictionary(),
             HasCustomFields = hasCustomFields,
             HasRequiredDocuments = hasRequiredDocuments,
             HasTransportOptions = hasTransportOptions,
             TermsEnabled = camp.TermsEnabled,
-            TermsText = camp.TermsText,
+            TermsText = canManage || camp.TermsEnabled ? camp.TermsText : null,
             RegistrationOpenFrom = camp.RegistrationOpenFrom,
             RegistrationOpenTo = camp.RegistrationOpenTo,
             CreatedAt = camp.CreatedAt,
@@ -471,6 +503,9 @@ public class CampService : ICampService
             // The catalog's "Volná místa" (B-020): only when the organizer shows the numbers.
             FreePlaces = camp.ShowCapacity ? Math.Max(0, camp.Capacity - occupiedPlaces) : null
         };
+
+        if (!canManage)
+            response.ConsentSettings.Custom = response.ConsentSettings.Custom!.Where(c => c.Mode != ApplicationFieldMode.Hidden).ToList();
 
         if (canManage || isAdmin)
         {

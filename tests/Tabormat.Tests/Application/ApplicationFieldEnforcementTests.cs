@@ -166,7 +166,7 @@ public class ApplicationFieldEnforcementTests
                     .UpsertGuardiansAsync(_applicationId, _parentId, ParentEmail, requests.Guardians);
                 return (guardians.Error, guardians.StatusCode);
             default:
-                var consents = await new ConsentsService(_applications.Object, _consentRows.Object, _policies.Object, _texts.Object, _clock).UpsertConsentsAsync(_applicationId, _parentId, requests.Consents);
+                var consents = await new ConsentsService(_applications.Object, _consentRows.Object, _policies.Object, _texts.Object, _clock, new PassThroughUnitOfWork()).UpsertConsentsAsync(_applicationId, _parentId, requests.Consents);
                 return (consents.Error, consents.StatusCode);
         }
     }
