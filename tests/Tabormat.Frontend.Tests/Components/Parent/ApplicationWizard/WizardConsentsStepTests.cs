@@ -41,7 +41,8 @@ public class WizardConsentsStepTests : ApplicationWizardTestBase
         Assert.That(cut.Find("[data-consent-processing] input").GetAttribute("aria-required"), Is.EqualTo("true"));
         Assert.That(cut.Find("[data-consent-organizer-privacy] label").TextContent, Does.Contain(PrivacyPolicyConsentText));
         Assert.That(cut.FindAll("[data-show-privacy-policy]"), Has.Count.EqualTo(1));
-        Assert.That(cut.Find($"[data-consent-key='{Cancellation.Key}']").TextContent, Does.Contain("Nepovinné").And.Contain(Cancellation.Description));
+        Assert.That(cut.Find("[data-consent-processing]").TextContent, Does.Contain("Povinné"));
+        Assert.That(cut.Find($"[data-consent-key='{Cancellation.Key}']").TextContent, Does.Contain(Cancellation.Description).And.Not.Contain("ovinné"), "only the required consents are marked");
     }
 
     [Test]

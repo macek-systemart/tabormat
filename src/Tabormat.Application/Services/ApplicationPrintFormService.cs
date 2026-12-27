@@ -256,6 +256,9 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             }
             if (consents.Evidence is { } evidence && (submissions.Count == 0 || !submissions[^1].Answers.SequenceEqual(evidence.Answers)))
                 data.ConsentSections.Add(ConsentHistory.Section("Souhlasy – dosud neodeslané změny", evidence.Answers, false));
+            // Only what was sent counts: a draft of a completion neither adds nor removes a page. A legacy submission did not keep refusals.
+            if (!isParentOwner && submissions.LastOrDefault() is { IsLegacy: false } latest)
+                data.ConsentsToSign = latest.Answers.Where(a => a.Definition.Mode == ApplicationFieldMode.Optional && !a.Accepted).Select(a => a.Definition).ToList();
             data.DataProcessingConsent = consents.DataProcessingConsent;
             data.DataProcessingConsentAt = consents.DataProcessingConsentAt;
             data.CampTermsConsent = consents.CampTermsConsent;

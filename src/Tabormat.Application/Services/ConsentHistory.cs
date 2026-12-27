@@ -59,12 +59,14 @@ internal static class ConsentHistory
         return new(title, fields);
     }
 
-    public static string Result(ConsentAnswer answer, bool legacy)
+    /// <param name="markOptional">Only for the organizer. Parents read and sign the form, which marks the required consents alone, like the wizard.</param>
+    public static string Result(ConsentAnswer answer, bool legacy, bool markOptional = false)
     {
         var d = answer.Definition;
         var value = answer.Accepted ? "Ano" : "Ne";
         if (answer.AcceptedAt is { } at) value += $" ({PragueTime.ToPragueTime(at):dd.MM.yyyy HH:mm})";
-        if (!legacy) value += d.Mode == ApplicationFieldMode.Required ? ", povinné" : ", nepovinné";
+        if (!legacy && d.Mode == ApplicationFieldMode.Required) value += ", povinné";
+        else if (!legacy && markOptional) value += ", nepovinné";
         if (d.Version > 0) value += $", verze {d.Version}";
         if (d.PolicyVersion > 0) value += $", zásady verze {d.PolicyVersion}";
         return value;

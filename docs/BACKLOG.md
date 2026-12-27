@@ -2,7 +2,7 @@
 
 Jen otevřené chyby, odložené funkce a technický dluh; hotová nebo zrušená položka se maže. Otázka k produktu je řádek s defaultem v příslušné sekci. Plánované balíky po 1.0 jsou v `docs/ROADMAP.md`; bezpečnostní problémy se hlásí soukromě podle `SECURITY.md`.
 Formát řádku: `- **B-nnn** — co je potřeba nebo otázka (jedna věta). Default: co platí, dokud se nerozhodne.`
-Další volné číslo: B-573 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
+Další volné číslo: B-580 (B-490–B-505 patří W1, B-510–B-519 W2 a B-560–B-561 W8; B-506–B-509, B-520–B-529, B-542–B-544, B-553 a B-557 zůstávají nepoužité).
 
 ## Chyby
 
@@ -38,6 +38,13 @@ Další volné číslo: B-573 (B-490–B-505 patří W1, B-510–B-519 W2 a B-56
 - **B-568** — „Přihlásit se znovu“ na stránce souhlasu s AI aplikací (účet bez hesla, přihlášení starší 15 minut) odhlásí a zahodí i rozhodovanou žádost, takže po přihlášení se musí připojení začít v AI aplikaci znovu (stránka to říká); nést žádost přes nové přihlášení, spolu s B-567. Default: beze změny, uživatel začne připojení znovu.
 - **B-569** — Stránka `/auth/change-password` má titulek a drobečkovou navigaci „Změna hesla“, i když ji rodič otevřel z položky „Heslo a účet“ a účet bez hesla má nadpis „Heslo a účet“ (`ChangePassword.razor`, `AppShell.razor`); sjednotit titulek s nadpisem. Default: beze změny, kosmetická vada.
 - **B-570** — Po uložení v profilu pořadatele („Uložit profil“, „Uložit úvodní stránku“) spadne fokus na začátek stránky (tlačítko je během ukládání vypnuté); vrátit ho na nadpis nebo tlačítko jako na stránce Přihlášení rodičů.
+- **B-573** — Přihlášku vrácenou k doplnění jde schválit podle posledního podání, i když rodič přímým voláním API mezitím uložil odmítnutý povinný souhlas (`ApplicationLifecycleService.HasValidConsentsAsync`); průvodce takový stav nevytvoří. Default: platí poslední podání.
+- **B-574** — Registrace přes Google se zapnutým potvrzením zásad vyprší dvě minuty po návratu z Googlu, takže kdo čte zásady déle, začíná znovu; prodloužit platnost lístku čekající registrace. Default: beze změny.
+- **B-575** — Dialog výmazu rodiče a kapitola návodu `poradatel/vymaz-udaju` neříkají, že výmaz i s údaji z přihlášek smaže soukromé zprávy a výmaz jen účtu je nechá; doplnit výčet, tabulku a screenshot. Default: beze změny.
+- **B-576** — MCP nástroj `get_application_consents` nevrací vlastní souhlasy a vypnutý vestavěný souhlas hlásí stejně jako neudělený; vracet odpovědi posledního podání bez znění. Default: souhlasy číst v aplikaci nebo v exportu.
+- **B-577** — Podpis hlavní části tiskové přihlášky může při nešťastné délce skončit sám na listu bez jména dítěte (`QuestPdfGeneratorService.ComposePrintFormContent`); vytisknout u podpisu dítě a držet je pohromadě jako na stránkách k podpisu souhlasů. Default: beze změny, list určuje číslo strany.
+- **B-578** — „Upravit“ v kroku Kontrola otevře krok průvodce odrolovaný dolů a bez fokusu na nadpisu (`ApplicationWizard.NavigateToStep` obchází obsluhu ve `WizardLayout`). Default: beze změny.
+- **B-579** — Po „Tisk“ v detailu přihlášky spadne fokus na začátek stránky (tlačítko je během stahování vypnuté, jako B-570). Default: beze změny.
 - **B-571** — Karta „Přihlašovací metody“: po vypršení 15 minut říká u přístupových klíčů totéž dvakrát (chyba i výzva „Přihlaste se znovu“ s tlačítkem); stačí výzva.
 - **B-572** — Plánované otevření registrace: karta říká „Registrace se otevře {datum}“ dvakrát (stav i šedý box), detail „Registrace se teprve otevře“ a „Přihlášky se otevřou …“; sjednotit na jeden text a nečitelný secret Googlu ohlásit i na přehledu pořadatele.
 

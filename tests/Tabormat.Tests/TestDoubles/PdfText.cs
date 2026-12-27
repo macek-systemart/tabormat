@@ -10,10 +10,16 @@ namespace Tabormat.Tests.TestDoubles;
 /// </summary>
 public static partial class PdfText
 {
-    public static string Of(byte[] pdf)
+    public static string Of(byte[] pdf) => string.Join(' ', Pages(pdf));
+
+    public static List<string> Pages(byte[] pdf)
     {
         using var document = PdfDocument.Open(pdf);
-        var words = document.GetPages().SelectMany(page => page.GetWords()).Select(word => word.Text);
+        return document.GetPages().Select(page => Normalize(page.GetWords().Select(word => word.Text))).ToList();
+    }
+
+    private static string Normalize(IEnumerable<string> words)
+    {
         return Whitespace().Replace(string.Join(' ', words).Replace(' ', ' ').Replace(' ', ' '), " ");
     }
 

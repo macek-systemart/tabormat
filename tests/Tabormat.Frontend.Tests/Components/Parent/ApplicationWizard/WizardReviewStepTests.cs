@@ -54,6 +54,17 @@ public class WizardReviewStepTests : ApplicationWizardTestBase
     }
 
     [Test]
+    public void ReviewStep_MarksOnlyTheRequiredConsents()
+    {
+        _apiClient.CampPrivacyResult = ConsentInfo(Processing, Cancellation);
+        _wizardState.SetState(CreateValidState(s => s with { CurrentStep = ApplicationWizardSteps.Review }));
+
+        var labels = Render().FindAll("[data-review-section='consents'] dt").Select(dt => dt.TextContent.Trim()).ToList();
+
+        Assert.That(labels, Does.Contain($"{Processing.Name} (povinné)").And.Contain(Cancellation.Name));
+    }
+
+    [Test]
     public void ReviewStep_HidesDocumentsSection_WhenNoDocuments()
     {
         _apiClient.RequiredDocumentsResult = new List<RequiredDocumentResponse>();
