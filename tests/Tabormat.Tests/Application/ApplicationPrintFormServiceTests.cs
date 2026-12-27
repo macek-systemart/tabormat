@@ -2,6 +2,7 @@ using Tabormat.Application.Interfaces;
 using Tabormat.Application.Models;
 using Tabormat.Application.Services;
 using Tabormat.Domain.Entities;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 using Moq;
 
@@ -743,6 +744,70 @@ public class ApplicationPrintFormServiceTests
             Is.EqualTo(new[] { "Novější zásady", "Starší zásady" }));
         _policies.Verify(r => r.GetRevisionTextsAsync(_organizerId, It.Is<int[]>(v => v.Length == 2 && v.Contains(1) && v.Contains(2)), default), Times.Once);
         _policies.VerifyNoOtherCalls();
+    }
+
+    private static ConsentAnswer Answer(string name, ApplicationFieldMode mode, bool accepted) =>
+        new(new(Guid.NewGuid().ToString(), mode, name, $"Popisek: {name}", $"Znění: {name}", 1), accepted, null);
+
+    private static ApplicationConsents Sent(Guid applicationId, List<ConsentAnswer> draft, params List<ConsentAnswer>[] submissions) => new()
+    {
+        ApplicationId = applicationId,
+        Evidence = new(draft, submissions.Select(answers => new ConsentSubmission(new DateTime(2026, 1, 15), null, answers)).ToList()),
+    };
+
+    [Test]
+    public async Task PrintForm_AsksToSignOnlyTheOptionalConsentsNotGivenInTheLatestSubmission()
+    {
+        SetupDefaultMocks();
+        List<ConsentAnswer> first = [Answer("Zdraví", ApplicationFieldMode.Required, true), Answer("Dříve odmítnuté", ApplicationFieldMode.Optional, false)];
+        List<ConsentAnswer> latest = [Answer("Zdraví", ApplicationFieldMode.Required, true), Answer("Fotografie", ApplicationFieldMode.Optional, false),
+            Answer("Dříve odmítnuté", ApplicationFieldMode.Optional, true)];
+        // The parent has since ticked everything in a completion that is not sent yet.
+        var draft = latest.Select(a => a with { Accepted = true }).ToList();
+        _mockConsentsRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, default)).ReturnsAsync(Sent(_applicationId, draft, first, latest));
+
+        var (data, _, _) = await _service.GetPrintFormDataAsync(_applicationId, _organizerUserId, false);
+
+        Assert.That(data!.ConsentsToSign, Is.EqualTo(new[] { latest[1].Definition }));
+        var (parentForm, _, _) = await _service.GetParentFormAsync(_applicationId, _parentUserId, false, forPdf: true);
+        Assert.That(parentForm!.Sections.Count(s => s.Fields.Any(f => f.Value == "Znění: Fotografie")), Is.EqualTo(2), "the history and the unsent changes only");
+        var fields = data.ConsentSections.Concat(parentForm.Sections).SelectMany(s => s.Fields).ToList();
+        Assert.That(fields.Where(f => f.Label == "Zdraví").Select(f => f.Value), Has.All.EqualTo("Ano, povinné, verze 1"));
+        Assert.That(fields.Where(f => f.Label == "Fotografie").Select(f => f.Value).Distinct(), Is.EquivalentTo(new[] { "Ne, verze 1", "Ano, verze 1" }), "only the required consents are marked");
+    }
+
+    [TestCase(true, TestName = "PrintForm_LegacySubmission_HasNoConsentToSign")]
+    [TestCase(false, TestName = "PrintForm_UnsentDraft_HasNoConsentToSign")]
+    public async Task PrintForm_WithoutKnownRefusals_HasNoConsentToSign(bool legacy)
+    {
+        SetupDefaultMocks();
+        if (!legacy)
+        {
+            var application = CreateTestApplication();
+            application.SubmittedAt = null;
+            _mockApplicationRepo.Setup(r => r.GetByIdWithCampAndOrganizerAsync(_applicationId, default)).ReturnsAsync(application);
+            _mockConsentsRepo.Setup(r => r.GetByApplicationIdAsync(_applicationId, default))
+                .ReturnsAsync(Sent(_applicationId, [Answer("Fotografie", ApplicationFieldMode.Optional, false)]));
+        }
+
+        var (data, _, status) = await _service.GetPrintFormDataAsync(_applicationId, Guid.NewGuid(), isAdmin: true);
+
+        Assert.That(status, Is.EqualTo(200));
+        Assert.That(data!.ConsentsToSign, Is.Empty);
+    }
+
+    [Test]
+    public async Task GetPrintFormDataForCampAsync_AsksToSignTheConsentsOfEachApplication()
+    {
+        var (first, second) = SetupBatch();
+        var refused = Answer("Fotografie", ApplicationFieldMode.Optional, false);
+        _mockConsentsRepo.Setup(r => r.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), default)).ReturnsAsync([
+            Sent(first.Id, [refused], [refused]), Sent(second.Id, [refused with { Accepted = true }], [refused with { Accepted = true }])
+        ]);
+
+        var result = await _service.GetPrintFormDataForCampAsync(first.Camp, [first, second], false);
+
+        Assert.That(result.Select(r => r.Data.ConsentsToSign.Count), Is.EqualTo(new[] { 1, 0 }));
     }
 
     [Test]

@@ -46,6 +46,8 @@ public class PrintFormPdfData
 
     // Consents
     public List<ParentFormSection> ConsentSections { get; set; } = [];
+    /// <summary>Optional consents not given in the latest submission: the organizer's print form adds a page to sign for each. Empty in the parent's form.</summary>
+    public List<ConsentDefinition> ConsentsToSign { get; set; } = [];
     public bool DataProcessingConsent { get; set; }
     public DateTime? DataProcessingConsentAt { get; set; }
     public bool CampTermsConsent { get; set; }

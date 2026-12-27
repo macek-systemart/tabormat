@@ -205,7 +205,7 @@
                 @foreach (var item in Wizard.ConsentInfo.Definitions)
                 {
                     <div class="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-                        <dt class="text-text-muted">@item.Name (@(item.Mode == ApplicationFieldMode.Required ? "povinné" : "nepovinné"))</dt>
+                        <dt class="text-text-muted">@item.Name@(item.Mode == ApplicationFieldMode.Required ? " (povinné)" : null)</dt>
                         <dd class="font-medium text-text-primary">@(WizardState.Value.AcceptedConsents.Contains(item.Key) ? "Ano" : "Ne")</dd>
                     </div>
                 }

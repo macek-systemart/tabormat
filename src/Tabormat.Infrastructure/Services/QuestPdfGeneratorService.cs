@@ -512,25 +512,49 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
                     signCol.Item().Text($"Přihláška odeslána: {PragueTime.ToPragueTime(data.SubmittedAt.Value):dd.MM.yyyy HH:mm}");
                 }
 
-                signCol.Item().PaddingTop(30).Row(row =>
+                ComposeSignature(signCol.Item().PaddingTop(30), hasGuardian);
+            });
+
+            // A page to sign for every optional consent the parent did not give in the application
+            foreach (var consent in data.ConsentsToSign)
+            {
+                column.Item().PageBreak();
+                column.Item().Decoration(page =>
                 {
-                    row.RelativeItem().Column(col =>
+                    // Repeated on every page, so a long wording never leaves a signature on a sheet without the child and the consent.
+                    page.Before().Column(before => ComposePrintFormSection(before, consent.Name, col =>
                     {
-                        col.Item().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(40).Text("");
-                        col.Item().PaddingTop(3).Text(hasGuardian ? "Podpis zákonného zástupce" : "Podpis").FontSize(9);
-                    });
-
-                    row.ConstantItem(40);
-
-                    row.RelativeItem().Column(col =>
+                        var born = data.ChildDateOfBirth is { } dateOfBirth ? $", datum narození {dateOfBirth:dd.MM.yyyy}" : "";
+                        col.Item().Text($"Dítě: {data.ChildFirstName} {data.ChildLastName}{born}").Bold();
+                    }));
+                    page.Content().Column(col =>
                     {
-                        col.Item().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(40).Text("");
-                        col.Item().PaddingTop(3).Text("Datum").FontSize(9);
+                        col.Item().PaddingTop(10).Text(consent.Description);
+                        if (consent.Text != consent.Description)
+                            col.Item().PaddingTop(10).Text(consent.Text);
+                        ComposeSignature(col.Item().PaddingTop(30), hasGuardian);
                     });
                 });
-            });
+            }
         });
     }
+
+    private static void ComposeSignature(IContainer container, bool hasGuardian) => container.ShowEntire().Row(row =>
+    {
+        row.RelativeItem().Column(col =>
+        {
+            col.Item().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(40).Text("");
+            col.Item().PaddingTop(3).Text(hasGuardian ? "Podpis zákonného zástupce" : "Podpis").FontSize(9);
+        });
+
+        row.ConstantItem(40);
+
+        row.RelativeItem().Column(col =>
+        {
+            col.Item().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(40).Text("");
+            col.Item().PaddingTop(3).Text("Datum").FontSize(9);
+        });
+    });
 
     public byte[] GenerateTransportOverviewPdf(Tabormat.Shared.DTOs.TransportOverviewResponse data)
     {

@@ -41,7 +41,10 @@
                      data-consent-organizer-privacy="@(item.Key == ConsentKeys.PrivacyPolicy)">
                     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <h2 class="font-bold text-text-primary">@item.Name</h2>
-                        <span class="text-sm text-text-secondary">@(required ? "Povinné" : "Nepovinné")</span>
+                        @if (required)
+                        {
+                            <span class="text-sm text-text-secondary">Povinné</span>
+                        }
                     </div>
                     <Checkbox Label="@item.Description" Multiline="true" Required="required"
                               Checked="@WizardState.Value.AcceptedConsents.Contains(item.Key)"

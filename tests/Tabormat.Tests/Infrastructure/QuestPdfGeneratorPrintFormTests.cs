@@ -24,11 +24,11 @@ public class QuestPdfGeneratorPrintFormTests
         var data = FullForm();
         data.ConsentSections =
         [
-            new("Souhlasy – první podání", [new("Storno", "Ne, nepovinné, verze 1"), new("Znění", "Ukázka první verze.")]),
+            new("Souhlasy – první podání", [new("Storno", "Ne, verze 1"), new("Znění", "Ukázka první verze.")]),
             new("Souhlasy – doplnění", [new("Storno", "Ano, povinné, verze 2"), new("Znění", "Ukázka druhé verze.")]),
         ];
         var text = Text(data);
-        Assert.That(text, Does.Contain("Storno: Ne, nepovinné, verze 1").And.Contain("Ukázka první verze."));
+        Assert.That(text, Does.Contain("Storno: Ne, verze 1").And.Contain("Ukázka první verze."));
         Assert.That(text, Does.Contain("Storno: Ano, povinné, verze 2").And.Contain("Ukázka druhé verze."));
         Assert.That(text, Does.Not.Contain("Souhlas s podmínkami"));
     }
@@ -43,6 +43,41 @@ public class QuestPdfGeneratorPrintFormTests
         var text = PdfText.Of(pdf);
         Assert.That(text, Does.Contain("Vyplněná přihláška").And.Contain("Aktuálně uložené údaje").And.Contain(data.CampName));
         Assert.That(text, Does.Contain("Jan Novák").And.Contain("Vlak, 08:15").And.Contain("01.05.2026 10:32").And.Not.Contain("Podpis"));
+    }
+
+    [Test]
+    public void EveryConsentToSign_HasItsOwnLastPageWithTheChildTheWordingAndASignature()
+    {
+        var data = FullForm();
+        var pages = PdfText.Pages(_service.GeneratePrintFormPdf(data)).Count;
+        data.ConsentsToSign =
+        [
+            new("a", ApplicationFieldMode.Optional, "Fotografie", "Ukázkový souhlas s focením.", "Ukázkový souhlas s focením.", 1),
+            new("b", ApplicationFieldMode.Optional, "Koupání", "Ukázkový souhlas s koupáním.", "Ukázkové celé znění o koupání.", 1),
+        ];
+
+        var signed = PdfText.Pages(_service.GeneratePrintFormPdf(data)).Skip(pages).ToList();
+
+        Assert.That(signed, Has.Count.EqualTo(2));
+        Assert.That(signed, Has.All.Contains("Letní tábor Sluníčko 2026").And.All.Contains("Dítě: Jan Novák, datum narození 15.06.2015")
+            .And.All.Contains("Podpis zákonného zástupce Datum"));
+        Assert.That(signed[0], Does.Contain("Fotografie Dítě:").And.Contain("Ukázkový souhlas s focením. Podpis"), "the same wording is printed once");
+        Assert.That(signed[1], Does.Contain("Ukázkový souhlas s koupáním. Ukázkové celé znění o koupání."));
+    }
+
+    [Test]
+    public void ConsentToSign_WithTheLongestWording_KeepsTheChildAndTheConsentOnThePageWithTheSignature()
+    {
+        var data = FullForm();
+        var pages = PdfText.Pages(_service.GeneratePrintFormPdf(data)).Count;
+        var text = string.Concat(Enumerable.Repeat("Ukázkové dlouhé znění souhlasu. ", 320))[..10_000];
+        data.ConsentsToSign = [new("a", ApplicationFieldMode.Optional, "Fotografie", "Ukázkový popisek.", text, 1)];
+
+        var signed = PdfText.Pages(_service.GeneratePrintFormPdf(data)).Skip(pages).ToList();
+
+        Assert.That(signed, Has.Count.GreaterThan(1));
+        Assert.That(signed, Has.All.Contains("Fotografie Dítě: Jan Novák"));
+        Assert.That(signed[^1], Does.Contain("Podpis zákonného zástupce Datum"));
     }
 
     private static PrintFormPdfData FullForm() => new()

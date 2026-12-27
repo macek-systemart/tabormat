@@ -185,7 +185,7 @@ public class ParticipantExportService : IParticipantExportService
                 if (!byApplication.TryGetValue(application.Id, out var row) || ConsentHistory.Submissions(row, application).LastOrDefault() is not { } last)
                     continue;
                 submittedConsents[application.Id] = last.Answers.Count == 0 ? (last.IsLegacy ? "Nedochováno" : "Bez souhlasů")
-                    : string.Join(" | ", last.Answers.Select(a => $"{a.Definition.Name}: {ConsentHistory.Result(a, last.IsLegacy)}"));
+                    : string.Join(" | ", last.Answers.Select(a => $"{a.Definition.Name}: {ConsentHistory.Result(a, last.IsLegacy, markOptional: true)}"));
             }
         }
         return (new ExportData(camp.StartDate, isAdmin || BirthNumberPolicy.IsVisibleToOrganizer(camp), camp.FieldModes(),
