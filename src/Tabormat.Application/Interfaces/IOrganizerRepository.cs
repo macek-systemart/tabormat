@@ -18,6 +18,7 @@ public interface IOrganizerRepository
     /// instance is not set up. An instance has one organization; where several organizers are allowed (tests, development) the oldest one is it.
     /// </summary>
     Task<Organizer?> GetInstanceOrganizerAsync(CancellationToken cancellationToken = default);
+    Task<OrganizerPrivacyPolicy?> GetRegistrationPolicyAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The one organizer of the instance, for the brand of the instance (<c>IBrandingService</c>); null when there is none or

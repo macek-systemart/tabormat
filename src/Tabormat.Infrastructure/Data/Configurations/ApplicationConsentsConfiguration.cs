@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Tabormat.Domain.Entities;
 using Tabormat.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,10 @@ public class ApplicationConsentsConfiguration : IEntityTypeConfiguration<Applica
         builder.ToTable("ApplicationConsents");
 
         builder.HasKey(c => c.Id);
+
+        builder.Property(c => c.Evidence).HasColumnType("jsonb").HasConversion(
+            evidence => JsonSerializer.Serialize(evidence, JsonSerializerOptions.Default),
+            json => JsonSerializer.Deserialize<ConsentEvidence>(json, JsonSerializerOptions.Default));
 
         builder.Property(c => c.DataProcessingConsent)
             .IsRequired();

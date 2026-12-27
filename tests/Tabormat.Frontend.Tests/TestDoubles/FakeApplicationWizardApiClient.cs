@@ -175,7 +175,7 @@ public sealed class FakeApplicationWizardApiClient : FakeEmailVerificationApiCli
     public Exception? MeException { get; set; }
 
     /// <summary>The organizer's policy of the camp (consents step); null answers 404 like a camp whose organizer has none.</summary>
-    public CampPrivacyInfoResponse? CampPrivacyResult { get; set; }
+    public CampPrivacyInfoResponse? CampPrivacyResult { get; set; } = ConsentInfo(Processing);
     /// <summary>The load of the organizer's policy and consent texts fails otherwise than with 404.</summary>
     public Exception? CampPrivacyException { get; set; }
     public Guid? LastPrivacyCampId { get; private set; }

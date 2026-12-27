@@ -134,17 +134,26 @@ public static class CampFlow
         await EnsureAsync(response, HttpStatusCode.OK, "guardians");
     }
 
-    public static async Task PutConsentsAsync(this ApiSession parent, Guid applicationId, bool campTerms = true)
+    public static async Task<UpsertConsentsRequest> ConsentRequestAsync(this HttpClient client, Guid campId, bool campTerms = true)
     {
-        var response = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/consents", new UpsertConsentsRequest
+        var info = (await client.GetFromJsonAsync<CampPrivacyInfoResponse>($"/api/camps/{campId}/privacy-policy"))!;
+        return new UpsertConsentsRequest
         {
-            DataProcessingConsent = true,
-            CampTermsConsent = campTerms,
-            OrganizerPrivacyPolicyConsent = true,
-            OrganizerPrivacyPolicyVersion = 1,
-            DataProcessingVersion = 1,
-            PrivacyPolicyConsentTextVersion = 1,
-        });
+            ConsentFingerprint = info.ConsentFingerprint,
+            DataProcessingConsent = info.Definitions.Any(d => d.Key == ConsentKeys.DataProcessing),
+            CampTermsConsent = campTerms && info.Definitions.Any(d => d.Key == ConsentKeys.Terms),
+            OrganizerPrivacyPolicyConsent = info.Definitions.Any(d => d.Key == ConsentKeys.PrivacyPolicy),
+            OrganizerPrivacyPolicyVersion = info.OrganizerPrivacyPolicyVersion,
+            DataProcessingVersion = info.DataProcessingVersion,
+            PrivacyPolicyConsentTextVersion = info.PrivacyPolicyConsentTextVersion,
+            CustomAnswers = info.Definitions.Where(d => Guid.TryParse(d.Key, out _)).ToDictionary(d => d.Key, _ => true),
+        };
+    }
+
+    public static async Task PutConsentsAsync(this ApiSession parent, Guid applicationId, bool campTerms = true, Guid? campId = null)
+    {
+        campId ??= (await parent.Client.GetFromJsonAsync<ApplicationDetailResponse>($"/api/applications/{applicationId}"))!.Camp.Id;
+        var response = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/consents", await parent.Client.ConsentRequestAsync(campId.Value, campTerms));
         await EnsureAsync(response, HttpStatusCode.OK, "consents");
     }
 
@@ -154,7 +163,7 @@ public static class CampFlow
         var applicationId = await parent.CreateDraftAsync(campId);
         await parent.PutChildAsync(applicationId, childFirstName);
         await parent.PutGuardianAsync(applicationId);
-        await parent.PutConsentsAsync(applicationId);
+        await parent.PutConsentsAsync(applicationId, campId: campId);
         return applicationId;
     }
 
@@ -186,6 +195,20 @@ public static class CampFlow
     {
         using var scope = factory.Services.CreateScope();
         return await action(scope.ServiceProvider.GetRequiredService<TabormatDbContext>());
+    }
+
+    public static async Task<bool> IsBlockingRequestAsync(this TabormatDbContext db, Task pending)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline && !pending.IsCompleted)
+        {
+            var blocked = await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS "Value"
+                """).SingleAsync();
+            if (blocked) return true;
+            await Task.Delay(50);
+        }
+        return false;
     }
 
     public static async Task<string?> ErrorAsync(this HttpResponseMessage response)

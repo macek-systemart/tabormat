@@ -7,7 +7,7 @@ namespace Tabormat.Frontend.Components.Parent.ApplicationWizard;
 /// <see cref="Review"/>); a camp that asks for no guardian, or has no custom fields, required documents or transport, skips those
 /// steps, so the stepper of <see cref="WizardLayout"/> shows fewer of them and counts them by a visual index.
 /// </summary>
-public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocuments, bool hasTransport = false, bool hasGuardians = true)
+public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocuments, bool hasTransport = false, bool hasGuardians = true, bool hasConsents = true, bool noteOnly = false)
 {
     // Logical step indices (fixed, used in Fluxor state)
     public const int ChildInfo = 0;
@@ -23,7 +23,8 @@ public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocumen
     private static readonly WizardLayout.WizardStep StepChild = new("face", "Dítě", "Údaje o dítěti");
     private static readonly WizardLayout.WizardStep StepGuardians = new("groups", "Zákonní zástupci", "Kontakty a vztahy");
     private static readonly WizardLayout.WizardStep StepCustomFields = new("tune", "Doplňující údaje", "Informace od pořadatele");
-    private static readonly WizardLayout.WizardStep StepConsents = new("verified", "Souhlasy", "Povinná potvrzení");
+    private static readonly WizardLayout.WizardStep StepConsents = new("verified", "Souhlasy", "Potvrzení a poznámka");
+    private static readonly WizardLayout.WizardStep StepNote = new("notes", "Poznámka rodiče", "Vzkaz pořadateli");
     private static readonly WizardLayout.WizardStep StepDocuments = new("description", "Dokumenty", "Nahrání souborů");
     private static readonly WizardLayout.WizardStep StepLogistics = new("directions_bus", "Doprava a předání", "Doprava, vyzvednutí dítěte");
     private static readonly WizardLayout.WizardStep StepReview = new("fact_check", "Kontrola", "Souhrn a odeslání");
@@ -39,7 +40,8 @@ public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocumen
                 steps.Add(StepGuardians);
             if (hasCustomFields)
                 steps.Add(StepCustomFields);
-            steps.Add(StepConsents);
+            if (hasConsents)
+                steps.Add(noteOnly ? StepNote : StepConsents);
             if (hasDocuments)
                 steps.Add(StepDocuments);
             if (hasTransport)
@@ -64,6 +66,7 @@ public sealed class ApplicationWizardSteps(bool hasCustomFields, bool hasDocumen
     public bool IsSkipped(int step) =>
         (step == Guardians && !hasGuardians) ||
         (step == CustomFields && !hasCustomFields) ||
+        (step == Consents && !hasConsents) ||
         (step == Documents && !hasDocuments) ||
         (step == Logistics && !hasTransport);
 

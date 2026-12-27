@@ -52,20 +52,27 @@ public static class ApplicationWizardRequests
 
     private static string? TextOrNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    /// <param name="camp">A camp without terms gets <c>CampTermsConsent = false</c> whatever the state holds.</param>
-    public static UpsertConsentsRequest Consents(ApplicationWizardState state, CampDetailResponse? camp)
-        => new()
+    // The fingerprint and every answer come from the same set of definitions the parent saw.
+    public static UpsertConsentsRequest Consents(ApplicationWizardState state, CampDetailResponse? camp, CampPrivacyInfoResponse info)
+    {
+        var processing = info.Definitions.FirstOrDefault(d => d.Key == ConsentKeys.DataProcessing);
+        var policy = info.Definitions.FirstOrDefault(d => d.Key == ConsentKeys.PrivacyPolicy);
+        return new()
         {
-            DataProcessingConsent = state.DataProcessingConsent,
-            CampTermsConsent = ApplicationWizardValidator.ShowsCampTermsConsent(camp) ? state.CampTermsConsent : false,
-            OrganizerPrivacyPolicyConsent = state.OrganizerPrivacyPolicyConsent,
-            OrganizerPrivacyPolicyVersion = state.OrganizerPrivacyPolicyVersion,
-            DataProcessingVersion = state.DataProcessingVersion,
-            PrivacyPolicyConsentTextVersion = state.PrivacyPolicyConsentTextVersion,
+            ConsentFingerprint = info.ConsentFingerprint,
+            DataProcessingConsent = processing is not null && state.AcceptedConsents.Contains(processing.Key),
+            DataProcessingVersion = processing?.Version ?? 0,
+            OrganizerPrivacyPolicyConsent = policy is not null && state.AcceptedConsents.Contains(policy.Key),
+            OrganizerPrivacyPolicyVersion = policy?.PolicyVersion ?? 0,
+            PrivacyPolicyConsentTextVersion = policy?.Version ?? 0,
+            CampTermsConsent = info.Definitions.Any(d => d.Key == ConsentKeys.Terms) && state.AcceptedConsents.Contains(ConsentKeys.Terms),
+            CustomAnswers = info.Definitions.Where(d => Guid.TryParse(d.Key, out _))
+                .ToDictionary(d => d.Key, d => state.AcceptedConsents.Contains(d.Key)),
             ParentNote = ApplicationFieldModes.FromResponse(camp?.FieldSettings).IsHidden(ApplicationFieldCatalog.ParentNote)
                 ? null
                 : TextOrNull(state.ParentNote)
         };
+    }
 
     /// <summary>
     /// The answers of the camp's fields; a File field is uploaded on its own and is not part of it. An answer the parent took back goes as null: the server may hold the one from the draft,

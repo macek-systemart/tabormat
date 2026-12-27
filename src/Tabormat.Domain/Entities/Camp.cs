@@ -1,4 +1,5 @@
 using Tabormat.Shared;
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Domain.Entities;
@@ -55,6 +56,11 @@ public class Camp
     /// set none. Read it through <see cref="ApplicationFieldModes.Resolve"/>, write it through <see cref="ApplicationFieldModes.Apply"/>.
     /// </summary>
     public Dictionary<string, string>? FieldSettings { get; set; }
+
+    /// <summary>Null keeps the original built-ins and TermsEnabled semantics. Replace as a whole.</summary>
+    public CampConsentSettings? ConsentSettings { get; set; }
+
+    public int TermsVersion { get; set; } = 1;
 
     public bool TermsEnabled { get; set; } = false;
 

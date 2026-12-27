@@ -52,6 +52,9 @@ public class ExternalSignInRequest
     /// <summary>The account the sign-in signs in to, decided by the callback.</summary>
     public Guid? ResultUserId { get; set; }
 
+    /// <summary>Verified by Google but not yet registered. Only the original tab can confirm the notice and create or replace the account.</summary>
+    public string? PendingRegistrationEmail { get; set; }
+
     /// <summary>
     /// The Google account (its subject) the callback proved: a linking links it when the ticket is redeemed, a sign-in is redeemed only while the account is
     /// still linked to it (an unlink in the two minutes ends the sign-in).

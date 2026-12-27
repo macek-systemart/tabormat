@@ -153,6 +153,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         Guid? confirmedChildProfileId,
         CancellationToken cancellationToken = default)
     {
+        await _consentsRepository.LockForParentAsync(applicationId, parent.UserId, cancellationToken);
         var application = await _applicationRepository.GetByIdWithCampAndOrganizerAsync(applicationId, cancellationToken);
         if (application is null)
         {
@@ -190,20 +191,14 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
             if (profile.IsDenied) return (null, profile.Error, profile.StatusCode);
         }
 
-        // Validate all required consents
         var consents = await _consentsRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
-        if (consents == null || !HasRequiredConsents(consents, camp))
-        {
-            return (null, "Pro odeslání přihlášky musíte udělit všechny požadované souhlasy.", 400);
-        }
-
-        // The consents must cover the organizer's privacy policy and consent texts as they stand now (gdpr-email#8).
-        var currentPolicy = await _privacyPolicyRepository.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
-        var currentTexts = await _consentTextsRepository.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
-        if (ConsentsService.CurrentWordingError(consents, currentPolicy, currentTexts) is { } wordingError)
-        {
-            return (null, wordingError, 400);
-        }
+        var policy = await _privacyPolicyRepository.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
+        var texts = await _consentTextsRepository.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
+        var definitions = await CampConsents.DefinitionsAsync(camp, policy, texts, _consentTextsRepository, cancellationToken);
+        if (policy is null) return (null, ConsentsService.OrganizerPolicyMissingError, 400);
+        if (definitions is null) return (null, ConsentsService.ConsentTextsMissingError, 400);
+        if (CampConsents.SubmissionError(camp, consents, definitions, policy, texts) is { } consentError)
+            return (null, consentError, 400);
 
         var completenessError = await _submissionValidator.ValidateAsync(application, cancellationToken);
         if (completenessError is not null)
@@ -212,12 +207,25 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+        async Task RecordSubmissionAsync()
+        {
+            // A skipped, empty step still needs a submitted snapshot: later settings must not change approval.
+            if (consents is null)
+            {
+                consents = new ApplicationConsents { Id = Guid.NewGuid(), ApplicationId = applicationId, CreatedAt = now };
+                await _consentsRepository.AddAsync(consents, cancellationToken);
+            }
+            var previous = await ConsentHistory.SubmissionsAsync(consents, application, _privacyPolicyRepository, cancellationToken);
+            ConsentHistory.Submit(consents, previous, definitions, parent.UserId, now);
+        }
+
         var waitlisted = false;
         if (application.SubmittedAt is not null)
         {
             // Doplněná přihláška (PendingCompletion) se vrací pořadateli ke zpracování; místo v kapacitě už drží.
             // SubmittedAt zůstává první odeslání; zpráva k doplnění zůstává, aby pořadatel viděl, co žádal (B-100).
             application.Status = ApplicationStatus.New;
+            await RecordSubmissionAsync();
             application.ResubmittedAt = now;
             application.UpdatedAt = now;
             await _applicationRepository.SaveChangesAsync(cancellationToken);
@@ -247,6 +255,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
                 now = _timeProvider.GetUtcNow().UtcDateTime;
                 application.Status = waitlisted ? ApplicationStatus.Waitlisted : ApplicationStatus.New;
                 application.DraftProfileId = null;
+                await RecordSubmissionAsync();
                 application.SubmittedAt = now;
                 application.UpdatedAt = now;
                 await _applicationRepository.SaveChangesAsync(cancellationToken);
@@ -318,18 +327,6 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
         };
 
         return (response, null, 200);
-    }
-
-    /// <summary>
-    /// Povinné souhlasy k odeslání: zpracování údajů a zásady pořadatele; souhlas s podmínkami tábora jen
-    /// když tábor podmínky má (stejné pravidlo jako průvodce přihláškou).
-    /// </summary>
-    internal static bool HasRequiredConsents(ApplicationConsents consents, Camp? camp)
-    {
-        var campHasTerms = camp is not null && camp.TermsEnabled && !string.IsNullOrWhiteSpace(camp.TermsText);
-        return consents.DataProcessingConsent
-               && (!campHasTerms || consents.CampTermsConsent)
-               && consents.OrganizerPrivacyPolicyConsent;
     }
 
     private const string WaitlistedTemplateCode = "application_waitlisted";
@@ -450,10 +447,17 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
     };
     private const string MissingConsentsApprovalError = "Přihlášku nelze schválit: rodič neudělil všechny povinné souhlasy.";
 
-    private async Task<bool> HasValidConsentsAsync(Guid applicationId, Camp? camp, CancellationToken cancellationToken)
+    private async Task<bool> HasValidConsentsAsync(Guid applicationId, CancellationToken cancellationToken)
     {
         var consents = await _consentsRepository.GetByApplicationIdAsync(applicationId, cancellationToken);
-        return consents is not null && HasRequiredConsents(consents, camp);
+        if (consents?.Evidence?.Submissions.LastOrDefault() is { } submitted)
+        {
+            if (!submitted.IsLegacy) return CampConsents.Satisfied(submitted.Answers);
+            return submitted.Answers.Exists(a => a.Definition.Key == ConsentKeys.DataProcessing && a.Accepted)
+                && submitted.Answers.Exists(a => a.Definition.Key == ConsentKeys.PrivacyPolicy && a.Accepted);
+        }
+        // No historical terms mode was stored. Never derive new duties from the event as it looks today.
+        return consents is { Evidence: null, DataProcessingConsent: true, OrganizerPrivacyPolicyConsent: true };
     }
 
     // D-023: the business change and the e-mails it queues in the outbox (same DbContext) are committed in one
@@ -518,9 +522,9 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
             return (null, InvalidTransitionError(application.Status, newStatus), 400);
         }
 
-        // Souhlasy mohl rodič mezitím odvolat (PUT consents ve stavu PendingCompletion) — schválit jde jen platnou přihlášku
+        // Approval checks the last submission, never the current editor or a later change of the event.
         if (newStatus == ApplicationStatus.Approved &&
-            !await HasValidConsentsAsync(application.Id, application.Camp, cancellationToken))
+            !await HasValidConsentsAsync(application.Id, cancellationToken))
         {
             return (null, MissingConsentsApprovalError, 400);
         }
@@ -881,7 +885,7 @@ public class ApplicationLifecycleService : IApplicationLifecycleService
                     itemError = InvalidTransitionError(application.Status, newStatus);
                 }
                 else if (newStatus == ApplicationStatus.Approved &&
-                         !await HasValidConsentsAsync(application.Id, camp, cancellationToken))
+                         !await HasValidConsentsAsync(application.Id, cancellationToken))
                 {
                     itemError = MissingConsentsApprovalError;
                 }

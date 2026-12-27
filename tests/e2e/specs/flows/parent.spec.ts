@@ -90,14 +90,15 @@ test.describe('přihláška dítěte', () => {
     // Krok 4: souhlasy (bez souhlasu se zpracováním nejde pokračovat — „Další“ řekne, co chybí, a fokus skočí na
     // první nezaškrtnutý souhlas), podmínky tábora v modálu. Popisky souhlasů jsou vlastní texty pořadatele.
     await next(page);
-    await expect(page.locator('#consent-error-processing')).toHaveText('Pro pokračování potvrďte tento souhlas');
+    await expect(page.locator('#consent-error-dataProcessing')).toHaveText('Pro pokračování potvrďte tento souhlas');
     await expect(page.locator('[data-consent-processing] input[type=checkbox]')).toBeFocused();
     await expect(page.getByLabel(api.E2E_LEGAL.dataProcessing)).toBeVisible();
     await expect(page.getByLabel(api.E2E_LEGAL.privacyPolicyConsent)).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Souhlasy' })).toBeVisible();
     await page.locator('[data-show-terms]').click();
-    const terms = page.getByRole('dialog', { name: 'Podmínky tábora' });
-    await expect(terms.locator('[data-terms-modal-content]')).toContainText('kartičku pojišťovny');
+    const terms = page.getByRole('dialog', { name: 'Celé znění souhlasu' });
+    await expect(terms.locator('[data-consent-document]')).toHaveAttribute('tabindex', '0');
+    await expect(terms.locator('[data-consent-full-text]')).toContainText('kartičku pojišťovny');
     await terms.getByRole('button', { name: 'Zavřít' }).last().click();
     await checkAllConsents(page);
     await page.locator('[data-parent-note]').getByLabel(/^Poznámka rodiče/).fill('Tomáš je poprvé na táboře.');

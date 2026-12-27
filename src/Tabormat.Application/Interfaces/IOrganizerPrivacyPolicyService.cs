@@ -12,6 +12,9 @@ public interface IOrganizerPrivacyPolicyService
         Guid organizerId, Guid userId, bool isAdmin, UpdateOrganizerPrivacyPolicyRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<(OrganizerPrivacyPolicyResponse? Response, string? Error, int StatusCode)> UpdateRegistrationNoticeAsync(
+        Guid organizerId, Guid userId, bool isAdmin, UpdateRegistrationNoticeRequest request, CancellationToken cancellationToken = default);
+
     Task<(CampPrivacyInfoResponse? Response, string? Error, int StatusCode)> GetCampPrivacyInfoAsync(
         Guid campId, CancellationToken cancellationToken = default);
 

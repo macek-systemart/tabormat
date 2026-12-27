@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject ITabormatApiClient ApiClient
+@inject IFileDownloadService Downloads
+@inject IJSRuntime JS
+@inject TimeProvider Clock
+
+<section class="rounded-xl bg-bg-card border border-border shadow-sm text-text-primary" aria-labelledby="conversation-title" data-conversation>
+    <header class="flex flex-wrap gap-3 justify-between items-center px-4 py-3 sm:px-6 border-b border-border">
+        <div class="flex flex-wrap gap-2 items-center">
+            <h2 id="conversation-title" class="font-bold text-base">@(Organizer ? "Zprávy s rodičem" : "Zprávy s pořadatelem")</h2>
+            @if (_thread?.Status is { } status && (_thread.CanSend || status == ConversationStatus.Resolved))
+            {
+                <span class="sr-only">Stav konverzace:</span>
+                <ConversationState Status="status" ForParent="@(!Organizer)" />
+            }
+        </div>
+        @if (Organizer && _thread is { CanSend: true, Status: not null and not ConversationStatus.Resolved, HasNewer: false })
+        {
+            <button type="button" class="@SecondaryButton" disabled="@(_resolving || _newBelow)" @onclick="ResolveAsync" data-conversation-resolve>
+                <Icon Name="done_all" Class="text-[18px]" /> Označit jako vyřízené
+            </button>
+        }
+    </header>
+
+    @if (_error is not null)
+    {
+        <ErrorState Message="@_error" IsNetworkError="_networkError" OnRetry="RetryAsync" />
+    }
+    @if (_thread is not null)
+    {
+        @if (_actionError is not null)
+        {
+            <p class="px-4 py-3 text-sm text-status-error-text bg-status-error-bg" role="alert">@_actionError</p>
+        }
+        @if (_readFailed)
+        {
+            <p class="px-4 py-3 text-sm text-status-warning-text bg-status-warning-bg" role="status">Přečtení se nepodařilo uložit. Zkusíme to znovu.</p>
+        }
+        <div @ref="_history" class="max-h-[min(50dvh,32rem)] overflow-y-auto space-y-3 p-4 sm:px-6 bg-bg-page"
+             tabindex="0" role="log" aria-label="Historie zpráv" aria-relevant="additions" data-conversation-history>
+            @if (_hasOlder)
+            {
+                <div class="text-center">
+                    <button type="button" class="@SecondaryButton" disabled="@_loadingOlder" @onclick="LoadOlderAsync" data-conversation-older>Načíst starší zprávy</button>
+                </div>
+            }
+            @if (_messages.Count == 0)
+            {
+                <p class="text-center text-sm text-text-secondary py-4">Zatím tu nejsou žádné zprávy.@(_thread.CanSend ? " Napište první zprávu nebo přiložte soubor." : null)</p>
+            }
+            @foreach (var message in _messages)
+            {
+                var outgoing = message.FromOrganizer == Organizer;
+                if (message.Sequence == _firstUnread)
+                {
+                    <div class="flex items-center gap-3 text-xs text-primary-strong font-bold" data-conversation-new>
+                        <span class="h-px flex-1 bg-primary-strong/40"></span>Nové zprávy<span class="h-px flex-1 bg-primary-strong/40"></span>
+                    </div>
+                }
+                <article @key="message.Id" class="w-fit max-w-[92%] sm:max-w-[min(80%,70ch)] rounded-2xl px-4 py-3 text-sm [overflow-wrap:anywhere] @(outgoing ? "ml-auto rounded-br-sm bg-primary/10" : "mr-auto rounded-bl-sm bg-bg-card border border-border")"
+                         data-conversation-message data-sequence="@message.Sequence">
+                    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-text-secondary">
+                        <span class="font-bold text-text-primary">@(message.IsMine ? "Vy" : message.FromOrganizer ? "Pořadatel" : "Rodič")</span>
+                        <span class="tabular-nums">@PragueTime.FormatDateTime(message.CreatedAt)</span>
+                    </header>
+                    @if (message.Body is { Length: > 0 })
+                    {
+                        <p class="mt-1 whitespace-pre-wrap leading-relaxed" dir="auto">@message.Body</p>
+                    }
+                    @foreach (var file in message.Attachments)
+                    {
+                        <button type="button" class="mt-1 flex max-w-full items-center gap-2 min-h-11 rounded-lg text-left text-text-primary font-semibold underline underline-offset-2 hover:decoration-2 disabled:opacity-50"
+                                disabled="@(_downloading.HasValue)" @onclick="() => DownloadAsync(message.Id, file)" data-conversation-download>
+                            <Icon Name="download" Class="text-[18px]" />
+                            <span class="min-w-0"><span class="sr-only">Stáhnout </span>@file.FileName <span class="text-xs font-normal text-text-secondary">(@FileSize.Format(file.Size))</span></span>
+                        </button>
+                    }
+                </article>
+            }
+        </div>
+        @if (_thread.HasNewer)
+        {
+            <div class="py-2 text-center"><button class="@SecondaryButton" type="button" @onclick="RetryAsync">Načíst další zprávy</button></div>
+        }
+        else if (_newBelow)
+        {
+            <div class="py-2 text-center"><button class="@SecondaryButton" type="button" @onclick="ShowLatest">Přejít na nové zprávy</button></div>
+        }
+        @if (_thread.CanSend)
+        {
+            <ConversationComposer ApplicationId="ApplicationId" Draft="@(Organizer && Owner ? _thread.Draft : null)"
+                                  LastSequence="_thread.LastSequence" HasNewer="_thread.HasNewer" OnSent="AfterSendAsync" OnConflict="RetryAsync" />
+        }
+        else
+        {
+            <p class="p-4 sm:px-6 text-sm text-text-secondary border-t border-border" data-conversation-readonly>
+                U zamítnuté nebo zrušené přihlášky jsou zprávy jen ke čtení.
+            </p>
+        }
+    }
+    else if (_error is null)
+    {
+        <div class="p-4"><LoadingSkeleton Type="LoadingSkeleton.SkeletonType.Card" /></div>
+    }
+</section>

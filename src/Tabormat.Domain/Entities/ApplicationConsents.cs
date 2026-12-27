@@ -1,10 +1,17 @@
+using Tabormat.Shared.DTOs;
+
 namespace Tabormat.Domain.Entities;
+
+/// <summary>Replaced as a whole on edit. Only a submission appends to the immutable history.</summary>
+public sealed record ConsentEvidence(List<ConsentAnswer> Answers, List<ConsentSubmission> Submissions);
 
 public class ApplicationConsents
 {
     public Guid Id { get; set; }
 
     public Guid ApplicationId { get; set; }
+
+    public ConsentEvidence? Evidence { get; set; }
 
     public bool DataProcessingConsent { get; set; }
 

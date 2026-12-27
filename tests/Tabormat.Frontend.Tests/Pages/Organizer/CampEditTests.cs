@@ -1203,7 +1203,7 @@ public class CampEditTests
         Assert.That(cut.FindAll("[role='dialog']"), Is.Empty);
     }
 
-    private sealed class NoCustomFieldsApi : FakeTabormatApiClientBase
+    private sealed class NoCustomFieldsApi : FakeCampConsentsApi
     {
         public int Uploads { get; private set; }
         public string? Refusal { get; set; }

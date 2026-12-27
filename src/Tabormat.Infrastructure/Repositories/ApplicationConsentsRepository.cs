@@ -14,6 +14,21 @@ public class ApplicationConsentsRepository : IApplicationConsentsRepository
         _context = context;
     }
 
+    public async Task LockForParentAsync(Guid applicationId, Guid parentId, CancellationToken cancellationToken)
+    {
+        // Camp first (same order as capacity updates). The subsequent queries run after any competing writer committed.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT 1 FROM "Camps" c JOIN "Applications" a ON a."CampId" = c."Id"
+              WHERE a."Id" = {applicationId} AND a."ParentId" = {parentId} FOR UPDATE OF c, a;
+            SELECT 1 FROM "OrganizerPrivacyPolicies" p JOIN "Camps" c ON p."OrganizerId" = c."OrganizerId"
+              JOIN "Applications" a ON a."CampId" = c."Id"
+              WHERE a."Id" = {applicationId} AND a."ParentId" = {parentId} FOR SHARE OF p;
+            SELECT 1 FROM "OrganizerConsentTexts" t JOIN "Camps" c ON t."OrganizerId" = c."OrganizerId"
+              JOIN "Applications" a ON a."CampId" = c."Id"
+              WHERE a."Id" = {applicationId} AND a."ParentId" = {parentId} FOR SHARE OF t;
+            """, cancellationToken);
+    }
+
     public async Task<ApplicationConsents?> GetByApplicationIdAsync(Guid applicationId, CancellationToken cancellationToken = default)
     {
         return await _context.ApplicationConsents

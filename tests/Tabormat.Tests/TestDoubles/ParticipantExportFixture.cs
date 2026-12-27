@@ -22,6 +22,7 @@ public sealed class ParticipantExportFixture
     public Mock<IHealthInsuranceCompanyRepository> HealthInsuranceCompanyRepository { get; } = new();
     public Mock<IApplicationPrintFormService> PrintFormService { get; } = new();
     public Mock<IPdfGeneratorService> PdfGenerator { get; } = new();
+    public Mock<IApplicationConsentsRepository> ConsentsRepository { get; } = new();
     public Mock<ILogisticsRepository> LogisticsRepository { get; } = new();
     public ParticipantExportService Service { get; }
 
@@ -37,6 +38,7 @@ public sealed class ParticipantExportFixture
         HealthInsuranceCompanyRepository.Setup(x => x.GetAllAsync(true, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<HealthInsuranceCompany>());
 
+        ConsentsRepository.Setup(x => x.GetByApplicationIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         ApplicationFixtureDefaults.NoInvoices(InvoiceRepository);
         ApplicationFixtureDefaults.NoTransport(LogisticsRepository);
         ApplicationFixtureDefaults.BatchChildInfosFromSingle(ChildInfoRepository);
@@ -65,6 +67,7 @@ public sealed class ParticipantExportFixture
             HealthInsuranceCompanyRepository.Object,
             PrintFormService.Object,
             PdfGenerator.Object,
-            LogisticsRepository.Object);
+            LogisticsRepository.Object,
+            ConsentsRepository.Object);
     }
 }

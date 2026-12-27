@@ -31,6 +31,12 @@ public class User
     /// </summary>
     public DateTime? EmailVerifiedAt { get; set; }
 
+    public string? RegistrationNotice { get; set; }
+    public int? RegistrationNoticeVersion { get; set; }
+    public int? RegistrationPolicyVersion { get; set; }
+    public Guid? RegistrationOrganizerId { get; set; }
+    public DateTime? RegistrationConfirmedAt { get; set; }
+
     /// <summary>Kdy byl účet smazán (anonymizován); null = aktivní účet.</summary>
     public DateTime? DeletedAt { get; set; }
 

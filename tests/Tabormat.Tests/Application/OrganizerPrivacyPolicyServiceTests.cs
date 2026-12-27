@@ -365,7 +365,7 @@ public class OrganizerPrivacyPolicyServiceTests
     // The wizard shows the organizer's own consent texts with their versions; incomplete texts are as good as none.
     [TestCase(true)]
     [TestCase(false)]
-    public async Task GetCampPrivacyInfoAsync_ReturnsTheConsentTextsOnlyWhenAllAreFilledIn(bool complete)
+    public async Task GetCampPrivacyInfoAsync_ReturnsTheConsentTextsOnlyWhenActiveTextsAreFilledIn(bool complete)
     {
         var campId = Guid.NewGuid();
         _campRepositoryMock.Setup(x => x.GetByIdWithOrganizerAsync(campId, It.IsAny<CancellationToken>())).ReturnsAsync(new Camp
@@ -379,8 +379,8 @@ public class OrganizerPrivacyPolicyServiceTests
         {
             OrganizerId = _organizerId,
             DataProcessingText = "Ukázkový souhlas se zpracováním.", DataProcessingVersion = 2,
-            PrivacyPolicyConsentText = "Ukázkové potvrzení zásad.", PrivacyPolicyConsentVersion = 3,
-            SelfDepartureText = complete ? "Ukázkový samostatný odjezd." : "", SelfDepartureVersion = complete ? 1 : 0,
+            PrivacyPolicyConsentText = complete ? "Ukázkové potvrzení zásad." : "", PrivacyPolicyConsentVersion = complete ? 3 : 0,
+            SelfDepartureText = "", SelfDepartureVersion = 0,
         });
 
         var (response, error, _) = await _service.GetCampPrivacyInfoAsync(campId);
@@ -388,7 +388,9 @@ public class OrganizerPrivacyPolicyServiceTests
         Assert.That(error, Is.Null);
         Assert.Multiple(() =>
         {
-            Assert.That(response!.DataProcessingText, Is.EqualTo(complete ? "Ukázkový souhlas se zpracováním." : null));
+            Assert.That(response!.ConsentFingerprint is not null, Is.EqualTo(complete));
+            Assert.That(response.Definitions.Count, Is.EqualTo(complete ? 2 : 0));
+            Assert.That(response.DataProcessingText, Is.EqualTo(complete ? "Ukázkový souhlas se zpracováním." : null));
             Assert.That(response.DataProcessingVersion, Is.EqualTo(complete ? 2 : 0));
             Assert.That(response.PrivacyPolicyConsentText, Is.EqualTo(complete ? "Ukázkové potvrzení zásad." : null));
             Assert.That(response.PrivacyPolicyConsentTextVersion, Is.EqualTo(complete ? 3 : 0));

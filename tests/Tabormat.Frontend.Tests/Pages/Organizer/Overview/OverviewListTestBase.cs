@@ -60,6 +60,16 @@ public abstract class OverviewListTestBase
 
     public sealed class OverviewApiClient : FakeTabormatApiClientBase
     {
+        public List<(Guid Organizer, Guid? Camp, ConversationStatus? Status, bool? Unread, int? Page)> ConversationRequests { get; } = [];
+        public List<ConversationQueueItemResponse> Conversations { get; set; } = [];
+
+        public override Task<ConversationQueueResponse> ListApplicationConversationsAsync(Guid organizerId, Guid? campId = null,
+            ConversationStatus? status = null, bool? unreadOnly = null, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default)
+        {
+            ConversationRequests.Add((organizerId, campId, status, unreadOnly, page));
+            return Task.FromResult(new ConversationQueueResponse(Conversations, Conversations.Count, page ?? 1, pageSize ?? 20, 1, 0));
+        }
+
         public List<ListRequest> ApplicationRequests { get; } = new();
         public List<ListRequest> DocumentRequests { get; } = new();
         public List<ListRequest> InvoiceRequests { get; } = new();

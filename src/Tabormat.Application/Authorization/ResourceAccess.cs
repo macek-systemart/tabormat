@@ -134,6 +134,15 @@ public static class ResourceAccess
         return application.SubmittedAt is null ? AccessCheck.NotFound(ApplicationNotFound) : AccessCheck.Allowed;
     }
 
+    /// <summary>Private to the family and the team working on their submitted application. Never available on a draft, even to its parent.</summary>
+    public static AccessCheck ForApplicationConversation(CampApplication application, Caller caller)
+    {
+        if (caller.IsAdmin || caller.Team?.Role == TeamRole.Viewer || application.ParentId != caller.UserId && !Manages(application.Camp, caller))
+            return AccessCheck.Forbidden(AccessDenied);
+
+        return application.SubmittedAt is null ? AccessCheck.NotFound(ApplicationNotFound) : AccessCheck.Allowed;
+    }
+
     /// <summary>
     /// A write as a parent or an organizer where there is no single resource to own yet: creating one's own application,
     /// organizer profile or camp, or a bulk request whose items are checked one by one. Anybody the role policy lets in,

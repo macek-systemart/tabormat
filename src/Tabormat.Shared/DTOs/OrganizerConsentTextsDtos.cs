@@ -34,22 +34,19 @@ public class OrganizerConsentTextsResponse
     /// <summary>Null while nothing has been saved.</summary>
     public DateTime? UpdatedAt { get; set; }
 
-    /// <summary>All three texts are saved: the condition of opening the registration (<c>RegistrationCondition.ConsentTexts</c>).</summary>
+    /// <summary>All three texts are saved. Opening an event checks only the wording it uses.</summary>
     public bool IsComplete { get; set; }
 }
 
-/// <summary>All three texts at once; a text whose wording did not change keeps its version.</summary>
+/// <summary>Only non-blank texts are updated; a text whose wording did not change keeps its version.</summary>
 public class UpdateOrganizerConsentTextsRequest
 {
-    [Required(ErrorMessage = "Vyplňte text souhlasu se zpracováním osobních údajů.")]
     [StringLength(OrganizerConsentTextsLimits.MaxLength, ErrorMessage = "Text souhlasu se zpracováním osobních údajů smí mít nejvýše 4 000 znaků.")]
     public string DataProcessingText { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Vyplňte text potvrzení zásad ochrany osobních údajů.")]
     [StringLength(OrganizerConsentTextsLimits.MaxLength, ErrorMessage = "Text potvrzení zásad ochrany osobních údajů smí mít nejvýše 4 000 znaků.")]
     public string PrivacyPolicyConsentText { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Vyplňte text souhlasu se samostatným odjezdem dítěte.")]
     [StringLength(OrganizerConsentTextsLimits.MaxLength, ErrorMessage = "Text souhlasu se samostatným odjezdem dítěte smí mít nejvýše 4 000 znaků.")]
     public string SelfDepartureText { get; set; } = string.Empty;
 }

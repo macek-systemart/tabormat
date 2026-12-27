@@ -13,6 +13,7 @@
 @using Tabormat.Shared.Enums
 
 @inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
 @inject INotificationService NotificationService
 @inject HttpClient Http
 @inject TimeProvider TimeProvider
@@ -57,6 +58,10 @@
                                           CancelledAt="@_cancelledAt"
                                           Readiness="@_readiness"
                                           OnOpenTab="OnTabChanged" />
+        }
+        else if (_activeTab == "messages" && ShowsMessages)
+        {
+            <ApplicationConversation @key="ApplicationId" ApplicationId="@ApplicationId" />
         }
         else if (_activeTab == "form" && _isParent)
         {
@@ -139,6 +144,8 @@
 
     [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
     private bool _isParent;
+    private bool ShowsMessages => _isParent && _application?.SubmittedAt is not null;
+    private Guid? _loadedApplicationId;
 
     // The tab of the changes is for an application that is sent and that the organizer has not rejected, nor the parent cancelled (D-143): a draft and a completion
     // are edited in the wizard.
@@ -150,6 +157,7 @@
         get
         {
             var tabs = new List<Tabs.TabItem> { new("Údaje", "overview", "description") };
+            if (ShowsMessages) tabs.Add(new("Zprávy", "messages", "forum"));
             if (_isParent) tabs.Add(new("Vyplněná přihláška", "form", "article"));
             tabs.Add(new("Dokumenty", "documents", "upload_file"));
             if (ShowsChangesTab) tabs.Add(new("Změny", "changes", "edit_note"));
@@ -186,17 +194,26 @@
     protected override async Task OnInitializedAsync()
     {
         _isParent = AuthenticationStateTask is not null && (await AuthenticationStateTask).User.IsInRole("Parent");
-        await LoadDataAsync();
-
-        // The tab lives in the URL; the tab of the changes exists only for an application that allows it, which the load tells.
-        if (VisibleTabs.Any(t => t.Key == Tab))
-        {
-            _activeTab = Tab!;
-        }
     }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedApplicationId != ApplicationId)
+        {
+            _loadedApplicationId = ApplicationId;
+            _application = null;
+            _cancelledAt = null;
+            _isCancelDialogOpen = false;
+            await LoadDataAsync();
+        }
+        SelectVisibleTab();
+    }
+
+    private void SelectVisibleTab() => _activeTab = VisibleTabs.Any(t => t.Key == Tab) ? Tab! : "overview";
 
     private async Task LoadDataAsync()
     {
+        var requested = ApplicationId;
         _isLoading = true;
         _loadError = null;
         _isNetworkError = false;
@@ -208,7 +225,10 @@
 
         try
         {
-            _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
+            var application = await ApiClient.GetApplicationDetailAsync(requested);
+            if (requested != ApplicationId) return;
+            _application = application;
+            SelectVisibleTab();
             await LoadCampAsync();
             await LoadDocumentsDataAsync();
             await LoadInvoiceDataAsync();
@@ -216,11 +236,12 @@
         }
         catch (Exception ex)
         {
-            (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst detail přihlášky.");
+            if (requested == ApplicationId)
+                (_loadError, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst detail přihlášky.");
         }
         finally
         {
-            _isLoading = false;
+            if (requested == ApplicationId) _isLoading = false;
         }
     }
 
@@ -248,7 +269,7 @@
         await LoadReadinessAsync();
         if (answer.Status != ApplicationStatus.Waitlisted)
         {
-            _activeTab = "overview";
+            await OnTabChanged("overview");
         }
     }
 
@@ -401,6 +422,7 @@
     private Task OnTabChanged(string tab)
     {
         _activeTab = tab;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("tab", tab == "overview" ? null : tab), replace: true);
         return Task.CompletedTask;
     }
 
@@ -453,7 +475,7 @@
             }
 
             _cancelledAt = response.UpdatedAt;
-            _activeTab = "overview";
+            await OnTabChanged("overview");
             NotificationService.ShowSuccess("Přihláška byla zrušena.");
             // A sibling may still qualify. Hide the tab until the server confirms access for the event again.
             if (_application is { CanReadParentInfo: true })

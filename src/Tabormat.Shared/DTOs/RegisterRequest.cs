@@ -18,6 +18,8 @@ public class RegisterRequest : IValidatableObject
     [EnumDataType(typeof(UserRole), ErrorMessage = "Neplatná role. Musí být Organizer nebo Parent")]
     public UserRole Role { get; set; }
 
+    public RegistrationConfirmation? Confirmation { get; set; }
+
     // Optional organizer profile fields (used only when Role == Organizer)
     [MaxLength(200, ErrorMessage = "Název organizace může mít maximálně 200 znaků")]
     public string? OrganizationName { get; set; }

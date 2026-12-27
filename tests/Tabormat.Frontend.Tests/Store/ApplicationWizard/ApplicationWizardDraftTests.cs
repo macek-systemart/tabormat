@@ -78,7 +78,7 @@ public class ApplicationWizardDraftTests
     {
         var child = ApplicationWizardRequests.ChildInfo(state, Defaults);
         var guardians = ApplicationWizardRequests.Guardians(state, Defaults);
-        var consents = ApplicationWizardRequests.Consents(state, CreateCamp());
+        var consents = ApplicationWizardRequests.Consents(state, CreateCamp(), ConsentInfo(Processing, Policy, Terms));
         var answers = ApplicationWizardRequests.CustomFieldValues(state, CustomFields());
         var fields = CustomFields().ToDictionary(f => f.Id);
 
@@ -127,6 +127,7 @@ public class ApplicationWizardDraftTests
                 OrganizerPrivacyPolicyConsent = consents.OrganizerPrivacyPolicyConsent,
                 OrganizerPrivacyPolicyVersion = consents.OrganizerPrivacyPolicyVersion,
                 ParentNote = consents.ParentNote,
+                Answers = [new(Cancellation, true, null)],
             },
             answers.Values.Select(v => Answer(fields[v.CustomFieldId], v.Value))
                 .Append(new ApplicationCustomFieldValueItem { CustomFieldId = FileFieldId, FieldType = CustomFieldType.File, FileName = "bezinfekcnost.pdf" })
@@ -159,12 +160,7 @@ public class ApplicationWizardDraftTests
         var loaded = new ApplicationWizardState
         {
             PrimaryGuardianEmail = sent.PrimaryGuardianEmail,
-            OrganizerPrivacyPolicyContent = "Zásady pořadatele",
-            OrganizerPrivacyPolicyVersion = 3,
-            DataProcessingText = "Text pořadatele, jak je teď",
-            DataProcessingVersion = 5,
-            PrivacyPolicyConsentText = "Potvrzení, jak je teď",
-            PrivacyPolicyConsentTextVersion = 6,
+            AcceptedConsents = [Cancellation.Key],
         };
 
         var restored = ApplicationWizardDraft.Restore(loaded, SavedFrom(sent), CustomFields());
@@ -176,16 +172,7 @@ public class ApplicationWizardDraftTests
             SavedNationality = sent.Nationality,
             HasSavedChild = true,
             // Consents are given at the submission, to the texts valid then (D-024): ticked again by the parent.
-            DataProcessingConsent = false,
-            CampTermsConsent = false,
-            OrganizerPrivacyPolicyConsent = false,
-            OrganizerPrivacyPolicyContent = "Zásady pořadatele",
-            OrganizerPrivacyPolicyVersion = 3,
-            // The organizer's consent texts are the ones loaded now, not the ones of the draft.
-            DataProcessingText = "Text pořadatele, jak je teď",
-            DataProcessingVersion = 5,
-            PrivacyPolicyConsentText = "Potvrzení, jak je teď",
-            PrivacyPolicyConsentTextVersion = 6,
+            AcceptedConsents = [],
         };
         // The dictionaries (and a MultiSelect's array) compare by content, the rest of the record field by field.
         var documents = new Dictionary<Guid, ApplicationWizardUploadedDocument>();
@@ -322,7 +309,7 @@ public class ApplicationWizardDraftTests
             Assert.That(answers.Values.Select(v => v.CustomFieldId), Does.Not.Contain(FileFieldId));
             Assert.That(answers.Values.Select(v => v.CustomFieldId),
                 Is.EquivalentTo(ApplicationWizardRequests.CustomFieldValues(sent, CustomFields()).Values.Select(v => v.CustomFieldId)));
-            Assert.That(ApplicationWizardRequests.Consents(restored, CreateCamp()).ParentNote, Is.EqualTo(sent.ParentNote));
+            Assert.That(ApplicationWizardRequests.Consents(restored, CreateCamp(), ConsentInfo(Processing, Policy, Terms)).ParentNote, Is.EqualTo(sent.ParentNote));
         });
     }
 
@@ -351,8 +338,6 @@ public class ApplicationWizardDraftTests
         var filled = CreateReviewReadyState(s => s with
         {
             DraftApplicationId = DraftId,
-            OrganizerPrivacyPolicyContent = "Zásady pořadatele",
-            OrganizerPrivacyPolicyVersion = 3,
         });
 
         var fresh = ApplicationWizardDraft.StartOver(filled);
@@ -360,12 +345,6 @@ public class ApplicationWizardDraftTests
         Assert.That(fresh, Is.EqualTo(new ApplicationWizardState
         {
             PrimaryGuardianEmail = filled.PrimaryGuardianEmail,
-            OrganizerPrivacyPolicyContent = "Zásady pořadatele",
-            OrganizerPrivacyPolicyVersion = 3,
-            DataProcessingText = filled.DataProcessingText,
-            DataProcessingVersion = filled.DataProcessingVersion,
-            PrivacyPolicyConsentText = filled.PrivacyPolicyConsentText,
-            PrivacyPolicyConsentTextVersion = filled.PrivacyPolicyConsentTextVersion,
             UploadedDocuments = fresh.UploadedDocuments,
             CustomFieldValues = fresh.CustomFieldValues,
             ValidationErrors = fresh.ValidationErrors,

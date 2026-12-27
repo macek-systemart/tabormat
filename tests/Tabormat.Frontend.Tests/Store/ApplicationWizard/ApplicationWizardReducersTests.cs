@@ -1,3 +1,4 @@
+using Tabormat.Shared.DTOs;
 using Tabormat.Frontend.Store.ApplicationWizard;
 using Tabormat.Shared.Enums;
 using R = Tabormat.Frontend.Store.ApplicationWizard.ApplicationWizardReducers;
@@ -102,13 +103,6 @@ public class ApplicationWizardReducersTests
         yield return Set("secondary e-mail", s => R.ReduceSetSecondaryGuardianEmailAction(s, new("petr@test.cz")), Empty with { SecondaryGuardianEmail = "petr@test.cz" });
         yield return Set("secondary phone", s => R.ReduceSetSecondaryGuardianPhoneAction(s, new("+420 777 333 444")), Empty with { SecondaryGuardianPhone = "+420 777 333 444" });
         yield return Set("secondary address", s => R.ReduceSetSecondaryGuardianAddressAction(s, new("Polní 2, Třebíč")), Empty with { SecondaryGuardianAddress = "Polní 2, Třebíč" });
-        yield return Set("data processing consent", s => R.ReduceSetDataProcessingConsentAction(s, new(true)), Empty with { DataProcessingConsent = true });
-        yield return Set("camp terms consent", s => R.ReduceSetCampTermsConsentAction(s, new(true)), Empty with { CampTermsConsent = true });
-        yield return Set("organizer privacy consent", s => R.ReduceSetOrganizerPrivacyPolicyConsentAction(s, new(true)), Empty with { OrganizerPrivacyPolicyConsent = true });
-        yield return Set("organizer privacy text", s => R.ReduceSetOrganizerPrivacyPolicyContentAction(s, new("Zásady", 3)),
-            Empty with { OrganizerPrivacyPolicyContent = "Zásady", OrganizerPrivacyPolicyVersion = 3 });
-        yield return Set("organizer consent texts", s => R.ReduceSetOrganizerConsentTextsAction(s, new("Zpracování", 2, "Potvrzení", 4)),
-            Empty with { DataProcessingText = "Zpracování", DataProcessingVersion = 2, PrivacyPolicyConsentText = "Potvrzení", PrivacyPolicyConsentTextVersion = 4 });
         yield return Set("parent note", s => R.ReduceSetParentNoteAction(s, new("Přijedeme později.")), Empty with { ParentNote = "Přijedeme později." });
         yield return Set("draft application", s => R.ReduceSetApplicationWizardDraftApplicationIdAction(s, new(draft)), Empty with { DraftApplicationId = draft });
         yield return Set("validation errors", s => R.ReduceSetApplicationWizardValidationErrorsAction(s, new(Errors)), Empty with { ValidationErrors = Errors });
@@ -123,20 +117,25 @@ public class ApplicationWizardReducersTests
         Assert.That(reduce(Empty), Is.EqualTo(expected));
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public void Consent_CanBeWithdrawn(bool initial)
+    private static readonly string[] ConsentIds = [ConsentKeys.DataProcessing, ConsentKeys.Terms, ConsentKeys.PrivacyPolicy, Guid.NewGuid().ToString()];
+
+    [TestCaseSource(nameof(ConsentIds))]
+    public void Consent_CanBeWithdrawn(string key)
     {
-        var state = Empty with { DataProcessingConsent = initial, CampTermsConsent = initial, OrganizerPrivacyPolicyConsent = initial };
+        var checkedState = R.ReduceSetConsentAnswerAction(Empty, new(key, true));
+        var uncheckedState = R.ReduceSetConsentAnswerAction(checkedState, new(key, false));
+        Assert.That(Empty.AcceptedConsents, Is.Empty);
+        Assert.That(checkedState.AcceptedConsents, Is.EquivalentTo(new[] { key }));
+        Assert.That(uncheckedState.AcceptedConsents, Is.Empty);
+    }
 
-        var result = R.ReduceSetOrganizerPrivacyPolicyConsentAction(
-            R.ReduceSetCampTermsConsentAction(
-                R.ReduceSetDataProcessingConsentAction(state, new(!initial)), new(!initial)), new(!initial));
-
-        Assert.That(result, Is.EqualTo(Empty with
-        {
-            DataProcessingConsent = !initial, CampTermsConsent = !initial, OrganizerPrivacyPolicyConsent = !initial
-        }));
+    [Test]
+    public void Refresh_RemovesChangedConsentsAndPreservesTheRest()
+    {
+        var before = Empty with { AcceptedConsents = [ConsentKeys.Terms, ConsentKeys.PrivacyPolicy], ParentNote = "Poznámka" };
+        var after = R.ReduceRefreshConsentAnswersAction(before, new(new HashSet<string> { ConsentKeys.PrivacyPolicy }));
+        Assert.That(after.AcceptedConsents, Is.EquivalentTo(new[] { ConsentKeys.PrivacyPolicy }));
+        Assert.That(after.ParentNote, Is.EqualTo(before.ParentNote));
     }
 
     // ===== Second guardian: unticking it must not keep (and later submit) their personal data =====
@@ -197,7 +196,7 @@ public class ApplicationWizardReducersTests
     }
 
     [Test]
-    public void StartOver_EmptiesTheState_KeepingTheAccountEmailAndThePolicy()
+    public void StartOver_EmptiesTheState_KeepingTheAccountEmail()
     {
         var filled = new ApplicationWizardState
         {
@@ -205,12 +204,7 @@ public class ApplicationWizardReducersTests
             FirstName = "Jan",
             DraftApplicationId = Guid.NewGuid(),
             PrimaryGuardianEmail = "ucet@example.cz",
-            OrganizerPrivacyPolicyContent = "Zásady",
-            OrganizerPrivacyPolicyVersion = 2,
-            DataProcessingText = "Zpracování",
-            DataProcessingVersion = 3,
-            PrivacyPolicyConsentText = "Potvrzení",
-            PrivacyPolicyConsentTextVersion = 4,
+            AcceptedConsents = [ConsentKeys.PrivacyPolicy],
         };
 
         var result = R.ReduceStartApplicationWizardOverAction(filled);
@@ -221,10 +215,7 @@ public class ApplicationWizardReducersTests
             Assert.That(result.FirstName, Is.Empty);
             Assert.That(result.DraftApplicationId, Is.Null);
             Assert.That(result.PrimaryGuardianEmail, Is.EqualTo("ucet@example.cz"));
-            Assert.That(result.OrganizerPrivacyPolicyContent, Is.EqualTo("Zásady"));
-            Assert.That(result.OrganizerPrivacyPolicyVersion, Is.EqualTo(2));
-            Assert.That((result.DataProcessingText, result.DataProcessingVersion), Is.EqualTo(("Zpracování", 3)), "the organizer's texts stay loaded");
-            Assert.That((result.PrivacyPolicyConsentText, result.PrivacyPolicyConsentTextVersion), Is.EqualTo(("Potvrzení", 4)));
+            Assert.That(result.AcceptedConsents, Is.Empty);
         });
     }
 
@@ -301,7 +292,7 @@ public class ApplicationWizardReducersTests
     [Test]
     public void Reset_StartsAnEmptyWizard()
     {
-        var filled = WithSecondGuardian with { CurrentStep = 4, FirstName = "Šárka", BirthNumber = "150314/1234", DataProcessingConsent = true, ValidationErrors = Errors };
+        var filled = WithSecondGuardian with { CurrentStep = 4, FirstName = "Šárka", BirthNumber = "150314/1234", AcceptedConsents = [ConsentKeys.DataProcessing], ValidationErrors = Errors };
 
         var result = R.ReduceResetApplicationWizardAction(filled);
 

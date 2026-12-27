@@ -15,9 +15,8 @@ namespace Tabormat.Api.IntegrationTests;
 
 /// <summary>
 /// D-133 (N4): the capacity of an event is read once the lock of the event is held, never from the event loaded before it. The organizer may lower the capacity at the very moment a request
-/// waits for the lock; the request must then decide by the capacity the lock gave it. The test makes that moment certain: the repository of the events is wrapped so that, right before the
-/// next request takes the lock, the capacity is lowered in the database - what a second request of the organizer that was granted the lock a moment earlier would have done.
-/// Every place that takes the lock is covered: the submission, the offer of a place, its acceptance, the reopening of a rejected application and the bulk reopening.
+/// waits for the lock; the request must then decide by the capacity the lock gave it. Submission waits on a second transaction holding the event row.
+/// For offers, acceptance and single or bulk reopening, the repository hook lowers capacity immediately before the event lock.
 /// </summary>
 public class WaitlistCapacityUnderLockTests
 {
@@ -146,13 +145,22 @@ public class WaitlistCapacityUnderLockTests
     {
         var camp = await CampWithHoldersAsync(capacity: 2, holders: 1, allowWaitlist);
         var draft = await ADraftAsync(camp.CampId);
-        LowerTheCapacityBeforeTheNextLock(1);
-
-        var submit = await draft.Parent.SubmitResponseAsync(draft.ApplicationId);
+        // Submission already locks the event for consent validation before it reaches ExecuteWithCampLockAsync.
+        var submit = await _factory.WithDbAsync(async db =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var changed = await db.Camps.Where(c => c.Id == camp.CampId).ExecuteUpdateAsync(set => set.SetProperty(c => c.Capacity, 1));
+            Assert.That(changed, Is.EqualTo(1));
+            var pending = draft.Parent.SubmitResponseAsync(draft.ApplicationId);
+            var blocked = await db.IsBlockingRequestAsync(pending);
+            await tx.CommitAsync();
+            var response = await pending;
+            Assert.That(blocked, Is.True, "submission must wait for the pending capacity change");
+            return response;
+        });
 
         Assert.Multiple(async () =>
         {
-            Assert.That(_beforeTheLock.Fired, Is.EqualTo(1), "the capacity was lowered after the request had loaded the event and before it took the lock");
             Assert.That(submit.StatusCode, Is.EqualTo(expectedCode), await submit.Content.ReadAsStringAsync());
             if (expectedStatus is { } status)
             {

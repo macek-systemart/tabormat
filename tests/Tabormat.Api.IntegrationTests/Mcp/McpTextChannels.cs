@@ -79,6 +79,10 @@ public static class McpTextChannels
         Add(McpTextTreatment.Fixed, "a code of the catalog the tool checks (a template code, a file extension)",
             "delete_camp_email_template.templateCode", "update_camp_required_document.allowedFileTypes[]");
 
+        Add(McpTextTreatment.Draft, "the owner alone sees this private draft; a person reviews and sends it in the application, never an automatic proposal",
+            "draft_application_conversation_reply.body");
+        AddKind(McpTextTreatment.Bounded, "bound to the exact last sequence of the thread; the server rejects any other value, leaving 0 bits of choice", McpValueKind.Number,
+            "draft_application_conversation_reply.lastSequence");
         Add(McpTextTreatment.Draft, "the text of the answer to a message of a family; the tool only saves it as a draft, and it reaches the parent through a click of a person in the mailbox",
             "reply_to_inbox_message.body");
         Add(McpTextTreatment.Draft, "the name and the text of a quick reply of the organizer (D-125): the tool only saves it in his own list, nobody reads it but he, and it reaches a parent only when the organizer inserts it into a message and sends it with a click; the list marks it as written by an AI assistant",

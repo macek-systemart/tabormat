@@ -36,6 +36,23 @@ public class LocalFileStorageServiceTests
         _service = new LocalFileStorageService(Options.Create(new FileStorageSettings { BasePath = _testBasePath, MaxFileSizeMB = 5 }));
     }
 
+    [Test]
+    public async Task ConversationAttachments_ArePrivateAndPartialWritesAreRemoved()
+    {
+        var id = Guid.NewGuid();
+        using var content = new MemoryStream(PdfContent);
+        var path = await _service.SaveConversationAttachmentAsync(id, content);
+        Assert.That(path, Does.StartWith($"conversation-files/{id}/"));
+        Assert.That(Guid.TryParse(Path.GetFileName(path), out _), Is.True);
+        Assert.That((await _service.GetFileAsync(path)).FileBytes, Is.EqualTo(PdfContent));
+        using var broken = new MemoryStream(PdfContent);
+        broken.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => _service.SaveConversationAttachmentAsync(id, broken));
+        Assert.That(Directory.GetFiles(_testBasePath, "*", SearchOption.AllDirectories), Has.Length.EqualTo(1));
+        _service.DeleteApplicationFolders(id);
+        Assert.That((await _service.GetFileAsync(path)).StatusCode, Is.EqualTo(404));
+    }
+
     [TearDown]
     public void TearDown()
     {

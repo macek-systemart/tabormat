@@ -40,6 +40,7 @@ public class GoogleSignInController(IGoogleSignInService google) : ControllerBas
     [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(GoogleSignInCompleteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CompleteGoogleSignIn([FromBody] GoogleSignInCompleteRequest request, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)

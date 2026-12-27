@@ -71,13 +71,14 @@ public class ConsentSnapshotsTests
         var campId = await organizer.CreateOpenCampAsync();
         var parent = await _factory.RegisterParentAsync();
         var applicationId = await parent.CreateFilledDraftAsync(campId);
+        var previous = await parent.Client.ConsentRequestAsync(campId);
         const string newWording = "Ukázkový text souhlasu se zpracováním, verze 2 (IT) – není právní vzor.";
         await organizer.SetConsentTextsAsync(ChangedDataProcessing(newWording));
 
         var stale = await parent.SubmitResponseAsync(applicationId);
         var staleConsent = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/consents", new UpsertConsentsRequest
         {
-            DataProcessingConsent = true, CampTermsConsent = true, OrganizerPrivacyPolicyConsent = true,
+            ConsentFingerprint = previous.ConsentFingerprint, DataProcessingConsent = true, OrganizerPrivacyPolicyConsent = true,
             OrganizerPrivacyPolicyVersion = 1, DataProcessingVersion = 1, PrivacyPolicyConsentTextVersion = 1,
         });
 
@@ -89,7 +90,8 @@ public class ConsentSnapshotsTests
 
         var current = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/consents", new UpsertConsentsRequest
         {
-            DataProcessingConsent = true, CampTermsConsent = true, OrganizerPrivacyPolicyConsent = true,
+            ConsentFingerprint = (await parent.Client.ConsentRequestAsync(campId)).ConsentFingerprint,
+            DataProcessingConsent = true, OrganizerPrivacyPolicyConsent = true,
             OrganizerPrivacyPolicyVersion = 1, DataProcessingVersion = 2, PrivacyPolicyConsentTextVersion = 1,
         });
         await CampFlow.EnsureAsync(current, HttpStatusCode.OK, "consents to the current texts");

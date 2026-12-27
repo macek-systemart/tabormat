@@ -19,4 +19,7 @@ public class UpsertConsentsResponse
     /// <summary>The wording of the confirmation of the privacy policy the parent agreed to (null for a consent from before the texts of the organizer).</summary>
     public string? OrganizerPrivacyPolicyConsentText { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    public string? ConsentFingerprint { get; set; }
+    public List<ConsentAnswer> Answers { get; set; } = [];
 }

@@ -1,0 +1,86 @@
+@inject IInstanceFeatures Features
+@inject ITabormatApiClient ApiClient
+
+@if (_loading)
+{
+    <p class="text-sm text-text-secondary" role="status">Načítáme informace k registraci…</p>
+}
+else if (_error)
+{
+    <div class="space-y-2" data-registration-notice-error>
+        <Alert Variant="Alert.AlertVariant.Error" Message="Informace k registraci se nepodařilo načíst. Zkuste to znovu." />
+        <button type="button" class="text-link hover:underline" @onclick="LoadAsync">Načíst znovu</button>
+    </div>
+}
+else if (_policy is not null)
+{
+    <div class="space-y-2 [overflow-wrap:anywhere]" data-registration-notice>
+        <Checkbox Label="@_policy.RegistrationNotice" Multiline="true" Required="true" Invalid="@(_invalid && !_checked)" DescribedBy="@(_invalid && !_checked ? _errorId : null)" @bind-Checked="_checked" />
+        @if (_invalid && !_checked)
+        {
+            <p id="@_errorId" class="text-sm text-status-error-text" role="alert">Pro registraci potvrďte seznámení s informacemi.</p>
+        }
+        <button type="button" class="text-link hover:underline text-sm min-h-11" @onclick="() => _showPolicy = true">Přečíst celé zásady ochrany osobních údajů</button>
+        <Modal Title="Zásady ochrany osobních údajů" IsOpen="@_showPolicy" IsOpenChanged="@(value => _showPolicy = value)">
+            <div tabindex="0" class="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-text-secondary focus-visible:ring-2 focus-visible:ring-primary-strong">@_policy.Content</div>
+        </Modal>
+    </div>
+}
+
+@code {
+    [Parameter] public bool ForceRequired { get; set; }
+    private readonly string _errorId = $"registration-notice-error-{Guid.NewGuid():N}";
+    private InstancePrivacyPolicyResponse? _policy;
+    private bool _loading = true;
+    private bool _error;
+    private bool _checked;
+    private bool _invalid;
+    private bool _showPolicy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = false;
+        _checked = false;
+        _invalid = false;
+        _policy = null;
+        try
+        {
+            if (ForceRequired || (await Features.GetAsync()).RegistrationNoticeRequired)
+            {
+                var policy = await ApiClient.GetInstancePrivacyPolicyAsync();
+                if (string.IsNullOrWhiteSpace(policy.RegistrationNotice) || policy.RegistrationNoticeVersion <= 0 || policy.Version <= 0)
+                    throw new InvalidOperationException();
+                _policy = policy;
+            }
+        }
+        catch
+        {
+            _error = true;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public async Task RefreshAsync()
+    {
+        Features.Invalidate();
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public bool Validate()
+    {
+        _invalid = _policy is not null && !_checked;
+        StateHasChanged();
+        return !_loading && !_error && !_invalid;
+    }
+
+    public RegistrationConfirmation? Confirmation => _checked && _policy is not null
+        ? new RegistrationConfirmation { NoticeVersion = _policy.RegistrationNoticeVersion, PolicyVersion = _policy.Version }
+        : null;
+}

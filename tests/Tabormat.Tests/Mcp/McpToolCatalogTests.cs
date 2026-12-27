@@ -52,6 +52,7 @@ public partial class McpToolCatalogTests
         ["delete_camp_transport_option"] = (true, true, false),
         ["delete_inbox_message"] = (true, true, false),
         ["delete_reply_snippet"] = (true, true, false),
+        ["draft_application_conversation_reply"] = (false, false, false),
         ["draft_bulk_email"] = (false, false, false),
         ["generate_invoices"] = (false, false, false),
         ["mark_all_inbox_messages_read"] = (true, false, false),
@@ -400,6 +401,8 @@ public partial class McpToolCatalogTests
             "ApplicationLogisticsView.UntrustedNote", "EarlyPickupView.UntrustedReason",
             "ChangeRequestView.UntrustedNote", "ChangeRequestView.DecisionNote",
             "FileContentView.UntrustedText",
+            "ConversationSummary.UntrustedCampName", "ConversationSummary.UntrustedChildName",
+            "ConversationMessageView.UntrustedBody", "ConversationDraftView.UntrustedBody", "ConversationAttachmentView.UntrustedFileName",
         }), "a sensitive value is a decision: name it here and in the description of the tool");
         Assert.Multiple(() =>
         {

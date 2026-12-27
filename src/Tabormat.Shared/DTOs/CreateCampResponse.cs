@@ -14,4 +14,6 @@ public class CreateCampResponse
 
     /// <summary>Every built-in field of the application with the mode that applies (<see cref="ApplicationFieldCatalog"/>).</summary>
     public Dictionary<string, ApplicationFieldMode> FieldSettings { get; set; } = [];
+
+    public CampConsentSettings ConsentSettings { get; set; } = new();
 }

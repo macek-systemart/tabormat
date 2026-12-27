@@ -181,9 +181,14 @@ public class LocalFileStorageService : IFileStorageService
         return (relativePath, null, 200);
     }
 
-    public async Task<string> SaveParentInfoAttachmentAsync(Guid campId, Stream content, CancellationToken cancellationToken = default)
+    public Task<string> SaveParentInfoAttachmentAsync(Guid campId, Stream content, CancellationToken cancellationToken = default) =>
+        SavePrivateAttachmentAsync($"parent-info/{campId}/{Guid.NewGuid()}", content, cancellationToken);
+
+    public Task<string> SaveConversationAttachmentAsync(Guid applicationId, Stream content, CancellationToken cancellationToken = default) =>
+        SavePrivateAttachmentAsync($"conversation-files/{applicationId}/{Guid.NewGuid()}", content, cancellationToken);
+
+    private async Task<string> SavePrivateAttachmentAsync(string relativePath, Stream content, CancellationToken cancellationToken)
     {
-        var relativePath = $"parent-info/{campId}/{Guid.NewGuid()}";
         var path = Path.Combine(_basePath, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -407,7 +412,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public void DeleteApplicationFolders(Guid applicationId)
     {
-        foreach (var folder in new[] { "documents", "invoices", "application-files", "custom-fields" })
+        foreach (var folder in new[] { "documents", "invoices", "application-files", "custom-fields", "conversation-files" })
         {
             var directory = new DirectoryInfo(Path.Combine(_basePath, folder, applicationId.ToString()));
             if (directory.Exists)

@@ -16,7 +16,7 @@ namespace Tabormat.Api.Controllers;
 [ApiController]
 [Route("api/system")]
 [AllowAnonymous]
-public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo, ISignInSettingsService signIn) : ControllerBase
+public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo, ISignInSettingsService signIn, IOrganizerRepository organizers) : ControllerBase
 {
     [HttpGet("features")]
     [ApiKeyAllowed(ApiKeyAccess.Read, "Které funkce má instance zapnuté")]
@@ -31,6 +31,7 @@ public class InstanceFeaturesController(McpInstanceState mcp, IDemoMode demo, IS
             GoogleSignIn = await signIn.IsGoogleOnAsync(cancellationToken),
             // Passkeys need nothing set up; the demo signs nobody in with one (its accounts are the published ones).
             Passkeys = !demo.IsEnabled,
+            RegistrationNoticeRequired = !demo.IsEnabled && (await organizers.GetRegistrationPolicyAsync(cancellationToken))?.RegistrationNotice is not null,
             Demo = demo.IsEnabled
                 ? new DemoInfoResponse
                 {

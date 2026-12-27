@@ -2,6 +2,48 @@
 // dialogs and tabs. A separate file, not an inline script, so the Content-Security-Policy needs no 'unsafe-inline'
 // for scripts (D-041). Loaded before _framework/blazor.webassembly.js.
 window.Tabormat = {
+    conversation: {
+        visible: function (history) {
+            return document.visibilityState === 'visible' && !!history?.isConnected && !history.closest('[inert]') && history.clientHeight > 0;
+        },
+        atEnd: function (history) {
+            return history.scrollHeight - history.clientHeight - history.scrollTop <= 24;
+        },
+        // Anchor a specific message, not scrollHeight: the browser may already have compensated for the prepend.
+        anchor: function (history) {
+            const first = history.querySelector('[data-conversation-message]');
+            if (first) history.messageAnchor = { first, top: first.getBoundingClientRect().top };
+        },
+        position: function (history, action) {
+            if (!history?.isConnected) return;
+            if (action === 'restore') {
+                if (document.activeElement === document.body) history.focus({ preventScroll: true });
+                const anchor = history.messageAnchor;
+                delete history.messageAnchor;
+                if (anchor?.first.isConnected) history.scrollTop += anchor.first.getBoundingClientRect().top - anchor.top;
+                return;
+            }
+            const marker = action === 'open' && history.querySelector('[data-conversation-new]');
+            if (marker) {
+                history.scrollTop += marker.getBoundingClientRect().top - history.getBoundingClientRect().top - 12;
+                history.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+            } else history.scrollTop = history.scrollHeight;
+        },
+        seen: function (history) {
+            if (!window.Tabormat.conversation.visible(history)) return 0;
+            const area = history.getBoundingClientRect();
+            const shell = history.closest('[data-app-scroll]')?.getBoundingClientRect();
+            const top = Math.max(0, area.top, shell?.top ?? 0);
+            const bottom = Math.min(window.innerHeight, area.bottom, shell?.bottom ?? window.innerHeight);
+            const messages = history.querySelectorAll('[data-conversation-message]');
+            for (let i = messages.length - 1; i >= 0; i--) {
+                const end = messages[i].getBoundingClientRect().bottom;
+                if (end <= top) break;
+                if (end <= bottom + 1) return Number(messages[i].dataset.sequence);
+            }
+            return 0;
+        }
+    },
     applyTheme: function (isDark) {
         if (isDark) {
             document.documentElement.classList.add('dark');

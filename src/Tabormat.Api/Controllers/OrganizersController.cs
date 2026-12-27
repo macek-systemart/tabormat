@@ -730,6 +730,22 @@ public class OrganizersController : ControllerBase
         return Ok(response);
     }
 
+    [HttpPut("{organizerId}/registration-notice")]
+    [Authorize(Policy = PolicyNames.RequireOrganizer)]
+    [ProducesResponseType(typeof(OrganizerPrivacyPolicyResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateRegistrationNotice(Guid organizerId, [FromBody] UpdateRegistrationNoticeRequest request, CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is not { } userId)
+            return Forbid();
+        var (response, error, status) = await _privacyPolicyService.UpdateRegistrationNoticeAsync(
+            organizerId, userId, _currentUserService.IsAdmin, request, cancellationToken);
+        return response is null ? this.ServiceError(error, status) : Ok(response);
+    }
+
     [HttpPut("{organizerId}/privacy-policy")]
     [ApiKeyAllowed(ApiKeyAccess.Write, "Upravit zásady zpracování údajů organizace")]
     [Authorize(Policy = PolicyNames.RequireOrganizer)]

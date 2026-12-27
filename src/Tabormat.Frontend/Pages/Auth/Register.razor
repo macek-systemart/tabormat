@@ -72,6 +72,7 @@ else
     @if (!string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
     {
         <Alert Variant="Alert.AlertVariant.Error" Message="@AuthState.Value.ErrorMessage" />
+        <button type="button" class="text-link hover:underline text-sm min-h-11" @onclick="RefreshNotice">Aktualizovat informace k registraci</button>
     }
 
     <EditForm novalidate EditContext="@_editContext" OnValidSubmit="HandleValidSubmit" FormName="registerForm">
@@ -110,6 +111,8 @@ else
                        Disabled="@AuthState.Value.IsLoading" />
         </div>
 
+        <div class="mt-4"><RegistrationNotice @ref="_registrationNotice" /></div>
+
         <div class="mt-6">
             <button type="submit"
                     class="@SubmitButtonCssClass"
@@ -145,6 +148,7 @@ else
     private RegisterFormModel _model = new();
     private EditContext _editContext = null!;
     private bool _formSubmitted;
+    private RegistrationNotice? _registrationNotice;
 
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
@@ -211,14 +215,16 @@ else
 
     private bool _registrationDispatched;
 
+    private Task RefreshNotice() => _registrationNotice?.RefreshAsync() ?? Task.CompletedTask;
+
     // One instance has one organization, created by its first-run setup: only parents register here.
     private void HandleValidSubmit()
     {
-        if (_isDemo) return;
+        if (_isDemo || _registrationNotice?.Validate() != true) return;
         _registrationDispatched = true;
 
         Dispatcher.Dispatch(new RegisterAction(
-            _model.Email, _model.Password, UserRole.Parent));
+            _model.Email, _model.Password, UserRole.Parent, Confirmation: _registrationNotice.Confirmation));
     }
 
     // The e-mail the registration was sent with: the page asks for the code from the e-mail (D-059).

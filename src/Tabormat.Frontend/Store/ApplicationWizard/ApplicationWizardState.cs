@@ -77,18 +77,8 @@ public record ApplicationWizardState
     public string? SecondaryGuardianPhone { get; init; }
     public string? SecondaryGuardianAddress { get; init; }
 
-    // Step 3: Consents
-    public bool DataProcessingConsent { get; init; }
-    public bool CampTermsConsent { get; init; }
-    public bool OrganizerPrivacyPolicyConsent { get; init; }
-    public string? OrganizerPrivacyPolicyContent { get; init; }
-    public int OrganizerPrivacyPolicyVersion { get; init; }
-    /// <summary>The organizer's own text of the consent to the processing (the label of the box) and its version; null while it has written none.</summary>
-    public string? DataProcessingText { get; init; }
-    public int DataProcessingVersion { get; init; }
-    /// <summary>The organizer's own text of the confirmation of its privacy policy and its version; null while it has written none.</summary>
-    public string? PrivacyPolicyConsentText { get; init; }
-    public int PrivacyPolicyConsentTextVersion { get; init; }
+    // Only the boxes the parent has ticked in this visit, never answers from a draft or another child.
+    public System.Collections.Immutable.ImmutableHashSet<string> AcceptedConsents { get; init; } = [];
     public string? ParentNote { get; init; }
 
     // Step 4: Documents

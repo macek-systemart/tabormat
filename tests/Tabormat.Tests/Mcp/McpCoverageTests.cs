@@ -23,7 +23,7 @@ public class McpCoverageTests
     private static readonly string[] LinkOperations = ["DownloadCampPoster", "DownloadInvoiceFile"];
 
     /// <summary>The downloads of an uploaded file that <c>get_file_content</c> reads while the owner of the instance gives the AI applications access to every value.</summary>
-    private static readonly string[] UploadedFileOperations = ["DownloadInboxAttachment", "GetApplicationFile", "GetCustomFieldFile", "GetDocumentFile"];
+    private static readonly string[] UploadedFileOperations = ["DownloadInboxAttachment", "GetApplicationFile", "GetConversationAttachment", "GetCustomFieldFile", "GetDocumentFile"];
 
     /// <summary>Multipart operations that are not uploads of a file as such: the attachments are left out of their tools (D-120).</summary>
     private static readonly string[] MultipartWithoutUpload = ["ReplyToInboxMessage"];

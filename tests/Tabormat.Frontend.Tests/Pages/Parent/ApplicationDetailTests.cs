@@ -19,6 +19,19 @@ namespace Tabormat.Frontend.Tests.Pages.Parent;
 [TestFixture]
 public class ApplicationDetailTests : ParentApplicationDetailTestBase
 {
+    [TestCase("Parent", true, true)]
+    [TestCase("Parent", false, false)]
+    [TestCase("Admin", true, false)]
+    public void MessagesTab_ForParentsOfSubmittedApplicationsOnly(string role, bool submitted, bool visible)
+    {
+        var auth = _ctx.AddAuthorization();
+        auth.SetAuthorized("account@example.com");
+        auth.SetRoles(role);
+        if (!submitted) _apiClient.ApplicationResult.SubmittedAt = null;
+        var cut = Render();
+        Assert.That(cut.FindAll("[role=tab]").Any(tab => tab.TextContent.Contains("Zprávy")), Is.EqualTo(visible));
+    }
+
     [Test]
     public void CallsExpectedApisOnLoad()
     {

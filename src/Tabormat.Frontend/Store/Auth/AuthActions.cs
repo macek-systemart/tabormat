@@ -57,7 +57,8 @@ public record RegisterAction(
     string? Country = null,
     string? BankAccount = null,
     string? BankAccountIBAN = null,
-    bool IsVatPayer = false
+    bool IsVatPayer = false,
+    Tabormat.Shared.DTOs.RegistrationConfirmation? Confirmation = null
 );
 
 public record RegisterSuccessAction;

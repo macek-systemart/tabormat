@@ -187,6 +187,23 @@ public class DemoSeederTests
     }
 
     [TestCaseSource(nameof(Days))]
+    public async Task ApplicationMessages_HaveBothSidesAndAreSeparateFromTheMailbox(string now)
+    {
+        var (demo, _) = Seeded(now);
+        await using var scope = demo.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TabormatDbContext>();
+        var organizer = await db.Organizers.AsNoTracking().SingleAsync();
+        var service = scope.ServiceProvider.GetRequiredService<IApplicationConversationService>();
+        var (queue, _, _) = await service.ListAsync(organizer.Id, organizer.UserId, false);
+        Assert.That(queue!.NeedsReply, Is.EqualTo(1));
+        Assert.That(queue.Items.Select(item => item.Status), Is.EquivalentTo(new[] { ConversationStatus.NeedsReply, ConversationStatus.WaitingForParent }));
+        var answered = queue.Items.Single(item => item.Status == ConversationStatus.WaitingForParent);
+        var (thread, _, _) = await service.GetAsync(answered.ApplicationId, organizer.UserId, false);
+        Assert.That(thread!.Messages.Select(m => m.FromOrganizer), Is.EqualTo(new[] { false, true }));
+        Assert.That(await db.OrganizerConsentRevisions.Select(r => r.Text).SingleAsync(), Does.Contain("není právní vzor"));
+    }
+
+    [TestCaseSource(nameof(Days))]
     public async Task MessagesOfAParent_AreAssignedToHisApplication(string now)
     {
         var (demo, _) = Seeded(now);

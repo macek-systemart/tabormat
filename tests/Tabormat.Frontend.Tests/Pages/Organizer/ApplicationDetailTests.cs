@@ -161,6 +161,19 @@ public class ApplicationDetailTests : ApplicationDetailTestBase
         Assert.That(cut.Markup, Does.Contain("E-maily"));
     }
 
+    [TestCase("Organizer", null, true, true)]
+    [TestCase("Organizer", TeamRole.Leader, true, true)]
+    [TestCase("Organizer", TeamRole.Viewer, true, false)]
+    [TestCase("Organizer", null, false, false)]
+    [TestCase("Admin", null, true, false)]
+    public void MessagesTab_RequiresSubmittedApplicationAndTeamAccess(string role, TeamRole? team, bool submitted, bool visible)
+    {
+        _authState.SetState(_authState.Value with { Role = role, TeamRole = team });
+        if (!submitted) _apiClient.ApplicationsResult.SubmittedAt = null;
+        var cut = Render();
+        Assert.That(cut.FindAll("[role=tab]").Any(tab => tab.TextContent.Contains("Zprávy")), Is.EqualTo(visible));
+    }
+
     [Test]
     public void Leader_CanReviewDocumentsWithoutBeingSentToTheMailbox()
     {

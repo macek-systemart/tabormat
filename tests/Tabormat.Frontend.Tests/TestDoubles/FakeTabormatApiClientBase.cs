@@ -63,6 +63,13 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<ParentApplicationFormResponse> GetParentApplicationFormAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> GetParentApplicationFormPdfAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<FileResponse> GetPrintFormAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ApplicationConversationResponse> GetApplicationConversationAsync(Guid applicationId, int? beforeSequence = null, int? afterSequence = null, int? pageSize = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ConversationQueueResponse> ListApplicationConversationsAsync(Guid organizerId, Guid? campId = null, ConversationStatus? status = null, bool? unreadOnly = null, int? page = null, int? pageSize = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ICollection<ParentConversationUnreadResponse>> GetParentConversationUnreadAsync(CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ConversationMessageResponse> SendConversationMessageAsync(Guid applicationId, Guid? clientMessageId = null, string body = null!, Guid? draftVersion = null, IEnumerable<byte[]> attachments = null!, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<FileResponse> GetConversationAttachmentAsync(Guid applicationId, Guid messageId, Guid attachmentId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task MarkConversationReadAsync(Guid applicationId, ConversationPositionRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task ResolveConversationAsync(Guid applicationId, ConversationPositionRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<ApplicationDetailResponse> GetApplicationDetailAsync(Guid applicationId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<MessageResponse> RegisterAsync(RegisterRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<LoginResponse> VerifyEmailAsync(VerifyEmailRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
@@ -168,6 +175,8 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<EmailSignatureResponse> GetOrganizerEmailSignatureAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<EmailSignatureResponse> UpdateOrganizerEmailSignatureAsync(Guid organizerId, EmailSignatureRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<EmailSignatureHtmlResponse> GetOrganizerDefaultEmailSignatureAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ICollection<ConsentRevisionResponse>> ListConsentRevisionsAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<ConsentRevisionResponse> CreateConsentRevisionAsync(Guid organizerId, CreateConsentRevisionRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<EmailSignatureHtmlResponse> PreviewOrganizerEmailSignatureAsync(Guid organizerId, EmailSignatureRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<HomePageSettingsResponse> GetOrganizerHomePageAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<HomePageSettingsResponse> UpdateOrganizerHomePageAsync(Guid organizerId, HomePageSettingsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
@@ -181,6 +190,7 @@ public class FakeTabormatApiClientBase : ITabormatApiClient
     public virtual Task<FileResponse> GetLogoAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<OrganizerPrivacyPolicyResponse> GetOrganizerPrivacyPolicyAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<OrganizerPrivacyPolicyResponse> UpdateOrganizerPrivacyPolicyAsync(Guid organizerId, UpdateOrganizerPrivacyPolicyRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
+    public virtual Task<OrganizerPrivacyPolicyResponse> UpdateRegistrationNoticeAsync(Guid organizerId, UpdateRegistrationNoticeRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<OrganizerConsentTextsResponse> GetOrganizerConsentTextsAsync(Guid organizerId, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<OrganizerConsentTextsResponse> UpdateOrganizerConsentTextsAsync(Guid organizerId, UpdateOrganizerConsentTextsRequest body, CancellationToken cancellationToken = default) => throw Unexpected();
     public virtual Task<PaginatedResponseOfParentApplicationListItemResponse> GetMyApplicationsAsync(string status = null!, Guid? campId = null, DateTimeOffset? submittedFrom = null, DateTimeOffset? submittedTo = null, int? page = null, int? pageSize = null, string sortBy = null!, CancellationToken cancellationToken = default) => throw Unexpected();

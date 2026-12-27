@@ -95,12 +95,23 @@ public sealed class CampUpdateProposalKind(ICampService camps, McpProposalOwners
             WaitlistOfferDays = camp.WaitlistOfferDays,
             TermsEnabled = camp.TermsEnabled,
             TermsText = camp.TermsText,
+            // A legal edit is explicit. Never translate an unrelated delta into a new mode, in particular Optional → Required.
+            ConsentSettings = delta.ContainsKey("termsEnabled") || delta.ContainsKey("termsText")
+                ? new CampConsentSettings
+                {
+                    Terms = delta["termsEnabled"] is JsonValue value && value.TryGetValue<bool>(out var enabled) && enabled != camp.TermsEnabled
+                        ? enabled ? ApplicationFieldMode.Required : ApplicationFieldMode.Hidden
+                        : null,
+                }
+                : null,
         }, camp.Name, null, 200);
     }
 
     protected override async Task<(Guid? CreatedId, string? Error, int StatusCode)> WriteAsync(
         Guid? targetId, UpdateCampRequest request, Caller caller, CancellationToken cancellationToken)
     {
+        // Unlike an omitted text on an ordinary PUT, a null in the merged terms proposal is an explicit clear.
+        if (request.ConsentSettings is not null) request.TermsText ??= string.Empty;
         var (response, error, status) = await camps.UpdateCampAsync(targetId!.Value, caller.UserId, caller.IsAdmin, request, cancellationToken);
         return response is null ? (null, error, status) : (null, null, 200);
     }

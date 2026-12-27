@@ -37,6 +37,19 @@ public class OrganizerPrivacyPolicyRepository : IOrganizerPrivacyPolicyRepositor
             .FirstOrDefaultAsync(r => r.OrganizerId == organizerId && r.Version == version, cancellationToken);
     }
 
+    public Task<Dictionary<int, string>> GetRevisionTextsAsync(Guid organizerId, int[] versions, CancellationToken cancellationToken = default) =>
+        _context.OrganizerPrivacyPolicyRevisions
+            .Where(r => r.OrganizerId == organizerId && versions.Contains(r.Version))
+            .Select(r => new { r.Version, r.Content })
+            .ToDictionaryAsync(r => r.Version, r => r.Content, cancellationToken);
+
+    public async Task<bool> TryUpdateNoticeAsync(Guid organizerId, int expectedVersion, string? text, CancellationToken cancellationToken = default) =>
+        await _context.OrganizerPrivacyPolicies
+            .Where(p => p.OrganizerId == organizerId && p.RegistrationNoticeVersion == expectedVersion)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(p => p.RegistrationNotice, text)
+                .SetProperty(p => p.RegistrationNoticeVersion, expectedVersion + 1), cancellationToken) == 1;
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         await _context.SaveChangesAsync(cancellationToken);

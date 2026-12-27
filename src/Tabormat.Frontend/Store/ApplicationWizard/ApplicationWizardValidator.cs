@@ -16,10 +16,6 @@ namespace Tabormat.Frontend.Store.ApplicationWizard;
 /// </summary>
 public static class ApplicationWizardValidator
 {
-    /// <summary>The terms consent exists only when the camp has terms with a text.</summary>
-    public static bool ShowsCampTermsConsent(CampDetailResponse? camp)
-        => camp?.TermsEnabled == true && !string.IsNullOrWhiteSpace(camp?.TermsText);
-
     /// <summary>Step „Údaje o dítěti“.</summary>
     /// <param name="today">Today in Prague: the date of birth must be before it.</param>
     public static Dictionary<string, string> ValidateChild(ApplicationWizardState state, CampDetailResponse? camp, DateOnly today)
@@ -311,36 +307,22 @@ public static class ApplicationWizardValidator
 
     public const string ConsentTextsMissing = "Pořadatel zatím nevyplnil texty souhlasů, přihlášku proto nelze odeslat.";
 
-    /// <summary>The box confirming the organizer's privacy policy: shown with the policy and the organizer's text of the confirmation.</summary>
-    public static bool ShowsPrivacyPolicyConsent(ApplicationWizardState state)
-        => !string.IsNullOrWhiteSpace(state.OrganizerPrivacyPolicyContent) && state.PrivacyPolicyConsentText is not null;
-
-    /// <summary>Step „Souhlasy“.</summary>
-    public static Dictionary<string, string> ValidateConsents(ApplicationWizardState state, CampDetailResponse? camp)
+    /// <summary>Step „Souhlasy“. Missing wording or a failed load is not an empty set.</summary>
+    public static Dictionary<string, string> ValidateConsents(ApplicationWizardState state, CampDetailResponse? camp, CampPrivacyInfoResponse info)
     {
         var errors = new Dictionary<string, string>();
-
-        // The boxes carry the organizer's own wording (Tabormat ships none); without it the application cannot be sent.
-        if (state.DataProcessingText is null)
+        if (info.ConsentFingerprint is null)
         {
             errors["ConsentTexts"] = ConsentTextsMissing;
         }
-        else if (!state.DataProcessingConsent)
+        else
         {
-            errors["DataProcessingConsent"] = ConfirmThisConsent;
+            foreach (var item in info.Definitions)
+            {
+                if (item.Mode == ApplicationFieldMode.Required && !state.AcceptedConsents.Contains(item.Key))
+                    errors[item.Key] = ConfirmThisConsent;
+            }
         }
-
-        if (ShowsCampTermsConsent(camp) && !state.CampTermsConsent)
-        {
-            var eventGenitive = EventTypeLabelService.GetName(camp?.EventType ?? EventType.Camp, CzechCase.Genitive);
-            errors["CampTermsConsent"] = $"Pro pokračování musíte souhlasit s podmínkami {eventGenitive}";
-        }
-
-        if (ShowsPrivacyPolicyConsent(state) && !state.OrganizerPrivacyPolicyConsent)
-        {
-            errors["OrganizerPrivacyPolicyConsent"] = ConfirmThisConsent;
-        }
-
         var fields = ApplicationFieldModes.FromResponse(camp?.FieldSettings);
         if (fields.IsRequired(ApplicationFieldCatalog.ParentNote) && string.IsNullOrWhiteSpace(state.ParentNote))
         {

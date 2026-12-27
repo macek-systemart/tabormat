@@ -6,6 +6,12 @@ vznikají z této sekce verze (`## [x.y.z]`); předběžné vydání `x.y.z-rc.N
 
 ## [Unreleased]
 
+### Přidáno
+
+- Rodič a pořadatel si mohou psát soukromé zprávy s přílohami u odeslané přihlášky. Pořadatel má přehled na `/organizer/messages`; e-mailová schránka zůstává samostatná. AI může připravit jen soukromý návrh odpovědi, který musí potvrdit majitel.
+- Pořadatel nastaví souhlasy akce jako skryté, nepovinné nebo povinné a vlastní souhlasy vybírá z knihovny verzovaných znění. Přihláška uchovává historii odpovědí a jejich znění.
+- Pořadatel může nastavit text potvrzení seznámení se zásadami pro nové rodiče při registraci e-mailem i přes Google. Ukládá se potvrzené znění a verze.
+
 ## [1.3.0] - 2026-12-20
 
 ### Přidáno

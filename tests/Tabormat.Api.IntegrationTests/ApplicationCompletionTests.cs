@@ -139,7 +139,7 @@ public class ApplicationCompletionTests
         var consents = await parent.Client.PutAsJsonAsync($"/api/applications/{applicationId}/consents", new UpsertConsentsRequest
         {
             DataProcessingConsent = true,
-            CampTermsConsent = true,
+            ConsentFingerprint = (await parent.Client.ConsentRequestAsync(campId)).ConsentFingerprint,
             OrganizerPrivacyPolicyConsent = true,
             OrganizerPrivacyPolicyVersion = 2,
             DataProcessingVersion = 1,

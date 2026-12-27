@@ -86,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<IMcpProposalRepository, McpProposalRepository>();
         services.AddScoped<IMcpInstanceSettingsRepository, McpInstanceSettingsRepository>();
         services.AddScoped<IApplicationFileRepository, ApplicationFileRepository>();
+        services.AddScoped<IApplicationConversationService, ApplicationConversationService>();
         services.AddScoped<IWaitlistOfferRepository, WaitlistOfferRepository>();
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserService, CurrentUserService>();

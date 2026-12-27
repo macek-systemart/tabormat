@@ -84,9 +84,11 @@ public class ApplicationSubmissionChecklistTests
             ApplicationId = _applicationId,
             DataProcessingConsent = true,
             DataProcessingConsentVersion = 1,
+            DataProcessingConsentText = ApplicationFixtureDefaults.CompleteConsentTexts(_camp.OrganizerId).DataProcessingText,
             OrganizerPrivacyPolicyConsent = true,
             OrganizerPrivacyPolicyVersion = 3,
             OrganizerPrivacyPolicyConsentTextVersion = 1,
+            OrganizerPrivacyPolicyConsentText = ApplicationFixtureDefaults.CompleteConsentTexts(_camp.OrganizerId).PrivacyPolicyConsentText,
         });
     }
 
@@ -104,6 +106,38 @@ public class ApplicationSubmissionChecklistTests
         GiveACompleteApplication();
 
         Assert.That(await GapsAsync(), Is.Empty);
+    }
+
+    [Test]
+    public async Task AnEmptyConsentSetNeedsNoConsentRowAndNoDepartureText()
+    {
+        GiveACompleteApplication();
+        _camp.ConsentSettings = new() { DataProcessing = ApplicationFieldMode.Hidden, PrivacyPolicy = ApplicationFieldMode.Hidden, Terms = ApplicationFieldMode.Hidden };
+        _texts.Setup(r => r.GetByOrganizerIdAsync(_camp.OrganizerId, It.IsAny<CancellationToken>())).ReturnsAsync((OrganizerConsentTexts?)null);
+        _consents.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync((ApplicationConsents?)null);
+        Assert.That(await GapsAsync(), Is.Empty);
+    }
+
+    [TestCase(ApplicationFieldMode.Optional, false)]
+    [TestCase(ApplicationFieldMode.Required, true)]
+    public async Task ARefusedCustomConsentIsMissingOnlyWhenRequired(ApplicationFieldMode mode, bool required)
+    {
+        GiveACompleteApplication();
+        var revision = new OrganizerConsentRevision
+        {
+            Id = Guid.NewGuid(), OrganizerId = _camp.OrganizerId, Version = 1,
+            Name = "Storno", Description = "Ukázkový souhlas", Text = "Ukázkový obsah.",
+        };
+        _camp.ConsentSettings = new() { DataProcessing = ApplicationFieldMode.Hidden, PrivacyPolicy = ApplicationFieldMode.Hidden,
+            Terms = ApplicationFieldMode.Hidden, Custom = [new(revision.Id, mode)] };
+        _texts.Setup(r => r.GetRevisionsAsync(_camp.OrganizerId, It.IsAny<Guid[]>(), It.IsAny<CancellationToken>())).ReturnsAsync([revision]);
+        _consents.Setup(r => r.GetByApplicationIdAsync(_applicationId, It.IsAny<CancellationToken>())).ReturnsAsync(new ApplicationConsents
+        {
+            Evidence = new([new(new(revision.Id.ToString(), mode, revision.Name, revision.Description, revision.Text, 1), false, null)], []),
+        });
+        Assert.That((await GapsAsync()).Any(g => g.Code == "consents"), Is.EqualTo(required));
+        _camp.ConsentSettings.Custom = [new(revision.Id, mode == ApplicationFieldMode.Optional ? ApplicationFieldMode.Required : ApplicationFieldMode.Optional)];
+        Assert.That((await GapsAsync()).Single().Code, Is.EqualTo("consents"), "changed mode requires a fresh answer");
     }
 
     [Test]

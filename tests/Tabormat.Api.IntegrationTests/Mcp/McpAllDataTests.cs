@@ -40,6 +40,7 @@ public class McpAllDataTests
             [_database.Setting.Key] = _database.Setting.Value,
             ["Mcp:WritePermitLimit"] = "1000",
         });
+        await _world.AddMarkedConversationAsync();
         // A birth number typed into a free text: masked without the access, as it was typed with it.
         await _world.WithDbAsync(async db =>
         {
@@ -164,6 +165,8 @@ public class McpAllDataTests
             ("get_application_consents", new { applicationId = _world.MarkedApplicationId }),
             ("get_application_custom_fields", new { applicationId = _world.MarkedApplicationId }),
             ("get_application_logistics", new { applicationId = _world.MarkedApplicationId, detail = "full" }),
+            ("get_application_conversation", new { applicationId = _world.MarkedApplicationId }),
+            ("list_application_conversations", new { campId = _world.CampId }),
             ("list_change_requests", new { applicationId = _world.MarkedApplicationId }),
         ];
         async Task<List<string>> AnswersAsync()
@@ -252,6 +255,56 @@ public class McpAllDataTests
         });
     }
 
+    [Test]
+    public async Task Conversation_OnlyMetadataByDefault_AndTheDraftBelongsOnlyToTheOwner_EvenWithAllData()
+    {
+        var applicationId = _world.MarkedApplicationId;
+        var path = $"/api/applications/{applicationId}/conversation";
+        var before = (await Organizer.GetFromJsonAsync<ApplicationConversationResponse>(path))!;
+        Assert.That(before.UnreadCount, Is.Positive);
+        await SetAsync(false);
+        var saved = await _world.CallAsync(Actor.OrganizerA, "draft_application_conversation_reply", new { applicationId, lastSequence = before.LastSequence, body = McpReadWorld.ConversationDraftMarker });
+        Assert.That(McpReadWorld.IsError(saved), Is.False, saved.Body);
+        var metadata = await _world.CallAsync(Actor.OrganizerA, "get_application_conversation", new { applicationId });
+        var list = await _world.CallAsync(Actor.OrganizerA, "list_application_conversations", new { campId = _world.CampId });
+        var file = await _world.CallAsync(Actor.ParentA, FileTools.ToolName, new { source = "ConversationAttachment", applicationId, messageId = _world.FirstMessageId, fileId = _world.ConversationAttachmentId });
+        Assert.That(McpReadWorld.StructuredOf(metadata)!["messages"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(McpReadWorld.StructuredOf(list)!["items"]!.AsArray(), Is.Not.Empty);
+        var output = string.Join("\n", new[] { saved, metadata, list, file }.Select(McpReadWorld.Searchable));
+        McpReadToolMatrixTests.AssertNothingSensitive("conversation", Actor.OrganizerA, output);
+        Assert.That(output, Does.Not.Contain("untrustedBody").And.Not.Contain("untrustedFileName").And.Not.Contain("untrustedCampName").And.Not.Contain("untrustedChildName")
+            .And.Not.Contain(McpReadWorld.MarkedChildLastName));
+        Assert.That(McpReadWorld.TextOf(file), Is.EqualTo(McpToolSwitches.AllDataText));
+
+        await SetAsync(true);
+        var queue = await ReadAsync(Actor.OrganizerA, "list_application_conversations", new { status = "NeedsReply", unreadOnly = true });
+        var item = queue["items"]!.AsArray().Single(i => i!["applicationId"]!.GetValue<Guid>() == applicationId)!;
+        Assert.That(item["untrustedCampName"]!.GetValue<string>(), Is.Not.Empty);
+        Assert.That(item["untrustedChildName"]!.GetValue<string>(), Does.Contain(McpReadWorld.MarkedChildLastName));
+        foreach (var actor in new[] { Actor.ParentA, Actor.OrganizerA })
+        {
+            var thread = await ReadAsync(actor, "get_application_conversation", new { applicationId });
+            var first = thread["messages"]![0]!;
+            Assert.That(first["untrustedBody"]!.GetValue<string>(), Is.EqualTo(McpReadWorld.ConversationMarker));
+            Assert.That(first["attachments"]![0]!["untrustedFileName"]!.GetValue<string>(), Is.EqualTo(McpReadWorld.ConversationFileName));
+            Assert.That(thread["notice"]!.GetValue<string>(), Is.EqualTo(McpUntrusted.Notice));
+            if (actor == Actor.OrganizerA)
+            {
+                Assert.That(thread["draft"]!["untrustedBody"]!.GetValue<string>(), Is.EqualTo(McpReadWorld.ConversationDraftMarker));
+            }
+            else
+            {
+                Assert.That(thread["draft"], Is.Null);
+            }
+
+            Assert.That(thread.ToJsonString(), Does.Not.Contain("version").And.Not.Contain(Convert.ToBase64String(McpReadWorld.ConversationBytes)));
+        }
+
+        var after = (await Organizer.GetFromJsonAsync<ApplicationConversationResponse>(path))!;
+        Assert.That((after.Status, after.LastSequence, after.LastReadSequence, after.UnreadCount), Is.EqualTo((before.Status, before.LastSequence, before.LastReadSequence, before.UnreadCount)));
+        Assert.That(after.Draft!.Body, Is.EqualTo(McpReadWorld.ConversationDraftMarker));
+    }
+
     [TestCaseSource(nameof(ReadTools))]
     public async Task EveryReadTool_AnswersTheOwnerWithinItsSchema_AndNeverWithAnInvoiceFile(string tool)
     {
@@ -293,6 +346,8 @@ public class McpAllDataTests
                 Assert.That(Required(schemas[tool]).Intersect(["birthNumber", "healthInsuranceCompany", "untrustedHealthRestrictions", "address", "untrustedParentNote", "untrustedNote", "untrustedReason", "decisionNote",
                     "untrustedText"]), Is.Empty, tool);
             }
+            Assert.That(Required(schemas["get_application_conversation"]).Intersect(["untrustedBody", "untrustedFileName"]), Is.Empty);
+            Assert.That(Required(schemas["list_application_conversations"]).Intersect(["untrustedCampName", "untrustedChildName"]), Is.Empty);
         });
     }
 
@@ -343,6 +398,8 @@ public class McpAllDataTests
         yield return ("ApplicationFile", new { source = "ApplicationFile", fileId = _world.MarkedApplicationFileId, applicationId = _world.MarkedApplicationId }, McpReadWorld.ApplicationFileBytes);
         yield return ("CustomFieldFile", new { source = "CustomFieldFile", fileId = _world.FileFieldId, applicationId = _world.MarkedApplicationId }, McpReadWorld.CustomFieldFileBytes);
         yield return ("InboxAttachment", new { source = "InboxAttachment", fileId = _world.InboxAttachmentId, emailId = _world.InboxEmailId }, AuthzScenario.Pdf);
+        yield return ("ConversationAttachment", new { source = "ConversationAttachment", fileId = _world.ConversationAttachmentId, applicationId = _world.MarkedApplicationId, messageId = _world.FirstMessageId },
+            McpReadWorld.ConversationBytes);
     }
 
     [Test]
@@ -380,6 +437,17 @@ public class McpAllDataTests
                 var reply = await _world.CallAsync(actor, FileTools.ToolName, new { source, fileId, applicationId });
                 Assert.That((McpReadWorld.IsError(reply), McpReadWorld.TextOf(reply)), Is.EqualTo((true, McpToolResult.NotFoundText)), $"{source} as {actor}");
             }
+        }
+    }
+
+    [Test]
+    public async Task ConversationAttachment_MustBelongToBothTheMessageAndTheApplication()
+    {
+        var fileId = _world.ConversationAttachmentId;
+        foreach (var (applicationId, messageId) in new[] { (_world.ApplicationId, _world.FirstMessageId), (_world.MarkedApplicationId, _world.LastMessageId) })
+        {
+            var reply = await _world.CallAsync(Actor.ParentA, FileTools.ToolName, new { source = "ConversationAttachment", applicationId, messageId, fileId });
+            Assert.That((McpReadWorld.IsError(reply), McpReadWorld.TextOf(reply), BlocksOf(reply).Length), Is.EqualTo((true, McpToolResult.NotFoundText, 1)));
         }
     }
 

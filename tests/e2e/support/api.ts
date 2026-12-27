@@ -165,11 +165,19 @@ export interface CampPrivacyInfo {
   organizerPrivacyPolicyVersion: number;
   dataProcessingVersion: number;
   privacyPolicyConsentTextVersion: number;
+  consentFingerprint: string;
+  definitions: { key: string }[];
 }
 
-/** The versions a consent request states (the parent saw these): the server accepts only the current ones. */
-export function consentVersions(privacy: CampPrivacyInfo) {
+/** Only the active consents and the exact versions shown to the test parent. */
+export function consentAnswers(privacy: CampPrivacyInfo) {
+  const keys = new Set(privacy.definitions.map(d => d.key));
   return {
+    dataProcessingConsent: keys.delete('dataProcessing'),
+    organizerPrivacyPolicyConsent: keys.delete('privacyPolicy'),
+    campTermsConsent: keys.delete('terms'),
+    customAnswers: Object.fromEntries([...keys].map(key => [key, true])),
+    consentFingerprint: privacy.consentFingerprint,
     organizerPrivacyPolicyVersion: privacy.organizerPrivacyPolicyVersion,
     dataProcessingVersion: privacy.dataProcessingVersion,
     privacyPolicyConsentTextVersion: privacy.privacyPolicyConsentTextVersion,
@@ -424,10 +432,7 @@ export async function fillApplication(
   await call(request, 'PUT', `/api/applications/${applicationId}/consents`, {
     session: parent,
     data: {
-      dataProcessingConsent: true,
-      campTermsConsent: true,
-      organizerPrivacyPolicyConsent: true,
-      ...consentVersions(privacy),
+      ...consentAnswers(privacy),
       parentNote: 'Poznámka z e2e seedu.',
     },
   });

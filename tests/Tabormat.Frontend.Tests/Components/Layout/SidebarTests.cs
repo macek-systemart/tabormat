@@ -85,12 +85,12 @@ public class SidebarTests
     }
 
     [Test]
-    public void OrganizerRole_RendersElevenNavItems()
+    public void OrganizerRole_RendersTwelveNavItems()
     {
         var cut = RenderSidebar(role: SidebarRole.Organizer);
 
         var links = cut.FindAll("nav a");
-        Assert.That(links, Has.Count.EqualTo(11));
+        Assert.That(links, Has.Count.EqualTo(12));
     }
 
     [Test]
@@ -106,6 +106,7 @@ public class SidebarTests
         Assert.That(labels, Does.Contain("Přihlášky"));
         Assert.That(labels, Does.Contain("Profil"));
         Assert.That(labels, Does.Contain("Tým"));
+        Assert.That(labels, Does.Contain("Zprávy"));
         Assert.That(labels, Does.Contain("Pošta"));
         Assert.That(labels, Does.Contain("Zálohy"), "the owner of the instance downloads its backup");
         Assert.That(labels, Does.Contain("REST API"));
@@ -128,6 +129,7 @@ public class SidebarTests
         Assert.That(hrefs, Does.Contain("/organizer/applications"));
         Assert.That(hrefs, Does.Contain("/organizer/profile"));
         Assert.That(hrefs, Does.Contain("/organizer/team"));
+        Assert.That(hrefs, Does.Contain("/organizer/messages"));
         Assert.That(hrefs, Does.Contain("/organizer/inbox"));
         Assert.That(hrefs, Does.Contain("/organizer/backups"));
         Assert.That(hrefs, Does.Contain("/organizer/api"));

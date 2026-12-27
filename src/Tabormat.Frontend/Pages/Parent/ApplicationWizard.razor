@@ -186,7 +186,9 @@ else
                 <div class="mb-6 focus:outline-none" tabindex="-1" data-questions-changed @ref="_questionsChangedNotice">
                     <Alert Variant="Alert.AlertVariant.Warning"
                            Title="Přihláška se zatím neodeslala"
-                           Message="Pořadatel mezitím změnil, co se v ní vyplňuje. Doplňte označené údaje a odešlete ji znovu, ostatní zůstalo vyplněné." />
+                           Message="@(_consentsChanged
+                               ? "Souhlasy se mezitím změnily. Zkontrolujte aktuální přihlášku a odešlete ji znovu. Ostatní údaje zůstaly vyplněné."
+                               : "Pořadatel mezitím změnil, co se v ní vyplňuje. Doplňte označené údaje a odešlete ji znovu, ostatní zůstalo vyplněné.")" />
                 </div>
             }
             @if (WizardState.Value.CurrentStep == ApplicationWizardSteps.ChildInfo)
@@ -228,7 +230,7 @@ else
             }
             else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Consents)
             {
-                <WizardConsentsStep Wizard="_wizard" OnFieldChange="DispatchFieldChange" />
+                <WizardConsentsStep Wizard="_wizard" OnFieldChange="DispatchFieldChange" OnReload="ReloadConsentsAsync" />
             }
             else if (WizardState.Value.CurrentStep == ApplicationWizardSteps.Documents)
             {
@@ -308,6 +310,7 @@ else
     private string? _submitError;
     private SubmitApplicationResponse? _submitResponse;
     private bool _questionsChanged;
+    private bool _consentsChanged;
     private ElementReference _questionsChangedNotice;
     private bool _focusQuestionsChanged;
 
@@ -470,7 +473,7 @@ else
         _submitResponse = null;
         _isSubmitting = false;
         _isSubmitConfirmationOpen = false;
-        _questionsChanged = false;
+        _questionsChanged = _consentsChanged = false;
         _restoredDraftId = null;
         await _wizard.LoadAsync(CampId, () => AuthState.Value.Email);
         if (revision != _wizard.DraftRevision) return;
@@ -720,7 +723,7 @@ else
         Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
         Dispatcher.Dispatch(new SetApplicationWizardStepAction(nextStep));
         // The registration confirmation (B-081) and the note about changed questions have done their job once the parent moves on.
-        _questionsChanged = false;
+        _questionsChanged = _consentsChanged = false;
         _showRegistrationSuccess = false;
     }
 
@@ -753,12 +756,21 @@ else
         }
     }
 
+    private async Task ReloadConsentsAsync()
+    {
+        var revision = _wizard.DraftRevision;
+        await _wizard.LoadConsentsAsync(CampId);
+        if (revision != _wizard.DraftRevision || WizardState.Value.CurrentStep != ApplicationWizardSteps.Consents) return;
+        Dispatcher.Dispatch(new ClearApplicationWizardValidationErrorsAction());
+        if (_wizard.Steps.IsSkipped(ApplicationWizardSteps.Consents)) await HandleNext();
+    }
+
     private bool IsNextDisabled =>
         // Missing consents do not disable "Další": like the other steps it validates on click and says what is missing.
         (WizardState.Value.CurrentStep == ApplicationWizardSteps.Documents && _wizard.IsWritingDocument)
         || (WizardState.Value.CurrentStep == ApplicationWizardSteps.CustomFields && _wizard.UploadingCustomFieldIds.Count > 0)
         || (WizardState.Value.CurrentStep == ApplicationWizardSteps.Review && WizardState.Value.NeedsProfileConfirmation)
-        || _isSubmitting;
+        || _wizard.IsLoadingConsents || _isSubmitting;
 
     private void OnSubmitConfirmationChanged(bool isOpen) => _isSubmitConfirmationOpen = isOpen;
 
@@ -797,7 +809,7 @@ else
             Dispatcher.Dispatch(new SetChildSavedNationalityAction(child.Nationality));
             await ApiClient.UpsertGuardiansAsync(applicationId, ApplicationWizardRequests.Guardians(WizardState.Value, _wizard.Fields));
             if (revision != _wizard.DraftRevision) return;
-            await ApiClient.UpsertConsentsAsync(applicationId, ApplicationWizardRequests.Consents(WizardState.Value, _wizard.Camp));
+            await ApiClient.UpsertConsentsAsync(applicationId, ApplicationWizardRequests.Consents(WizardState.Value, _wizard.Camp, _wizard.ConsentInfo));
             if (revision != _wizard.DraftRevision) return;
 
             await _wizard.UploadCustomFieldFilesAsync(applicationId, WizardState.Value.Profile?.ChildProfileId);
@@ -820,7 +832,7 @@ else
                 _ => ApiServerError.Unexpected
             };
 
-            if (ex is not ApiException || !await ReturnToChangedQuestionsAsync())
+            if (ex is not ApiException api || !await ReturnToChangedQuestionsAsync(api.StatusCode == 400))
             {
                 NotificationService.ShowError(_submitError);
             }
@@ -836,20 +848,24 @@ else
     /// would read an error about a field the wizard never showed: reads the questions again and opens the first step that
     /// lacks an answer, with its errors. False when every step is fine, so the refusal has another reason.
     /// </summary>
-    private async Task<bool> ReturnToChangedQuestionsAsync()
+    private async Task<bool> ReturnToChangedQuestionsAsync(bool refreshConsents)
     {
         var revision = _wizard.DraftRevision;
-        await _wizard.RefreshQuestionsAsync(CampId);
+        var fingerprint = _wizard.ConsentInfo.ConsentFingerprint;
+        await Task.WhenAll(_wizard.RefreshQuestionsAsync(CampId),
+            refreshConsents ? _wizard.LoadConsentsAsync(CampId) : Task.CompletedTask);
         if (revision != _wizard.DraftRevision) return true;
 
+        _consentsChanged = fingerprint != _wizard.ConsentInfo.ConsentFingerprint;
         for (var step = ApplicationWizardSteps.ChildInfo; step < ApplicationWizardSteps.Review; step++)
         {
-            if (_wizard.Steps.IsSkipped(step) || ValidateStep(step) is not { Count: > 0 } errors)
-            {
-                continue;
-            }
+            if (_wizard.Steps.IsSkipped(step)) continue;
+            var errors = ValidateStep(step);
+            // A new optional item is not a validation error, but the parent still needs to see it.
+            if (errors.Count == 0 && !(step == ApplicationWizardSteps.Consents && _consentsChanged)) continue;
 
             _submitError = null;
+            _consentsChanged &= step == ApplicationWizardSteps.Consents;
             _questionsChanged = true;
             _focusQuestionsChanged = true;
             Dispatcher.Dispatch(new SetApplicationWizardStepAction(step));
@@ -857,6 +873,13 @@ else
             return true;
         }
 
+        if (_consentsChanged)
+        {
+            // All boxes were removed and the camp asks for no note. Keep the parent on the review step.
+            _submitError = null;
+            _questionsChanged = _focusQuestionsChanged = true;
+            return true;
+        }
         return false;
     }
 

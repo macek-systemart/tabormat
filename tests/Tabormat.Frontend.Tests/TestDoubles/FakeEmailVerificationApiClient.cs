@@ -22,6 +22,11 @@ public class FakeEmailVerificationApiClient : FakeTabormatApiClientBase
 
     public Exception? ResendException { get; set; }
 
+    public InstancePrivacyPolicyResponse? RegistrationPolicy { get; set; }
+
+    public override Task<InstancePrivacyPolicyResponse> GetInstancePrivacyPolicyAsync(CancellationToken cancellationToken = default) =>
+        RegistrationPolicy is { } policy ? Task.FromResult(policy) : base.GetInstancePrivacyPolicyAsync(cancellationToken);
+
     public List<VerifyEmailRequest> VerifyRequests { get; } = [];
 
     public List<ResendVerificationCodeRequest> ResendRequests { get; } = [];

@@ -222,41 +222,15 @@ public static class ApplicationWizardReducers
         => state with { SecondaryGuardianAddress = action.Address };
 
     [ReducerMethod]
-    public static ApplicationWizardState ReduceSetDataProcessingConsentAction(
-        ApplicationWizardState state,
-        SetDataProcessingConsentAction action)
-        => state with { DataProcessingConsent = action.Value };
-
-    [ReducerMethod]
-    public static ApplicationWizardState ReduceSetCampTermsConsentAction(
-        ApplicationWizardState state,
-        SetCampTermsConsentAction action)
-        => state with { CampTermsConsent = action.Value };
-
-    [ReducerMethod]
-    public static ApplicationWizardState ReduceSetOrganizerPrivacyPolicyConsentAction(
-        ApplicationWizardState state,
-        SetOrganizerPrivacyPolicyConsentAction action)
-        => state with { OrganizerPrivacyPolicyConsent = action.Value };
-
-    [ReducerMethod]
-    public static ApplicationWizardState ReduceSetOrganizerPrivacyPolicyContentAction(
-        ApplicationWizardState state,
-        SetOrganizerPrivacyPolicyContentAction action)
-        => state with { OrganizerPrivacyPolicyContent = action.Content, OrganizerPrivacyPolicyVersion = action.Version };
-
-    [ReducerMethod]
-    public static ApplicationWizardState ReduceSetOrganizerConsentTextsAction(
-        ApplicationWizardState state,
-        SetOrganizerConsentTextsAction action)
+    public static ApplicationWizardState ReduceSetConsentAnswerAction(ApplicationWizardState state, SetConsentAnswerAction action)
         => state with
         {
-            DataProcessingText = action.DataProcessingText,
-            DataProcessingVersion = action.DataProcessingVersion,
-            PrivacyPolicyConsentText = action.PrivacyPolicyConsentText,
-            PrivacyPolicyConsentTextVersion = action.PrivacyPolicyConsentTextVersion,
+            AcceptedConsents = action.Accepted ? state.AcceptedConsents.Add(action.Key) : state.AcceptedConsents.Remove(action.Key)
         };
 
+    [ReducerMethod]
+    public static ApplicationWizardState ReduceRefreshConsentAnswersAction(ApplicationWizardState state, RefreshConsentAnswersAction action)
+        => state with { AcceptedConsents = state.AcceptedConsents.Intersect(action.UnchangedKeys) };
     [ReducerMethod]
     public static ApplicationWizardState ReduceSetParentNoteAction(
         ApplicationWizardState state,

@@ -98,9 +98,9 @@
                 @* Each tile opens the list of exactly what it counts, across all camps (B-032): the new applications
                    (the list's default would add those waiting for the parent), the documents to review, the unpaid
                    invoices; the fourth, how many applications of the events of the next days are not ready (D-124), opens the readiness of the event that starts first. *@
-                @* Three tiles always; the substitutes' (D-128), the readiness (D-124) and the change requests tiles join them only when there is something to say.
+                @* Three tiles always; the substitutes' (D-128), the readiness (D-124), the messages and the change requests tiles join them only when there is something to say.
                    Five go as three and two on a wide screen, six as two rows of three (four and one left the fifth alone under them, UX review W3/W7). *@
-                var tiles = 3 + (_dashboard.WaitlistedWithFreePlace > 0 ? 1 : 0) + (_soon is { NotReadyApplications: > 0 } ? 1 : 0) + (_dashboard.PendingChangeRequests > 0 ? 1 : 0);
+                var tiles = 3 + (_dashboard.WaitlistedWithFreePlace > 0 ? 1 : 0) + (_soon is { NotReadyApplications: > 0 } ? 1 : 0) + (_dashboard.PendingChangeRequests > 0 ? 1 : 0) + (NeedsReply > 0 ? 1 : 0);
                 var tile = 0;
                 <div class="grid grid-cols-1 @TileGridClass(tiles) gap-4" data-dashboard-tiles="@tiles">
                     @* Substitutes (D-128): a place is free and somebody waits for it. Opens the Náhradníci tab of the event, or the
@@ -143,6 +143,17 @@
                                   IconColor="StatCard.StatCardColor.Red"
                                   ShowsLinkArrow="true" />
                     </a>
+
+                    @if (NeedsReply > 0)
+                    {
+                        <a href="/organizer/messages?status=NeedsReply" class="@StatLinkClass @TileSpan(tile++, tiles)" data-dashboard-link="messages">
+                            <StatCard Title="Zprávy k odpovědi"
+                                      Value="@NeedsReply.ToString()"
+                                      Icon="forum"
+                                      IconColor="StatCard.StatCardColor.Blue"
+                                      ShowsLinkArrow="true" />
+                        </a>
+                    }
 
                     @* Shown only while a parent waits for an answer (D-144); like the readiness tile it would otherwise be a zero that opens an empty list. *@
                     @if (_dashboard.PendingChangeRequests > 0)
@@ -300,6 +311,8 @@
 </div>
 
 @code {
+    [CascadingParameter(Name = "NeedsReply")] private int NeedsReply { get; set; }
+
     private EventType _et => AuthState.Value.ContextEventType;
     // Like the admin dashboard's tile link: the ring shows on hover and on keyboard focus.
     private const string StatLinkClass =
@@ -309,11 +322,11 @@
     private static string TileGridClass(int tiles) => tiles switch
     {
         3 => "md:grid-cols-3",
-        4 => "md:grid-cols-2 xl:grid-cols-4",
+        4 or 7 => "md:grid-cols-2 xl:grid-cols-4",
         _ => "md:grid-cols-2 xl:grid-cols-6",
     };
 
-    private static string TileSpan(int index, int tiles) => tiles < 5 ? string.Empty : tiles == 5 && index >= 3 ? "xl:col-span-3" : "xl:col-span-2";
+    private static string TileSpan(int index, int tiles) => tiles is < 5 or 7 ? string.Empty : tiles == 5 && index >= 3 ? "xl:col-span-3" : "xl:col-span-2";
 
     private Guid OrganizerId => AuthState.Value.OrganizerId ?? Guid.Empty;
 
@@ -441,9 +454,9 @@
                     "Termín, místo, kapacita a cena; registrace zůstane zavřená.",
                     dashboard.TotalCamps > 0, "/organizer/camps/create", $"Vytvořit {camp}"),
                 ConditionStep(readiness, RegistrationCondition.PrivacyPolicy, "privacy", "Zásady ochrany osobních údajů",
-                    "Rodiče je odsouhlasí v přihlášce. Vložte vlastní text; aplikace žádné výchozí znění nedodává."),
+                    "Vlastní zásady zveřejněte i bez povinného potvrzení v přihlášce. Tabormat žádné výchozí znění nedodává."),
                 ConditionStep(readiness, RegistrationCondition.ConsentTexts, "consents", "Texty souhlasů v přihlášce",
-                    "Co rodič zaškrtává: zpracování údajů, potvrzení zásad a samostatný odjezd dítěte."),
+                    "Pro zpracování údajů a potvrzení zásad vyplňte jen texty, které v přihlášce používáte."),
             };
 
             steps.Add(new("registration", "Otevřít registraci", $"Přepínačem v detailu {EventTypeLabelService.GetName(_et, CzechCase.Genitive)}; pak sdílejte odkaz na přihlášku.",

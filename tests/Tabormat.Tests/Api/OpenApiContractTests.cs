@@ -91,7 +91,7 @@ public class OpenApiContractTests
         Assert.That(formBodies.Keys, Is.EquivalentTo(new[]
         {
             "UploadDocument", "UploadExternalInvoice", "UploadCustomFieldFile", "UploadPhoto", "BulkSendEmail", "UploadLogo", "ReplyToInboxMessage",
-            "UploadApplicationFile", "UploadParentApplicationFile", "UploadParentInfoAttachment",
+            "UploadApplicationFile", "UploadParentApplicationFile", "UploadParentInfoAttachment", "SendConversationMessage",
             "AddGalleryPhoto", "ReplaceGalleryPhoto", "UploadCustomPoster"
         }));
         Assert.Multiple(() =>
@@ -120,6 +120,7 @@ public class OpenApiContractTests
                 Is.EquivalentTo(new[] { "file", "amount", "dueDate", "variableSymbol", "replace" }));
             Assert.That(FieldNames(formBodies["BulkSendEmail"]), Does.Contain("Subject").And.Contain("attachments"));
             Assert.That(FieldNames(formBodies["ReplyToInboxMessage"]), Is.EquivalentTo(new[] { "Body", "attachments" }));
+            Assert.That(FieldNames(formBodies["SendConversationMessage"]), Is.EquivalentTo(new[] { "ClientMessageId", "Body", "DraftVersion", "attachments" }));
             Assert.That(FieldNames(formBodies["UploadApplicationFile"]), Is.EquivalentTo(new[] { "file", "note" }));
             Assert.That(FieldNames(formBodies["UploadParentApplicationFile"]), Is.EquivalentTo(new[] { "file" }));
             Assert.That(FieldNames(formBodies["UploadParentInfoAttachment"]), Is.EquivalentTo(new[] { "file" }));

@@ -64,6 +64,13 @@ public class OrganizerRepository : IOrganizerRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public Task<OrganizerPrivacyPolicy?> GetRegistrationPolicyAsync(CancellationToken cancellationToken = default) =>
+        _context.OrganizerPrivacyPolicies.FromSqlRaw("""
+            SELECT * FROM "OrganizerPrivacyPolicies"
+            WHERE "OrganizerId" = (SELECT "Id" FROM "Organizers" ORDER BY "CreatedAt", "Id" LIMIT 1)
+            FOR SHARE
+            """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+
     public async Task<Organizer?> GetOnlyAsync(CancellationToken cancellationToken = default)
     {
         // Two rows are enough to know that there is not exactly one.

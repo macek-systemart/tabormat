@@ -23,6 +23,8 @@ public class GoogleSignInStartResponse
 /// <summary>The ticket from the fragment of the page the callback sent the browser to, and the binding the tab kept from the start.</summary>
 public class GoogleSignInCompleteRequest
 {
+    public RegistrationConfirmation? Confirmation { get; set; }
+
     [Required]
     [StringLength(100)]
     public string Ticket { get; set; } = string.Empty;

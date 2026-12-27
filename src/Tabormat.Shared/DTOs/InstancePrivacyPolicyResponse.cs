@@ -10,6 +10,9 @@ public class InstancePrivacyPolicyResponse
 
     public string Content { get; set; } = string.Empty;
 
+    public string? RegistrationNotice { get; set; }
+    public int RegistrationNoticeVersion { get; set; }
+
     public int Version { get; set; }
 
     /// <summary>When the saved policy last changed.</summary>

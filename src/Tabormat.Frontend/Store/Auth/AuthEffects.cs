@@ -149,7 +149,8 @@ public class AuthEffects
                 Country = action.Country,
                 BankAccount = action.BankAccount,
                 BankAccountIBAN = action.BankAccountIBAN,
-                IsVatPayer = action.IsVatPayer
+                IsVatPayer = action.IsVatPayer,
+                Confirmation = action.Confirmation
             });
 
             // The same answer for a new and an existing e-mail (D-059): the form now asks for the code from the e-mail.

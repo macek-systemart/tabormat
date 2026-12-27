@@ -63,6 +63,14 @@ public static class McpWriteCases
         Write("delete_camp_email_template", w => new { campId = w.CampId, templateCode = w.TemplateCode },
             async (_, c, _) => new { campId = await c.IdAsync("camp!"), templateCode = await TextAsync(c, "templateCode!") }, Has("message"), Refusal.OrganizerStrangers),
 
+        Write("draft_application_conversation_reply", w => new { applicationId = w.MarkedApplicationId, lastSequence = 1, body = "b" },
+            async (w, c, _) =>
+            {
+                var applicationId = await c.IdAsync("approvedApplication!");
+                var message = await w.SendParentMessageAsync(applicationId, McpReadWorld.ConversationMarker);
+                return new { applicationId, lastSequence = message.Sequence, body = McpReadWorld.ConversationDraftMarker };
+            }, Has("message"), Refusal.OrganizerStrangers),
+
         // ---- the mailbox --------------------------------------------------------------------------------------------------------------------------------------------
         Write("assign_inbox_message", w => new { emailId = w.MarkedMailId, applicationId = w.MarkedApplicationId, campId = w.CampId },
             async (w, c, _) => new { emailId = await c.IdAsync("inboxEmail!"), applicationId = w.ApplicationId }, Has("id"), Refusal.OrganizerStrangers),

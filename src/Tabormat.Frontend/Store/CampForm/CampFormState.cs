@@ -22,8 +22,6 @@ public record CampFormState
     public string? Description { get; init; }
     public string? WebsiteUrl { get; init; }
     public EventType EventType { get; init; } = EventType.Camp;
-    public bool TermsEnabled { get; init; }
-    public string? TermsText { get; init; }
 
     // Step 2: Dates & Logistics
     public DateOnly? StartDate { get; init; }
@@ -45,6 +43,35 @@ public record CampFormState
     public int WaitlistOfferDays { get; init; } = Tabormat.Shared.WaitlistRules.DefaultOfferDays;
 
     // Step 4: Application
+    public ApplicationFieldMode DataProcessingMode { get; init; } = ApplicationFieldMode.Required;
+    public ApplicationFieldMode PrivacyPolicyMode { get; init; } = ApplicationFieldMode.Required;
+    public ApplicationFieldMode TermsMode { get; init; } = ApplicationFieldMode.Hidden;
+    public string? TermsText { get; init; }
+    public IReadOnlyList<CampCustomConsent> CustomConsents { get; init; } = [];
+
+    // The server's readiness is for the saved modes (or the defaults for a new camp).
+    public OrganizerConsentTextsResponse? ConsentTexts { get; init; }
+    public RegistrationReadinessResponse? OpeningReadiness
+    {
+        get
+        {
+            if (Readiness is null) return null;
+            var processing = DataProcessingMode != ApplicationFieldMode.Hidden;
+            var policy = PrivacyPolicyMode != ApplicationFieldMode.Hidden;
+            if (ConsentTexts is null && (processing || policy)) return Readiness;
+            var missing = (processing && string.IsNullOrWhiteSpace(ConsentTexts?.DataProcessingText))
+                || (policy && string.IsNullOrWhiteSpace(ConsentTexts?.PrivacyPolicyConsentText));
+            var conditions = Readiness.Conditions.Select(condition => condition.Condition != RegistrationCondition.ConsentTexts
+                ? condition
+                : new RegistrationConditionResponse
+                {
+                    Condition = RegistrationCondition.ConsentTexts, IsMet = !missing,
+                    Message = missing ? "Vyplňte texty souhlasů zapnutých v přihlášce." : "Texty zapnutých souhlasů jsou vyplněné."
+                }).ToList();
+            return new() { Conditions = conditions, IsRegistrationOpen = Readiness.IsRegistrationOpen, CanOpen = conditions.All(c => c.IsMet) };
+        }
+    }
+
     /// <summary>The modes of a new camp: the defaults of the catalog. One instance, so an untouched form equals another one.</summary>
     public static readonly IReadOnlyDictionary<string, ApplicationFieldMode> DefaultFieldModes =
         ApplicationFieldCatalog.All.Where(f => !f.IsLocked).ToDictionary(f => f.Key, f => f.DefaultMode);
@@ -110,7 +137,8 @@ public record CampFormState
             var saved = Saved ?? new CampFormState { EventType = EventType }.Input();
             return CustomFields.Count > 0
                 || FieldModes.Any(mode => saved.FieldModes[mode.Key] != mode.Value)
-                || Input() with { FieldModes = saved.FieldModes, CustomFields = saved.CustomFields } != saved;
+                || !CustomConsents.SequenceEqual(saved.CustomConsents)
+                || Input() with { FieldModes = saved.FieldModes, CustomFields = saved.CustomFields, CustomConsents = saved.CustomConsents } != saved;
         }
     }
 
@@ -119,6 +147,7 @@ public record CampFormState
     {
         CurrentStep = 0,
         Readiness = null,
+        ConsentTexts = null,
         IsSubmitting = false,
         ErrorMessage = null,
         ValidationErrors = NoErrors,

@@ -40,6 +40,10 @@
     @if (!IsVerifying && !string.IsNullOrEmpty(AuthState.Value.ErrorMessage))
     {
         <Alert Variant="Alert.AlertVariant.Error" Message="@AuthState.Value.ErrorMessage" />
+        @if (_showRegisterForm)
+        {
+            <button type="button" class="text-link hover:underline text-sm min-h-11" @onclick="RefreshNotice">Aktualizovat informace k registraci</button>
+        }
     }
 
     @if (IsVerifying)
@@ -209,6 +213,7 @@
                 <p class="text-xs text-text-muted mt-3">
                     Účet bude vytvořen s rolí Rodič.
                 </p>
+                <div class="mt-4"><RegistrationNotice @ref="_registrationNotice" /></div>
 
                 <div class="mt-6">
                     <button type="submit"
@@ -249,6 +254,7 @@
     [Parameter]
     public EventCallback OnRegistered { get; set; }
 
+    private RegistrationNotice? _registrationNotice;
     private bool _showRegisterForm;
     private bool _registrationDispatched;
     // The e-mail the registration was sent with: the step asks for the code from the e-mail (D-059).
@@ -429,12 +435,14 @@
         Dispatcher.Dispatch(new LoginAction(_loginModel.Email, _loginModel.Password));
     }
 
+    private Task RefreshNotice() => _registrationNotice?.RefreshAsync() ?? Task.CompletedTask;
+
     private void HandleRegisterSubmit()
     {
-        if (_isDemo) return;
+        if (_isDemo || _registrationNotice?.Validate() != true) return;
         _authFormSubmitted = true;
         _registrationDispatched = true;
-        Dispatcher.Dispatch(new RegisterAction(_registerModel.Email, _registerModel.Password, UserRole.Parent));
+        Dispatcher.Dispatch(new RegisterAction(_registerModel.Email, _registerModel.Password, UserRole.Parent, Confirmation: _registrationNotice.Confirmation));
     }
 
     public void Dispose()

@@ -43,11 +43,15 @@ internal static class ParentApplicationForm
         }
 
         Section("Odpovědi na otázky", data.CustomFields.Select(f => (f.Label, (string?)f.Value)).ToArray());
-        Section("Souhlasy",
-            ("Zpracování osobních údajů", Consent(data.DataProcessingConsent, data.DataProcessingConsentAt)),
-            ($"Podmínky {EventTypeLabelService.GetName(data.EventType, CzechCase.Genitive)}", Consent(data.CampTermsConsent, data.CampTermsConsentAt)),
-            ("Zásady ochrany osobních údajů pořadatele", Consent(data.OrganizerPrivacyPolicyConsent, data.OrganizerPrivacyPolicyConsentAt, data.OrganizerPrivacyPolicyVersion)),
-            ("Poznámka rodiče", data.ParentNote));
+        if (data.ConsentSections.Count > 0)
+            sections.AddRange(data.ConsentSections);
+        else
+            // An old draft cannot distinguish an unchecked item from a hidden one.
+            Section("Souhlasy",
+                ("Zpracování osobních údajů", data.DataProcessingConsent ? Consent(true, data.DataProcessingConsentAt) : null),
+                ($"Podmínky {EventTypeLabelService.GetName(data.EventType, CzechCase.Genitive)}", data.CampTermsConsent ? Consent(true, data.CampTermsConsentAt) : null),
+                ("Zásady ochrany osobních údajů pořadatele", data.OrganizerPrivacyPolicyConsent ? Consent(true, data.OrganizerPrivacyPolicyConsentAt, data.OrganizerPrivacyPolicyVersion) : null),
+                ("Poznámka rodiče", data.ParentNote));
 
         var latest = documents.OrderByDescending(d => d.UploadedAt).DistinctBy(d => d.RequiredDocumentId).ToDictionary(d => d.RequiredDocumentId);
         Section("Dokumenty", required.Select(r => (r.Name, (string?)DocumentState(r, latest.GetValueOrDefault(r.Id), data.CampEndDate))).ToArray());

@@ -46,12 +46,7 @@ public class OrganizerPrivacyPolicyService : IOrganizerPrivacyPolicyService
             return (new OrganizerPrivacyPolicyResponse { Content = string.Empty, Version = 0, UpdatedAt = null }, null, 200);
         }
 
-        return (new OrganizerPrivacyPolicyResponse
-        {
-            Content = policy.Content,
-            Version = policy.Version,
-            UpdatedAt = policy.UpdatedAt
-        }, null, 200);
+        return (ToResponse(policy), null, 200);
     }
 
     public async Task<(OrganizerPrivacyPolicyResponse? Response, string? Error, int StatusCode)> UpsertAsync(
@@ -78,12 +73,7 @@ public class OrganizerPrivacyPolicyService : IOrganizerPrivacyPolicyService
         // parents gave to the current one stale, and their drafts then cannot be submitted until they confirm again.
         if (policy is not null && SameText(policy.Content, request.Content))
         {
-            return (new OrganizerPrivacyPolicyResponse
-            {
-                Content = policy.Content,
-                Version = policy.Version,
-                UpdatedAt = policy.UpdatedAt
-            }, null, 200);
+            return (ToResponse(policy), null, 200);
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -120,12 +110,47 @@ public class OrganizerPrivacyPolicyService : IOrganizerPrivacyPolicyService
 
         await _policyRepository.SaveChangesAsync(cancellationToken);
 
-        return (new OrganizerPrivacyPolicyResponse
+        return (ToResponse(policy), null, 200);
+    }
+
+    private static OrganizerPrivacyPolicyResponse ToResponse(OrganizerPrivacyPolicy policy) => new()
+    {
+        Content = policy.Content,
+        Version = policy.Version,
+        UpdatedAt = policy.UpdatedAt,
+        RegistrationNotice = policy.RegistrationNotice,
+        RegistrationNoticeVersion = policy.RegistrationNoticeVersion
+    };
+
+    public async Task<(OrganizerPrivacyPolicyResponse? Response, string? Error, int StatusCode)> UpdateRegistrationNoticeAsync(
+        Guid organizerId, Guid userId, bool isAdmin, UpdateRegistrationNoticeRequest request, CancellationToken cancellationToken = default)
+    {
+        var organizer = await _organizerRepository.GetByIdAsync(organizerId, cancellationToken);
+        if (organizer is null)
+            return (null, "Pořadatel nenalezen.", 404);
+        var access = ResourceAccess.ForOrganizer(organizer, new Caller(userId, isAdmin), AccessIntent.Write);
+        if (access.IsDenied)
+            return (null, access.Error, access.StatusCode);
+
+        var policy = await _policyRepository.GetByOrganizerIdAsync(organizerId, cancellationToken);
+        if (policy is null)
+            return (null, "Nejdřív zveřejněte zásady ochrany osobních údajů.", 400);
+        var text = string.IsNullOrWhiteSpace(request.Text) ? null : Normalize(request.Text);
+        if (text is { Length: < 10 or > 4000 })
+            return (null, "Text potvrzení musí mít 10 až 4 000 znaků.", 400);
+
+        const string changed = "Potvrzení se mezitím změnilo. Načtěte stránku znovu.";
+        if (policy.RegistrationNoticeVersion != request.ExpectedVersion)
+            return (null, changed, 409);
+        var response = ToResponse(policy);
+        if (text != policy.RegistrationNotice)
         {
-            Content = policy.Content,
-            Version = policy.Version,
-            UpdatedAt = policy.UpdatedAt
-        }, null, 200);
+            if (!await _policyRepository.TryUpdateNoticeAsync(organizerId, request.ExpectedVersion, text, cancellationToken))
+                return (null, changed, 409);
+            response.RegistrationNotice = text;
+            response.RegistrationNoticeVersion++;
+        }
+        return (response, null, 200);
     }
 
     /// <summary>The same text for the reader: surrounding blanks and the kind of line break (browsers send \n, files \r\n) do not count.</summary>
@@ -149,6 +174,8 @@ public class OrganizerPrivacyPolicyService : IOrganizerPrivacyPolicyService
         return (new InstancePrivacyPolicyResponse
         {
             OrganizationName = organizer.OrganizationName,
+            RegistrationNotice = policy.RegistrationNotice,
+            RegistrationNoticeVersion = policy.RegistrationNoticeVersion,
             Content = policy.Content,
             Version = policy.Version,
             UpdatedAt = policy.UpdatedAt,
@@ -166,19 +193,23 @@ public class OrganizerPrivacyPolicyService : IOrganizerPrivacyPolicyService
         if (policy is null)
             return (null, "Pořadatel nemá nastaveny zásady ochrany osobních údajů.", 404);
 
-        // The wizard reads the policy and the texts the parent confirms from one place; without the texts it says the application cannot be sent yet.
+        // A missing active text is not an empty set: only a complete set has a fingerprint.
         var texts = await _consentTexts.GetByOrganizerIdAsync(camp.OrganizerId, cancellationToken);
-        var complete = OrganizerConsentTextsService.IsComplete(texts);
+        var definitions = await CampConsents.DefinitionsAsync(camp, policy, texts, _consentTexts, cancellationToken);
+        var processing = definitions?.Find(d => d.Key == ConsentKeys.DataProcessing);
+        var privacy = definitions?.Find(d => d.Key == ConsentKeys.PrivacyPolicy);
 
         return (new CampPrivacyInfoResponse
         {
             OrganizerPrivacyPolicyContent = policy.Content,
             OrganizerPrivacyPolicyVersion = policy.Version,
             OrganizerName = camp.Organizer.OrganizationName,
-            DataProcessingText = complete ? texts!.DataProcessingText : null,
-            DataProcessingVersion = complete ? texts!.DataProcessingVersion : 0,
-            PrivacyPolicyConsentText = complete ? texts!.PrivacyPolicyConsentText : null,
-            PrivacyPolicyConsentTextVersion = complete ? texts!.PrivacyPolicyConsentVersion : 0,
+            DataProcessingText = processing?.Description,
+            DataProcessingVersion = processing?.Version ?? 0,
+            PrivacyPolicyConsentText = privacy?.Description,
+            PrivacyPolicyConsentTextVersion = privacy?.Version ?? 0,
+            Definitions = definitions ?? [],
+            ConsentFingerprint = definitions is null ? null : CampConsents.Fingerprint(camp.Id, definitions),
         }, null, 200);
     }
 }

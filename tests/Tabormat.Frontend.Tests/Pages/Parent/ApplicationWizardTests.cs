@@ -50,40 +50,25 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
         Assert.That(_apiClient.HealthInsuranceCalled, Is.True);
     }
 
-    // The consents step shows the organizer's policy of this camp: it is loaded with the camp and handed to the store.
     [Test]
-    public void LoadsTheOrganizersPrivacyPolicyOfTheCampIntoTheStore()
+    public void LoadsTheOrganizersPrivacyPolicyAndVersionForThisCamp()
     {
-        _apiClient.CampPrivacyResult = new CampPrivacyInfoResponse
-        {
-            OrganizerPrivacyPolicyContent = "Zásady zpracování osobních údajů pořadatele.",
-            OrganizerPrivacyPolicyVersion = 3,
-            DataProcessingText = DataProcessingText,
-            DataProcessingVersion = 2,
-            PrivacyPolicyConsentText = PrivacyPolicyConsentText,
-            PrivacyPolicyConsentTextVersion = 5,
-        };
-
-        Render();
-
+        _apiClient.CampPrivacyResult = ConsentInfo(Policy);
+        _wizardState.SetState(CreateValidState() with { CurrentStep = ApplicationWizardSteps.Consents });
+        var cut = Render();
         Assert.That(_apiClient.LastPrivacyCampId, Is.EqualTo(TestCampId));
-        Assert.That(_dispatcher.DispatchedActions.OfType<SetOrganizerPrivacyPolicyContentAction>().Single(),
-            Is.EqualTo(new SetOrganizerPrivacyPolicyContentAction("Zásady zpracování osobních údajů pořadatele.", 3)));
-        Assert.That(_dispatcher.DispatchedActions.OfType<SetOrganizerConsentTextsAction>().Single(),
-            Is.EqualTo(new SetOrganizerConsentTextsAction(DataProcessingText, 2, PrivacyPolicyConsentText, 5)));
+        cut.Find("[data-show-privacy-policy]").Click();
+        Assert.That(cut.Find("[data-consent-document]").TextContent, Does.Contain("zásady verze 3").And.Contain(Policy.Text));
     }
 
-    // Not critical: an organizer without a policy (404) must not stop the wizard.
     [Test]
-    public void MissingOrganizerPrivacyPolicy_DoesNotStopTheWizard()
+    public void MissingPrivacyInfo_DoesNotHideTheConsentsStep()
     {
+        _apiClient.CampPrivacyResult = null;
+        _wizardState.SetState(CreateValidState() with { CurrentStep = ApplicationWizardSteps.Consents });
         var cut = Render();
-
         Assert.That(_apiClient.LastPrivacyCampId, Is.EqualTo(TestCampId));
-        Assert.That(_dispatcher.DispatchedActions.OfType<SetOrganizerPrivacyPolicyContentAction>(), Is.Empty);
-        Assert.That(_dispatcher.DispatchedActions.OfType<SetOrganizerConsentTextsAction>().Single(),
-            Is.EqualTo(new SetOrganizerConsentTextsAction(null, 0, null, 0)), "no texts either: the consents step says so");
-        Assert.That(cut.Markup, Does.Contain("Dítě"));
+        Assert.That(cut.FindAll("[data-consent-texts-error]"), Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -474,8 +459,7 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
         _wizardState.SetState(CreateValidState(s => s with
         {
             CurrentStep = 3,
-            DataProcessingConsent = true,
-            CampTermsConsent = true
+            AcceptedConsents = [Processing.Key]
         }));
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
@@ -492,8 +476,7 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
         _wizardState.SetState(CreateValidState(s => s with
         {
             CurrentStep = 3,
-            DataProcessingConsent = true,
-            CampTermsConsent = true
+            AcceptedConsents = [Processing.Key]
         }));
         var cut = Render();
         _dispatcher.DispatchedActions.Clear();
@@ -747,12 +730,10 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
     [Test]
     public void Step6_Submit_SendsEveryConsentWithThePrivacyPolicyVersion()
     {
-        _apiClient.CampDetailResult = CreateCamp(c => { c.TermsEnabled = true; c.TermsText = "Podmínky účasti na táboře."; });
+        _apiClient.CampPrivacyResult = ConsentInfo(Processing, Policy, Terms, Cancellation);
         _wizardState.SetState(CreateReviewReadyState(s => s with
         {
-            OrganizerPrivacyPolicyContent = "Zásady zpracování osobních údajů pořadatele.",
-            OrganizerPrivacyPolicyVersion = 3,
-            OrganizerPrivacyPolicyConsent = true,
+            AcceptedConsents = [Processing.Key, Terms.Key, Policy.Key],
             ParentNote = "  Alergie na ořechy.  "
         }));
         var cut = Render();
@@ -764,6 +745,8 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
         var consents = _apiClient.LastConsentsRequest!;
         Assert.Multiple(() =>
         {
+            Assert.That(consents.ConsentFingerprint, Is.EqualTo(_apiClient.CampPrivacyResult!.ConsentFingerprint));
+            Assert.That(consents.CustomAnswers[Cancellation.Key], Is.False);
             Assert.That(consents.DataProcessingConsent, Is.True);
             Assert.That(consents.CampTermsConsent, Is.True);
             Assert.That(consents.OrganizerPrivacyPolicyConsent, Is.True);
@@ -779,7 +762,7 @@ public class ApplicationWizardTests : ApplicationWizardTestBase
     public void Step6_Submit_WithoutCampTerms_SendsCampTermsConsentFalse()
     {
         _apiClient.CampDetailResult = CreateCamp(c => { c.TermsEnabled = false; });
-        _wizardState.SetState(CreateReviewReadyState(s => s with { CampTermsConsent = true, ParentNote = "   " }));
+        _wizardState.SetState(CreateReviewReadyState(s => s with { ParentNote = "   " }));
         var cut = Render();
 
         cut.Find("button.bg-primary").Click();

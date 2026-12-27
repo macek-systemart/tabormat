@@ -83,6 +83,7 @@ export default defineConfig({
                 { label: 'Náhradníci', link: '/dokumentace/poradatel/nahradnici/' },
                 { label: 'Den nástupu', link: '/dokumentace/poradatel/nastup/' },
                 { label: 'Faktury a platby', link: '/dokumentace/poradatel/faktury/' },
+                { label: 'Zprávy k přihláškám', link: '/dokumentace/poradatel/zpravy/' },
                 { label: 'Pošta', link: '/dokumentace/poradatel/posta/' },
                 { label: 'Hromadné e-maily', link: '/dokumentace/poradatel/hromadne-emaily/' },
                 { label: 'Exporty a tisk', link: '/dokumentace/poradatel/exporty/' },

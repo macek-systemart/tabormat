@@ -36,10 +36,18 @@ internal sealed class DemoSeeder(IServiceScopeFactory scopes, TimeProvider time,
 
         await steps.SetUpOrganizationAsync(cancellationToken);
 
+        var cancellation = await steps.Step("storno podmínky", sp => sp.GetRequiredService<IOrganizerConsentTextsService>()
+            .CreateRevisionAsync(organization.OrganizerId, organizer, false, DemoSteps.Valid(new CreateConsentRevisionRequest
+            {
+                Name = "Storno podmínky",
+                Description = "Seznámil/a jsem se s ukázkovými storno podmínkami.",
+                Text = "Ukázkový text storno podmínek – není právní vzor. Zde pořadatel vysvětlí, co se stane při odhlášení z akce.",
+            }), cancellationToken));
         var events = new Dictionary<DemoEventKey, DemoMadeEvent>();
         foreach (var definition in DemoData.Events)
         {
-            events[definition.Key] = await steps.CreateEventAsync(definition, cancellationToken);
+            var useCancellation = definition.Key is DemoEventKey.Summer or DemoEventKey.Science;
+            events[definition.Key] = await steps.CreateEventAsync(definition, cancellationToken, useCancellation ? cancellation.RevisionId : null);
         }
 
         foreach (var (name, body) in DemoData.ReplySnippets)
@@ -79,6 +87,7 @@ internal sealed class DemoSeeder(IServiceScopeFactory scopes, TimeProvider time,
             await steps.RequestChangeAsync(row, applications[row.Key], insurers, cancellationToken);
         }
 
+        await steps.StartConversationsAsync(applications, cancellationToken);
         var inbox = await new DemoMailbox(scopes, _runner, steps, organization, time.GetUtcNow()).FillAsync(applications["summer-adam"].ApplicationId, cancellationToken);
 
         await steps.Step("minulá akce: zavření registrace", sp => sp.GetRequiredService<ICampService>().ToggleRegistrationAsync(

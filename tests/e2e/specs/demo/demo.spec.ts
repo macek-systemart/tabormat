@@ -105,12 +105,7 @@ async function submitOpenDayApplication(request: APIRequestContext, parent: Sess
   const privacy = (await (await api.call(request, 'GET', demoApi(`/api/camps/${campId}/privacy-policy`))).json()) as api.CampPrivacyInfo;
   await api.call(request, 'PUT', demoApi(`/api/applications/${applicationId}/consents`), {
     session: parent,
-    data: {
-      dataProcessingConsent: true,
-      campTermsConsent: true,
-      organizerPrivacyPolicyConsent: true,
-      ...api.consentVersions(privacy),
-    },
+    data: api.consentAnswers(privacy),
   });
   await api.call(request, 'POST', demoApi(`/api/applications/${applicationId}/submit`), { session: parent });
   return { campId: campId!, applicationId, child };

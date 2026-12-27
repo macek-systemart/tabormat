@@ -24,6 +24,7 @@ test('pole přihlášky v průvodci: režimy polí', async ({ page, request }) =
   await openApplicationStep(page);
   const part = (key: string) => page.locator('[data-application-fields] > *', { has: applicationField(page, key) });
 
+  await shot(page, 'poradatel-akce-souhlasy', { of: page.locator('[data-camp-consents]') });
   await shot(page, 'poradatel-pole-dite', { of: part('child.firstName'), mark: page.locator('[data-field-mode="child.insurance"]') });
   await shot(page, 'poradatel-pole-zastupci', { of: part('guardian1') });
   await setFieldMode(page, 'guardian1', 'Skryté');

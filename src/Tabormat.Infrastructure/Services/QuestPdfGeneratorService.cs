@@ -328,20 +328,7 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
             column.Item().PaddingTop(5).Text("Aktuálně uložené údaje včetně změn po odeslání přihlášky.");
         }), content => content.PaddingVertical(15).Column(column =>
         {
-            foreach (var section in data.Sections)
-            {
-                ComposePrintFormSection(column, section.Title, col =>
-                {
-                    foreach (var field in section.Fields)
-                    {
-                        col.Item().Text(text =>
-                        {
-                            text.Span($"{field.Label}: ").Bold();
-                            text.Span(field.Value);
-                        });
-                    }
-                });
-            }
+            ComposeFormSections(column, data.Sections);
             if (data.SubmittedAt is { } submittedAt)
             {
                 column.Item().PaddingTop(15).Text($"Přihláška odeslána: {PragueTime.ToPragueTime(submittedAt):dd.MM.yyyy HH:mm}");
@@ -469,32 +456,35 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
             }
 
             // Consents section
-            ComposePrintFormSection(column, "Souhlasy", col =>
-            {
-                var dpLabel = data.DataProcessingConsent ? "Ano" : "Ne";
-                var dpDate = data.DataProcessingConsentAt.HasValue
-                    ? $" ({PragueTime.ToPragueTime(data.DataProcessingConsentAt.Value):dd.MM.yyyy HH:mm})"
-                    : "";
-                col.Item().Text($"Souhlas se zpracováním osobních údajů: {dpLabel}{dpDate}");
+            if (data.ConsentSections.Count > 0)
+                ComposeFormSections(column, data.ConsentSections);
+            else
+                ComposePrintFormSection(column, "Souhlasy", col =>
+                {
+                    var dpLabel = data.DataProcessingConsent ? "Ano" : "Ne";
+                    var dpDate = data.DataProcessingConsentAt.HasValue
+                        ? $" ({PragueTime.ToPragueTime(data.DataProcessingConsentAt.Value):dd.MM.yyyy HH:mm})"
+                        : "";
+                    col.Item().Text($"Souhlas se zpracováním osobních údajů: {dpLabel}{dpDate}");
 
-                var ctLabel = data.CampTermsConsent ? "Ano" : "Ne";
-                var ctDate = data.CampTermsConsentAt.HasValue
-                    ? $" ({PragueTime.ToPragueTime(data.CampTermsConsentAt.Value):dd.MM.yyyy HH:mm})"
-                    : "";
-                col.Item().Text($"Souhlas s podmínkami {EventTypeLabelService.GetName(data.EventType, CzechCase.Genitive)}: {ctLabel}{ctDate}");
+                    var ctLabel = data.CampTermsConsent ? "Ano" : "Ne";
+                    var ctDate = data.CampTermsConsentAt.HasValue
+                        ? $" ({PragueTime.ToPragueTime(data.CampTermsConsentAt.Value):dd.MM.yyyy HH:mm})"
+                        : "";
+                    col.Item().Text($"Souhlas s podmínkami {EventTypeLabelService.GetName(data.EventType, CzechCase.Genitive)}: {ctLabel}{ctDate}");
 
-                var oppLabel = data.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne";
-                var oppDate = data.OrganizerPrivacyPolicyConsentAt.HasValue
-                    ? $" ({PragueTime.ToPragueTime(data.OrganizerPrivacyPolicyConsentAt.Value):dd.MM.yyyy HH:mm})"
-                    : "";
-                var oppVersion = data.OrganizerPrivacyPolicyVersion > 0
-                    ? $" (verze {data.OrganizerPrivacyPolicyVersion})"
-                    : "";
-                col.Item().Text($"Souhlas se zásadami ochrany osobních údajů pořadatele{oppVersion}: {oppLabel}{oppDate}");
+                    var oppLabel = data.OrganizerPrivacyPolicyConsent ? "Ano" : "Ne";
+                    var oppDate = data.OrganizerPrivacyPolicyConsentAt.HasValue
+                        ? $" ({PragueTime.ToPragueTime(data.OrganizerPrivacyPolicyConsentAt.Value):dd.MM.yyyy HH:mm})"
+                        : "";
+                    var oppVersion = data.OrganizerPrivacyPolicyVersion > 0
+                        ? $" (verze {data.OrganizerPrivacyPolicyVersion})"
+                        : "";
+                    col.Item().Text($"Souhlas se zásadami ochrany osobních údajů pořadatele{oppVersion}: {oppLabel}{oppDate}");
 
-                if (!string.IsNullOrWhiteSpace(data.ParentNote))
-                    col.Item().PaddingTop(3).Text($"Poznámka rodiče: {data.ParentNote}");
-            });
+                    if (!string.IsNullOrWhiteSpace(data.ParentNote))
+                        col.Item().PaddingTop(3).Text($"Poznámka rodiče: {data.ParentNote}");
+                });
 
             // Custom fields section
             if (data.CustomFields.Count > 0)
@@ -607,6 +597,24 @@ public class QuestPdfGeneratorService : IPdfGeneratorService
         });
 
         return document.GeneratePdf();
+    }
+
+    private static void ComposeFormSections(ColumnDescriptor column, List<Tabormat.Shared.DTOs.ParentFormSection> sections)
+    {
+        foreach (var section in sections)
+        {
+            ComposePrintFormSection(column, section.Title, col =>
+            {
+                foreach (var field in section.Fields)
+                {
+                    col.Item().Text(text =>
+                    {
+                        text.Span($"{field.Label}: ").Bold();
+                        text.Span(field.Value);
+                    });
+                }
+            });
+        }
     }
 
     private static void ComposePrintFormSection(ColumnDescriptor column, string title, Action<ColumnDescriptor> content)

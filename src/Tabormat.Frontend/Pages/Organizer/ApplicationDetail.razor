@@ -13,6 +13,7 @@
 @using Tabormat.Frontend.Store.Auth
 
 @inject ITabormatApiClient ApiClient
+@inject NavigationManager Navigation
 @inject INotificationService NotificationService
 @inject IState<AuthState> AuthState
 
@@ -66,7 +67,7 @@
         @* A request of the parent to correct the core of the child waits here until it is decided (D-144); the page loads again after the decision. *@
         <ApplicationChangeRequestsCard @key="@($"change-requests-{ApplicationId}")" ApplicationId="@ApplicationId" OnDecided="LoadApplicationAsync" />
 
-        @* Nine tabs: dense (no icons), so the row fits a 1366 px laptop and Historie změn is not hidden past its edge (UX review W2). *@
+        @* Many tabs: dense (no icons), so the row fits a 1366 px laptop and Historie změn is not hidden past its edge (UX review W2). *@
         <Tabs Items="@VisibleTabs" Dense="true" ActiveTab="@_activeTab" OnTabChanged="OnTabChanged" />
 
         @* Tab content. The wrapper keeps the tabs' dialogs (fixed overlays next to the tab's content) out of this list's
@@ -76,6 +77,9 @@
             {
                 case "child":
                     <ApplicationChildTab ApplicationId="@ApplicationId" Fields="_fields" />
+                    break;
+                case "messages" when ShowsMessages:
+                    <ApplicationConversation ApplicationId="@ApplicationId" Organizer="true" Owner="@(!TeamMember)" />
                     break;
                 case "guardians":
                     <ApplicationGuardiansTab ApplicationId="@ApplicationId" Fields="_fields" />
@@ -170,11 +174,15 @@
     private string _completionMessage = string.Empty;
 
     private bool TeamMember => AuthState.Value.TeamRole is not null;
-    private IReadOnlyList<Tabs.TabItem> VisibleTabs => TeamMember ? LeaderTabs : AllTabs;
+    private bool ShowsMessages => _application?.SubmittedAt is not null
+        && AuthState.Value is { Role: "Organizer", TeamRole: null or TeamRole.Leader };
+    private IReadOnlyList<Tabs.TabItem> VisibleTabs => AllTabs
+        .Where(t => (!TeamMember || t.Key is not ("invoice" or "emails")) && (t.Key != "messages" || ShowsMessages)).ToList();
 
     private static readonly IReadOnlyList<Tabs.TabItem> AllTabs = new List<Tabs.TabItem>
     {
         new("Údaje o dítěti", "child", "child_care"),
+        new("Zprávy", "messages", "forum"),
         new("Zákonní zástupci", "guardians", "family_restroom"),
         new("Souhlasy", "consents", "handshake"),
         new("Dokumenty", "documents", "description"),
@@ -184,8 +192,6 @@
         new("E-maily", "emails", "mail"),
         new("Historie změn", "history", "history"),
     };
-
-    private static readonly IReadOnlyList<Tabs.TabItem> LeaderTabs = AllTabs.Where(t => t.Key is not ("invoice" or "emails")).ToList();
 
     // The status dialogs belong to a shown application (not while it loads or failed to load).
     private bool ShowsApplication => !_isLoading && string.IsNullOrEmpty(_errorMessage) && _application is not null;
@@ -198,11 +204,12 @@
     {
         if (_loadedApplicationId == ApplicationId)
         {
+            SelectVisibleTab();
             return;
         }
 
         _loadedApplicationId = ApplicationId;
-        _activeTab = VisibleTabs.Any(t => t.Key == Tab) ? Tab! : "child";
+        _activeTab = "child";
         _application = null;
         _isStatusDialogOpen = false;
         _isRejectionModalOpen = false;
@@ -216,6 +223,7 @@
 
     private async Task LoadApplicationAsync()
     {
+        var requested = ApplicationId;
         _isLoading = true;
         _errorMessage = null;
         _isNetworkError = false;
@@ -223,22 +231,27 @@
         try
         {
             var campTask = ApiClient.GetCampDetailAsync(CampId);
-            _application = await ApiClient.GetApplicationDetailAsync(ApplicationId);
+            var application = await ApiClient.GetApplicationDetailAsync(requested);
+            if (requested != ApplicationId) return;
+            _application = application;
+            SelectVisibleTab();
             // The camp only words the labels (the event type) and leaves out the rows of fields it does not ask for: without it they keep the default.
             try
             {
                 var camp = await campTask;
+                if (requested != ApplicationId) return;
                 (_eventType, _fields) = (camp.EventType, ApplicationFieldModes.FromResponse(camp.FieldSettings));
             }
             catch { /* keep default */ }
         }
         catch (Exception ex)
         {
-            (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst přihlášku.");
+            if (requested == ApplicationId)
+                (_errorMessage, _isNetworkError) = ApiServerError.Describe(ex, "Nepodařilo se načíst přihlášku.");
         }
         finally
         {
-            _isLoading = false;
+            if (requested == ApplicationId) _isLoading = false;
         }
     }
 
@@ -250,9 +263,12 @@
         StateHasChanged();
     }
 
+    private void SelectVisibleTab() => _activeTab = VisibleTabs.Any(t => t.Key == Tab) ? Tab! : "child";
+
     private void OnTabChanged(string tab)
     {
         _activeTab = tab;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("tab", tab == "child" ? null : tab), replace: true);
     }
 
     private void OnStatusActionSelected(string? value)

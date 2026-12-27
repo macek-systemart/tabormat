@@ -15,6 +15,7 @@ internal static partial class AuthzMatrix
 
     private static readonly HashSet<string> LeaderEndpoints =
     [
+        "GET api/organizers/{}/consent-library",
         "GET api/health-insurance-companies",
         "POST api/camps",
         "PUT api/camps/{}",
@@ -77,6 +78,12 @@ internal static partial class AuthzMatrix
         "PUT api/applications/{}/documents/{}/original",
         "PATCH api/applications/{}/documents/{}/review",
         "DELETE api/applications/{}/documents/{}/uploaded-by-organizer",
+        "GET api/applications/{}/conversation",
+        "GET api/organizers/{}/conversations",
+        "POST api/applications/{}/conversation/messages",
+        "GET api/applications/{}/conversation/messages/{}/attachments/{}",
+        "POST api/applications/{}/conversation/read",
+        "POST api/applications/{}/conversation/resolve",
         "GET api/applications/{}/logistics",
         "PUT api/applications/{}/logistics",
         "POST api/applications/{}/early-pickup/confirm",

@@ -1,3 +1,4 @@
+using Tabormat.Shared.DTOs;
 using Tabormat.Shared.Enums;
 
 namespace Tabormat.Application.Models;
@@ -44,6 +45,7 @@ public class PrintFormPdfData
     public string? SecondaryGuardianAddress { get; set; }
 
     // Consents
+    public List<ParentFormSection> ConsentSections { get; set; } = [];
     public bool DataProcessingConsent { get; set; }
     public DateTime? DataProcessingConsentAt { get; set; }
     public bool CampTermsConsent { get; set; }

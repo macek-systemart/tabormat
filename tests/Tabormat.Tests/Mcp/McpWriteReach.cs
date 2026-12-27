@@ -52,6 +52,7 @@ public static class McpWriteReach
         ["delete_camp_transport_option"] = Opens("the options of transport are what a parent chooses in the application form"),
         ["delete_inbox_message"] = Closed(Mailbox),
         ["delete_reply_snippet"] = Closed(ReplySnippet),
+        ["draft_application_conversation_reply"] = Closed("a private draft of the owner; only a person can send it in the application, never an automatic proposal"),
         ["draft_bulk_email"] = Closed("saves a draft of a bulk e-mail the organizer reads in the app; nothing is sent and nothing reaches a parent until a person sends it from the form of the bulk e-mail (D-126)"),
         ["confirm_early_pickup"] = Opens("mails the parent the confirmation of the early pickup and changes what the parent reads in the application"),
         ["generate_invoices"] = Opens("the parent reads the invoice that is made"),

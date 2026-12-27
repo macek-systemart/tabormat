@@ -96,6 +96,26 @@ public class MyApplicationsTests
     }
 
     [Test]
+    public void NewReplies_OnlyOnSubmittedApplications_LinkStraightToMessagesOnDesktopAndMobile()
+    {
+        var auth = _ctx.AddAuthorization();
+        auth.SetAuthorized("parent@example.com");
+        auth.SetRoles("Parent");
+        var sent = CreateApplication(submittedAt: new DateTime(2026, 3, 5));
+        var draft = CreateApplication();
+        _apiClient.ApplicationsGetResult = CreateResponse(2, 1, sent, draft);
+        _apiClient.Unread = [new(sent.ApplicationId, 2), new(draft.ApplicationId, 1)];
+        var cut = Render();
+        var links = cut.FindAll("[data-parent-messages]");
+        Assert.That(links, Has.Count.EqualTo(2));
+        foreach (var link in links)
+        {
+            Assert.That(link.GetAttribute("href"), Is.EqualTo($"/parent/applications/{sent.ApplicationId}?tab=messages"));
+            Assert.That(link.TextContent, Does.Contain("2 nové zprávy"));
+        }
+    }
+
+    [Test]
     public void CallsApiOnInitWithDefaultPaging()
     {
         _apiClient.ApplicationsGetResult = CreateResponse();
@@ -581,6 +601,10 @@ public class MyApplicationsTests
             PageSize = 10,
             TotalCount = 0
         };
+
+        public ICollection<ParentConversationUnreadResponse> Unread { get; set; } = [];
+        public override Task<ICollection<ParentConversationUnreadResponse>> GetParentConversationUnreadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Unread);
 
         public Exception? ApplicationsGetException { get; set; }
         /// <summary>When set, the call completes only together with this task (the page keeps loading).</summary>

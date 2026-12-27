@@ -136,6 +136,44 @@ public class ApplicationConsentsTabTests : ApplicationDetailTestBase
     }
 
     [Test]
+    public void ConsentsTab_SavedAnswers_DistinguishHiddenDeclinedAndAccepted_WithTheirOwnWording()
+    {
+        var hidden = ApplicationWizardTestData.Processing with { Mode = ApplicationFieldMode.Hidden };
+        var optional = ApplicationWizardTestData.Cancellation;
+        var accepted = ApplicationWizardTestData.Policy;
+        _apiClient.ConsentsGETResult = new GetConsentsResponse
+        {
+            ApplicationId = TestApplicationId,
+            Answers = [new(hidden, false, null), new(optional, false, null), new(accepted, true, new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc))],
+        };
+        var cut = Render();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Souhlasy")).Click();
+
+        var rows = cut.FindAll("[data-consent-answer]");
+        Assert.That(rows, Has.Count.EqualTo(3));
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows[0].TextContent, Does.Contain("Vypnuto").And.Not.Contain(hidden.Text));
+            Assert.That(rows[0].QuerySelector("strong"), Is.Null);
+            Assert.That(rows[1].QuerySelector("strong")!.TextContent, Is.EqualTo("Ne"));
+            Assert.That(rows[1].TextContent, Does.Contain("Nepovinné").And.Contain("verze 4").And.Contain(optional.Text));
+            Assert.That(rows[2].QuerySelector("strong")!.TextContent, Is.EqualTo("Ano"));
+            Assert.That(rows[2].TextContent, Does.Contain("Povinné").And.Contain("zásady verze 3").And.Contain(accepted.Text));
+            Assert.That(cut.Markup, Does.Not.Contain("Starší přihláška"));
+        });
+    }
+
+    [Test]
+    public void ConsentsTab_ExplicitlyEmptySet_DoesNotInventLegacyAnswers()
+    {
+        _apiClient.ConsentsGETResult = new GetConsentsResponse { ApplicationId = TestApplicationId, ConsentFingerprint = "empty" };
+        var cut = Render();
+        cut.FindAll("button").First(b => b.TextContent.Contains("Souhlasy")).Click();
+
+        Assert.That(cut.Markup, Does.Contain("V přihlášce nebyly zapnuté žádné souhlasy.").And.Not.Contain("Starší přihláška"));
+    }
+
+    [Test]
     public void ConsentsTab_LoadFails_ShowsErrorInsteadOfNoConsents()
     {
         _apiClient.ConsentsGETException = new Exception("unexpected");

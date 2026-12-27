@@ -14,7 +14,10 @@ public static class CampFormMapping
         Description = camp.Description,
         WebsiteUrl = camp.WebsiteUrl,
         EventType = camp.EventType,
-        TermsEnabled = camp.TermsEnabled,
+        DataProcessingMode = camp.ConsentSettings.DataProcessing ?? ApplicationFieldMode.Required,
+        PrivacyPolicyMode = camp.ConsentSettings.PrivacyPolicy ?? ApplicationFieldMode.Required,
+        TermsMode = camp.ConsentSettings.Terms ?? (camp.TermsEnabled ? ApplicationFieldMode.Required : ApplicationFieldMode.Hidden),
+        CustomConsents = camp.ConsentSettings.Custom ?? [],
         TermsText = camp.TermsText,
         StartDate = DateOnly.FromDateTime(camp.StartDate),
         EndDate = DateOnly.FromDateTime(camp.EndDate),
@@ -54,7 +57,8 @@ public static class CampFormMapping
         ShowCapacity = form.ShowCapacity,
         AllowWaitlist = form.AllowWaitlist,
         WaitlistOfferDays = form.WaitlistOfferDays,
-        TermsEnabled = form.TermsEnabled,
+        TermsEnabled = form.TermsMode != ApplicationFieldMode.Hidden,
+        ConsentSettings = ConsentSettingsOf(form),
         TermsText = form.TermsText,
         RegistrationOpenFrom = form.RegistrationOpenFrom,
         RegistrationOpenTo = form.RegistrationOpenTo
@@ -79,11 +83,20 @@ public static class CampFormMapping
         ShowCapacity = form.ShowCapacity,
         AllowWaitlist = form.AllowWaitlist,
         WaitlistOfferDays = form.WaitlistOfferDays,
-        TermsEnabled = form.TermsEnabled,
+        TermsEnabled = form.TermsMode != ApplicationFieldMode.Hidden,
+        ConsentSettings = ConsentSettingsOf(form),
         TermsText = form.TermsText,
         // UpdateCampAsync overwrites the schedule: an untouched time goes back exactly as loaded.
         RegistrationOpenFrom = form.RegistrationOpenFrom,
         RegistrationOpenTo = form.RegistrationOpenTo
+    };
+
+    private static CampConsentSettings ConsentSettingsOf(CampFormState form) => new()
+    {
+        DataProcessing = form.DataProcessingMode,
+        PrivacyPolicy = form.PrivacyPolicyMode,
+        Terms = form.TermsMode,
+        Custom = form.CustomConsents.ToList()
     };
 
     // A hidden section answers with hidden fields and the server keeps no settings of them: shown again, they start from

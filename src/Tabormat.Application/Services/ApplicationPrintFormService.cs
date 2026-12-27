@@ -19,6 +19,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
     private readonly IPrimaryGuardianRepository _primaryGuardianRepository;
     private readonly ISecondaryGuardianRepository _secondaryGuardianRepository;
     private readonly IApplicationConsentsRepository _consentsRepository;
+    private readonly IOrganizerPrivacyPolicyRepository _policies;
     private readonly ICustomFieldValueRepository _customFieldValueRepository;
     private readonly IHealthInsuranceCompanyRepository _healthInsuranceCompanyRepository;
     private readonly ICampRequiredDocumentRepository _requiredDocuments;
@@ -31,6 +32,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         IPrimaryGuardianRepository primaryGuardianRepository,
         ISecondaryGuardianRepository secondaryGuardianRepository,
         IApplicationConsentsRepository consentsRepository,
+        IOrganizerPrivacyPolicyRepository policies,
         ICustomFieldValueRepository customFieldValueRepository,
         IHealthInsuranceCompanyRepository healthInsuranceCompanyRepository,
         ICampRequiredDocumentRepository requiredDocuments,
@@ -42,6 +44,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         _primaryGuardianRepository = primaryGuardianRepository;
         _secondaryGuardianRepository = secondaryGuardianRepository;
         _consentsRepository = consentsRepository;
+        _policies = policies;
         _customFieldValueRepository = customFieldValueRepository;
         _healthInsuranceCompanyRepository = healthInsuranceCompanyRepository;
         _requiredDocuments = requiredDocuments;
@@ -120,8 +123,9 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             healthInsuranceCompanyName = childInfo.HealthInsuranceCompanyOther;
         }
 
+        var submissions = await ConsentHistory.SubmissionsAsync(consents, application, _policies, cancellationToken);
         return BuildPrintFormData(application.Camp, application, isAdmin,
-            childInfo, healthInsuranceCompanyName, primaryGuardian, secondaryGuardian, consents, customFieldValues, isParentOwner);
+            childInfo, healthInsuranceCompanyName, primaryGuardian, secondaryGuardian, consents, submissions, customFieldValues, isParentOwner);
     }
 
     public async Task<List<(Guid ApplicationId, PrintFormPdfData Data)>> GetPrintFormDataForCampAsync(
@@ -137,6 +141,8 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         var primaryGuardians = FirstByApplication(await _primaryGuardianRepository.GetByApplicationIdsAsync(ids, cancellationToken), g => g.ApplicationId);
         var secondaryGuardians = FirstByApplication(await _secondaryGuardianRepository.GetByApplicationIdsAsync(ids, cancellationToken), g => g.ApplicationId);
         var consents = FirstByApplication(await _consentsRepository.GetByApplicationIdsAsync(ids, cancellationToken), c => c.ApplicationId);
+        var versions = consents.Values.Where(ConsentHistory.NeedsPolicyRevision).Select(c => c.OrganizerPrivacyPolicyVersion).Distinct().ToArray();
+        var policyTexts = versions.Length == 0 ? null : await _policies.GetRevisionTextsAsync(camp.OrganizerId, versions, cancellationToken);
         var customFieldValues = (await _customFieldValueRepository.GetByApplicationIdsWithFieldAsync(ids, cancellationToken))
             .ToLookup(v => v.ApplicationId);
         var insuranceNames = (await _healthInsuranceCompanyRepository.GetAllAsync(true, cancellationToken))
@@ -159,8 +165,10 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
                 healthInsuranceCompanyName = childInfo.HealthInsuranceCompanyOther;
             }
 
+            var submissions = applicationConsents is null ? [] : ConsentHistory.Submissions(applicationConsents, application,
+                policyTexts?.GetValueOrDefault(applicationConsents.OrganizerPrivacyPolicyVersion));
             var data = BuildPrintFormData(camp, application, isAdmin, childInfo, healthInsuranceCompanyName,
-                primaryGuardian, secondaryGuardian, applicationConsents, customFieldValues[application.Id].ToList());
+                primaryGuardian, secondaryGuardian, applicationConsents, submissions, customFieldValues[application.Id].ToList());
             return (application.Id, data);
         }).ToList();
     }
@@ -177,6 +185,7 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         PrimaryGuardian? primaryGuardian,
         SecondaryGuardian? secondaryGuardian,
         ApplicationConsents? consents,
+        List<ConsentSubmission> submissions,
         List<CustomFieldValue> customFieldValues,
         bool isParentOwner = false)
     {
@@ -240,6 +249,13 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
         // Consents
         if (consents is not null)
         {
+            foreach (var submission in submissions)
+            {
+                var title = $"Souhlasy – podání {PragueTime.ToPragueTime(submission.SubmittedAt):dd.MM.yyyy HH:mm}";
+                data.ConsentSections.Add(ConsentHistory.Section(title, submission.Answers, submission.IsLegacy));
+            }
+            if (consents.Evidence is { } evidence && (submissions.Count == 0 || !submissions[^1].Answers.SequenceEqual(evidence.Answers)))
+                data.ConsentSections.Add(ConsentHistory.Section("Souhlasy – dosud neodeslané změny", evidence.Answers, false));
             data.DataProcessingConsent = consents.DataProcessingConsent;
             data.DataProcessingConsentAt = consents.DataProcessingConsentAt;
             data.CampTermsConsent = consents.CampTermsConsent;
@@ -248,6 +264,12 @@ public class ApplicationPrintFormService : IApplicationPrintFormService
             data.OrganizerPrivacyPolicyConsentAt = consents.OrganizerPrivacyPolicyConsentAt;
             data.OrganizerPrivacyPolicyVersion = consents.OrganizerPrivacyPolicyVersion;
             data.ParentNote = consents.ParentNote;
+            if (data.ConsentSections.Count > 0 && !string.IsNullOrWhiteSpace(data.ParentNote))
+                data.ConsentSections.Add(new("Poznámka", [new("Poznámka rodiče", data.ParentNote)]));
+        }
+        else if (application.SubmittedAt is not null)
+        {
+            data.ConsentSections.Add(ConsentHistory.Section("Souhlasy", [], legacy: true));
         }
 
         // Custom field values

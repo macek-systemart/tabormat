@@ -64,33 +64,6 @@
                        MaxLength="500"
                        HelperText="@($"Volitelné – odkaz na web {Label(CzechCase.Genitive)}")"
                        ErrorMessage="@GetValidationError("WebsiteUrl")" />
-
-            @* Terms & Conditions *@
-            <div class="pt-6 border-t border-border dark:border-white/5">
-                <div class="flex items-center gap-2 mb-2">
-                    <span class="material-symbols-outlined text-primary-strong" aria-hidden="true">gavel</span>
-                    <h3 class="font-bold text-text-primary dark:text-white">@($"Podmínky {Label(CzechCase.Genitive)}")</h3>
-                </div>
-                <div data-terms-enabled>
-                    <Checkbox Label="@($"Vyžadovat souhlas s podmínkami {Label(CzechCase.Genitive)}")"
-                              Checked="@Form.TermsEnabled"
-                              CheckedChanged="OnTermsEnabledChanged" />
-                    <p class="text-xs text-text-secondary dark:text-gray-400 mt-1 ml-6">@($"Při přihlášce bude nutné odsouhlasit podmínky {Label(CzechCase.Genitive)}.")</p>
-                </div>
-
-                @if (Form.TermsEnabled)
-                {
-                    <div class="mt-4" data-terms-text>
-                        <Textarea Label="Text podmínek"
-                                  Placeholder="@($"Zadejte text podmínek {Label(CzechCase.Genitive)}, které musí rodič odsouhlasit při přihlášce...")"
-                                  Value="@Form.TermsText"
-                                  ValueChanged="OnTermsTextChanged"
-                                  MaxLength="10000"
-                                  Rows="6"
-                                  ErrorMessage="@GetValidationError("TermsText")" />
-                    </div>
-                }
-            </div>
         </div>
     </section>
 }
@@ -238,6 +211,8 @@ else if (Form.CurrentStep == CampFormStep.Application)
 
         <CampApplicationFields Form="Form" />
 
+        <CampConsents Form="Form" />
+
         @if (IsCreate)
         {
             <CampCustomFieldDrafts Questions="Form.CustomFields" ErrorMessage="@GetValidationError(CampFormServerErrors.CustomFields)" />
@@ -280,7 +255,7 @@ else if (Form.CurrentStep == CampFormStep.Pricing)
            is met or the registration of the edited camp is open. *@
         @* Leaving the form loses what was filled in: the links open in a new tab, and a new camp is told that it can be
            created now and opened later. *@
-        <RegistrationReadinessBox Readiness="Form.Readiness"
+        <RegistrationReadinessBox Readiness="Form.OpeningReadiness"
                                   LinksInNewTab="true"
                                   Lead="@(IsCreate ? $"{LabelCap(CzechCase.Nominative)} vznikne s uzavřenou registrací. Otevřete ji v detailu, až vyřídíte (odkazy se otevřou v novém panelu):" : null)" />
     </section>
@@ -410,10 +385,6 @@ else if (Form.CurrentStep == CampFormStep.Pricing)
     private void OnAllowWaitlistChanged(bool value) => Dispatcher.Dispatch(new SetCampAllowWaitlistAction(value));
 
     private void OnWaitlistOfferDaysChanged(int value) => Dispatcher.Dispatch(new SetCampWaitlistOfferDaysAction(value));
-
-    private void OnTermsEnabledChanged(bool value) => Dispatcher.Dispatch(new SetCampTermsEnabledAction(value));
-
-    private void OnTermsTextChanged(string? value) => Dispatcher.Dispatch(new SetCampTermsTextAction(value));
 
     // The number input hands over "4500.50" whatever the culture (cs-CZ would drop it).
     private void OnPriceChanged(string? value) => Dispatcher.Dispatch(new SetCampPriceAction(DecimalInput.ParseOrNull(value)));

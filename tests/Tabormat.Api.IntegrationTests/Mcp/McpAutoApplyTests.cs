@@ -294,6 +294,47 @@ public class McpAutoApplyTests
     }
 
     [Test]
+    public async Task ConversationDraft_NeverAutoApplies_AndAReplacedDraftOrAStaleSequenceIsRefused()
+    {
+        await SetAutoApplyAsync(true);
+        var applicationId = await new AuthzContext(_world.Scenario).IdAsync("approvedApplication!");
+        var first = await _world.SendParentMessageAsync(applicationId, "Kdy je sraz?");
+        var path = $"/api/applications/{applicationId}/conversation";
+        const string tool = "draft_application_conversation_reply";
+        Task<RawMcp.Reply> Save(string body) => _world.CallAsync(Actor.OrganizerA, tool, new { applicationId, lastSequence = first.Sequence, body });
+        async Task<ApplicationConversationResponse> Thread(HttpClient client) => (await client.GetFromJsonAsync<ApplicationConversationResponse>(path))!;
+
+        Assert.That(McpReadWorld.IsError(await Save("První návrh")), Is.False);
+        var old = (await Thread(Organizer)).Draft!;
+        Assert.That(McpReadWorld.IsError(await Save("Druhý návrh")), Is.False);
+        var current = (await Thread(Organizer)).Draft!;
+        Assert.That(current.Version, Is.Not.EqualTo(old.Version));
+        Assert.That(current.Body, Is.EqualTo("Druhý návrh"));
+        Assert.That((await LastAuditAsync(tool)).Reason, Is.EqualTo(McpAuditReasons.Draft));
+        Assert.That(McpReadWorld.IsError(await Save(McpReadWorld.BirthNumber)), Is.True);
+        Assert.That((await Thread(Organizer)).Draft!.Version, Is.EqualTo(current.Version), "the input guard keeps the existing draft intact");
+
+        using var confirmation = new MultipartFormDataContent();
+        confirmation.Add(new StringContent(Guid.NewGuid().ToString()), "clientMessageId");
+        confirmation.Add(new StringContent(old.Version.ToString()), "draftVersion");
+        confirmation.Add(new StringContent(old.Body), "body");
+        using var refused = await Organizer.PostAsync(path + "/messages", confirmation);
+        Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var parent = await Thread(_world.Scenario.ParentA.Client);
+        Assert.That(parent.Draft, Is.Null);
+        Assert.That(parent.Messages.Select(m => m.Id), Is.EqualTo(new[] { first.Id }));
+        Assert.That(parent.Status, Is.EqualTo(ConversationStatus.NeedsReply));
+
+        await _world.SendParentMessageAsync(applicationId, "Doplňuji dotaz.");
+        Assert.That(McpReadWorld.IsError(await Save("Odpověď na starou zprávu")), Is.True);
+        Assert.That((await LastAuditAsync(tool)).StatusCode, Is.EqualTo(409));
+        var after = await Thread(Organizer);
+        Assert.That(after.Draft, Is.Null);
+        Assert.That(after.Messages, Has.Count.EqualTo(2));
+        Assert.That(after.Status, Is.EqualTo(ConversationStatus.NeedsReply));
+    }
+
+    [Test]
     public async Task On_MoneyInvoicesAndTheDraftOfAMessage_AlwaysWait()
     {
         var invoiceId = Guid.Parse(await _world.Scenario.CreateFreshAsync("invoice!", new AuthzContext(_world.Scenario)));

@@ -277,6 +277,7 @@ public class EntityDefaultsAndSeedTests
         [typeof(ChangeActor)] = ["Parent", "Organizer", "Correction"],
         [typeof(ChangeNotificationMode)] = ["Digest", "Immediate", "Off"],
         [typeof(ChangeRequestStatus)] = ["Pending", "Approved", "Rejected", "Withdrawn"],
+        [typeof(ConversationStatus)] = ["NeedsReply", "WaitingForParent", "Resolved"],
         [typeof(EarlyPickupStatus)] = ["None", "Requested", "Confirmed"],
         [typeof(TransportDirection)] = ["Outbound", "Return"],
     };

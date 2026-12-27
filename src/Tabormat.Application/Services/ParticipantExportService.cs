@@ -29,6 +29,7 @@ public class ParticipantExportService : IParticipantExportService
     private readonly IApplicationPrintFormService _printFormService;
     private readonly IPdfGeneratorService _pdfGeneratorService;
     private readonly ILogisticsRepository _logisticsRepository;
+    private readonly IApplicationConsentsRepository _consentsRepository;
 
     /// <summary>
     /// Kolik tiskových přihlášek (PDF) smí obsahovat jeden ZIP export. ZIP vzniká celý v paměti (~37 kB na PDF);
@@ -48,7 +49,8 @@ public class ParticipantExportService : IParticipantExportService
         IHealthInsuranceCompanyRepository healthInsuranceCompanyRepository,
         IApplicationPrintFormService printFormService,
         IPdfGeneratorService pdfGeneratorService,
-        ILogisticsRepository logisticsRepository)
+        ILogisticsRepository logisticsRepository,
+        IApplicationConsentsRepository consentsRepository)
     {
         _applicationRepository = applicationRepository;
         _campRepository = campRepository;
@@ -62,6 +64,7 @@ public class ParticipantExportService : IParticipantExportService
         _printFormService = printFormService;
         _pdfGeneratorService = pdfGeneratorService;
         _logisticsRepository = logisticsRepository;
+        _consentsRepository = consentsRepository;
     }
 
     private record ExportData(
@@ -76,7 +79,8 @@ public class ParticipantExportService : IParticipantExportService
         List<CustomField> CustomFields,
         Dictionary<Guid, List<CustomFieldValue>> CustomFieldValues,
         Dictionary<Guid, string> InsuranceLookup,
-        ExportTransport? Transport);
+        ExportTransport? Transport,
+        Dictionary<Guid, string> SubmittedConsents);
 
     /// <summary>
     /// The columns "Doprava tam" and "Doprava zpět" of an event that offers transport (D-145): the choice only, the way the table of participants says it. The note and the adults who may collect the child
@@ -171,9 +175,22 @@ public class ParticipantExportService : IParticipantExportService
             ? null
             : new ExportTransport(ParticipantTransport.ById(campOptions), await _logisticsRepository.GetByApplicationIdsAsync(appIds, cancellationToken));
 
+        // Summaries only in the spreadsheet. The print export carries every wording and the submission history.
+        var submittedConsents = new Dictionary<Guid, string>();
+        if (appIds.Count > 0)
+        {
+            var byApplication = (await _consentsRepository.GetByApplicationIdsAsync(appIds, cancellationToken)).ToDictionary(c => c.ApplicationId);
+            foreach (var application in applications)
+            {
+                if (!byApplication.TryGetValue(application.Id, out var row) || ConsentHistory.Submissions(row, application).LastOrDefault() is not { } last)
+                    continue;
+                submittedConsents[application.Id] = last.Answers.Count == 0 ? (last.IsLegacy ? "Nedochováno" : "Bez souhlasů")
+                    : string.Join(" | ", last.Answers.Select(a => $"{a.Definition.Name}: {ConsentHistory.Result(a, last.IsLegacy)}"));
+            }
+        }
         return (new ExportData(camp.StartDate, isAdmin || BirthNumberPolicy.IsVisibleToOrganizer(camp), camp.FieldModes(),
             applications, childInfos, primaryGuardians, secondaryGuardians,
-            invoicesByAppId, customFields, customFieldValues, insuranceLookup, transport), null, 200);
+            invoicesByAppId, customFields, customFieldValues, insuranceLookup, transport, submittedConsents), null, 200);
     }
 
     public async Task<(byte[]? CsvData, string? Error, int StatusCode)> ExportParticipantsCsvAsync(
@@ -330,6 +347,8 @@ public class ParticipantExportService : IParticipantExportService
         Add("Druhý zástupce - email", r => r.Secondary?.Email, ApplicationFieldCatalog.SecondaryGuardianEmail);
         Add("Druhý zástupce - telefon", r => r.Secondary?.Phone, ApplicationFieldCatalog.SecondaryGuardianPhone);
         Add("Druhý zástupce - adresa", r => r.Secondary?.Address, ApplicationFieldCatalog.SecondaryGuardianAddress);
+        if (data.SubmittedConsents.Count > 0)
+            Add("Souhlasy při odeslání", r => data.SubmittedConsents.GetValueOrDefault(r.Application.Id));
         return columns;
     }
 

@@ -372,6 +372,28 @@ public class RegisterTests
     // ============================================================
 
     [Test]
+    public void RequiredNotice_OnlyDispatchesAfterCheck_WithDisplayedVersions()
+    {
+        _features.RegistrationNoticeRequired = true;
+        _apiClient.RegistrationPolicy = new InstancePrivacyPolicyResponse
+        {
+            Content = "Zásady pořadatele", Version = 3,
+            RegistrationNotice = "Seznámil/a jsem se se zásadami.", RegistrationNoticeVersion = 2
+        };
+        var cut = _ctx.Render<Register>();
+        cut.Find("input[type='email']").Input("test@example.cz");
+        cut.FindAll("input[type='password']")[0].Input("heslo12345");
+        cut.FindAll("input[type='password']")[1].Input("heslo12345");
+        cut.Find("form").Submit();
+        Assert.That(_dispatcher.DispatchedActions.OfType<RegisterAction>(), Is.Empty);
+        cut.Find("[data-registration-notice] input").Change(true);
+        cut.Find("form").Submit();
+        var confirmation = _dispatcher.DispatchedActions.OfType<RegisterAction>().Single().Confirmation;
+        Assert.That(confirmation!.NoticeVersion, Is.EqualTo(2));
+        Assert.That(confirmation.PolicyVersion, Is.EqualTo(3));
+    }
+
+    [Test]
     public void DispatchesRegisterAction_OnValidSubmit()
     {
         var cut = _ctx.Render<Register>();

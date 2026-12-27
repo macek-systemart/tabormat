@@ -10,6 +10,9 @@ public class OrganizerPrivacyPolicy
 
     public int Version { get; set; } = 1;
 
+    public string? RegistrationNotice { get; set; }
+    public int RegistrationNoticeVersion { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

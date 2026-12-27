@@ -106,6 +106,13 @@ public static class McpCoverage
         ["GenerateInvoice"] = Tool("generate_invoices"),
         ["GetApplicationChangeLog"] = Tool("get_application_change_log"),
         ["GetApplicationChangeRequests"] = Tool("list_change_requests"),
+        ["GetApplicationConversation"] = Tool("get_application_conversation"),
+        ["ListApplicationConversations"] = Tool("list_application_conversations", "get_application_conversation_counts"),
+        ["GetParentConversationUnread"] = Exception("The badges in the parent's application list are a UI shortcut; get_application_conversation includes the unread count of that application."),
+        ["GetConversationAttachment"] = Tool("get_file_content"),
+        ["MarkConversationRead"] = Exception("Only viewing the thread in the app advances the reader's position; an AI assistant never marks it read."),
+        ["ResolveConversation"] = Exception("Only a person decides in the app that a family no longer needs a reply."),
+        ["SendConversationMessage"] = Exception("Only a person sends a message or uploads attachments in the app. An assistant can only save the owner's private draft."),
         ["GetApplicationDetail"] = Tool("get_application"),
         ["GetApplicationEditState"] = Tool("get_application_edit_state"),
         ["GetApplicationEmails"] = Tool("list_application_emails"),
@@ -187,6 +194,8 @@ public static class McpCoverage
         ["GetOrganizerMailSettings"] = Exception("SMTP/IMAP access data and their tests stay in the application (D-108)."),
         ["GetOrganizerMailbox"] = Exception("SMTP/IMAP access data and their tests stay in the application (D-108)."),
         ["GetOrganizerPendingDocuments"] = Tool("list_pending_documents"),
+        ["ListConsentRevisions"] = Exception("The private library of legal texts is for the organizer and the leaders in the application."),
+        ["CreateConsentRevision"] = Exception("Only the owner writes the wording a parent confirms in the application (D-108)."),
         ["GetOrganizerConsentTexts"] = Exception("The consent texts are a legal text the organizer writes in the application; get_registration_readiness tells an assistant whether they are filled in (D-108)."),
         ["GetOrganizerPrivacyPolicy"] = Tool("get_organizer_privacy_policy"),
         ["GetOrganizerProfile"] = Tool("get_organizer_profile"),
@@ -278,6 +287,7 @@ public static class McpCoverage
         ["UpdateOrganizerMailSettings"] = Exception("SMTP/IMAP access data and their tests stay in the application (D-108)."),
         ["UpdateOrganizerMailbox"] = Exception("SMTP/IMAP access data and their tests stay in the application (D-108)."),
         ["UpdateOrganizerConsentTexts"] = Exception("The wording a parent confirms is a legal act of the organizer, written only in the application, like its privacy policy (D-108)."),
+        ["UpdateRegistrationNotice"] = Exception("Only the owner sets the wording confirmed at parent registration in the application."),
         ["UpdateOrganizerPrivacyPolicy"] = Exception("The text and the version of the privacy policy are a legal act; the open question is decided as 'application only' (D-108)."),
         ["UpdateOrganizerProfile"] = Exception("The name, the short name and the web of an organizer is a text that parents or the public read, and a text of an assistant reaches them only after a step of a person in the app: the application writes it, and it comes back as a proposal of the AI: `propose_organizer_profile` saves it and the application writes it after the click (D-123; B-413, D-120 fourth correction round)."),
         ["UpdateReplySnippet"] = Tool("update_reply_snippet"),
@@ -310,7 +320,7 @@ public static class McpCoverage
     /// The tools that are not the face of one operation: they combine several services (the composite tools of D-113). Every registered tool is either in an
     /// entry above or here, so a tool nobody planned cannot slip in.
     /// </summary>
-    public static readonly IReadOnlyList<string> ToolsWithoutOperation = ["find_application", "triage_inbox", "update_application_child", "propose_event_parent_info", "propose_event_change", "propose_new_event", "propose_custom_field", "propose_required_document", "propose_event_email_template", "propose_organizer_profile", "propose_email_signature", "propose_invoice_numbering", "propose_invoice_payment", "propose_invoice_generation", "propose_document_issued_date", "propose_transport_option", "draft_bulk_email"];
+    public static readonly IReadOnlyList<string> ToolsWithoutOperation = ["find_application", "triage_inbox", "update_application_child", "propose_event_parent_info", "propose_event_change", "propose_new_event", "propose_custom_field", "propose_required_document", "propose_event_email_template", "propose_organizer_profile", "propose_email_signature", "propose_invoice_numbering", "propose_invoice_payment", "propose_invoice_generation", "propose_document_issued_date", "propose_transport_option", "draft_bulk_email", "draft_application_conversation_reply"];
 
     /// <summary>The tools of the test host (M1), which are not part of the catalog.</summary>
     public static readonly IReadOnlyList<string> TestOnlyTools = ["test_write", "test_write_organizer"];

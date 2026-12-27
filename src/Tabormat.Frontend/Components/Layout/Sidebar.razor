@@ -53,7 +53,9 @@
                     {
                         @* The number is part of the link's name for a screen reader ("Pošta 3 nepřečtené zprávy"); what is drawn is the short form. *@
                         <span class="@BadgeCssClass" aria-hidden="true" data-nav-badge>@BadgeText(item.Badge)</span>
-                        <span class="sr-only">@CzechPlural.Format(item.Badge, "nepřečtená zpráva", "nepřečtené zprávy", "nepřečtených zpráv")</span>
+                        <span class="sr-only">@(item.Href == Messages.Href
+                            ? CzechPlural.Format(item.Badge, "nepřečtená konverzace", "nepřečtené konverzace", "nepřečtených konverzací")
+                            : CzechPlural.Format(item.Badge, "nepřečtená zpráva", "nepřečtené zprávy", "nepřečtených zpráv"))</span>
                     }
                 }
             </a>
@@ -117,6 +119,10 @@
     [Parameter]
     public int? InboxUnreadCount { get; set; }
 
+    [Parameter] public int UnreadThreads { get; set; }
+
+    private NavItem Messages => new("Zprávy", "forum", "/organizer/messages", Badge: UnreadThreads);
+
     /// <summary>
     /// Whether the instance offers the AI assistant now. A parent has nothing to do on its page while it is off, so the item goes; the organizer keeps it to turn it
     /// on again. Unknown counts as on, so an ordinary instance does not lose the item for a moment.
@@ -171,7 +177,8 @@
     private List<NavItem> RoleNavigationItems => Role switch
     {
         SidebarRole.Organizer => OrganizerNavigationItems(),
-        SidebarRole.Leader or SidebarRole.Viewer => [new(CampsLabel, "camping", "/organizer/camps", EventContextPending)],
+        SidebarRole.Leader => [new(CampsLabel, "camping", "/organizer/camps", EventContextPending), Messages],
+        SidebarRole.Viewer => [new(CampsLabel, "camping", "/organizer/camps", EventContextPending)],
         SidebarRole.Parent => ParentNavigationItems(),
         // The administration pages are switched off (no administrator is created), so the admin menu has only what is left.
         SidebarRole.Admin => new()
@@ -205,6 +212,7 @@
             new(CampsLabel, "camping", "/organizer/camps", EventContextPending),
             // Applications of all camps (B-032); the documents to review and the unpaid invoices open from the dashboard tiles.
             new("Přihlášky", "description", "/organizer/applications"),
+            Messages,
             // The mailbox (E3b, D-101); the mail settings are linked from its header and from the profile.
             new("Pošta", "mail", "/organizer/inbox", Badge: InboxUnreadCount ?? 0),
             // The AI assistant (D-108): the tab for connecting an AI application, next to the mail it works with.

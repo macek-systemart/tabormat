@@ -90,6 +90,33 @@ public class McpProposalKindsTests
     }
 
     [Test]
+    public async Task AProposalPreservesOptionalTermsAndCustomRevisionsUnlessExplicitlyChanged()
+    {
+        var owner = _world.SessionOf(Actor.OrganizerA);
+        var response = await Organizer.PostAsJsonAsync($"/api/organizers/{owner.OrganizerId}/consent-library", new CreateConsentRevisionRequest
+        {
+            Name = "Storno", Description = "Souhlasím se stornem.", Text = "Ukázkové storno podmínky.",
+        });
+        var revision = (await response.Content.ReadFromJsonAsync<ConsentRevisionResponse>())!;
+        var campId = await owner.CreateCampAsync(c =>
+        {
+            c.TermsText = "Ukázkové podmínky.";
+            c.ConsentSettings = new() { DataProcessing = ApplicationFieldMode.Hidden, Terms = ApplicationFieldMode.Optional,
+                Custom = [new(revision.RevisionId, ApplicationFieldMode.Required)] };
+        });
+        await ApplyAsync(await ProposeAsync("propose_event_change", new { campId, description = $"Popis {Marker()}" }));
+        var kept = await CampAsync(campId);
+        Assert.That(kept.TermsText, Is.EqualTo("Ukázkové podmínky."));
+        Assert.That(kept.ConsentSettings.Terms, Is.EqualTo(ApplicationFieldMode.Optional));
+        await ApplyAsync(await ProposeAsync("propose_event_change", new { campId, termsText = "Nové ukázkové podmínky." }));
+        var changed = await CampAsync(campId);
+        Assert.That(changed.TermsText, Is.EqualTo("Nové ukázkové podmínky."));
+        Assert.That(changed.ConsentSettings.Terms, Is.EqualTo(ApplicationFieldMode.Optional));
+        Assert.That(changed.ConsentSettings.DataProcessing, Is.EqualTo(ApplicationFieldMode.Hidden));
+        Assert.That(changed.ConsentSettings.Custom!.Single(), Is.EqualTo(new CampCustomConsent(revision.RevisionId, ApplicationFieldMode.Required)));
+    }
+
+    [Test]
     public async Task ANewEvent_IsMadeOnlyByTheClick()
     {
         var name = $"Návrh {Marker()}";

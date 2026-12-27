@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { call, registerOrganizer, registerParent } from '../../support/api';
+import { apiLogin } from '../../support/auth';
+import { querySql } from '../../support/db';
 import { E2E, uniqueEmail } from '../../support/env';
 import { waitForMailWithSubject, waitForVerificationLink } from '../../support/mailpit';
 import { shot } from '../../support/manual';
@@ -39,6 +41,24 @@ test('účet: registrace a ověření e-mailu', async ({ page, request }) => {
   await blur(page);
   await onPicture(page, { [email]: SAMPLE.parent, [real]: '482913' });
   await shot(page, 'ucet-odkaz', { of: page.locator(card), mark: password });
+});
+
+test('účet: potvrzení při registraci', async ({ page, request }) => {
+  const [owner] = await querySql<{ email: string }>(
+    `SELECT u."Email" AS email FROM "Organizers" o JOIN "Users" u ON u."Id" = o."UserId" ORDER BY o."CreatedAt", o."Id" LIMIT 1`,
+  );
+  const session = await apiLogin(request, owner.email, E2E.password);
+  const current = await (await call(request, 'GET', '/api/legal/privacy-policy')).json();
+  const update = async (text: string | null, expectedVersion: number) =>
+    (await call(request, 'PUT', `/api/organizers/${session.organizerId}/registration-notice`, { session, data: { text, expectedVersion } })).json();
+  const notice = await update('Potvrzuji, že jsem se seznámil/a se zásadami ochrany osobních údajů.', current.registrationNoticeVersion);
+  try {
+    await page.setViewportSize(PHONE);
+    await openMain(page, '/auth/register');
+    await shot(page, 'ucet-potvrzeni', { of: page.locator('[data-registration-notice]') });
+  } finally {
+    await update(current.registrationNotice ?? null, notice.registrationNoticeVersion);
+  }
 });
 
 test('účet: přihlášení a obnova hesla', async ({ page, request }) => {

@@ -43,6 +43,10 @@ test('zásady: editor, souhlasy a veřejná stránka', async ({ page, request })
   await page.setViewportSize({ width: 1200, height: 900 });
   await onPicture(page, { [demo.session.email]: SAMPLE.organizer });
   await shot(page, 'sprava-zasady-editor');
+  const notice = page.locator('[data-registration-notice-editor]');
+  await notice.getByLabel('Text potvrzení').fill('Potvrzuji, že jsem se seznámil/a se zásadami ochrany osobních údajů.');
+  await blur(page);
+  await shot(page, 'sprava-zasady-registrace', { of: notice, mark: notice.getByRole('button', { name: 'Uložit potvrzení' }) });
   await page.setViewportSize({ width: 1200, height: 1200 });
   const texts = page.locator('[data-consent-texts-card]');
   // Uložit jde až po změně.
