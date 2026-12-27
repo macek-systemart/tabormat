@@ -81,6 +81,8 @@
   <ItemGroup Label="Tranzitivní piny (bezpečnostní opravy, sjednocení verzí)">
     <!-- GHSA-jhxf-6qff-p2jg: Microsoft.IdentityModel.Tokens 8.23.0 táhne zranitelnou 10.0.2. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!-- GHSA-r5w3-c3gf-w53h: Aspire.Hosting 13.6.5 a KubernetesClient 19.0.2 (jen AppHost) táhnou zranitelnou 18.1.0. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
